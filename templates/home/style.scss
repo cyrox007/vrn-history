@@ -1,75 +1,136 @@
-main {
-    max-width: var(--container-size);
-    width: 100%;
+.hero {
+    text-align: center;
+    padding: 40px 20px;
+}
+
+.hero h2 {
+    font-size: 28px;
+    max-width: 800px;
     margin: 0 auto;
+    line-height: 1.4;
+}
+
+.container {
+    max-width: 1100px;
+    margin: 0 auto;
+    padding: 0 20px;
+}
+
+.section-title {
+    font-size: 22px;
+    margin-top: 50px;
+    margin-bottom: 15px;
+    border-bottom: 2px solid var(--accent);
+    padding-bottom: 5px;
+    width: fit-content;
+}
+
+.articles-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+    gap: 20px;
+}
+
+.article-card {
+    background: var(--card-bg);
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+    overflow: hidden;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
+    transition: transform 0.3s ease;
+}
+
+.article-card:hover {
+    transform: translateY(-5px);
+}
+
+.article-card img {
+    width: 100%;
+    height: 180px;
+    object-fit: cover;
+}
+
+.article-card-body {
+    padding: 15px;
+}
+
+.article-card-body h3 {
+    margin-top: 0;
+    font-size: 20px;
+    margin-bottom: 10px;
+}
+
+.article-meta {
+    font-size: 12px;
+    color: #666;
+    margin-bottom: 10px;
+}
+
+.btn-read {
+    display: inline-block;
     margin-top: 10px;
+    padding: 8px 12px;
+    background-color: var(--accent);
+    color: black;
+    text-decoration: none;
+    border-radius: 4px;
+    font-weight: bold;
+}
+
+.categories {
     display: flex;
-    nav {
-        width: 160px;
-    }
-    h1 {
-        text-align: center;
-        margin-bottom: 1rem;
-        color: var(--color-text-light);
-    }
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-bottom: 30px;
 }
 
-.feed {
-    #no-post {
-        padding: 25px;
-        color: var(--color-text-second);
-        font-weight: 700;
-        font-size: 24px;
-        border: 3px dotted var(--color-text-second);
-        text-align: center;
-        border-radius: 12px;
-    }
+.category-tag {
+    background: #f0f0f0;
+    padding: 8px 12px;
+    border-radius: 20px;
+    font-size: 14px;
+    transition: background 0.3s;
 }
 
-section {
-    &.create-post {
-        max-width: var(--container-size);
-        display: flex;
-        flex-direction: column;
-        width: 100%;
-        margin: 0 auto;
-        margin-top: 10px;
-        padding: 20px;
-        background: var(--color-main-dark);
-        h1 {
-            text-align: center;
-            color: var(--color-text-light);
-        }
-        form {
-            border: none;
-            max-width: none;
-            padding: 0;
-            background: none;
-        }
-        form {
-            width: 100%;
-            input,
-            textarea {
-                background: var(--color-text-second);
-                color: var(--color-dark);
-                &::placeholder {
-                    color: var(--color-dark);
-                }
-            }
-            input {
-                &[type=submit] {
-                    &:hover {
-                        background: var(--color-w);
-                    }
-                }
-            }
-            textarea {
-                width: 100%;
-                height: 200px;
-                padding: 10px;
-                margin-bottom: 10px;
-                border: 1px solid var(--color-dark);
-            }
-        }
+.category-tag:hover {
+    background: var(--accent);
+}
+
+.saint-of-the-day {
+    background: #fff8dc;
+    padding: 20px;
+    border-left: 4px solid var(--accent);
+    margin-bottom: 30px;
+    border-radius: 4px;
+}
+
+.subscribe-form {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    margin-bottom: 50px;
+}
+
+.subscribe-form input {
+    flex: 1;
+    padding: 12px;
+    font-size: 16px;
+    border: 1px solid #ccc;
+    border-radius: 4px;
+}
+
+.subscribe-form button {
+    padding: 12px;
+    background-color: var(--text-color);
+    color: white;
+    border: none;
+    cursor: pointer;
+    border-radius: 4px;
+    font-weight: bold;
+}
+
+@media (max-width: 600px) {
+    .hero h2 {
+        font-size: 20px;
     }
 }

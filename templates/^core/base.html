@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="ru">
+
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+
+    <meta property="og:title" content="{{ title }} | Церковь в Истории">
+    <meta property="og:description" content="Научные исследования истории Русской Православной Церкви">
+    <meta property="og:type" content="website">
+    <meta property="og:url" content="https://example.com"> 
+    <meta name="twitter:card" content="summary_large_image">
+
+    <script type="application/ld+json">
+    {
+    "@context": "https://schema.org", 
+    "@type": "WebSite",
+    "name": "Церковь в Истории",
+    "url": "https://example.com" 
+    }
+    </script>
+
+    <title>{{ title }} | Церковь в истории</title>
+    <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+        {% include 'styles.css' %}
+    </style>
+</head>
+
+<body>
+
+    {% include '^shared/header/index.html' %}
+    {% block content %}{% endblock %}
+    {% include '^shared/footer/index.html' %}
+
+</body>
+
+</html>

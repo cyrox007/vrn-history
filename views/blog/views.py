@@ -9,15 +9,11 @@ from components.blog.model import Posts
 class MainPage(MethodView):
     #@login_required
     def get(self):
-        db_session = Database.connect_database()
+        """ db_session = Database.connect_database()
         user = User.login(db_session, session.get('login'))
         posts = Posts.get_feed(db_session, user.id)
-        db_session.close()
-        return render_template(
-            'home/index.html', 
-            user_id=user.id, 
-            posts=posts
-            )
+        db_session.close() """
+        return render_template('home/index.html')
 
 
 class CreatePost(MethodView):

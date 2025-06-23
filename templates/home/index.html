@@ -1,28 +1,94 @@
-{% extends "core/base.html" %}
-{% import 'elements/post/index.html' as post_macro %}
+{% extends "^core/base.html" %}
+{% import '^elements/post/index.html' as post_macro %}
 
-{% set title = 'Новости' %}
+{% set title = 'Главная' %}
+{% set h1_title = "Научные исследования истории Русской Православной Церкви" %}
+
+{% set articles = [
+    {
+        "title": "Кто учредил Синод — Петр или Левкин?",
+        "description": "Анализ документов и переписка того времени...",
+        "date": "27 января 2025",
+        "tags": ["реформа", "патриарх"],
+        "category": "XVIII век",
+        "slug": "kto-uchredil-sinod",
+        "image": "https://azbyka.ru/otechnik/assets/build/html/27929/binary16.jpeg" 
+    },
+    {
+        "title": "Сергий Радонежский — герой или реформатор?",
+        "description": "Роль Сергия в духовном возрождении Руси...",
+        "date": "25 января 2025",
+        "tags": ["святые", "монашество"],
+        "category": "XIV век",
+        "slug": "sergij-radonezhskij",
+        "image": "https://azbyka.ru/otechnik/assets/build/html/27929/binary16.jpeg" 
+    }
+] %}
 
 {% block content %}
-    <main>
-        {% include 'shared/sidebar/index.html' %}
-        
-        <section class="feed">
-            {% if posts == None or not posts %}
-                <p id="no-post">А вы тут что? Котеек ждали?</p>
-            {% else %}
-                {% for post in posts %}
-                    {{ post_macro.post(
-                        post.id,
-                        post.title,
-                        post.body,
-                        post.created,
-                        post.username,
-                        post.author_id,
-                        user_id
-                    ) }}
-                {% endfor %}
-            {% endif %}
-        </section>
-    </main>
+<!-- Hero -->
+<section class="hero" aria-label="О проекте">
+	<h1>{{ h1_title }}</h1>
+</section>
+
+<!-- Main Content -->
+<main role="main" class="container">
+
+	<!-- Intro -->
+	<section class="introduction" aria-labelledby="intro-heading">
+		<p class="intro-text">
+			Здесь вы найдёте научные исследования, аналитика и размышления об эпохах, людях и событиях.
+		</p>
+	</section>
+
+	<!-- Latest Articles -->
+	<section class="latest-articles section" aria-labelledby="latest-articles-title">
+		<h2 id="latest-articles-title" class="section-title">Последние статьи</h2>
+		<div class="articles-grid">
+			{% for article in articles %}
+			<article class="article-card" aria-labelledby="article-{{ loop.index }}-title">
+				<img src="{{ article.image }}" alt="Обложка: {{ article.title }}">
+				<div class="article-card-body">
+					<h3 id="article-{{ loop.index }}-title">{{ article.title }}</h3>
+					<div class="article-meta" aria-label="Информация о статье">
+						{{ article.date }} • {{ article.category }} • {{ ', '.join(article.tags) }}
+					</div>
+					<p>{{ article.description }}</p>
+					<a href="/article/{{ article.slug }}" class="btn-read">Читать далее</a>
+				</div>
+			</article>
+			{% endfor %}
+		</div>
+	</section>
+
+	<!-- Categories -->
+	<div class="section">
+		<h2 class="section-title">Категории</h2>
+		<div class="categories">
+			<div class="category-tag">Древняя Русь</div>
+			<div class="category-tag">XVII век</div>
+			<div class="category-tag">XX век</div>
+			<div class="category-tag">Соборы</div>
+			<div class="category-tag">Монастыри</div>
+			<div class="category-tag">Ереси</div>
+		</div>
+	</div>
+
+	<!-- Saint of the Day -->
+	<div class="saint-of-the-day">
+		<strong>Святой дня:</strong> Митрополит Антоний Сурожский<br />
+		День памяти: 27 января<br />
+		Один из великих проповедников XX века. Подробнее →
+	</div>
+
+	<!-- Subscribe Form -->
+	<div class="section">
+		<h2 class="section-title">Подписаться на рассылку</h2>
+		<form class="subscribe-form">
+			<input type="email" placeholder="Введите ваш email" required />
+			<button type="submit">Подписаться</button>
+		</form>
+	</div>
+
+</main>
 {% endblock %}

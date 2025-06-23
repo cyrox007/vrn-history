@@ -1,12 +1,7 @@
 .profile {
   max-width: var(--container-size);
-  display: -webkit-box;
-  display: -ms-flexbox;
   display: flex;
-  -webkit-box-orient: horizontal;
-  -webkit-box-direction: normal;
-      -ms-flex-direction: row;
-          flex-direction: row;
+  flex-direction: row;
   margin: 0 auto;
   margin-top: 10px;
 }
@@ -19,31 +14,17 @@
   padding: 20px;
   border-radius: 12px;
   background: var(--color-main-dark);
-  display: -webkit-box;
-  display: -ms-flexbox;
   display: flex;
-  -webkit-box-orient: horizontal;
-  -webkit-box-direction: normal;
-      -ms-flex-direction: row;
-          flex-direction: row;
-  -webkit-box-pack: justify;
-      -ms-flex-pack: justify;
-          justify-content: space-between;
-  -webkit-box-align: start;
-      -ms-flex-align: start;
-          align-items: start;
+  flex-direction: row;
+  justify-content: space-between;
+  align-items: start;
 }
 @media screen and (max-width: 370px) {
   .profile article header {
-    -webkit-box-orient: vertical;
-    -webkit-box-direction: normal;
-        -ms-flex-direction: column;
-            flex-direction: column;
+    flex-direction: column;
   }
 }
 .profile__total_info {
-  display: -webkit-box;
-  display: -ms-flexbox;
   display: flex;
 }
 .profile__total_info img {
@@ -61,8 +42,6 @@
   color: var(--color-text-light);
 }
 .profile__set-btn {
-  display: -webkit-box;
-  display: -ms-flexbox;
   display: flex;
 }
 .profile__set-btn a {
@@ -72,7 +51,6 @@
   color: var(--color-text-light);
   padding: 5px 16px;
   border-radius: 8px;
-  -webkit-transition: opacity 0.15s ease;
   transition: opacity 0.15s ease;
 }
 .profile__set-btn a:hover {
@@ -81,9 +59,7 @@
 @media screen and (max-width: 370px) {
   .profile__set-btn {
     width: 100%;
-    -webkit-box-pack: center;
-        -ms-flex-pack: center;
-            justify-content: center;
+    justify-content: center;
   }
 }
 .profile__substract {
@@ -99,7 +75,6 @@
   color: var(--color-text-light);
   padding: 5px 16px;
   border-radius: 8px;
-  -webkit-transition: opacity 0.15s ease;
   transition: opacity 0.15s ease;
 }
 .profile__substract button:hover {
@@ -117,13 +92,8 @@
   width: 320px;
   padding: 32px 24px;
   margin: 0 auto;
-  display: -webkit-box;
-  display: -ms-flexbox;
   display: flex;
-  -webkit-box-orient: vertical;
-  -webkit-box-direction: normal;
-      -ms-flex-direction: column;
-          flex-direction: column;
+  flex-direction: column;
   text-align: center;
   background: var(--color-light);
   border-radius: 12px;
@@ -161,7 +131,6 @@
   background: #fff;
   border: none;
   color: var(--color-main-dark);
-  -webkit-transition: background 0.3s ease-in-out;
   transition: background 0.3s ease-in-out;
 }
 .profile-edit form input[type=submit]:hover, .profile-edit form input[type=submit]:focus {

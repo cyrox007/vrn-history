@@ -1,6 +1,4 @@
 .users-page {
-  display: -webkit-box;
-  display: -ms-flexbox;
   display: flex;
   max-width: var(--container-size);
   margin: 0 auto;
@@ -13,8 +11,6 @@
   width: 100%;
   padding: 25px;
   margin-bottom: 15px;
-  display: -webkit-box;
-  display: -ms-flexbox;
   display: flex;
   border-radius: 12px;
   background-color: var(--color-main-dark);
@@ -36,6 +32,5 @@
   color: var(--color-text-light);
   padding: 5px 16px;
   border-radius: 8px;
-  -webkit-transition: opacity 0.15s ease;
   transition: opacity 0.15s ease;
 }
