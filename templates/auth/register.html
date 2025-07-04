@@ -1,32 +1,131 @@
-{% extends 'core/base.html' %}
-{% set title = "Регистрация" %}
+{% extends '^core/base.html' %}
+{% block title %}Регистрация — Церковь в Истории{% endblock %}
 
 {% block content %}
+<section class="auth-section">
+    <div class="auth-container">
 
+        <form method="POST" class="auth-form" enctype="multipart/form-data" novalidate>
+            <h1>{{ title or 'Регистрация' }}</h1>
 
-<section>
-    <form method="post" enctype="multipart/form-data">
-        <h1>{{ title }}</h1>
-        <label for="username">Username</label>
-        <input name="username" id="username" placeholder="Введите логин" required>
-        <label for="password">Password</label>
-        <input type="password" name="password" id="password" placeholder="Введите пароль" required>
-        <hr>
-        <input type="text" name="first-name" id="first-name" placeholder="Ваше имя">
-        <input type="text" name="surname" id="surname" placeholder="Вашa фамилия">
-        <input type="date" name="age" id="age">
-        <input type="file" name="avatar" id="avatar">
-        {% with messages = get_flashed_messages() %}
-            {% if messages %}
-                {% for message in messages %}
-                    <p style="color: red;">{{ message }}</p>
+            {{ form.hidden_tag() }}
+
+            <!-- Логин -->
+            {{ form.username.label }}
+            {{ form.username(placeholder='Логин') }}
+            {% for error in form.username.errors %}
+                <span class="error-message">{{ error }}</span>
+            {% endfor %}
+
+            <!-- Email -->
+            {{ form.email.label }}
+            {{ form.email(placeholder='Email') }}
+            {% for error in form.email.errors %}
+                <span class="error-message">{{ error }}</span>
+            {% endfor %}
+
+            <!-- Пароль -->
+            {{ form.password.label }}
+            {{ form.password(placeholder='Пароль') }}
+            {% for error in form.password.errors %}
+                <span class="error-message">{{ error }}</span>
+            {% endfor %}
+
+            <!-- Подтверждение пароля -->
+            {{ form.confirm_password.label }}
+            {{ form.confirm_password(placeholder='Подтвердите пароль') }}
+            {% for error in form.confirm_password.errors %}
+                <span class="error-message">{{ error }}</span>
+            {% endfor %}
+
+            <!-- Имя -->
+            {{ form.firstname.label }}
+            {{ form.firstname(placeholder='Ваше имя') }}
+            {% for error in form.firstname.errors %}
+                <span class="error-message">{{ error }}</span>
+            {% endfor %}
+            
+            {{ form.middlename.label }}
+            {{ form.middlename(placeholder='Ваше отчество') }}
+            {% for error in form.middlename.errors %}
+                <span class="error-message">{{ error }}</span>
+            {% endfor %}
+
+            <!-- Фамилия -->
+            <div class="form-group">
+                {{ form.surname.label }}
+                {{ form.surname(placeholder='Фамилия (необязательно)') }}
+                {% for error in form.surname.errors %}
+                    <span class="error-message">{{ error }}</span>
                 {% endfor %}
-            {% endif %}
-        {% endwith %}
-        <input type="submit" value="Register">
-        <p>Уже есть пароль - </p>
-        <a href="{{ url_for('login') }}">Авторизация</a>
-    </form>
+            </div>
+            <!-- Монах / Немонах -->
+            <div class="form-group" style="flex-direction: row;">
+                {{ form.is_monk }} {{ form.is_monk.label }}
+            </div>
+
+            <!-- Церковный сан -->
+            {{ form.church_rank.label }}
+            {{ form.church_rank }}
+            {% for error in form.church_rank.errors %}
+                <span class="error-message">{{ error }}</span>
+            {% endfor %}
+
+            <!-- Аватар -->
+            {{ form.avatar.label }}
+            {{ form.avatar }}
+            {% for error in form.avatar.errors %}
+                <span class="error-message">{{ error }}</span>
+            {% endfor %}
+
+            <!-- Сообщения -->
+            {% with messages = get_flashed_messages() %}
+                {% if messages %}
+                    <div class="flash-messages">
+                        {% for message in messages %}
+                            <p class="error-message">{{ message }}</p>
+                        {% endfor %}
+                    </div>
+                {% endif %}
+            {% endwith %}
+
+            <!-- Кнопка -->
+            {{ form.submit(class="btn-login") }}
+
+            <p>Уже есть аккаунт?</p>
+            <a href="{{ url_for('auth.login') }}" class="link-register">Авторизуйтесь</a>
+        </form>
+    </div>
 </section>
 
+<script> 
+document.addEventListener("DOMContentLoaded", function () {
+    const isMonkCheckbox = document.getElementById("is_monk");
+    const churchRankSelect = document.getElementById("church_rank");
+
+    // Список санов
+    const nonMonkRanks = {{ CHURCH_RANK_NON_MONK|tojson }};
+    const monkRanks = {{ CHURCH_RANK_MONK|tojson }};
+
+    function updateChurchRankOptions() {
+        const isMonk = isMonkCheckbox.checked;
+
+        // Очищаем текущие опции
+        churchRankSelect.innerHTML = "";
+
+        // Заполняем новыми
+        const options = isMonk ? monkRanks : nonMonkRanks;
+        options.forEach(([value, label]) => {
+            const option = document.createElement("option");
+            option.value = value;
+            option.text = label;
+            churchRankSelect.add(option);
+        });
+    }
+
+    isMonkCheckbox.addEventListener("change", updateChurchRankOptions);
+    updateChurchRankOptions();  // Первый вызов
+});
+
+</script>
 {% endblock %}

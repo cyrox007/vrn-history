@@ -1,33 +1,61 @@
-{% extends 'core/base.html' %}
-{% set title = 'Авторизация' %}
+{% extends '^core/base.html' %}
+{% block title %}Вход — Церковь в Истории{% endblock %}
 
 {% block content %}
+<section class="auth-section">
+	<div class="auth-container">
 
-<section>
-    <aside class="info">
-        <article>
-            <h2>Вы кто такие?</h2>
-            <h3>Я вас не звал</h3>
-        </article>
-        <img alt="" src="https://sun2-11.userapi.com/YX6KEju58xjc1SevwSnqSfgc-5Ud8sFWGHTg0A/jrxATb9DhvA.png" srcset="https://sun2-11.userapi.com/YX6KEju58xjc1SevwSnqSfgc-5Ud8sFWGHTg0A/jrxATb9DhvA.png, https://sun2-3.userapi.com/NsCYdBcus6R_01p0fRWKy5arEIWw3bTal72LCw/n3HWOMHG4s8.png 2x" width="350" height="200">
-    </aside>
-    <form method="post">
-        <h1>{{ title }}</h1>
-        <label for="username">Username</label>
-        <input name="username" id="username" placeholder="Введите логин" required>
-        <label for="password">Password</label>
-        <input type="password" name="password" id="password" placeholder="Введите пароль" required>
-        {% with messages = get_flashed_messages() %}
-            {% if messages %}
-                {% for message in messages %}
-                    <p style="color: red;">{{ message }}</p>
-                {% endfor %}
-            {% endif %}
-        {% endwith %}
-        <input type="submit" value="Log In">
-        <p>Еще не зарегестрированы - </p>
-        <a href="{{ url_for('auth.register') }}">Регистрация</a>
-    </form>
+		<form method="POST" class="auth-form" novalidate>
+			<h1>{{ title or 'Вход' }}</h1>
+
+			<!-- CSRF token -->
+			{{ form.hidden_tag() if form }}
+
+			<!-- Логин или email -->
+			{% if form %}
+				{{ form.username_or_email.label }}
+				{{ form.username_or_email(placeholder='Логин или Email') }}
+				{% for error in form.username_or_email.errors %}
+					<span style="color: red;">{{ error }}</span>
+				{% endfor %}
+			{% else %}
+				<label for="username_or_email">Логин или Email</label>
+				<input type="text" name="username_or_email" id="username_or_email" placeholder="Логин или Email" required>
+			{% endif %}
+
+			<!-- Пароль -->
+			{% if form %}
+				{{ form.password.label }}
+				{{ form.password(placeholder='Пароль') }}
+				{% for error in form.password.errors %}
+					<span style="color: red;">{{ error }}</span>
+				{% endfor %}
+			{% else %}
+				<label for="password">Пароль</label>
+				<input type="password" name="password" id="password" placeholder="Введите пароль" required>
+			{% endif %}
+
+			<!-- Сообщения об ошибках -->
+			{% with messages = get_flashed_messages() %}
+				{% if messages %}
+					<div class="flash-messages">
+						{% for message in messages %}
+							<p class="error-message">{{ message }}</p>
+						{% endfor %}
+					</div>
+				{% endif %}
+			{% endwith %}
+
+			<!-- Кнопка отправки -->
+			{% if form %}
+				{{ form.submit(class="btn-login") }}
+			{% else %}
+				<input type="submit" value="Войти" class="btn-login">
+			{% endif %}
+
+			<p>Еще не зарегистрированы?</p>
+			<a href="{{ url_for('auth.register') }}" class="link-register">Зарегистрируйтесь</a>
+		</form>
+	</div>
 </section>
-
 {% endblock %}

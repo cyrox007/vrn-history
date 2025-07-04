@@ -3,9 +3,8 @@
     <div class="logo">Церковь в Истории</div>
     <nav>
         <a href="#">Главная</a>
-        <a href="#">Статьи</a>
-        <a href="#">Категории</a>
-        <button class="login-btn">Войти</button>
+        <a href="#articles">Статьи</a>
+        <a href="#category">Категории</a>
     </nav>
 </header>
 
@@ -13,7 +12,7 @@
   const header = document.querySelector("header");
 
   window.addEventListener("scroll", () => {
-    if (window.scrollY > 250) {
+    if (window.scrollY > 50) {
       header.classList.add("scrolled");
     } else {
       header.classList.remove("scrolled");

@@ -1,9 +1,9 @@
-from components.user.model import User, UserToSubscriptions
+""" from components.models.user import User
 from sqlalchemy import Column, Integer, String, DateTime, Text, ForeignKey
 from database import Database
-from datetime import datetime
+from datetime import datetime """
 
-class Posts(Database.Base):
+""" class Posts(Database.Base):
     __tablename__ = 'post'
 
     id = Column(Integer, primary_key=True)
@@ -93,4 +93,4 @@ class Posts(Database.Base):
     def delete_post(db_session, id):
         datapost = db_session.query(Posts).filter(Posts.id == id).first()
         db_session.delete(datapost)
-        db_session.commit()
+        db_session.commit() """

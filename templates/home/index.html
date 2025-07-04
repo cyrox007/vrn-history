@@ -4,27 +4,6 @@
 {% set title = 'Главная' %}
 {% set h1_title = "Научные исследования истории Русской Православной Церкви" %}
 
-{% set articles = [
-    {
-        "title": "Кто учредил Синод — Петр или Левкин?",
-        "description": "Анализ документов и переписка того времени...",
-        "date": "27 января 2025",
-        "tags": ["реформа", "патриарх"],
-        "category": "XVIII век",
-        "slug": "kto-uchredil-sinod",
-        "image": "https://azbyka.ru/otechnik/assets/build/html/27929/binary16.jpeg" 
-    },
-    {
-        "title": "Сергий Радонежский — герой или реформатор?",
-        "description": "Роль Сергия в духовном возрождении Руси...",
-        "date": "25 января 2025",
-        "tags": ["святые", "монашество"],
-        "category": "XIV век",
-        "slug": "sergij-radonezhskij",
-        "image": "https://azbyka.ru/otechnik/assets/build/html/27929/binary16.jpeg" 
-    }
-] %}
-
 {% block content %}
 <!-- Hero -->
 <section class="hero" aria-label="О проекте">
@@ -62,7 +41,7 @@
 	</section>
 
 	<!-- Categories -->
-	<div class="section">
+	<div class="section" id="category">
 		<h2 class="section-title">Категории</h2>
 		<div class="categories">
 			<div class="category-tag">Древняя Русь</div>

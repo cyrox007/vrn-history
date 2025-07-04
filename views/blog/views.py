@@ -1,22 +1,39 @@
 from flask.views import MethodView
 from flask import render_template, session, redirect, url_for, request, flash
-from database import Database
-from components.auth.decorator import login_required
-from components.user.model import User
-from components.blog.model import Posts
+from database import Base
+
+from components.models.user import User
+""" from components.models.blog import Posts """
 
 
 class MainPage(MethodView):
-    #@login_required
     def get(self):
-        """ db_session = Database.connect_database()
-        user = User.login(db_session, session.get('login'))
-        posts = Posts.get_feed(db_session, user.id)
-        db_session.close() """
-        return render_template('home/index.html')
+        data = {
+            "articles": [
+                {
+                    "title": "Кто учредил Синод — Петр или Левкин?*",
+                    "description": "Анализ документов и переписка того времени...",
+                    "date": "27 января 2025",
+                    "tags": ["реформа", "патриарх"],
+                    "category": "XVIII век",
+                    "slug": "kto-uchredil-sinod",
+                    "image": "https://azbyka.ru/otechnik/assets/build/html/27929/binary16.jpeg" 
+                },
+                {
+                    "title": "Сергий Радонежский — герой или реформатор?",
+                    "description": "Роль Сергия в духовном возрождении Руси...",
+                    "date": "25 января 2025",
+                    "tags": ["святые", "монашество"],
+                    "category": "XIV век",
+                    "slug": "sergij-radonezhskij",
+                    "image": "https://azbyka.ru/otechnik/assets/build/html/27929/binary16.jpeg" 
+                }
+            ]
+        }
+        return render_template('home/index.html', articles=data["articles"])
 
 
-class CreatePost(MethodView):
+""" class CreatePost(MethodView):
     @login_required
     def get(self):
         return render_template('home/create.html')
@@ -69,4 +86,4 @@ class DeletePost(MethodView):
         Posts.delete_post(db_session, id)
         
         db_session.close()
-        return redirect(url_for('index'))
+        return redirect(url_for('index')) """
