@@ -7,6 +7,11 @@ def install(app: Flask):
         '/',
         view_func=views.MainPage.as_view('index')
     )
+
+    app.add_url_rule(
+        '/dashboard/articles',
+        view_func=views.DashboardArticlesList.as_view('admin.articles_list')
+    )
     """ app.add_url_rule(
         '/create',
         view_func=views.CreatePost.as_view('blog.create')

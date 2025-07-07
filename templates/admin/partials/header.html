@@ -1,0 +1,9 @@
+<header class="admin-header">
+    <div class="logo">
+        <h1>Церковь в Истории</h1>
+    </div>
+    <div class="user-panel">
+        <span>Привет, {{ current_user.username }}</span>
+        <a href="{{ url_for('auth.logout') }}" class="logout-link">Выход</a>
+    </div>
+</header>

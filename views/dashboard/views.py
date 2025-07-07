@@ -8,8 +8,8 @@ from components.decorators.auth import login_required
 
 class DashboardPage(MethodView):
     @login_required
-    def get(self):
-        return render_template('dashboard/index.html')
+    def get(self, current_user):
+        return render_template('admin/dashboard.html', current_user=current_user)
 
 
 class LoginPage(MethodView):
@@ -111,3 +111,8 @@ class RegisterPage(MethodView):
             CHURCH_RANK_MONK=CHURCH_RANK_MONK,
             CHURCH_RANK_NON_MONK=CHURCH_RANK_NON_MONK
         )
+    
+class LogoutPage(MethodView):
+    def get(self):
+        session.clear()
+        return redirect(url_for('auth.login'))

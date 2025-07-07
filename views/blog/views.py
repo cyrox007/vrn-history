@@ -2,6 +2,7 @@ from flask.views import MethodView
 from flask import render_template, session, redirect, url_for, request, flash
 from database import Base
 
+from components.decorators.auth import login_required
 from components.models.user import User
 """ from components.models.blog import Posts """
 
@@ -32,6 +33,10 @@ class MainPage(MethodView):
         }
         return render_template('home/index.html', articles=data["articles"])
 
+class DashboardArticlesList(MethodView):
+    @login_required
+    def get(self):
+        return render_template()
 
 """ class CreatePost(MethodView):
     @login_required

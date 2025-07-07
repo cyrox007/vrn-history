@@ -6,6 +6,16 @@ def install(app: Flask):
         '/dashboard',
         view_func=views.DashboardPage.as_view('admin.dashboard')
     )
+    
+    app.add_url_rule(
+        '/dashboard/settings',
+        view_func=views.DashboardPage.as_view('admin.settings')
+    )
+
+    app.add_url_rule(
+        '/dashboard/logout',
+        view_func=views.LogoutPage.as_view('auth.logout')
+    )
 
     app.add_url_rule(
         '/dashboard/login',
