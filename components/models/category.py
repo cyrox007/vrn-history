@@ -15,6 +15,8 @@ class Category(Base):
     parent_id = Column(Integer, ForeignKey('categories.id'), nullable=True)
     parent = relationship("Category", remote_side=[id], backref="children")
 
+    articles = relationship("Article", back_populates="category")
+
     def __repr__(self):
         return f"<Category {self.id}>"
     

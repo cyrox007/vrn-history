@@ -6,6 +6,8 @@ from werkzeug.security import generate_password_hash, check_password_hash
 from werkzeug.utils import secure_filename
 
 from setting import config
+from components.models.article import Article
+from components.models.category import Category
 
 from database import Base
 
@@ -28,7 +30,7 @@ class User(Base):
         "avatar": "/uploads/us_avatars/user_default.jpg"
     })
 
-    articles = relationship("Article")
+    articles = relationship("Article", back_populates="author")
 
     def __repr__(self):
         return f"<User {self.username}>"
