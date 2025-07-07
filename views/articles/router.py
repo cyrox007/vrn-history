@@ -1,5 +1,5 @@
 from flask import Flask
-from views.blog import views
+from views.articles import views
 
 
 def install(app: Flask):
