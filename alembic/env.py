@@ -22,6 +22,9 @@ config.set_main_option('sqlalchemy.url', app_config.database_url())
 # from myapp import mymodel
 # target_metadata = mymodel.Base.metadata
 from components.models.user import User
+from components.models.article import Article
+from components.models.category import Category
+from components.models.tags import Tag
 target_metadata = User.__table__.metadata
 
 # other values from the config, defined by the needs of env.py,

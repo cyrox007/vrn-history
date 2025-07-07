@@ -1,8 +1,7 @@
 import os
 
-from flask_login import UserMixin
 from sqlalchemy import JSON, Column, Integer, String
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, relationship
 from werkzeug.security import generate_password_hash, check_password_hash
 from werkzeug.utils import secure_filename
 
@@ -10,8 +9,8 @@ from setting import config
 
 from database import Base
 
-class User(UserMixin, Base):
-    __tablename__ = 'user'
+class User(Base):
+    __tablename__ = 'users'
 
     id = Column(Integer, primary_key=True)
     username = Column(String(50), nullable=False, unique=True)
@@ -21,29 +20,18 @@ class User(UserMixin, Base):
     # JSON-поле вместо отдельной таблицы Profile
     user_data = Column(JSON, default={
         "firstname": None,
+        "middlename": None,
         "surname": None,
-        "age": None,
-        "is_active": True,
+        "birthdate": None,
+        "is_monk": False,
+        "church_rank": None,
         "avatar": "/uploads/us_avatars/user_default.jpg"
     })
 
+    articles = relationship("Article")
+
     def __repr__(self):
         return f"<User {self.username}>"
-
-    @property
-    def is_active(self):
-        return self.user_data.get("is_active", False)
-
-    @property
-    def is_authenticated(self):
-        return True
-
-    @property
-    def is_anonymous(self):
-        return False
-
-    def get_id(self):
-        return str(self.id)
 
     def set_password(self, password):
         self.hash_password = generate_password_hash(password)
