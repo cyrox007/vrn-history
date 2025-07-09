@@ -44,6 +44,8 @@ body.admin-layout {
     padding: 20px;
     flex: 1;
     background: #fff;
+    display: flex;
+    flex-direction: column;
 }
 
 .admin-header {
@@ -55,8 +57,13 @@ body.admin-layout {
     border-bottom: 1px solid #ccc;
 }
 
+.admin-header h1 {
+    font-size: 1.125rem;
+}
+
 .user-panel {
     text-align: right;
+    font-size: 1rem;
 }
 
 .user-panel .logout-link {
@@ -69,4 +76,115 @@ body.admin-layout {
     background: #dff0d8;
     color: #3c763d;
     margin-bottom: 10px;
+}
+.article-list-header {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+.table {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 1rem 0;
+    font-family: sans-serif;
+}
+
+.table thead {
+    background-color: #f2f2f2;
+}
+
+.table th,
+.table td {
+    padding: 12px;
+    text-align: left;
+    border-bottom: 1px solid #ddd;
+    position: relative;
+}
+
+/* Для маленьких экранов */
+@media (max-width: 768px) {
+    .table {
+        display: block;
+        overflow-x: auto;
+        white-space: nowrap;
+    }
+
+    .table thead {
+        display: none;
+    }
+
+    .table tr {
+        display: flex;
+        flex-direction: column;
+        border: 1px solid #ccc;
+        margin-bottom: 1rem;
+        padding: 10px;
+    }
+
+    .table td {
+        display: flex;
+        justify-content: space-between;
+        padding: 8px 10px;
+        border: none;
+        border-bottom: 1px dashed #eee;
+    }
+
+    .table td:last-child {
+        border-bottom: none;
+    }
+
+    .table td::before {
+        content: attr(data-label);
+        font-weight: bold;
+        min-width: 100px;
+    }
+}
+
+/* Иконки действий */
+.actions a, .actions button {
+    /* margin-right: 8px; */
+    color: #333;
+    text-decoration: none;
+    background: none;
+    border: none;
+    cursor: pointer;
+}
+.actions button:hover i {
+    color: red;
+}
+.actions i {
+    font-size: 14px;
+}
+.text-danger {
+    color: red;
+}
+.btn {
+    padding: 10px 15px;
+    background: #3498db;
+    color: white;
+    text-decoration: none;
+    display: inline-block;
+    /* margin-bottom: 10px; */
+    border: none;
+    border-radius: 8px;
+    transition: background .15s ease-in-out;
+    cursor: pointer;
+}
+.btn:hover {
+    background: #2980b9;
+}
+input[type="text"], textarea {
+    width: 100%;
+    padding: 10px;
+    margin-bottom: 15px;
+}
+
+.article-editor {
+    display: flex;
+    flex-direction: column;
+}
+
+.article-editor-field {
+    display: flex;
+    flex-direction: column;
 }

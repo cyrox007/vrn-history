@@ -13,6 +13,7 @@ def login_required(view):
             return redirect(url_for('auth.login', next=url_for(request.endpoint)))
         
         kwargs['current_user'] = db_session.query(User).get(int(user_id))
+        
         return view(*args, **kwargs)
 
     return wrapped_view

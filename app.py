@@ -1,6 +1,7 @@
 from flask import Flask
-from components.models.user import User
 from setting import config
+from utils.tz_convertor import local_datetime
+
 
 
 def create_app() -> Flask:
@@ -13,6 +14,8 @@ def create_app() -> Flask:
     app.config.from_mapping(
         SECRET_KEY=config.SECRET_KEY
     )
+
+    app.jinja_env.filters['local_datetime'] = local_datetime
 
     articles_router.install(app)
     dashboard_router.install(app)

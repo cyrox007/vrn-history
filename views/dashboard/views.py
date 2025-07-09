@@ -29,7 +29,7 @@ class LoginPage(MethodView):
                 user = db_session.query(User).filter(
                     (User.username == login_input) | (User.email == login_input)
                 ).first()
-
+                
                 if user and user.check_password(password):
                     session['user_id'] = user.id
                     next_page = request.args.get('next') or url_for('admin.dashboard')

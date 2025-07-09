@@ -1,5 +1,6 @@
 import os
 from dotenv import load_dotenv
+from werkzeug.utils import secure_filename
 
 load_dotenv()
 
@@ -25,6 +26,13 @@ class Config:
     # Настройки аватаров
     FULL_AVATARS_PATH = os.path.join(BASE_DIR, 'static', 'uploads', 'us_avatars')
     AVATAR_DIR = 'uploads/us_avatars/'
+
+    UPLOAD_FOLDER = 'static/uploads/previews'  # или абсолютный путь
+    ALLOWED_EXTENSIONS = {'png', 'jpg', 'jpeg', 'gif'}
+
+    def allowed_file(filename):
+        return '.' in filename and \
+            filename.rsplit('.', 1)[1].lower() in ALLOWED_EXTENSIONS
 
 
 config = Config()

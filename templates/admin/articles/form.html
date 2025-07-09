@@ -1,0 +1,233 @@
+{% extends "admin/base.html" %}
+{% block title %}{{ 'Редактировать статью' if article else 'Новая статья' }}{% endblock %}
+{% block content %}
+<link href="https://cdn.jsdelivr.net/npm/quill@2.0.3/dist/quill.snow.css" rel="stylesheet" />
+<link href="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/css/select2.min.css" rel="stylesheet">
+<style>
+    .article-editor {
+        display: grid;
+        grid-template-columns: 2fr 1fr;
+        /* как было */
+        gap: 30px;
+        flex: 1;
+        overflow: hidden;
+        /* Отключаем внутренние скроллы */
+    }
+
+    .article-content {
+        grid-column: 1 / span 1;
+        display: flex;
+        flex-direction: column;
+        flex: 1;
+    }
+
+    #quill-editor {
+        flex-grow: 1;
+        min-height: 200px;
+    }
+
+    .article-sidebar {
+        grid-column: 2 / span 1;
+        background-color: #f9f9f9;
+        padding: 15px;
+        border-radius: 8px;
+    }
+
+    .submit-button-container {
+        grid-column: 1 / span 2;
+        /* Расширяется на обе колонки */
+        margin-top: 20px;
+        align-self: start;
+        /* Прижимаем к верхней части */
+        max-height: 50px;
+        /* Ограничиваем высоту */
+    }
+
+    label {
+        font-weight: bold;
+        margin-top: 10px;
+        display: block;
+    }
+
+    input[type="text"],
+    select,
+    textarea {
+        width: 100%;
+        padding: 8px;
+        margin-top: 5px;
+        box-sizing: border-box;
+    }
+
+    small {
+        color: #666;
+        font-size: 0.9em;
+        display: block;
+        margin-top: 4px;
+    }
+</style>
+
+<h2>{{ 'Редактировать статью' if article else 'Новая статья' }}</h2>
+
+{% for field, errors in form.errors.items() %}
+    <div class="alert alert-danger">
+        {{ form[field].label }}: {{ ', '.join(errors) }}
+    </div>
+{% endfor %}
+
+<form method="post" class="article-editor" enctype="multipart/form-data">
+    {{ form.csrf_token }}
+
+    <!-- Основная зона контента -->
+    <div class="article-content">
+        <label for="title">Заголовок</label>
+        {{ form.title(id="title") }}
+
+        <label for="content">Текст статьи</label>
+        <input type="hidden" name="content" id="content-input">
+        <div id="quill-editor">{{ form.content.data | safe if form.content.data is not none else '' }}</div>
+    </div>
+
+    <!-- Боковая панель -->
+    <div class="article-sidebar">
+        <label for="category-select">Категория</label>
+        <select id="category-select" name="category" style="width: 100%;">
+            <option value="">Без категории</option>
+            {% for category in categories %}
+            <option value="{{ category.id }}" {% if category==form.category.data %}selected{% endif %}>
+                {{ category.name }}
+            </option>
+            {% endfor %}
+        </select>
+        
+        <label for="slug">Слаг (URL)</label>
+        <input type="text" id="slug" name="slug" value="{{ form.slug.data if form.slug.data is not none else '' }}">
+        <small>Слаг должен быть уникальным.</small>
+        <label for="preview">Превью статьи</label>
+        <input type="file" id="preview" name="preview" accept="image/*">
+        <small>Изображение будет преобразовано в формат WebP для экономии места.</small>
+        <label for="tags">Теги</label>
+        <input type="text" id="tags" name="tags" value="{{ form.tags.data if form.tags.data is not none else '' }}">
+        <small>Введите теги через запятую (например: жизнеописание, канон, анафора).</small>
+    </div>
+
+    <!-- Кнопка сохранения -->
+    <div class="submit-button-container">
+        <button type="submit" class="btn btn-success">Сохранить</button>
+    </div>
+</form>
+<script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/quill@2.0.3/dist/quill.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/js/select2.min.js"></script>
+
+<script>
+    document.addEventListener("DOMContentLoaded", function () {
+        // Инициализируем Quill
+        const quill = new Quill('#quill-editor', {
+            theme: 'snow',
+            modules: {
+                toolbar: [
+                    ['bold', 'italic', 'underline', 'strike'],        // стили текста
+                    ['blockquote', 'code-block'],                     // цитаты и код
+
+                    [{ 'header': 1 }, { 'header': 2 }],              // заголовки H1 и H2
+                    [{ 'list': 'ordered' }, { 'list': 'bullet' }],     // списки
+                    [{ 'script': 'sub' }, { 'script': 'super' }],      // индексы
+                    [{ 'indent': '-1' }, { 'indent': '+1' }],          // отступы
+
+                    [{ 'size': ['small', false, 'large', 'huge'] }],  // размер шрифта
+                    [{ 'header': [1, 2, 3, 4, 5, 6, false] }],        // все заголовки
+
+                    [{ 'color': [] }, { 'background': [] }],          // цвет текста и фона
+                    [{ 'font': [] }],                                 // шрифты
+                    [{ 'align': [] }],                                // выравнивание
+
+                    ['clean'],                                        // очистка стилей
+                    ['link', 'image', 'video']                        // медиа
+                ]
+            }
+        });
+
+        const contentInput = document.getElementById('content-input');
+        if (contentInput.value) {
+            quill.root.innerHTML = contentInput.value;
+        }
+
+        document.querySelector('.article-editor').addEventListener('submit', function () {
+            contentInput.value = quill.root.innerHTML;
+        });
+
+        // Таблица транслитерации кириллица -> латиница
+        const ruToEnMap = {
+            'а': 'a', 'б': 'b', 'в': 'v', 'г': 'g', 'д': 'd',
+            'е': 'e', 'ё': 'e', 'ж': 'zh', 'з': 'z', 'и': 'i',
+            'й': 'y', 'к': 'k', 'л': 'l', 'м': 'm', 'н': 'n',
+            'о': 'o', 'п': 'p', 'р': 'r', 'с': 's', 'т': 't',
+            'у': 'u', 'ф': 'f', 'х': 'kh', 'ц': 'ts', 'ч': 'ch',
+            'ш': 'sh', 'щ': 'shch', 'ъ': '', 'ы': 'y', 'ь': '',
+            'э': 'e', 'ю': 'yu', 'я': 'ya'
+        };
+
+        function transliterate(text) {
+            return text.split('').map(char => {
+                const lower = char.toLowerCase();
+                return ruToEnMap[lower] || char;
+            }).join('');
+        }
+
+        document.getElementById('title').addEventListener('input', function () {
+            let title = this.value.trim();
+
+            // Шаги транслитерации и очистки
+            title = transliterate(title);
+            title = title.toLowerCase();
+            title = title.replace(/[\s\u00A0]+/g, '-');
+            title = title.replace(/[^a-z0-9\-]/g, '');
+            title = title.replace(/-+/g, '-');
+            title = title.replace(/^-+|-+$/g, '');
+
+            const slugInput = document.getElementById('slug');
+            slugInput.value = title || 'default-slug';
+
+            // 🚀 Вызываем проверку уникальности после автогенерации
+            checkSlug(slugInput.value);
+        });
+
+        // Проверка уникальности слага через AJAX
+        async function checkSlug(slug) {
+            if (!slug) return;
+            try {
+                const response = await fetch(`/dashboard/article/check-slug?slug=${encodeURIComponent(slug)}`);
+                const data = await response.json()
+                if (!data.unique) {
+                    // Сервер предлагает уникальный слаг
+                    const suggestedSlug = data.suggested_slug;
+                    const slugInput = document.getElementById('slug');
+
+                    // Запрашиваем подтверждение у пользователя
+                    const shouldAutoReplace = confirm(`Слаг "${slug}" уже используется.\nПредложить уникальный вариант "${suggestedSlug}"?`);
+
+                    if (shouldAutoReplace) {
+                        slugInput.value = suggestedSlug;
+                        await checkSlug(suggestedSlug); // Рекурсивно проверяем новый слаг
+                    }
+                } else {
+                    console.log("✅ Слаг уникален");
+                }
+            } catch (error) {
+
+            }
+        }
+
+        // Прослушиваем ручной ввод в поле slug
+        document.getElementById('slug').addEventListener('input', function () {
+            checkSlug(this.value);
+        });
+
+        // Инициализируем Select2
+        $('#category-select').select2({
+            placeholder: 'Выберите категорию',
+            allowClear: true
+        });
+    });
+</script>
+{% endblock %}

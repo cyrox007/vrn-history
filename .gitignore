@@ -13,5 +13,4 @@ dist/
 build/
 *.egg-info/
 
-db.py
 uploads/
