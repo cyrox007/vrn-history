@@ -36,10 +36,25 @@ body.admin-layout {
     text-decoration: none;
 }
 
-.admin-sidebar li a:hover {
-    background: #34495e;
+.admin-sidebar li {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
 }
 
+.admin-sidebar li:hover {
+    background: #34495e;
+}
+.admin-sidebar li .link-add {
+    border-radius: 8px; 
+    background: green; 
+    width: 40px; 
+    height: 40px; 
+    display:flex; 
+    justify-content: center; 
+    align-items: center;
+    margin-right: 10px;
+}
 .admin-content {
     padding: 20px;
     flex: 1;
