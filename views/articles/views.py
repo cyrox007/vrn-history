@@ -5,7 +5,6 @@ from flask import jsonify, render_template, session, redirect, url_for, request,
 from components.forms.article import ArticleForm
 from components.models.category import Category
 from components.models.tags import Tag
-from database import Base
 
 from components.decorators.db import get_session
 from components.decorators.auth import login_required
@@ -47,9 +46,11 @@ class ArticlesListDashboardView(MethodView):
         per_page = request.args.get('per_page', default=10, type=int)
         sort = request.args.get('sort', default='id')
         order = request.args.get('order', default='asc')
+        category_id = request.args.get('category_id', default=None)
         
-        articles, pages = Article.get_articles(
-            db_session=db_session, 
+        category_tree, current_category, breadcrumbs, articles, pages = Article.get_articles(
+            db_session=db_session,
+            category_id=category_id,
             page=page, 
             per_page=per_page,
             sort=sort,
@@ -59,8 +60,15 @@ class ArticlesListDashboardView(MethodView):
         return render_template(
             'admin/articles/list.html',
             current_user=current_user,
+            category_tree=category_tree,
+            current_category=current_category,
+            breadcrumbs=breadcrumbs,
             articles=articles,
-            pages=pages
+            pages=pages,
+            page=page,
+            per_page=per_page,
+            sort=sort,
+            order=order
         )
 
 class ArticleCreateDashboardView(MethodView):

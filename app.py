@@ -1,5 +1,6 @@
 from flask import Flask
 from setting import config
+from utils.logger import setup_logger
 from utils.tz_convertor import local_datetime
 
 
@@ -16,6 +17,7 @@ def create_app() -> Flask:
     )
 
     app.jinja_env.filters['local_datetime'] = local_datetime
+    setup_logger(app)
 
     articles_router.install(app)
     dashboard_router.install(app)

@@ -174,12 +174,13 @@ body.admin-layout {
     color: red;
 }
 .btn {
+    max-height: 35px;
     padding: 10px 15px;
     background: #3498db;
     color: white;
     text-decoration: none;
     display: inline-block;
-    /* margin-bottom: 10px; */
+    
     border: none;
     border-radius: 8px;
     transition: background .15s ease-in-out;
@@ -202,4 +203,32 @@ input[type="text"], textarea {
 .article-editor-field {
     display: flex;
     flex-direction: column;
+}
+.form-actions {
+    margin-top: 10px;
+    display: flex;
+    align-items: center;
+    gap: 5px;
+}
+
+.mt-3 {
+    margin-top: 1.15rem;
+}
+
+.form-group {
+    display: flex;
+    flex-direction: column;
+
+    label {
+        font-weight: 600;
+    }
+
+    input[type="text"],
+    select,
+    textarea {
+        width: 100%;
+        padding: 8px;
+        margin-top: 5px;
+        box-sizing: border-box;
+    }
 }

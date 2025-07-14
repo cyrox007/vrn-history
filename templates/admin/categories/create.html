@@ -1,0 +1,116 @@
+{% extends "admin/base.html" %}
+{% block title %}Создать категорию{% endblock %}
+
+{% block content %}
+<link href="https://cdn.jsdelivr.net/npm/quill@2.0.3/dist/quill.snow.css" rel="stylesheet" />
+<h2>Создать новую категорию</h2>
+
+<form method="post" class="form-category">
+    {{ form.csrf_token }}
+
+    <div class="form-group">
+        {{ form.name.label }}
+        {{ form.name(class="form-control") }}
+        {% if form.name.errors %}
+            <div class="invalid-feedback">
+                {% for error in form.name.errors %}
+                    {{ error }}
+                {% endfor %}
+            </div>
+        {% endif %}
+    </div>
+
+    <div class="form-group">
+        {{ form.slug.label }}
+        {{ form.slug(class="form-control") }}
+        {% if form.slug.errors %}
+            <div class="invalid-feedback">
+                {% for error in form.slug.errors %}
+                    {{ error }}
+                {% endfor %}
+            </div>
+        {% endif %}
+    </div>
+    <div class="form-group">
+        {{ form.parent_id.label }}
+        {{ form.parent_id(class="form-control") }}
+        {% if form.parent_id.errors %}
+            <div class="invalid-feedback">
+                {% for error in form.parent_id.errors %}
+                    {{ error }}
+                {% endfor %}
+            </div>
+        {% endif %}
+    </div>
+    <div class="form-group">
+        {{ form.description.label }}
+        <div id="quill-editor" style="min-height: 300px;">
+            {{ form.description.data | safe if form.description.data is not none else '' }}
+        </div>
+    </div>
+
+    <div class="form-actions">
+        {{ form.submit(class="btn btn-primary") }}
+        <a href="{{ url_for('admin.articles_list') }}" class="btn btn-secondary">Отмена</a>
+    </div>
+</form>
+
+<script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/quill@2.0.3/dist/quill.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/js/select2.min.js"></script>
+<script>
+    const quill = new Quill('#quill-editor', {
+        theme: 'snow',
+        modules: {
+            toolbar: [
+                ['bold', 'italic', 'underline', 'strike'],        // стили текста
+
+                [{ 'size': ['small', false, 'large', 'huge'] }],  // размер шрифта
+                [{ 'header': [1, 2, 3, 4, 5, 6, false] }],        // все заголовки
+
+                [{ 'color': [] }, { 'background': [] }],          // цвет текста и фона
+                [{ 'font': [] }],                                 // шрифты
+                [{ 'align': [] }],                                // выравнивание
+
+                ['clean'],                                        // очистка стилей
+            ]
+        }
+    });
+
+    // Таблица транслитерации кириллица -> латиница
+    const ruToEnMap = {
+        'а': 'a', 'б': 'b', 'в': 'v', 'г': 'g', 'д': 'd',
+        'е': 'e', 'ё': 'e', 'ж': 'zh', 'з': 'z', 'и': 'i',
+        'й': 'y', 'к': 'k', 'л': 'l', 'м': 'm', 'н': 'n',
+        'о': 'o', 'п': 'p', 'р': 'r', 'с': 's', 'т': 't',
+        'у': 'u', 'ф': 'f', 'х': 'kh', 'ц': 'ts', 'ч': 'ch',
+        'ш': 'sh', 'щ': 'shch', 'ъ': '', 'ы': 'y', 'ь': '',
+        'э': 'e', 'ю': 'yu', 'я': 'ya'
+    };
+
+    function transliterate(text) {
+        return text.split('').map(char => {
+            const lower = char.toLowerCase();
+            return ruToEnMap[lower] || char;
+        }).join('');
+    }
+
+    document.querySelector('input#name').addEventListener('input', function () {
+        let title = this.value.trim();
+
+        // Шаги транслитерации и очистки
+        title = transliterate(title);
+        title = title.toLowerCase();
+        title = title.replace(/[\s\u00A0]+/g, '-');
+        title = title.replace(/[^a-z0-9\-]/g, '');
+        title = title.replace(/-+/g, '-');
+        title = title.replace(/^-+|-+$/g, '');
+
+        const slugInput = document.getElementById('slug');
+        slugInput.value = title || 'default-slug';
+
+        // 🚀 Вызываем проверку уникальности после автогенерации
+        // checkSlug(slugInput.value);
+    });
+</script>
+{% endblock %}

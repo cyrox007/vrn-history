@@ -6,7 +6,7 @@ from sqlalchemy.orm import relationship, Session
 from database import Base
 
 from components.models.associations import article_tags
-#from components.models.category import Category
+from components.models.category import Category
 from components.models.tags import Tag
 
 from utils.slug import generate_slug
@@ -35,25 +35,74 @@ class Article(Base):
     def __repr__(self):
         return f"<Article {self.id}>"
     
+    @staticmethod
+    def _get_all_subcategory_ids(category):
+        """Получаем ID категории и всех её подкатегорий"""
+        ids = [category.id]
+        for child in category.children:
+            ids.extend(Article._get_all_subcategory_ids(child))
+        return ids
+
+    @staticmethod
+    def _build_breadcrumbs( db_session, category):
+        """Строим цепочку хлебных крошек"""
+        breadcrumbs = []
+        while category:
+            breadcrumbs.append({'id': category.id, 'name': category.name})
+            category = category.parent
+        return reversed(breadcrumbs)
+    
+    @staticmethod
+    def build_category_tree(categories, parent_id=None):
+        tree = []
+        for category in categories:
+            if category.parent_id == parent_id:
+                children = Article.build_category_tree(categories=categories, parent_id=category.id)
+                tree.append({
+                    'category': category,
+                    'children': children
+                })
+        return tree
+    
     @classmethod
-    def get_articles(cls, db_session: Session, page=1, per_page=10, sort='id', order='asc'):
+    def get_articles(cls, db_session: Session, category_id=None, page=1, per_page=10, sort='id', order='asc'):
         offset = (page - 1) * per_page
-        articles = db_session.query(cls)
+
+        # Инициализируем запрос
+        articles_query = db_session.query(cls)
+
+        # Получаем текущую категорию (если задана)
+        current_category = None
+        if category_id:
+            current_category = db_session.query(Category).get(category_id)
+
+        # Получаем все категории и строим дерево
+        categories = db_session.query(Category).all()
+        category_tree = cls.build_category_tree(categories=categories)
+
+        # Применяем фильтр по категории, если нужно
+        if current_category:
+            # Получаем ID текущей категории и всех её потомков
+            category_ids = cls._get_all_subcategory_ids(current_category)
+            articles_query = articles_query.filter(Article.category_id.in_(category_ids))
+
+        breadcrumbs = cls._build_breadcrumbs(db_session, current_category)
 
         # Простая сортировка
         if sort == 'id':
-            articles = articles.order_by(Article.id if order == 'asc' else Article.id.desc())
+            articles_query = articles_query.order_by(Article.id if order == 'asc' else Article.id.desc())
         elif sort == 'title':
-            articles = articles.order_by(Article.title if order == 'asc' else Article.title.desc())
+            articles_query = articles_query.order_by(Article.title if order == 'asc' else Article.title.desc())
         elif sort == 'created_at':
-            articles = articles.order_by(Article.created_at if order == 'asc' else Article.created_at.desc())
+            articles_query = articles_query.order_by(Article.created_at if order == 'asc' else Article.created_at.desc())
 
-        articles = articles.limit(per_page).offset(offset).all()
+        # Выполняем запрос и пагинацию
+        articles = articles_query.limit(per_page).offset(offset).all()
 
-        total = db_session.query(Article).count()
+        total = articles_query.count()
         pages = (total // per_page) + (1 if total % per_page > 0 else 0)
 
-        return articles, pages
+        return category_tree, current_category, breadcrumbs, articles, pages
     
     @classmethod
     def check_slug(cls, db_session: Session, slug):

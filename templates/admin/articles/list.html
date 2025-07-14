@@ -1,55 +1,62 @@
 {% extends "admin/base.html" %}
 {% block title %}Статьи{% endblock %}
+{% import 'admin/^elements/category_macros.html' as category_macro %}
+{% import 'admin/^elements/article_macros.html' as article_macro %}
 {% block content %}
-<header class="article-list-header">
-    <h2>Список статей</h2>
-    <a href="{{ url_for('admin.articles_create') }}" class="btn btn-primary">Добавить статью</a>
-</header>
-<!-- Таблица -->
-<table class="table">
-    <thead>
-        <tr>
-            <th>
-                <a href="{{ request.path }}?sort=id&order={{ 'desc' if request.args.get('sort') == 'id' and request.args.get('order') == 'asc' else 'asc' }}">
-                    ID {% if request.args.get('sort') == 'id' %}<i class="fas fa-sort-{{ 'up' if request.args.get('order') == 'desc' else 'down' }}"></i>{% endif %}
-                </a>
-            </th>
-            <th>
-                <a href="{{ request.path }}?sort=title&order={{ 'desc' if request.args.get('sort') == 'title' and request.args.get('order') == 'asc' else 'asc' }}">
-                    Заголовок {% if request.args.get('sort') == 'title' %}<i class="fas fa-sort-{{ 'up' if request.args.get('order') == 'desc' else 'down' }}"></i>{% endif %}
-                </a>
-            </th>
-            <th>Категория</th>
-            <th>
-                <a href="{{ request.path }}?sort=created_at&order={{ 'desc' if request.args.get('sort') == 'created_at' and request.args.get('order') == 'asc' else 'asc' }}">
-                    Дата {% if request.args.get('sort') == 'created_at' %}<i class="fas fa-sort-{{ 'up' if request.args.get('order') == 'desc' else 'down' }}"></i>{% endif %}
-                </a>
-            </th>
-            <th>Действия</th>
-        </tr>
-    </thead>
-    <tbody>
-        {% for article in articles %}
-        <tr>
-            <td data-label="ID">{{ article.id }}</td>
-            <td data-label="Заголовок">{{ article.title }}</td>
-            <td data-label="Категория">{{ article.category.name if article.category else '—' }}</td>
-            <td data-label="Дата">{{ article.created_at | local_datetime }}</td>
-            <td data-label="Действия" class="actions">
-                <div class="" style="display: flex; gap: 10px">
-                    <a href="{{ url_for('admin.articles_edit', article_id=article.id) }}" title="Редактировать">
-                        <i class="fas fa-edit"></i>
-                    </a>
-                    |
-                    <form action="{{ url_for('admin.articles_delete', article_id=article.id) }}" method="POST">
-                        <button type="submit" title="Удалить" onclick="return confirm('Вы уверены?')">
-                            <i class="fas fa-trash text-danger"></i>
-                        </button>
-                    </form>
-                </div>
-            </td>
-        </tr>
-        {% endfor %}
-    </tbody>
-</table>
+<style>
+    .file-manager-layout {
+    display: grid;
+    grid-template-columns: 250px 1fr;
+    gap: 20px;
+    padding: 20px;
+}
+
+.sidebar {
+    border-right: 1px solid #ddd;
+    padding-right: 15px;
+    height: calc(100vh - 60px); /* Фиксируем высоту */
+    overflow-y: auto; /* Возможность прокрутки */
+}
+
+.main-content {
+    padding-left: 15px;
+}
+
+/* Для мобильных устройств */
+@media (max-width: 768px) {
+    .file-manager-layout {
+        grid-template-columns: 1fr;
+    }
+
+    .sidebar {
+        height: auto;
+        overflow-y: visible;
+    }
+}
+</style>
+
+<!-- Контейнер с деревом и списком -->
+<div class="file-manager-layout">
+    <!-- Дерево категорий -->
+    <div class="sidebar">
+        <h4>Категории</h4>
+        {{ category_macro.render_category_tree(category_tree, current_category) }}
+        <a href="{{ url_for('admin.categories_create') }}" class="btn btn-sm btn-primary mt-3">
+            <i class="fa-solid fa-folder-plus"></i> Новая категория
+        </a>
+    </div>
+
+    <!-- Таблица статей -->
+    <div class="main-content">
+        {{ article_macro.render_article_list(
+            articles=articles,
+            pages=pages,
+            page=page,
+            per_page=per_page,
+            sort=sort,
+            order=order,
+            category_id=category_id
+        ) }}
+    </div>
+</div>
 {% endblock %}

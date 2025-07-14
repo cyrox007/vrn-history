@@ -1,0 +1,43 @@
+{% macro render_article_list(articles, pages, page, per_page, sort, order, category_id) %}
+<table class="table table-hover">
+    <thead>
+        <tr>
+            <th>ID</th>
+            <th>Заголовок</th>
+            <th>Дата</th>
+            <th>Действия</th>
+        </tr>
+    </thead>
+    <tbody>
+        {% for article in articles %}
+        <tr>
+            <td>{{ article.id }}</td>
+            <td>{{ article.title }}</td>
+            <td>{{ article.created_at | local_datetime }}</td>
+            <td>
+                <a href="{{ url_for('admin.articles_edit', article_id=article.id) }}" title="Редактировать">
+                    <i class="fas fa-edit"></i>
+                </a>
+                |
+                <form action="{{ url_for('admin.articles_delete', article_id=article.id) }}" method="POST"
+                    style="display: inline;">
+                    <button type="submit" onclick="return confirm('Вы уверены?')" title="Удалить">
+                        <i class="fas fa-trash text-danger"></i>
+                    </button>
+                </form>
+            </td>
+        </tr>
+        {% endfor %}
+    </tbody>
+</table>
+
+<!-- Пагинация -->
+<div class="pagination">
+    {% for p in range(1, pages + 1) %}
+    <a href="?page={{ p }}&per_page={{ per_page }}&sort={{ sort }}&order={{ order }}{% if category_id %}&category_id={{ category_id }}{% endif %}"
+        class="{% if p == page %}active{% endif %}">
+        {{ p }}
+    </a>
+    {% endfor %}
+</div>
+{% endmacro %}
