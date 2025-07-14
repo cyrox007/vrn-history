@@ -11,6 +11,19 @@ from components.decorators.auth import login_required
 from components.models.article import Article
 from utils.image_processor import save_preview_image
 
+def generate_unique_slug(db_session, base_slug, counter=1):
+    """
+    Генерирует уникальный слаг, добавляя суффиксы (-1, -2 и т.д.), если основной слаг занят.
+    """
+    original_slug = base_slug
+
+    while True:
+        if not Article.check_slug(db_session=db_session, slug=base_slug):
+            return base_slug
+
+        # Если занят — увеличиваем счётчик
+        base_slug = f"{original_slug}-{counter}"
+        counter += 1
 
 class MainPage(MethodView):
     def get(self):
@@ -99,8 +112,9 @@ class ArticleCreateDashboardView(MethodView):
             preview_url = None
             # Обработка превью
             if form.preview.data:
+                print(form.preview.data)
                 preview_url = save_preview_image(form.preview.data)
-
+                print(preview_url)
             try:
                 Article.create_with_tags_and_preview(
                     db_session=db_session,
@@ -122,22 +136,93 @@ class ArticleCreateDashboardView(MethodView):
 
         print("❌ Ошибки формы:", form.errors)
         return render_template('admin/articles/form.html', current_user=current_user, form=form)
+
+
+class ArticleEditDashboardView(MethodView):
+    @login_required
+    @get_session
+    def get(self, current_user, db_session, article_id):
+        article = db_session.query(Article).get(article_id)
+        if not article:
+            flash("Статья не найдена", "error")
+            return redirect(url_for('admin.articles_list'))
+
+        form = ArticleForm(obj=article)
+
+        # Заполняем поля выбора
+        categories = db_session.query(Category).all()
+        tags = db_session.query(Tag).all()
+
+        form.category.choices = [('', 'Без категории')] + [(c.id, c.name) for c in categories]
+        form.tags.choices = [(t.id, t.name) for t in tags]
+
+        return render_template(
+            'admin/articles/form.html',
+            current_user=current_user,
+            form=form,
+            article=article
+        )
+
+    @login_required
+    @get_session
+    def post(self, current_user, db_session, article_id):
+        article = db_session.query(Article).get(article_id)
+        if not article:
+            flash("Статья не найдена", "error")
+            return redirect(url_for('admin.articles_list'))
+
+        form = ArticleForm()
+
+        # Обновляем choices
+        categories = db_session.query(Category).all()
+        tags = db_session.query(Tag).all()
+
+        form.category.choices = [('', 'Без категории')] + [(c.id, c.name) for c in categories]
+        form.tags.choices = [(t.id, t.name) for t in tags]
+
+        if form.validate_on_submit():
+            # Ручное обновление полей
+            article.title = form.title.data
+            article.content = form.content.data
+            article.slug = form.slug.data
+            article.category_id = form.category.data or None  # поддержка "Без категории"
+
+            # Обработка превью
+            if form.preview.data:
+                preview_url = save_preview_image(form.preview.data)
+                print(preview_url)
+                article.preview_image = preview_url
+
+            try:
+                db_session.commit()
+                flash("Статья успешно обновлена", "success")
+                return redirect(url_for('admin.articles_list'))
+            except Exception as e:
+                db_session.rollback()
+                flash(f"Ошибка при обновлении статьи: {str(e)}", "error")
+                print("❌ Ошибка:", str(e))
+
+        print("❌ Ошибки формы:", form.errors)
+        return render_template(
+            'admin/articles/form.html',
+            current_user=current_user,
+            form=form,
+            article=article
+        )
     
+class ArticleDeleteDashboardView(MethodView):
+    @get_session
+    def post(self, db_session, article_id):
+        article = db_session.query(Article).get(article_id)
+        if not article:
+            flash("Статья не найдена")
+            return redirect(url_for('admin.articles_list'))
+        
+        db_session.delete(article)
+        db_session.commit()
 
-def generate_unique_slug(db_session, base_slug, counter=1):
-    """
-    Генерирует уникальный слаг, добавляя суффиксы (-1, -2 и т.д.), если основной слаг занят.
-    """
-    original_slug = base_slug
-
-    while True:
-        if not Article.check_slug(db_session=db_session, slug=base_slug):
-            return base_slug
-
-        # Если занят — увеличиваем счётчик
-        base_slug = f"{original_slug}-{counter}"
-        counter += 1  
-
+        return redirect(url_for('admin.articles_list'))
+    
 class ArticleCheckSlugDashboardView(MethodView):
     @login_required
     @get_session
@@ -153,46 +238,3 @@ class ArticleCheckSlugDashboardView(MethodView):
             'unique': False,
             'suggested_slug': suggested_slug
         })
-
-
-class ArticleEditDashboardView(MethodView):
-    @login_required
-    @get_session
-    def get(self, current_user, db_session, article_id):
-        article = db_session.query(Article).get(article_id)
-        form = ArticleForm(obj=article)
-        form.category.choices = [(c.id, c.name) for c in db_session.query(Category).all()]
-        form.tags.choices = [(t.id, t.name) for t in db_session.query(Tag).all()]
-        return render_template('admin/articles/form.html', current_user=current_user, form=form, article=article)
-
-    @login_required
-    @get_session
-    def post(self, current_user, db_session, article_id):
-        article = db_session.query(Article).get(article_id)
-        form = ArticleForm()
-
-        form.category.choices = [(c.id, c.name) for c in db_session.query(Category).all()]
-        form.tags.choices = [(t.id, t.name) for t in db_session.query(Tag).all()]
-
-        if form.validate_on_submit():
-            form.populate_obj(article)
-            selected_tags = db_session.query(Tag).filter(Tag.id.in_(form.tags.data)).all()
-            article.tags = selected_tags
-
-            db_session.commit()
-            return redirect(url_for('admin.articles_list'))
-
-        return render_template('admin/articles/form.html', current_user=current_user, form=form, article=article)
-    
-class ArticleDeleteDashboardView(MethodView):
-    @get_session
-    def post(self, db_session, article_id):
-        article = db_session.query(Article).get(article_id)
-        if not article:
-            flash("Статья не найдена")
-            return redirect(url_for('admin.articles_list'))
-        
-        db_session.delete(article)
-        db_session.commit()
-
-        return redirect(url_for('admin.articles_list'))

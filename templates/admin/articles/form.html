@@ -107,7 +107,7 @@
             <label for="preview">Превью статьи</label>
             <input type="file" id="preview" name="preview" accept="image/*">
             <small>Изображение будет преобразовано в формат WebP для экономии места.</small>
-            {% if form.preview.data is not none %}<img src="{{form.preview.data}}" alt="" srcset="">{% endif %}
+            {% if article and article.preview_image is not none %}<img width="300" height="300" src="{{ '/static/uploads/previews/' + article.preview_image }}" alt="" srcset="">{% endif %}
         </div>
         <div class="">
             <label for="tags">Теги</label>

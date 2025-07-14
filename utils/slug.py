@@ -1,5 +1,6 @@
 import re
 
+
 def generate_slug(name: str) -> str:
     # Таблица транслитерации кириллица → латиница
     ru_to_en_map = {
