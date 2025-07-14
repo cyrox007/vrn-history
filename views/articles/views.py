@@ -159,6 +159,7 @@ class ArticleEditDashboardView(MethodView):
         return render_template(
             'admin/articles/form.html',
             current_user=current_user,
+            categories=categories,
             form=form,
             article=article
         )
@@ -206,6 +207,7 @@ class ArticleEditDashboardView(MethodView):
         return render_template(
             'admin/articles/form.html',
             current_user=current_user,
+            categories=categories,
             form=form,
             article=article
         )
