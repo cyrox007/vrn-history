@@ -16,4 +16,4 @@ class MainPage(MethodView):
             sort='created_at',
             order='desc'
         )
-        return render_template('home/index.html', articles=latest_articles)
+        return render_template('public/home/index.html', articles=latest_articles)

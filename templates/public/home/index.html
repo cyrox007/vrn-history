@@ -1,5 +1,5 @@
-{% extends "^core/base.html" %}
-{% import '^elements/post/index.html' as post_macro %}
+{% extends "public/^core/base.html" %}
+{% import 'public/^elements/post/index.html' as post_macro %}
 
 {% set title = 'Главная' %}
 {% set h1_title = "Научные исследования истории Русской Православной Церкви" %}
@@ -40,7 +40,11 @@
 																			{% endfor %}
 							</div>
 							<p>{{ article.description }}</p>
-							<a href="/article/{{ article.slug }}" class="btn-read">Читать далее</a>
+							{% if article.category %}
+								<a href="/article/{{ article.category.slug }}/{{ article.slug }}" class="btn-read">Читать далее</a>
+							{% else %}
+								<a href="/article/{{ article.slug }}" class="btn-read">Читать далее</a>
+							{% endif %}
 						</div>
 					</article>
 				{% endfor %}
