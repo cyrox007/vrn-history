@@ -6,10 +6,12 @@ from utils.tz_convertor import local_datetime
 
 
 def create_app() -> Flask:
-    from views.articles import router as articles_router
-    from views.dashboard import router as dashboard_router
-    from views.user import router as user_router
-    from views.categories import router as categories_router
+    from views.public.home import router as public_home
+
+    from views.dashboard.home import router as dashboard_home
+    from views.dashboard.user import router as dashboard_user
+    from views.dashboard.articles import router as dashboard_articles
+    from views.dashboard.categories import router as dashboard_categories
     
     app = Flask(__name__, static_folder='static')
     app.config.from_mapping(
@@ -19,9 +21,11 @@ def create_app() -> Flask:
     app.jinja_env.filters['local_datetime'] = local_datetime
     setup_logger(app)
 
-    articles_router.install(app)
-    dashboard_router.install(app)
-    user_router.install(app)
-    categories_router.install(app)
+    public_home.install(app)
+
+    dashboard_home.install(app)
+    dashboard_user.install(app)
+    dashboard_articles.install(app)
+    dashboard_categories.install(app)
 
     return app

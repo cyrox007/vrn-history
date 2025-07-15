@@ -1,8 +1,10 @@
 import os
 from dotenv import load_dotenv
-from werkzeug.utils import secure_filename
 
 load_dotenv()
+
+import os
+from functools import lru_cache
 
 class Config:
     # Секретный ключ
@@ -22,17 +24,25 @@ class Config:
         driver = "postgresql+asyncpg" if async_mode else "postgresql"
         return f"{driver}://{self.DB_USER}:{self.DB_PASSWORD}@{self.DB_HOST}:{self.DB_PORT}/{self.DB_NAME}"
 
-
-    # Настройки аватаров
-    FULL_AVATARS_PATH = os.path.join(BASE_DIR, 'static', 'uploads', 'us_avatars')
-    AVATAR_DIR = 'uploads/us_avatars/'
-
-    UPLOAD_FOLDER = 'static/uploads/previews'  # или абсолютный путь
+    # Настройки загрузки файлов
+    UPLOAD_FOLDER = os.getenv("UPLOAD_FOLDER", os.path.join(BASE_DIR, 'static', 'uploads', 'previews'))
     ALLOWED_EXTENSIONS = {'png', 'jpg', 'jpeg', 'gif'}
 
-    def allowed_file(filename):
+    @classmethod
+    def allowed_file(cls, filename: str) -> bool:
         return '.' in filename and \
-            filename.rsplit('.', 1)[1].lower() in ALLOWED_EXTENSIONS
+            filename.rsplit('.', 1)[1].lower() in cls.ALLOWED_EXTENSIONS
+
+    # Папки для хранения медиа
+    AVATARS_FOLDER = os.getenv("AVATARS_FOLDER", os.path.join(BASE_DIR, 'static', 'uploads', 'us_avatars'))
+    AVATARS_URL = '/static/uploads/us_avatars/'
+
+    # Режим отладки
+    DEBUG = os.getenv("DEBUG", "False").lower() in ("true", "1", "on")
+
+    # Настройки логирования
+    LOG_LEVEL = os.getenv("LOG_LEVEL", "INFO")
+    LOG_FILE = os.getenv("LOG_FILE", os.path.join(BASE_DIR, "logs", "app.log"))
 
 
 config = Config()

@@ -1,13 +1,8 @@
 from flask import Flask
-from views.articles import views
+from views.dashboard.articles import views
 
 
 def install(app: Flask):
-    app.add_url_rule(
-        '/',
-        view_func=views.MainPage.as_view('index')
-    )
-
     app.add_url_rule(
         '/dashboard/articles',
         view_func=views.ArticlesListDashboardView.as_view('admin.articles_list')

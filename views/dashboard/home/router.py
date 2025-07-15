@@ -1,5 +1,5 @@
 from flask import Flask
-from views.dashboard import views
+from views.dashboard.home import views
 
 def install(app: Flask): 
     app.add_url_rule(
