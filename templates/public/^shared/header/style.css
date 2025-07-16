@@ -1,19 +1,25 @@
-@charset "UTF-8";
 /* === Header === */
 header {
-  background: url("https://azbyka.ru/otechnik/assets/build/html/27929/binary16.jpeg") no-repeat center/cover;
-  height: 300px;
-  position: sticky;
+  position: relative;
   top: 0;
+  left: 0;
+  right: 0;
+  height: 58px;
+  padding: 20px 40px;
+  background: url("https://azbyka.ru/otechnik/assets/build/html/27929/binary16.jpeg") no-repeat center/cover;
+  color: white;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 20px 40px;
-  color: white;
   transition: all 0.5s ease-in-out;
-  z-index: 1000;
+  /* z-index: 1000; */
 }
-
+@media (max-width: 768px) {
+  header {
+    height: 200px;
+    padding: 15px 20px;
+  }
+}
 header::after {
   content: "";
   position: absolute;
@@ -24,82 +30,26 @@ header::after {
   background-color: rgba(0, 0, 0, 0.5);
   z-index: 0;
 }
-
-.logo {
+header nav,
+header .sitename {
   position: relative;
   z-index: 1;
+}
+header .sitename {
   font-size: 28px;
   font-weight: bold;
   transition: font-size 0.3s ease;
 }
-
-nav {
-  position: relative;
-  z-index: 1;
+header .top-nav {
   display: flex;
   gap: 20px;
 }
-
-nav a,
-.login-btn {
-  color: white;
+header .top-nav--item a {
   text-decoration: none;
-  font-weight: bold;
-  transition: font-size 0.3s ease, color 0.3s ease;
-}
-
-.login-btn {
-  background-color: gold;
-  color: black;
-  border: none;
-  padding: 10px 16px;
-  cursor: pointer;
-  font-weight: bold;
-  border-radius: 4px;
-}
-
-/* === Header при скролле === */
-header.scrolled {
-  background-color: #1a1a1a;
-  /* Темный однотонный фон */
-  background-image: none;
-  /* Отключаем изображение */
-  height: 50px;
-  padding: 10px 40px;
-  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.2);
-}
-
-header.scrolled::after {
-  display: none;
-  /* Убираем затемнение */
-}
-
-header.scrolled .logo {
-  font-size: 20px;
-}
-
-header.scrolled nav a,
-header.scrolled .login-btn {
   color: white;
 }
-
 @media (max-width: 768px) {
-  header {
-    height: 200px;
-    padding: 15px 20px;
-  }
-  header.scrolled {
-    height: 45px;
-    padding: 10px 20px;
-  }
-  header.scrolled .logo {
-    font-size: 18px;
-  }
-  nav {
+  header .top-nav {
     gap: 15px;
-  }
-  .login-btn {
-    padding: 8px 12px;
-    font-size: 14px;
   }
 }

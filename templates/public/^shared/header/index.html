@@ -1,21 +1,15 @@
 <!-- Header -->
-<header>
-    <div class="logo">Церковь в Истории</div>
-    <nav>
-        <a href="#">Главная</a>
-        <a href="#articles">Статьи</a>
-        <a href="#category">Категории</a>
+<header class="header">
+    <div class="sitename">Церковная генеалогия</div>
+    <nav class="top-nav">
+		<div class="top-nav--item">
+			<a href="#">Главная</a>
+		</div>
+		<div class="top-nav--item">
+			<a href="#articles">Статьи</a>
+		</div>
+		<div class="top-nav--item">
+			<a href="#category">Категории</a>
+		</div>
     </nav>
 </header>
-
-<script>
-  const header = document.querySelector("header");
-
-  window.addEventListener("scroll", () => {
-    if (window.scrollY > 50) {
-      header.classList.add("scrolled");
-    } else {
-      header.classList.remove("scrolled");
-    }
-  });
-</script>
