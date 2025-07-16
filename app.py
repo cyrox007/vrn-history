@@ -1,7 +1,7 @@
 from flask import Flask
 from setting import config
 from utils.logger import setup_logger
-from utils.tz_convertor import local_datetime
+from utils.date_convertor import local_datetime, format_datetime_ru
 
 
 
@@ -19,6 +19,7 @@ def create_app() -> Flask:
     )
 
     app.jinja_env.filters['local_datetime'] = local_datetime
+    app.jinja_env.filters['strftime_ru'] = format_datetime_ru
     setup_logger(app)
 
     public_home.install(app)

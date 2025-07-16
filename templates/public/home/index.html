@@ -35,7 +35,7 @@
 						<div class="article-card-body">
 							<h3 id="article-{{ loop.index }}-title">{{ article.title }}</h3>
 							<div class="article-meta" aria-label="Информация о статье">
-								{{ article.date }} • {{ article.category }} • {% for tag in article.tags %}
+								{{ article.created_at|strftime_ru("%d %B %Y") }} • {{ article.category }} • {% for tag in article.tags %}
 																				{{ tag.name }}{% if not loop.last %}, {% endif %}
 																			{% endfor %}
 							</div>
