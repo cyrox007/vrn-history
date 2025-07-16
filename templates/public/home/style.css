@@ -55,6 +55,9 @@
 .article-card-body {
   padding: 15px;
 }
+.article-card-body .btn-read {
+  color: rgb(68, 68, 68);
+}
 
 .article-card-body h3 {
   margin-top: 0;

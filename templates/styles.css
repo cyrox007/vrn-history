@@ -1,6 +1,10 @@
 {% include 'public/^core/style.css' %}
-{% include 'public/^elements/post/style.css' %}
 {% include 'public/^shared/header/style.css' %}
 {% include 'public/^shared/footer/style.css' %}
+
+{% include 'public/^macros/article/style.css' %}
+
+{% include 'public/articles/style.css' %}
+
 {% include 'auth/style.css' %}
 {% include 'public/home/style.css' %}

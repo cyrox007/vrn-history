@@ -1,0 +1,24 @@
+{% extends "public/base.html" %}
+{% import 'public/macros/article_card.html' as article_macro %}
+
+{% block content %}
+<section class="articles-grid">
+	{% if articles|length > 0 %}
+		{% for article in articles %}
+			{{ article_macro.render_article_card(article) }}
+		{% endfor %}
+	{% else %}
+		<p>Статей пока нет.</p>
+	{% endif %}
+</section>
+
+<!-- Пагинация -->
+{% if pages > 1 %}
+	<div class="pagination">
+		{% for p in range(1, pages+1) %}
+			<a href="?page={{ p }}" class="{% if p == page %}active{% endif %}">{{ p }}</a>
+		{% endfor %}
+	</div>
+{% endif %}
+
+{% endblock %}

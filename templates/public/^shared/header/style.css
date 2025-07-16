@@ -1,5 +1,5 @@
 /* === Header === */
-header {
+.header {
   position: relative;
   top: 0;
   left: 0;
@@ -15,12 +15,12 @@ header {
   /* z-index: 1000; */
 }
 @media (max-width: 768px) {
-  header {
+  .header {
     height: 200px;
     padding: 15px 20px;
   }
 }
-header::after {
+.header::after {
   content: "";
   position: absolute;
   top: 0;
@@ -30,26 +30,26 @@ header::after {
   background-color: rgba(0, 0, 0, 0.5);
   z-index: 0;
 }
-header nav,
-header .sitename {
+.header nav,
+.header .sitename {
   position: relative;
   z-index: 1;
 }
-header .sitename {
+.header .sitename {
   font-size: 28px;
   font-weight: bold;
   transition: font-size 0.3s ease;
 }
-header .top-nav {
+.header .top-nav {
   display: flex;
   gap: 20px;
 }
-header .top-nav--item a {
+.header .top-nav--item a {
   text-decoration: none;
   color: white;
 }
 @media (max-width: 768px) {
-  header .top-nav {
+  .header .top-nav {
     gap: 15px;
   }
 }

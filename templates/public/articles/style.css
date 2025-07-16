@@ -1,0 +1,87 @@
+@charset "UTF-8";
+/* === Article === */
+.article {
+  min-height: calc(100vh - 120px);
+  max-width: 800px;
+  margin: 0 auto;
+  padding: 20px;
+  line-height: 1.6;
+  font-size: 1rem;
+}
+
+.article {
+  max-width: 800px;
+  margin: 0 auto;
+  padding: 20px;
+  background-color: #f9f9f9; /* Светлый фон */
+  border-radius: 8px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1); /* Тень вокруг блока */
+}
+
+/* === Breadcrumbs === */
+.breadcrumbs {
+  margin-bottom: 1em;
+  font-size: 0.9em;
+}
+
+.breadcrumbs__item {
+  display: inline;
+}
+
+.breadcrumbs__link {
+  color: #007bff;
+  text-decoration: none;
+}
+
+.breadcrumbs__link:hover {
+  text-decoration: underline;
+}
+
+.breadcrumbs__current {
+  color: #333;
+  font-weight: bold;
+}
+
+/* === Article Header === */
+.article__header {
+  margin-bottom: 20px;
+}
+
+.article__title {
+  font-size: 2rem;
+  margin-bottom: 1rem;
+  line-height: 1.2;
+}
+
+.article__meta {
+  font-size: 0.9em;
+  color: #666;
+}
+
+/* === Article Image === */
+.article__image-wrapper {
+  margin: 1rem 0;
+}
+
+.article__image {
+  max-width: 100%;
+  height: auto;
+  border-radius: 8px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+}
+
+/* === Article Content === */
+.article__content {
+  margin-bottom: 2rem;
+}
+
+.article__content p {
+  margin-bottom: 1em;
+}
+
+.article__content h2,
+.article__content h3,
+.article__content h4 {
+  margin-top: 1.5em;
+  margin-bottom: 0.5em;
+}

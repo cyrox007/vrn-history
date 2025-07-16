@@ -5,22 +5,44 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 
-    <meta property="og:title" content="{{ title }} | Церковь в Истории">
-    <meta property="og:description" content="Научные исследования истории Русской Православной Церкви">
-    <meta property="og:type" content="website">
-    <meta property="og:url" content="https://example.com"> 
-    <meta name="twitter:card" content="summary_large_image">
+    {% block meta %}
+		<meta name="description" content='Именной указатель храмов и персоналий, упоминаемых в "Воронежских епархиальных ведомостях"'/>
+		<meta property="og:title" content="Статьи о церковной генеалогии"/>
+		<meta property="og:description" content='Именной указатель храмов и персоналий, упоминаемых в "Воронежских епархиальных ведомостях"'/>
+		<meta property="og:type" content="website"/>
+		<meta property="og:url" content="{{ request.url }}"/>
+		<meta property="og:site_name" content="genealogiya-i-cerkov.ru"/>
+		<meta name="twitter:card" content="summary_large_image"/>
 
+		<!-- Open Graph Image -->
+		<meta property="og:image" content="https://genealogiya-i-cerkov.ru/static/images/cover.jpg "/>
+		<meta name="twitter:image" content="https://genealogiya-i-cerkov.ru/static/images/cover.jpg "/>
+    {% endblock %}
+
+	{% block microschema %}
     <script type="application/ld+json">
-    {
-    "@context": "https://schema.org", 
-    "@type": "WebSite",
-    "name": "Церковь в Истории",
-    "url": "https://example.com" 
-    }
-    </script>
+	{
+	"@context": "https://schema.org ",
+	"@type": "WebSite",
+	"name": "Церковная генеалогия",
+	"alternateName": "genealogiya-i-cerkov.ru",
+	"url": "https://genealogiya-i-cerkov.ru ",
+	"description": "Именной указатель храмов и персоналий из «Воронежских епархиальных ведомостей»",
+	"publisher": {
+		"name": "Церковная генеалогия",
+		"logo": {
+		"url": "https://genealogiya-i-cerkov.ru/static/images/logo.png "
+		}
+	},
+	"sameAs": [
+		"https://facebook.com/example ",
+		"https://vk.com/example "
+	]
+	}
+	</script>
+	{% endblock %}
 
-    <title>{{ title }} | Церковь в истории</title>
+    <title>{{ title }} | Церковная генеалогия</title>
     <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;700&display=swap" rel="stylesheet">
     <style>
         {% include 'styles.css' %}

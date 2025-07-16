@@ -1,0 +1,36 @@
+{% macro render_article_card(article) %}
+<div class="article-card">
+	{% if article.preview_image %}
+		<img src="{{ article.preview_image }}" alt="{{ article.title }}" class="card-image">
+	{% endif %}
+
+	{% if article.category %}
+		<div class="card-category">
+			<a href="{{ url_for('public.articles_by_category', category_slug=article.category.slug) }}">
+				{{ article.category.name }}
+			</a>
+		</div>
+	{% endif %}
+
+	<h3 class="card-title">
+		{% if article.category %}
+			<a href="/{{ article.category.slug }}/{{ article.slug }}">{{ article.title }}</a>
+		{% else %}
+			<a href="{{ url_for('public.article_detail', slug=article.slug) }}">{{ article.title }}</a>
+		{% endif %}
+	</h3>
+
+	<p class="card-description">{{ article.description|default("Без описания") }}</p>
+
+	<div class="card-footer">
+		<span>{{ article.created_at.strftime('%d.%m.%Y') }}</span>
+		{% if article.tags %}
+		<span class="tags">
+			{% for tag in article.tags %}
+				<span class="tag">#{{ tag.name }}</span>
+			{% endfor %}
+		</span>
+		{% endif %}
+	</div>
+</div>
+{% endmacro %}
