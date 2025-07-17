@@ -48,7 +48,7 @@ class Article(Base):
         """Строим цепочку хлебных крошек"""
         breadcrumbs = []
         while category:
-            breadcrumbs.append({'id': category.id, 'name': category.name})
+            breadcrumbs.append({'id': category.id, 'name': category.name, 'slug': category.slug})
             category = category.parent
         return reversed(breadcrumbs)
     
