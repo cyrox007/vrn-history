@@ -1,4 +1,5 @@
 {% extends "public/^core/base.html" %}
+{% import 'public/^macros/article/index.html' as article_macro %}
 
 {% set title = 'Главная' %}
 {% set h1_title = 'Именной указатель храмов и персоналий, упоминаемых в "Воронежских епархиальных ведомостях"' %}
@@ -18,28 +19,40 @@
 		{% if articles|length > 0 %}
 			<div class="articles-grid">
 				{% for article in articles %}
-					<article class="article-card" aria-labelledby="article-{{ loop.index }}-title">
-						<!-- <img src="/static/uploads/previews/{{ article.preview_image }}" alt="{{ article.title }}"> -->
+					{{ article_macro.render_article_card(article) }}
+					<!-- <article class="article-card" aria-labelledby="article-{{ loop.index }}-title">
 						{% if article.preview_image %}
 							<img src="{{ url_for('static', filename='uploads/previews/' ~ article.preview_image) }}" alt="Обложка: {{ article.title }}">
 						{% endif %}
 						<div class="article-card-body">
 							<h3 id="article-{{ loop.index }}-title">{{ article.title }}</h3>
 							<div class="article-meta" aria-label="Информация о статье">
-								{{ article.created_at|strftime_ru("%d %B %Y") }} • {% if article.category is not none %}{{ article.category }} {% endif %} • {% for tag in article.tags %}
-																				{{ tag.name }}{% if not loop.last %}, {% endif %}
-																			{% endfor %}
+								<span class="meta-item meta-date">
+									{{ article.created_at|strftime_ru("%d %B %Y") }}
+								</span>
+							
+								{% if article.category is not none %}
+								<span class="meta-item meta-category">
+									{{ article.category.name }}
+								</span>
+								{% endif %}
+							
+								{% if article.tags %}
+								<div class="meta-tags">
+									{% for tag in article.tags %}
+										<span class="meta-tag">#{{ tag.name }}</span>
+									{% endfor %}
+								</div>
+								{% endif %}
 							</div>
 							<p>{{ article.description }}</p>
 							{% if article.category %}
-								<!-- <a href="/article/{{ article.category.slug }}/{{ article.slug }}" class="btn-read">Читать далее</a> -->
 								<a href="{{ url_for('public.article_detail_with_category', article_slug=article.slug, category_slug=article.category.slug) }}" class="btn-read">Читать далее</a>
 							{% else %}
 								<a href="{{ url_for('public.article_detail', article_slug=article.slug) }}" class="btn-read">Читать далее</a>
-								<!-- <a href="/article/{{ article.slug }}" class="btn-read">Читать далее</a> -->
 							{% endif %}
 						</div>
-					</article>
+					</article> -->
 				{% endfor %}
 			</div>
 		{% else %}
@@ -50,13 +63,17 @@
 	<!-- Categories -->
 	<div class="section" id="category">
 		<h2 class="section-title">Категории</h2>
+		
 		<div class="categories">
-			<div class="category-tag">Древняя Русь</div>
-			<div class="category-tag">XVII век</div>
-			<div class="category-tag">XX век</div>
-			<div class="category-tag">Соборы</div>
-			<div class="category-tag">Монастыри</div>
-			<div class="category-tag">Ереси</div>
+			{% if categories %}
+				{% for category in categories %}
+				
+					<div class="category-tag">
+						<a href="{{ url_for('public.articles_by_category', category_slug=category.slug) }}">{{ category.name }}</a>
+					</div>
+				
+				{% endfor %}
+			{% endif %}
 		</div>
 	</div>
 

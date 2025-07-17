@@ -65,7 +65,7 @@
 		{% for crumb in breadcrumbs %}
 			<span class="breadcrumbs__item">
 				{% if not loop.last %}
-					<a href="{{ url_for('public.article_detail_by_category', category_id=crumb.id) }}" class="breadcrumbs__link">{{ crumb.name }}</a>
+					<a href="{{ url_for('public.articles_by_category', category_slug=crumb.slug) }}" class="breadcrumbs__link">{{ crumb.name }}</a>
 					{% if not loop.last %}<span class="breadcrumbs__separator"> &raquo; </span>{% endif %}
 				{% else %}
 					<span class="breadcrumbs__current">{{ crumb.title }}</span>

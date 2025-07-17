@@ -16,7 +16,7 @@ class ArticlesByCategory(MethodView):
         _, _, _, articles, pages = Article.get_articles(db_session=db_session, category_id=category.id, page=1, per_page=6)
 
         # Хлебные крошки
-        breadcrumbs = Article.get_breadcrumbs(category)
+        breadcrumbs = Article._build_breadcrumbs(db_session, category)
 
         return render_template(
             "public/articles/list.html",
@@ -44,7 +44,7 @@ class ArticleDetail(MethodView):
         # Хлебные крошки
         breadcrumbs = []
         if article.category:
-            breadcrumbs = list(Article.get_breadcrumbs(article.category))
+            breadcrumbs = list(Article._build_breadcrumbs(db_session, article.category))
         breadcrumbs.append(article)
 
         return render_template(

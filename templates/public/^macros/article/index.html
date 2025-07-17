@@ -1,36 +1,37 @@
 {% macro render_article_card(article) %}
-<div class="article-card">
+<article class="article-card" aria-labelledby="article-title">
 	{% if article.preview_image %}
-		<img src="{{ article.preview_image }}" alt="{{ article.title }}" class="card-image">
+		<img src="{{ url_for('static', filename='uploads/previews/' ~ article.preview_image) }}"
+			alt="Обложка: {{ article.title }}">
 	{% endif %}
+	<div class="article-card-body">
+		<h3 id="article-title">{{ article.title }}</h3>
+		<div class="article-meta" aria-label="Информация о статье">
+			<span class="meta-item meta-date">
+				{{ article.created_at|strftime_ru("%d %B %Y") }}
+			</span>
 
-	{% if article.category %}
-		<div class="card-category">
-			<a href="{{ url_for('public.articles_by_category', category_slug=article.category.slug) }}">
-				{{ article.category.name }}
-			</a>
+			{% if article.category is not none %}
+				<span class="meta-item meta-category">
+					{{ article.category.name }}
+				</span>
+			{% endif %}
+
+			{% if article.tags %}
+				<div class="meta-tags">
+					{% for tag in article.tags %}
+						<span class="meta-tag">#{{ tag.name }}</span>
+					{% endfor %}
+				</div>
+			{% endif %}
 		</div>
-	{% endif %}
-
-	<h3 class="card-title">
+		<p>{{ article.content[:200]|safe  }}{% if article.content|length > 200 %}...{% endif %}</p>
 		{% if article.category %}
-			<a href="/{{ article.category.slug }}/{{ article.slug }}">{{ article.title }}</a>
+			<a href="{{ url_for('public.article_detail_with_category', article_slug=article.slug, category_slug=article.category.slug) }}"
+				class="btn-read">Читать далее</a>
 		{% else %}
-			<a href="{{ url_for('public.article_detail', slug=article.slug) }}">{{ article.title }}</a>
-		{% endif %}
-	</h3>
-
-	<p class="card-description">{{ article.description|default("Без описания") }}</p>
-
-	<div class="card-footer">
-		<span>{{ article.created_at.strftime('%d.%m.%Y') }}</span>
-		{% if article.tags %}
-		<span class="tags">
-			{% for tag in article.tags %}
-				<span class="tag">#{{ tag.name }}</span>
-			{% endfor %}
-		</span>
+			<a href="{{ url_for('public.article_detail', article_slug=article.slug) }}" class="btn-read">Читать далее</a>
 		{% endif %}
 	</div>
-</div>
+</article>
 {% endmacro %}

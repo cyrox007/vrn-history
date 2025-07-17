@@ -9,7 +9,7 @@
 }
 
 .article {
-  max-width: 800px;
+  max-width: 1200px;
   margin: 0 auto;
   padding: 20px;
   background-color: #f9f9f9; /* Светлый фон */
@@ -72,15 +72,69 @@
 /* === Article Content === */
 .article__content {
   margin-bottom: 2rem;
+  word-wrap: break-word;       /* Переносит длинные слова */
+  overflow-wrap: break-word;   /* То же самое, более современный */
+  hyphens: auto;               /* Добавляет перенос с дефисом */
+  padding: 10px;
+  /* background-color: #fff; */
+  border-radius: 8px;
+  /* box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05); */
 }
 
-.article__content p {
-  margin-bottom: 1em;
-}
-
+.article__content p,
 .article__content h2,
 .article__content h3,
-.article__content h4 {
-  margin-top: 1.5em;
-  margin-bottom: 0.5em;
+.article__content h4,
+.article__content h5,
+.article__content h6,
+.article__content ul,
+.article__content ol,
+.article__content blockquote {
+  max-width: 100%; /* Защищает от выхода за границы */
+  overflow-wrap: break-word;
+  word-break: break-word;
+  hyphens: auto;
+}
+
+.article__content img {
+  max-width: 100%; /* Картинки не выходят за границы */
+  height: auto;
+  display: block;
+  margin: 1em 0;
+  border-radius: 6px;
+}
+
+.article__content a {
+  word-break: break-word; /* Ссылки не вылезают за границы */
+  overflow-wrap: break-word;
+  color: #007bff;
+  text-decoration: none;
+}
+
+.article__content a:hover {
+  text-decoration: underline;
+}
+
+.article__content blockquote {
+  border-left: 4px solid #007bff;
+  padding-left: 1em;
+  margin-left: 0;
+  font-style: italic;
+  color: #555;
+}
+
+.article__content pre {
+  background-color: #f4f4f4;
+  padding: 1em;
+  border-radius: 6px;
+  overflow-x: auto;
+  white-space: pre-wrap;
+  word-wrap: break-word;
+}
+
+.article__content code {
+  background-color: #eee;
+  padding: 2px 6px;
+  border-radius: 4px;
+  font-family: monospace;
 }

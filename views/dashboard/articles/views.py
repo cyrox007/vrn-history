@@ -68,7 +68,7 @@ class ArticleCreateDashboardView(MethodView):
         # Заполняем поля выбора
         form.category.choices = [('', 'Без категории')] + [(c.id, c.name) for c in categories]
         form.tags.choices = [(t.id, t.name) for t in tags]
-        return render_template('admin/articles/form.html', current_user=current_user, form=form)
+        return render_template('admin/articles/form.html', current_user=current_user, form=form, categories=categories)
     
     @login_required
     @get_session

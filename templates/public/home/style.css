@@ -96,6 +96,10 @@
   font-size: 14px;
   transition: background 0.3s;
 }
+.category-tag a {
+  text-decoration: none;
+  color: inherit;
+}
 
 .category-tag:hover {
   background: var(--accent);
