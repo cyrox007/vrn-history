@@ -75,7 +75,7 @@
 	<section class="articles-grid">
 		{% if articles|length > 0 %}
 			{% for article in articles %}
-				{{ article_macro.render_article_card(article) }}
+				{{ article_macro.render_article_card(article, loop.index) }}
 			{% endfor %}
 		{% else %}
 			<p>Статей пока нет.</p>

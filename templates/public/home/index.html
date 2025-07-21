@@ -11,7 +11,7 @@
 </section>
 
 <!-- Main Content -->
-<main role="main" class="container">
+<main class="container">
 	<!-- Latest Articles -->
 	<section class="latest-articles section" aria-labelledby="latest-articles-title">
 		<h2 id="latest-articles-title" class="section-title">Последние статьи</h2>
@@ -19,7 +19,7 @@
 		{% if articles|length > 0 %}
 			<div class="articles-grid">
 				{% for article in articles %}
-					{{ article_macro.render_article_card(article) }}
+					{{ article_macro.render_article_card(article, loop_index=loop.index) }}
 				{% endfor %}
 			</div>
 		{% else %}
