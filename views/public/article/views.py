@@ -18,12 +18,16 @@ class ArticlesByCategory(MethodView):
         # Хлебные крошки
         breadcrumbs = Article._build_breadcrumbs(db_session, category)
 
+        # Получаем подкатегории (дочерние категории)
+        subcategories = db_session.query(Category).filter(Category.parent_id == category.id).all()
+
         return render_template(
             "public/articles/list.html",
             articles=articles,
             breadcrumbs=breadcrumbs,
             pages=pages,
-            category=category
+            category=category,
+            subcategories=subcategories
         )
 
     
