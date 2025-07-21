@@ -45,7 +45,11 @@ class ArticleDetail(MethodView):
         breadcrumbs = []
         if article.category:
             breadcrumbs = list(Article._build_breadcrumbs(db_session, article.category))
-        breadcrumbs.append(article)
+        
+        breadcrumbs.append({
+            'name': article.title,
+            'slug': article.slug
+        })
 
         return render_template(
             "public/articles/detail.html",

@@ -1,20 +1,27 @@
 /* === Article === */
-.article {
-    min-height: calc(100vh - 120px);
-  max-width: 800px;
-  margin: 0 auto;
-  padding: 20px;
-  line-height: 1.6;
-  font-size: 1rem;
+.articles {
+	display: flex;
+	flex-direction: column;
+	margin-top: 20px;
+	margin-bottom: 20px;
 }
 
 .article {
-  max-width: 1200px;
-  margin: 0 auto;
-  padding: 20px;
-  background-color: #f9f9f9; /* Светлый фон */
-  border-radius: 8px;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1); /* Тень вокруг блока */
+    min-height: calc(100vh - 120px);
+	max-width: 800px;
+	margin: 0 auto;
+	padding: 20px;
+	line-height: 1.6;
+	font-size: 1rem;
+}
+
+.article {
+	max-width: 1200px;
+	margin: 0 auto;
+	padding: 20px;
+	background-color: #f9f9f9; /* Светлый фон */
+	border-radius: 8px;
+	box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1); /* Тень вокруг блока */
 }
 
 /* === Breadcrumbs === */

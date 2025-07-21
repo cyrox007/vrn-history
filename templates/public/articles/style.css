@@ -1,5 +1,12 @@
 @charset "UTF-8";
 /* === Article === */
+.articles {
+  display: flex;
+  flex-direction: column;
+  margin-top: 20px;
+  margin-bottom: 20px;
+}
+
 .article {
   min-height: calc(100vh - 120px);
   max-width: 800px;

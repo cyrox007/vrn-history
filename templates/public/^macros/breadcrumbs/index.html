@@ -1,0 +1,23 @@
+{% macro render_breadcrumbs(breadcrumbs) %}
+  {% if breadcrumbs %}
+    <nav class="article__breadcrumbs breadcrumbs" aria-label="Хлебные крошки">
+      <span class="breadcrumbs__item">
+        <a href="{{ url_for('public.home') }}" class="breadcrumbs__link">Главная</a>
+        {% if breadcrumbs %}
+          <span class="breadcrumbs__separator"> &raquo; </span>
+        {% endif %}
+      </span>
+
+      {% for crumb in breadcrumbs %}
+        <span class="breadcrumbs__item">
+          {% if not loop.last %}
+            <a href="{{ url_for('public.articles_by_category', category_slug=crumb.slug) }}" class="breadcrumbs__link">{{ crumb.name }}</a>
+            <span class="breadcrumbs__separator"> &raquo; </span>
+          {% else %}
+            <span class="breadcrumbs__current">{{ crumb.name }}</span>
+          {% endif %}
+        </span>
+      {% endfor %}
+    </nav>
+  {% endif %}
+{% endmacro %}
