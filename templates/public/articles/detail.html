@@ -61,7 +61,10 @@
 	<header class="article__header">
 		<h1 class="article__title">{{ article.title }}</h1>
 		<div class="article__meta">
-			<time datetime="{{ article.created_at.isoformat().split('.')[0] }}{% if '.' in article.created_at.isoformat() %}.{{ article.created_at.isoformat().split('.')[1][:3] }}{% endif }}" class="article__published">
+			{% set dt_iso = article.created_at.isoformat() %}
+			{% set dt_clean = dt_iso.split('.')[0] %}
+			{% set dt_ms = dt_iso.split('.')[1][:3] if '.' in dt_iso else '' %}
+			<time datetime="{{ dt_clean }}{{ '.' + dt_ms if dt_ms else '' }}" class="article__published">
 				Опубликовано: {{ article.created_at|strftime_ru("%d %B %Y") }}
 			</time>
 		</div>
