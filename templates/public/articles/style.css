@@ -207,3 +207,52 @@
   border-radius: 4px;
   font-family: monospace;
 }
+
+.pagination__list {
+  display: flex;
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  gap: 4px;
+  justify-content: center;
+}
+
+.pagination__item {
+  /* Элемент списка — может использоваться для отступов или стилей */
+}
+
+.pagination__link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border: 1px solid #ddd;
+  color: #333;
+  text-decoration: none;
+  border-radius: 4px;
+  font-size: 14px;
+  transition: all 0.2s ease;
+}
+
+.pagination__link:hover {
+  background-color: #f0f0f0;
+  border-color: #999;
+}
+
+.pagination__link--active {
+  background-color: #0056b3;
+  border-color: #0056b3;
+  color: #fff;
+  pointer-events: none; /* Нельзя кликнуть на активный элемент */
+  font-weight: bold;
+}
+
+/* Дополнительно: для маленьких экранов */
+@media (max-width: 480px) {
+  .pagination__link {
+    width: 32px;
+    height: 32px;
+    font-size: 13px;
+  }
+}

@@ -1,5 +1,5 @@
 from flask.views import MethodView
-from flask import abort, render_template
+from flask import abort, render_template, request
 from components.decorators.db import get_session
 from components.models.article import Article
 from components.models.category import Category
@@ -12,8 +12,16 @@ class ArticlesByCategory(MethodView):
         if not category:
             abort(404)
 
+        page = request.args.get('page', 1, type=int)
+        page = max(page, 1)
+
         # Получаем статьи
-        _, _, _, articles, pages = Article.get_articles(db_session=db_session, category_id=category.id, page=1, per_page=6)
+        _, _, _, articles, total_pages = Article.get_articles(
+            db_session=db_session,
+            category_id=category.id,
+            page=page,
+            per_page=6
+        )
 
         # Хлебные крошки
         breadcrumbs = Article._build_breadcrumbs(db_session, category)
@@ -25,7 +33,8 @@ class ArticlesByCategory(MethodView):
             "public/articles/list.html",
             articles=articles,
             breadcrumbs=breadcrumbs,
-            pages=pages,
+            pages=total_pages,   
+            page=page,           
             category=category,
             subcategories=subcategories
         )
