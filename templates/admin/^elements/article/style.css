@@ -1,0 +1,52 @@
+@charset "UTF-8";
+/* Блок пагинации */
+.pagination__list {
+  display: flex;
+  list-style: none;
+  padding: 0;
+  margin: 1rem 0;
+  justify-content: center;
+  gap: 4px;
+}
+
+.pagination__item {
+  /* Элемент списка — можно использовать для стилей */
+}
+
+.pagination__link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border: 1px solid #ddd;
+  color: #333;
+  text-decoration: none;
+  border-radius: 4px;
+  font-size: 14px;
+  transition: all 0.2s ease;
+}
+
+.pagination__link:hover {
+  background-color: #f0f0f0;
+  border-color: #999;
+  color: #222;
+}
+
+/* Текущая страница */
+.pagination__link--current {
+  background-color: #0056b3;
+  border-color: #0056b3;
+  color: #fff;
+  font-weight: bold;
+  pointer-events: none; /* Нельзя кликнуть */
+}
+
+/* Для маленьких экранов */
+@media (max-width: 480px) {
+  .pagination__link {
+    width: 32px;
+    height: 32px;
+    font-size: 13px;
+  }
+}
