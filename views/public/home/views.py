@@ -9,11 +9,11 @@ from components.models.category import Category
 class MainPage(MethodView):
     @get_session
     def get(self, db_session):
-        # Получаем 2 последние статьи
-        _, _, _, latest_articles, _ = Article.get_articles(
+        # Получаем 4 последние статьи
+        latest_articles, _ = Article.get_articles(
             db_session=db_session,
             page=1,
-            per_page=2,
+            per_page=6,
             sort='created_at',
             order='desc'
         )

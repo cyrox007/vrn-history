@@ -64,7 +64,7 @@ class Article(Base):
                 })
         return tree
     
-    @classmethod
+    """ @classmethod
     def get_articles(cls, db_session: Session, category_id=None, page=1, per_page=10, sort='id', order='asc'):
         offset = (page - 1) * per_page
 
@@ -102,7 +102,33 @@ class Article(Base):
         total = articles_query.count()
         pages = (total // per_page) + (1 if total % per_page > 0 else 0)
 
-        return category_tree, current_category, breadcrumbs, articles, pages
+        return category_tree, current_category, breadcrumbs, articles, pages """
+    
+    @classmethod
+    def get_articles(cls, db_session: Session, category_id=None, page=1, per_page=10, sort='id', order='asc'):
+        offset = (page - 1) * per_page
+
+        # Инициализируем запрос
+        articles_query = db_session.query(cls)
+
+        if category_id:
+            articles_query = articles_query.filter(cls.category_id == category_id)
+
+        # Простая сортировка
+        if sort == 'id':
+            articles_query = articles_query.order_by(Article.id if order == 'asc' else Article.id.desc())
+        elif sort == 'title':
+            articles_query = articles_query.order_by(Article.title if order == 'asc' else Article.title.desc())
+        elif sort == 'created_at':
+            articles_query = articles_query.order_by(Article.created_at if order == 'asc' else Article.created_at.desc())
+
+        # Выполняем запрос и пагинацию
+        articles = articles_query.limit(per_page).offset(offset).all()
+
+        total = articles_query.count()
+        pages = (total // per_page) + (1 if total % per_page > 0 else 0)
+
+        return articles, pages
     
     @classmethod
     def check_slug(cls, db_session: Session, slug):

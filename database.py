@@ -12,7 +12,10 @@ engine = create_engine(
     poolclass=QueuePool,
     pool_size=5,
     max_overflow=2,
-    echo=False  # Установи True для дебага SQL-запросов
+    pool_pre_ping=True,      # ✅ Главное — защита от разрывов
+    pool_recycle=300,        # ✅ Против таймаутов
+    pool_timeout=20,
+    echo=False
 )
 
 # Настройка фабрики сессий

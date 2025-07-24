@@ -8,7 +8,7 @@ from components.models.category import Category
 class ArticlesByCategory(MethodView):
     @get_session
     def get(self, db_session, category_slug):
-        category = db_session.query(Category).filter_by(slug=category_slug).first()
+        category = Category.get_by_slug(db_session, category_slug)
         if not category:
             abort(404)
 
@@ -16,7 +16,7 @@ class ArticlesByCategory(MethodView):
         page = max(page, 1)
 
         # Получаем статьи
-        _, _, _, articles, total_pages = Article.get_articles(
+        articles, total_pages = Article.get_articles(
             db_session=db_session,
             category_id=category.id,
             page=page,
@@ -33,7 +33,7 @@ class ArticlesByCategory(MethodView):
             "public/articles/list.html",
             articles=articles,
             breadcrumbs=breadcrumbs,
-            pages=total_pages,   
+            pages=total_pages,
             page=page,           
             category=category,
             subcategories=subcategories

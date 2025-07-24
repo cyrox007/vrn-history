@@ -1,120 +1,40 @@
 {% macro render_category_tree(tree, current_category=None) %}
-<style>
-/* Убираем стандартные стили ссылок */
-a {
-    color: inherit; /* Наследует цвет текста */
-    text-decoration: none; /* Убирает подчеркивание */
-    cursor: pointer;
-}
-
-/* Если хочешь отдельный стиль для ссылок в дереве категорий */
-.category-tree a,
-.article-list a {
-    color: #007bff; /* Можно оставить как основной цвет ссылок */
-    transition: color 0.2s ease;
-}
-
-.category-tree a:hover,
-.article-list a:hover {
-    color: #0056b3; /* Темнее при наведении */
-    text-decoration: none;
-}
-
-.category-tree {
-  list-style-type: none;
-  padding-left: 0;
-  margin: 0;
-}
-
-.category-node {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  cursor: pointer;
-  transition: background-color 0.3s ease;
-}
-
-.category-node:hover {
-  background-color: #f5f5f5;
-}
-
-.category-node.active {
-  font-weight: bold;
-  color: #007bff;
-}
-
-.root {
-  font-size: 1.1em;
-  font-weight: bold;
-}
-
-/* Стили для подкатегорий */
-.subcategories {
-  padding-left: 20px;
-  display: none; /* По умолчанию скрыто */
-  transition: all 0.3s ease;
-}
-
-.subcategories.open {
-  display: block; /* Показываем при раскрытии */
-}
-
-/* Стили для кнопки создания */
-.link-add {
-  display: inline-block;
-  text-decoration: none;
-  color: #007bff;
-  font-size: 16px;
-  margin-left: auto; /* Выравнивание по правому краю */
-}
-
-.link-add:hover {
-  color: #0056b3;
-}
-</style>
 <ul class="category-tree">
     {% if tree|length == 0 %}
-    <li class="empty-category">
-        Нет категорий
-    </li>
+		<li class="empty-category">
+			Нет категорий
+		</li>
     {% endif %}
 
-    <!-- Корневая категория -->
-    <li class="category-node root">
-        <a href="{{ url_for('admin.articles_list') }}">
-            <i class="fa-solid fa-folder-tree"></i>
-            <span>Коневая структура</span>
-        </a>
-    </li>
-
     {% for node in tree %}
-    <li class="category-node {% if current_category and current_category.id == node.category.id %}active{% endif %}"
-        style="display: flex; gap: 10px; align-items: center">
-        <!-- Метка "Вы здесь" -->
-        {% if current_category and current_category.id == node.category.id %}
-        <i class="fa-solid fa-folder-open"></i>
-        {% else %}
-        <i class="fa-solid fa-folder"></i>
-        {% endif %}
+		<li class="category-node {% if current_category and current_category.id == node.category.id %}active{% endif %}">
+			<div class="category-node-label">
+				<!-- Метка "Вы здесь" -->
+				{% if current_category and current_category.id == node.category.id %}
+					<i class="fa-solid fa-folder-open"></i>
+				{% else %}
+					<i class="fa-solid fa-folder"></i>
+				{% endif %}
 
-        <!-- Ссылка на категорию -->
-        <a href="{{ url_for('admin.articles_list', category_id=node.category.id) }}">
-            {{ node.category.name }}
-        </a>
+				<!-- Ссылка на категорию -->
+				<a href="{{ url_for('admin.articles_list', category_id=node.category.id) }}">
+					{{ node.category.name }}
+				</a>
+			</div>
 
-        <!-- Кнопка создания подкатегории -->
-        <a href="{{ url_for('admin.categories_create', parent_id=node.category.id) }}" class="link-add"
-            title="Создать подкатегорию">
-            <i class="fas fa-plus"></i>
-        </a>
+			<!-- Кнопка создания подкатегории -->
+			<!-- <a href="{{ url_for('admin.categories_create', parent_id=node.category.id) }}" class="link-add"
+			title="Создать подкатегорию">
+				<i class="fas fa-plus"></i>
+			</a> -->
 
-        <!-- Рекурсивный вызов для подкатегорий -->
-        {% if node.children %}
-        <ul class="subcategories">
-            {{ render_category_tree(node.children, current_category) }}
-        </ul>
-        {% endif %}
-    </li>
-    {% endfor %}
+			<!-- Рекурсивный вызов для подкатегорий -->
+			{% if node.children %}
+				<ul class="subcategories">
+					{{ render_category_tree(node.children, current_category) }}
+				</ul>
+			{% endif %}
+		</li>
+	{% endfor %}
 </ul>
 {% endmacro %}

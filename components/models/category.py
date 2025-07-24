@@ -115,3 +115,7 @@ class Category(Base):
     def get_by_slug(cls, db_session: Session, slug: str):
         return db_session.query(cls).filter(cls.slug == slug).first()
     
+    @classmethod
+    def get_category(cls, db_session: Session, category_id):
+        return db_session.query(cls).filter(cls.id == category_id).first()
+    

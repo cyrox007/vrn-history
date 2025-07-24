@@ -35,7 +35,7 @@ class ArticlesListDashboardView(MethodView):
         order = request.args.get('order', default='asc')
         category_id = request.args.get('category_id', default=None)
         
-        category_tree, current_category, breadcrumbs, articles, pages = Article.get_articles(
+        articles, pages = Article.get_articles(
             db_session=db_session,
             category_id=category_id,
             page=page, 
@@ -43,13 +43,31 @@ class ArticlesListDashboardView(MethodView):
             sort=sort,
             order=order
         )
+
+        current_category = Category.get_category(db_session, category_id)
+        
+        category_tree = Category.get_all_with_tree(db_session)
+
+        print(category_tree)
+
+        """ [
+            {'category': <Category 1>, 'children': []}, 
+            {'category': <Category 2>, 'children': []}, 
+            {'category': <Category 3>, 'children': [
+                {'category': <Category 7>, 'children': []}, 
+                {'category': <Category 8>, 'children': []}, 
+                {'category': <Category 9>, 'children': []}
+            ]}, 
+            {'category': <Category 6>, 'children': []}, 
+            {'category': <Category 10>, 'children': []}
+        ] """
         
         return render_template(
             'admin/articles/list.html',
             current_user=current_user,
             category_tree=category_tree,
             current_category=current_category,
-            breadcrumbs=breadcrumbs,
+            #breadcrumbs=breadcrumbs,
             articles=articles,
             pages=pages,
             page=page,
