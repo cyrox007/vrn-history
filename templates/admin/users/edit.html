@@ -1,0 +1,127 @@
+{% extends "admin/base.html" %}
+
+{% block content %}
+<main class="user-edit">
+
+	<h1 class="user-edit__title">Редактирование пользователя</h1>
+
+  	<!-- Форма редактирования профиля -->
+  	<section class="user-edit__section user-edit__profile">
+    	<h2 class="user-edit__subtitle">Основные данные</h2>
+		<form method="POST" action="{{ url_for('admin.user_edit', user_id=user.id) }}" class="form user-edit__form" enctype="multipart/form-data">
+			{{ form.hidden_tag() }}
+
+			
+
+			<div class="form__group">
+				<label for="{{ form.firstname.id }}" class="form__label">{{ form.firstname.label.text }}</label>
+				{{ form.firstname(class="form__input") }}
+				{% if form.firstname.errors %}
+					<span class="form__error">{{ form.firstname.errors[0] }}</span>
+				{% endif %}
+			</div>
+
+			<div class="form__group">
+				<label for="{{ form.middlename.id }}" class="form__label">{{ form.middlename.label.text }}</label>
+				{{ form.middlename(class="form__input") }}
+			</div>
+
+			<div class="form__group">
+				<label for="{{ form.surname.id }}" class="form__label">{{ form.surname.label.text }}</label>
+				{{ form.surname(class="form__input") }}
+				{% if form.surname.errors %}
+					<span class="form__error">{{ form.surname.errors[0] }}</span>
+				{% endif %}
+			</div>
+
+			<div class="form__group form__group--checkbox">
+				{{ form.is_monk() }}
+				{{ form.is_monk.label(class="form__checkbox-label") }}
+			</div>
+
+			<div class="form__group">
+				<label for="{{ form.church_rank.id }}" class="form__label">{{ form.church_rank.label.text }}</label>
+				<select id="{{ form.church_rank.id }}" name="church_rank" class="form__select">
+					<!-- Опции будут добавлены JS -->
+				</select>
+			</div>
+
+			<div class="form__group">
+				<label for="{{ form.avatar.id }}" class="form__label">{{ form.avatar.label.text }}</label>
+				{{ form.avatar(class="form__file") }}
+				{% if form.avatar.errors %}
+					<span class="form__error">{{ form.avatar.errors[0] }}</span>
+				{% endif %}
+			</div>
+
+			{{ form.submit(class="btn btn-primary") }}
+		</form>
+  	</section>
+
+	<!-- Форма смены пароля -->
+	<!-- <section class="user-edit__section user-edit__password">
+		<h2 class="user-edit__subtitle">Смена пароля</h2>
+		<form method="POST" action="{{ url_for('admin.user_change_password', user_id=user.id) }}" class="form user-edit__form">
+			{{ password_form.hidden_tag() }}
+
+			<div class="form__group">
+				<label for="{{ password_form.password.id }}" class="form__label">{{ password_form.password.label.text }}</label>
+				{{ password_form.password(class="form__input") }}
+				{% if password_form.password.errors %}
+					<span class="form__error">{{ password_form.password.errors[0] }}</span>
+				{% endif %}
+			</div>
+
+			<div class="form__group">
+				<label for="{{ password_form.confirm_password.id }}" class="form__label">{{ password_form.confirm_password.label.text }}</label>
+				{{ password_form.confirm_password(class="form__input") }}
+				{% if password_form.confirm_password.errors %}
+					<span class="form__error">{{ password_form.confirm_password.errors[0] }}</span>
+				{% endif %}
+			</div>
+
+			<button type="submit" class="btn btn-secondary">Сменить пароль</button>
+		</form>
+	</section> -->
+
+	<!-- Ссылка назад -->
+	<p class="user-edit__back">
+		<a href="{{ url_for('admin.users_list') }}" class="link link--back">&larr; К списку пользователей</a>
+	</p>
+
+</main>
+
+<script>
+// Получаем данные из шаблона
+const CHURCH_RANK_NON_MONK = {{ CHURCH_RANK_NON_MONK | tojson }};
+const CHURCH_RANK_MONK = {{ CHURCH_RANK_MONK | tojson }};
+
+const isMonkCheckbox = document.getElementById('{{ form.is_monk.id }}');
+const churchRankSelect = document.getElementById('{{ form.church_rank.id }}');
+
+// Функция для обновления списка
+function updateChurchRankOptions() {
+    // Очищаем текущие опции
+    churchRankSelect.innerHTML = '';
+
+    // Выбираем нужный список
+    const options = isMonkCheckbox.checked ? CHURCH_RANK_MONK : CHURCH_RANK_NON_MONK;
+
+    // Добавляем опции
+    options.forEach(([value, label]) => {
+        const option = new Option(label, value);
+        churchRankSelect.add(option);
+    });
+
+    // Восстанавливаем значение, если оно было
+    const savedValue = "{{ form.church_rank.data or '' }}";
+    if (savedValue) {
+        churchRankSelect.value = savedValue;
+    }
+}
+
+// Обновляем при загрузке и при изменении чекбокса
+document.addEventListener('DOMContentLoaded', updateChurchRankOptions);
+isMonkCheckbox.addEventListener('change', updateChurchRankOptions);
+</script>
+{% endblock %}

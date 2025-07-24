@@ -95,3 +95,29 @@ class User(Base):
         db_session.add(self)
         db_session.commit()
 
+    @classmethod
+    def get_users(cls, db_session: Session, page=1, per_page=10, sort='id', order='asc'):
+        offset = (page - 1) * per_page
+
+        users_query = db_session.query(cls)
+
+        # Простая сортировка
+        if sort == 'id':
+            users_query = users_query.order_by(cls.id if order == 'asc' else cls.id.desc())
+        elif sort == 'username':
+            users_query = users_query.order_by(cls.username if order == 'asc' else cls.username.desc())
+        """ elif sort == 'created_at':
+            users_query = users_query.order_by(cls.created_at if order == 'asc' else cls.created_at.desc()) """
+        
+        # Выполняем запрос и пагинацию
+        users = users_query.limit(per_page).offset(offset).all()
+
+        total = users_query.count()
+        pages = (total // per_page) + (1 if total % per_page > 0 else 0)
+
+        return users, pages
+    
+    @classmethod
+    def get_user(cls, db_session: Session, user_id):
+        return db_session.query(cls).get(user_id)
+

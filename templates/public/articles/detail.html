@@ -77,6 +77,10 @@
 	</div>
 	{% endif %}
 
+	<div class="article__forquote">
+		<span><b>Для цитирования:</b>{{ article.author_id }} {{ article.title }}.</span>
+	</div>
+
 	<div class="article__content">
 		{{ article.content|safe }}
 	</div>

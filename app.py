@@ -10,7 +10,7 @@ def create_app() -> Flask:
     from views.public.article import router as public_article
 
     from views.dashboard.home import router as dashboard_home
-    from views.dashboard.user import router as dashboard_user
+    from views.dashboard.users import router as dashboard_user
     from views.dashboard.articles import router as dashboard_articles
     from views.dashboard.categories import router as dashboard_categories
     
