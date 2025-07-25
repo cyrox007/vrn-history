@@ -64,6 +64,9 @@
 		<h1 class="article__title">{{ article.title }}</h1>
 		
 		<div class="article__meta">
+			{% set dt_iso = article.created_at.isoformat() %}
+			{% set dt_clean = dt_iso.split('.')[0] %}
+			{% set dt_ms = dt_iso.split('.')[1][:3] if '.' in dt_iso else '' %}
 			<time datetime="{{ dt_clean }}{{ '.' + dt_ms if dt_ms else '' }}" class="article__published">
 				<b>Опубликовано:</b> {{ article.created_at|strftime_ru("%d %B %Y") }}
 			</time>
@@ -89,7 +92,7 @@
 		<h3 class="visually-hidden">Поделиться в социальных сетях:</h3>
 		<ul class="social-links">
 			<li>
-				<a href="https://vk.com/share.php?url={{ request.url }}" 
+				<a href="https://vk.com/share.php?url={{ request.url | urlencode }}" 
 					class="social-link vk" 
 					target="_blank" 
 					rel="noopener" 
@@ -99,7 +102,7 @@
 			</li>
 			<!-- Одноклассники -->
 			<li>
-				<a href="https://connect.ok.ru/offer?url={{ request.url }}&title={{ article.title }}" 
+				<a href="https://connect.ok.ru/offer?url={{ request.url | urlencode }}&title={{ article.title | urlencode }}" 
 					class="social-link ok" 
 					target="_blank" 
 					rel="noopener" 
@@ -108,7 +111,7 @@
 				</a>
 			</li>
 			<li>
-				<a href="https://wa.me/?text={{ article.title }}%20{{ request.url }}" 
+				<a href="https://wa.me/?text={{ (article.title + ' ' + request.url) | urlencode }}" 
 					class="social-link whatsapp" 
 					target="_blank" 
 					rel="noopener" 
@@ -118,7 +121,7 @@
 			</li>
 			<!-- Telegram -->
 			<li>
-				<a href="https://t.me/share/url?url={{ request.url }}&text={{ article.title }}" 
+				<a href="https://t.me/share/url?url={{ request.url | urlencode }}&text={{ article.title | urlencode }}" 
 					class="social-link telegram" 
 					target="_blank" 
 					rel="noopener" 
