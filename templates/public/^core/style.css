@@ -25,3 +25,12 @@ body {
   margin: 0 auto;
   padding: 0 20px;
 }
+
+article h1,
+section h1,
+aside h1,
+nav h1 {
+  font-size: 2rem;     /* или нужный размер */
+  font-weight: bold;
+  margin: 0.67em 0;
+}
