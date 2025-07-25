@@ -37,7 +37,7 @@
   justify-content: center;
   height: 200px; /* То же, что и у изображения */
   background-color: #f9f9f9;
-  color: #ccc;
+  color: #666;
   font-size: 1.2em;
   border: 1px dashed #ccc;
 }
