@@ -13,7 +13,7 @@ class MainPage(MethodView):
         latest_articles, _ = Article.get_articles(
             db_session=db_session,
             page=1,
-            per_page=6,
+            per_page=3,
             sort='created_at',
             order='desc'
         )
