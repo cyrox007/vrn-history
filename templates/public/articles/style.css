@@ -311,3 +311,50 @@
     margin: 2rem auto; /* Центрируем */
   }
 }
+/* === Социальные сети === */
+.article__social-sharing {
+  margin-top: 2rem; /* Отступ сверху */
+  margin-bottom: 1rem; /* Отступ снизу */
+  margin-left: auto;
+  margin-right: auto;
+  width: 80%;
+}
+
+.social-links {
+  display: flex;
+  gap: 1rem; /* Расстояние между кнопками */
+  list-style: none; /* Убираем маркеры списка */
+  padding: 0; /* Убираем отступы */
+  justify-content: center;
+}
+
+.social-link {
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%; /* Круглые кнопки */
+  background-color: #fff;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.1); /* Тень */
+  transition: transform 0.2s ease;
+}
+
+.social-link:hover {
+  transform: translateY(-3px); /* Лёгкое поднятие при наведении */
+}
+
+/* Иконки FontAwesome */
+.fab {
+  font-size: 20px;
+  color: #333;
+}
+
+/* Линия разделителя */
+.separator {
+  margin: 1.5rem 0; /* Отступ сверху и снизу */
+  border: none; /* Убираем границу */
+  height: 1px; /* Тонкая линия */
+  background-color: #ddd; /* Серый цвет */
+}

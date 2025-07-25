@@ -81,6 +81,54 @@
 		{{ article.content|safe }}
 	</div>
 
+	<!-- Линия разделителя -->
+	<hr class="separator">
+
+	<!-- Блок соцсетей -->
+	<div class="article__social-sharing">
+		<h3 class="visually-hidden">Поделиться в социальных сетях:</h3>
+		<ul class="social-links">
+			<li>
+				<a href="https://vk.com/share.php?url={{ request.url }}" 
+					class="social-link vk" 
+					target="_blank" 
+					rel="noopener" 
+					title="Поделиться ВКонтакте">
+					<i class="fab fa-vk"></i>
+				</a>
+			</li>
+			<!-- Одноклассники -->
+			<li>
+				<a href="https://connect.ok.ru/offer?url={{ request.url }}&title={{ article.title }}" 
+					class="social-link ok" 
+					target="_blank" 
+					rel="noopener" 
+					title="Поделиться в Одноклассниках">
+					<i class="fab fa-odnoklassniki"></i>
+				</a>
+			</li>
+			<li>
+				<a href="https://wa.me/?text={{ article.title }}%20{{ request.url }}" 
+					class="social-link whatsapp" 
+					target="_blank" 
+					rel="noopener" 
+					title="Поделиться в WhatsApp">
+					<i class="fab fa-whatsapp"></i>
+				</a>
+			</li>
+			<!-- Telegram -->
+			<li>
+				<a href="https://t.me/share/url?url={{ request.url }}&text={{ article.title }}" 
+					class="social-link telegram" 
+					target="_blank" 
+					rel="noopener" 
+					title="Поделиться в Telegram">
+					<i class="fab fa-telegram"></i>
+				</a>
+			</li>
+			<!-- <li><a href="#" class="social-link mastodon"><i class="fab fa-mastodon"></i></a></li> -->
+		</ul>
+	</div>
 
 	<div class="article__forquote" role="note" aria-label="Блок для цитирования" style="margin-top: 20px;">
 		<b>Для цитирования: </b>
