@@ -1,15 +1,19 @@
 {% macro render_article_card(article, loop_index) %}
 <article class="article-card" aria-labelledby="article-{{ loop_index }}-title">
-	{% if article.preview_image %}
+  	<div class="article-card__image">
+		{% if article.preview_image %}
 		<img src="{{ url_for('static', filename='uploads/previews/' ~ article.preview_image) }}"
 			alt="Обложка: {{ article.title }}">
-	{% endif %}
-	<div class="article-card-body">
-		<h3 id="article-{{ loop_index }}-title">{{ article.title }}</h3>
-		<div class="article-meta">
-			<span class="meta-item meta-date">
-				{{ article.created_at|strftime_ru("%d %B %Y") }}
-			</span>
+		{% else %}
+		<div class="article-card__placeholder">Нет превью</div>
+		{% endif %}
+	</div>
+  	<div class="article-card-body">
+    	<h3 id="article-{{ loop_index }}-title">{{ article.title }}</h3>
+    	<div class="article-meta">
+      		<span class="meta-item meta-date">
+        		{{ article.created_at|strftime_ru("%d %B %Y") }}
+      		</span>
 
 			{% if article.category is not none %}
 				<span class="meta-item meta-category">
@@ -24,14 +28,14 @@
 					{% endfor %}
 				</div>
 			{% endif %}
-		</div>
-		<p>{{ article.content|striptags|truncate(100) }}</p>
+    	</div>
+    	<p>{{ article.content|striptags|truncate(100) }}</p>
 		{% if article.category %}
 			<a href="{{ url_for('public.article_detail_with_category', article_slug=article.slug, category_slug=article.category.slug) }}"
 				class="btn-read">Читать далее</a>
 		{% else %}
 			<a href="{{ url_for('public.article_detail', article_slug=article.slug) }}" class="btn-read">Читать далее</a>
 		{% endif %}
-	</div>
+  	</div>
 </article>
 {% endmacro %}
