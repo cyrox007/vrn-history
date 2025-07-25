@@ -1,3 +1,4 @@
+from datetime import date
 from flask.views import MethodView
 from flask import abort, render_template, request
 from components.decorators.db import get_session
@@ -67,5 +68,6 @@ class ArticleDetail(MethodView):
         return render_template(
             "public/articles/detail.html",
             article=article,
-            breadcrumbs=breadcrumbs
+            breadcrumbs=breadcrumbs,
+            current_date=date.today().strftime("%d.%m.%Y")
         )

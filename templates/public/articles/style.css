@@ -119,11 +119,44 @@
   line-height: 1.2;
 }
 
+/* === Article Meta (улучшенный) === */
 .article__meta {
+  margin-top: 0.5rem; /* Отступ от заголовка */
+  margin-bottom: 1.5rem; /* Отступ до контента */
+  padding: 0.75rem 1rem; /* Внутренние отступы */
+  background-color: #f8f9fa; /* Светлый фон */
+  border: 1px solid #e9ecef; /* Лёгкая рамка */
+  border-radius: 6px; /* Округлённые углы */
   font-size: 0.9em;
-  color: #666;
+  color: #495057;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+  line-height: 1.5;
 }
 
+/* Для даты — курсив */
+.article__meta .article__published {
+  font-style: italic;
+  color: #6c757d;
+}
+
+/* Для автора — жирный, если нужно выделить */
+.article__meta .article__author {
+  font-weight: 500;
+  color: #212529;
+}
+
+/* Адаптивность: на маленьких экранах — блоки друг под другом */
+@media (max-width: 576px) {
+  .article__meta {
+    flex-direction: column;
+  }
+  .article__meta .article__published {
+    font-style: normal;
+    font-weight: 500;
+  }
+}
 /* === Article Image === */
 .article__image-wrapper {
   margin: 1rem 0;
@@ -254,5 +287,27 @@
     width: 32px;
     height: 32px;
     font-size: 13px;
+  }
+}
+/* Блок цитирования */
+.article__forquote {
+  margin-top: 2rem; /* Отступ сверху */
+  padding: 1rem 1.5rem; /* Поля внутри блока */
+  background-color: #f9f9f9; /* Светлый фон */
+  border-left: 4px solid #ddd; /* Левая граница */
+  border-radius: 8px; /* Округлённые углы */
+}
+
+.article__forquote p {
+  font-style: italic; /* Курсивный шрифт */
+  color: #333; /* Чёрный цвет текста */
+  line-height: 1.6; /* Увеличенная строка */
+}
+
+/* Дополнительные стили для больших экранов */
+@media (min-width: 768px) {
+  .article__forquote {
+    max-width: 80%; /* Ограничиваем ширину на больших экранах */
+    margin: 2rem auto; /* Центрируем */
   }
 }
