@@ -1,5 +1,3 @@
-@charset "UTF-8";
-/* === Article Card === */
 .article-card {
   display: flex;
   flex-direction: column;

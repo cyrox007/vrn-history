@@ -58,7 +58,6 @@
   color: #666;
 }
 
-/* === Article === */
 .articles {
   display: flex;
   flex-direction: column;
@@ -84,7 +83,6 @@
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1); /* Тень вокруг блока */
 }
 
-/* === Breadcrumbs === */
 .breadcrumbs {
   margin-bottom: 1em;
   font-size: 0.9em;
