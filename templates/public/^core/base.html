@@ -55,9 +55,8 @@
 
     <title>{{ title }} | Церковная генеалогия</title>
     
-	<!-- <link rel="preconnect" href="https://fonts.googleapis.com">
-	<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-	<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;700&display=swap" rel="stylesheet" fetchpriority="high"> -->
+	<link rel="preload" href="{{ url_for('static', filename='fonts/Playfair_Display/static/PlayfairDisplay-Regular.woff2') }}" as="font" type="font/woff2" crossorigin>
+	<link rel="preload" href="{{ url_for('static', filename='fonts/Playfair_Display/static/PlayfairDisplay-Bold.woff2') }}" as="font" type="font/woff2" crossorigin>
 	
 	<link rel="preconnect" href="https://kit.fontawesome.com">
 	<link rel="dns-prefetch" href="https://kit.fontawesome.com">
