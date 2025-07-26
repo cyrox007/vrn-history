@@ -1,7 +1,7 @@
 /* В начале файла style.css */
 @font-face {
   font-family: 'Playfair Display';
-  src: url('/static/fonts/PlayfairDisplay-Regular.ttf') format('truetype');
+  src: url('{{url_for("static", filename="fonts/Playfair_Display/static/PlayfairDisplay-Regular.ttf")}}') format('truetype');
   font-weight: 400;
   font-style: normal;
 }
@@ -9,6 +9,7 @@
 @font-face {
   font-family: 'Playfair Display';
   src: url('/static/fonts/PlayfairDisplay-Bold.ttf') format('truetype');
+  src: url('{{url_for("static", filename="fonts/Playfair_Display/static/PlayfairDisplay-Bold.ttf")}}') format('truetype');
   font-weight: 700;
   font-style: normal;
 }
