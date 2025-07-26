@@ -6,7 +6,7 @@
   right: 0;
   height: 58px;
   padding: 20px 40px;
-  background: url("https://azbyka.ru/otechnik/assets/build/html/27929/binary16.jpeg") no-repeat center/cover;
+  background: url("{{ url_for('static', filename='images/binary16.webp')}}") no-repeat center/cover;
   color: white;
   display: flex;
   align-items: center;
