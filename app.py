@@ -8,6 +8,7 @@ from utils.date_convertor import local_datetime, format_datetime_ru
 def create_app() -> Flask:
     from views.public.home import router as public_home
     from views.public.article import router as public_article
+    from views.public.sitemap import router as public_sitemap
 
     from views.dashboard.home import router as dashboard_home
     from views.dashboard.users import router as dashboard_user
@@ -25,6 +26,7 @@ def create_app() -> Flask:
 
     public_home.install(app)
     public_article.install(app)
+    public_sitemap.install(app)
 
     dashboard_home.install(app)
     dashboard_user.install(app)
