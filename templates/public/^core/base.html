@@ -33,22 +33,22 @@
 	{% block microschema %}
     <script type="application/ld+json">
 	{
-	"@context": "https://schema.org ",
-	"@type": "WebSite",
-	"name": "Церковная генеалогия",
-	"alternateName": "genealogiya-i-cerkov.ru",
-	"url": "https://genealogiya-i-cerkov.ru ",
-	"description": "Именной указатель храмов и персоналий из «Воронежских епархиальных ведомостей»",
-	"publisher": {
+		"@context": "https://schema.org ",
+		"@type": "WebSite",
 		"name": "Церковная генеалогия",
-		"logo": {
-		"url": "https://genealogiya-i-cerkov.ru/static/images/logo.png "
-		}
-	},
-	"sameAs": [
-		"https://facebook.com/example ",
-		"https://vk.com/example "
-	]
+		"alternateName": "genealogiya-i-cerkov.ru",
+		"url": "https://genealogiya-i-cerkov.ru ",
+		"description": "Именной указатель храмов и персоналий из «Воронежских епархиальных ведомостей»",
+		"publisher": {
+			"name": "Церковная генеалогия",
+			"logo": {
+			"url": "https://genealogiya-i-cerkov.ru/static/images/logo.png "
+			}
+		},
+		"sameAs": [
+			"https://facebook.com/example ",
+			"https://vk.com/example "
+		]
 	}
 	</script>
 	{% endblock %}
@@ -58,10 +58,10 @@
 	<link rel="preload" href="{{ url_for('static', filename='fonts/Playfair_Display/static/PlayfairDisplay-Regular.woff2') }}" as="font" type="font/woff2" crossorigin>
 	<link rel="preload" href="{{ url_for('static', filename='fonts/Playfair_Display/static/PlayfairDisplay-Bold.woff2') }}" as="font" type="font/woff2" crossorigin>
 	
-	<link rel="preconnect" href="https://kit.fontawesome.com">
+	<!-- <link rel="preconnect" href="https://kit.fontawesome.com">
   	<link rel="dns-prefetch" href="https://kit.fontawesome.com">
   	<link rel="dns-prefetch" href="https://ka-f.fontawesome.com">
-	<script src="https://kit.fontawesome.com/45cc6d666e.js" crossorigin="anonymous"></script>
+	<script src="https://kit.fontawesome.com/45cc6d666e.js" crossorigin="anonymous"></script> -->
 
     <style>
         {% include 'styles.css' %}
