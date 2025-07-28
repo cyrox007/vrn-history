@@ -5,7 +5,8 @@
     url('{{url_for("static", filename="fonts/Playfair_Display/static/PlayfairDisplay-Regular.ttf")}}') format('truetype');
   font-weight: 400;
   font-style: normal;
-  font-display: swap; 
+  /* font-display: swap; */ 
+  font-display: optional;
 }
 
 @font-face {
@@ -15,7 +16,8 @@
     url('{{url_for("static", filename="fonts/Playfair_Display/static/PlayfairDisplay-Bold.ttf")}}') format('truetype');
   font-weight: 700;
   font-style: normal;
-  font-display: swap; 
+  /* font-display: swap;  */
+  font-display: optional;
 }
 
 :root {
@@ -42,6 +44,10 @@ body {
 }
 .hero, .breadcrumbs, .article__title, h1 {
   font-family: 'Playfair Display', serif;
+}
+
+h1, .hero, .top-nav {
+  font-family: 'Playfair Display', Georgia, 'Times New Roman', serif;
 }
 
 .container {
