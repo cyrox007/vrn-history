@@ -20,13 +20,8 @@
 				<a href="{{ url_for('admin.articles_list', category_id=node.category.id) }}">
 					{{ node.category.name }}
 				</a>
+				<a href="{{ url_for('admin.categories_edit', category_id=node.category.id) }}"><i class="fa-solid fa-pen-fancy"></i></a>
 			</div>
-
-			<!-- Кнопка создания подкатегории -->
-			<!-- <a href="{{ url_for('admin.categories_create', parent_id=node.category.id) }}" class="link-add"
-			title="Создать подкатегорию">
-				<i class="fas fa-plus"></i>
-			</a> -->
 
 			<!-- Рекурсивный вызов для подкатегорий -->
 			{% if node.children %}

@@ -1,0 +1,8 @@
+User-agent: *
+Disallow: /dashboard
+Disallow: /categories/create
+Disallow: /categories/[0-9]+/edit
+
+Allow: /
+
+Sitemap: https://genealogiya-i-cerkov.ru/sitemap.xml
