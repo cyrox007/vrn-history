@@ -126,7 +126,7 @@ class Article(Base):
                     db_session.flush()
 
                 selected_tags.append(tag)
-        print(slug)
+        
         # 3. Создание статьи
         article = cls(
             title=title,

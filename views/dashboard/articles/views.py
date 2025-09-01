@@ -10,6 +10,7 @@ from components.decorators.db import get_session
 from components.decorators.auth import login_required
 from components.models.article import Article
 from utils.image_processor import save_preview_image
+from utils.search import add_article_to_index, delete_article_from_index
 
 def generate_unique_slug(db_session, base_slug, counter=1):
     """
@@ -94,7 +95,7 @@ class ArticleCreateDashboardView(MethodView):
                 preview_url = save_preview_image(form.preview.data)
                 print(preview_url)
             try:
-                Article.create_with_tags_and_preview(
+                new_article = Article.create_with_tags_and_preview(
                     db_session=db_session,
                     title=form.title.data,
                     content=form.content.data,
@@ -104,7 +105,7 @@ class ArticleCreateDashboardView(MethodView):
                     tags_str=form.tags.data,
                     preview_url=preview_url
                 )
-
+                add_article_to_index(new_article)
                 return redirect(url_for('admin.articles_list'))
 
             except Exception as e:
@@ -175,6 +176,7 @@ class ArticleEditDashboardView(MethodView):
             try:
                 db_session.commit()
                 flash("Статья успешно обновлена", "success")
+                add_article_to_index(article)
                 return redirect(url_for('admin.articles_list'))
             except Exception as e:
                 db_session.rollback()
@@ -200,7 +202,8 @@ class ArticleDeleteDashboardView(MethodView):
         
         db_session.delete(article)
         db_session.commit()
-
+        delete_article_from_index(article_id)
+        
         return redirect(url_for('admin.articles_list'))
     
 class ArticleCheckSlugDashboardView(MethodView):

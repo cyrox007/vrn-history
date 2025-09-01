@@ -108,3 +108,10 @@ def rebuild_index(db_session, Article):
         add_article_to_index(article)  # ← используем общую логику
 
     print(f"[Search] Индекс перестроен: {len(articles)} статей")
+
+def delete_article_from_index(article_id: str):
+    """Удалить статью из поискового индекса по ID"""
+    idx = get_index()
+    writer = idx.writer()
+    writer.delete_by_term("id", article_id)
+    writer.commit()
