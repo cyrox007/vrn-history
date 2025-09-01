@@ -1,5 +1,6 @@
 {% extends "public/^core/base.html" %}
 {% import 'public/^macros/article/index.html' as article_macro %}
+{% import 'public/^macros/search/index.html' as search_form %}
 
 {% set title = 'Главная' %}
 {% set h1_title = 'Именной указатель храмов и персоналий, упоминаемых в "Воронежских епархиальных ведомостях"' %}
@@ -9,7 +10,9 @@
 <section class="container hero" aria-label="О проекте">
 	<h1>{{ h1_title }}</h1>
 </section>
-
+<div class="container">
+	{{ search_form.search_form(class="hero__search", placeholder="Найти статью, имя, храм...") }}
+</div>
 <!-- Main Content -->
 <main class="container">
 	<!-- Latest Articles -->

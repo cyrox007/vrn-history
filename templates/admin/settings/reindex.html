@@ -1,0 +1,82 @@
+{% extends "admin/base.html" %}
+{% block title %}Переиндексация поиска{% endblock %}
+
+{% block content %}
+<main class="container">
+	<h2>Переиндексация поиска</h2>
+	<p>Используется для обновления поискового индекса. Рекомендуется запускать после массовых изменений контента.</p>
+
+	<button id="start-reindex" class="btn btn-primary">Запустить переиндексацию</button>
+	<button id="stop-reindex" class="btn btn-danger" style="display: none;">Остановить</button>
+
+	<div id="progress-container" style="margin-top: 20px; display: none;">
+		<div class="progress">
+		<div id="progress-bar" class="progress-bar" role="progressbar" style="width: 0%"></div>
+		</div>
+		<p id="progress-text">0 из 0</p>
+	</div>
+
+	<div id="log-container" style="margin-top: 20px; max-height: 400px; overflow-y: auto; border: 1px solid #ddd; padding: 10px; font-family: monospace; display: none;">
+		<h4>Лог процесса:</h4>
+		<pre id="log-output"></pre>
+	</div>
+</main>
+<script>
+let polling = null;
+
+document.getElementById('start-reindex').onclick = function () {
+  this.disabled = true;
+  fetch('/dashboard/settings/reindex', { method: 'POST' })
+    .then(() => {
+      document.getElementById('progress-container').style.display = 'block';
+      document.getElementById('log-container').style.display = 'block';
+      document.getElementById('stop-reindex').style.display = 'inline-block';
+      startPolling();
+    });
+};
+
+document.getElementById('stop-reindex').onclick = function () {
+  alert('Остановка не поддерживается. Перезагрузите страницу.');
+};
+
+function startPolling() {
+  polling = setInterval(() => {
+    fetch('/dashboard/settings/reindex/progress')
+      .then(r => r.json())
+      .then(data => {
+        const bar = document.getElementById('progress-bar');
+        const text = document.getElementById('progress-text');
+        const log = document.getElementById('log-output');
+
+        const percent = data.total ? (data.current / data.total) * 100 : 0;
+        bar.style.width = `${percent}%`;
+        text.textContent = `${data.current} из ${data.total}`;
+
+        // Добавляем новые логи
+        if (data.log.length > log.children.length) {
+          const newLines = data.log.slice(log.children.length);
+          newLines.forEach(line => {
+            const p = document.createElement('p');
+            p.textContent = line;
+            log.appendChild(p);
+          });
+          log.scrollTop = log.scrollHeight;
+        }
+
+        if (data.status === 'done') {
+          clearInterval(polling);
+          alert('Переиндексация завершена!');
+        } else if (data.status === 'error') {
+          clearInterval(polling);
+          alert('Ошибка при переиндексации. См. лог.');
+        }
+      });
+  }, 500);
+}
+</script>
+
+<style>
+.progress { height: 20px; background: #f0f0f0; border-radius: 4px; overflow: hidden; }
+.progress-bar { height: 100%; background: #007bff; transition: width 0.2s; }
+</style>
+{% endblock %}

@@ -1,0 +1,79 @@
+{% macro search_form(class="", placeholder="Поиск по сайту...") %}
+<div class="search {{ class }}">
+    <form id="search-form" class="search__form" role="search">
+        <input
+            type="text"
+            id="search-input"
+            class="search__input"
+            placeholder="{{ placeholder }}"
+            autocomplete="off"
+            aria-label="Поиск по сайту"
+        >
+        <div id="search-suggestions" class="search__suggestions"></div>
+    </form>
+</div>
+
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    const searchInput = document.getElementById('search-input');
+    const suggestionsBox = document.getElementById('search-suggestions');
+    let searchTimeout;
+
+    if (!searchInput) return; // Если нет поля поиска — выходим
+
+    searchInput.addEventListener('input', function () {
+        const query = this.value.trim();
+
+        clearTimeout(searchTimeout);
+
+        if (query.length < 2) {
+            suggestionsBox.style.display = 'none';
+            return;
+        }
+
+        searchTimeout = setTimeout(() => {
+            fetch(`/search/suggest?q=${encodeURIComponent(query)}`)
+                .then(response => response.json())
+                .then(results => {
+                    if (!results || results.length === 0) {
+                        suggestionsBox.style.display = 'none';
+                        return;
+                    }
+
+                    let html = '';
+                    results.forEach(item => {
+                        html += `
+                            <div class="search-suggestion" onclick="window.location.href='${item.url}'">
+                                <div class="search-suggestion-title">${item.title}</div>
+                                <div class="search-suggestion-meta">
+                                    ${item.category ? `Категория: ${item.category}` : ''}
+                                    ${item.author ? ` • Автор: ${item.author}` : ''}
+                                </div>
+                            </div>`;
+                    });
+
+                    /*html += `
+                        <div class="search-suggestion-more" 
+                             onclick="window.location.href='/search?q=${encodeURIComponent(query)}'">
+                            Показать все результаты
+                        </div>`;*/
+
+                    suggestionsBox.innerHTML = html;
+                    suggestionsBox.style.display = 'block';
+                })
+                .catch(err => {
+                    console.error('Ошибка поиска:', err);
+                    suggestionsBox.style.display = 'none';
+                });
+        }, 300);
+    });
+
+    // Скрываем подсказки при клике вне поля
+    document.addEventListener('click', function (e) {
+        if (!searchInput.contains(e.target) && !suggestionsBox.contains(e.target)) {
+            suggestionsBox.style.display = 'none';
+        }
+    });
+});
+</script>
+{% endmacro %}

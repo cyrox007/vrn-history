@@ -3,6 +3,7 @@
 {% include 'public/^shared/footer/style.css' %}
 
 {% include 'public/^macros/article/style.css' %}
+{% include 'public/^macros/search/style.css' %}
 
 {% include 'public/articles/style.css' %}
 

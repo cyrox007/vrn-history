@@ -10,11 +10,11 @@ from setting import config
 engine = create_engine(
     config.database_url(),
     poolclass=QueuePool,
-    pool_size=5,
-    max_overflow=2,
+    pool_size=10,           # ← увеличено
+    max_overflow=5,
     pool_pre_ping=True,      # ✅ Главное — защита от разрывов
     pool_recycle=300,        # ✅ Против таймаутов
-    pool_timeout=20,
+    pool_timeout=30,
     echo=False
 )
 
