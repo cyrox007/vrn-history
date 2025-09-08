@@ -1,8 +1,7 @@
-from flask import Flask
+from flask import Flask, abort, render_template
 from setting import config
 from utils.logger import setup_logger
 from utils.date_convertor import local_datetime, format_datetime_ru
-
 
 
 def create_app() -> Flask:
@@ -10,7 +9,7 @@ def create_app() -> Flask:
     from views.public.article import router as public_article
     from views.public.sitemap import router as public_sitemap
     from views.public.search import router as public_search
-
+        
     from views.dashboard.home import router as dashboard_home
     from views.dashboard.users import router as dashboard_user
     from views.dashboard.articles import router as dashboard_articles
@@ -36,5 +35,15 @@ def create_app() -> Flask:
     dashboard_articles.install(app)
     dashboard_categories.install(app)
     dashboard_settings.install(app)
+
+    # === ОБРАБОТЧИК 404 ===
+    @app.errorhandler(404)
+    def not_found(error):
+        return render_template('errors/404.html'), 404
+
+    # Можно добавить и другие ошибки (опционально)
+    @app.errorhandler(500)
+    def internal_error(error):
+        return render_template('errors/500.html'), 500
 
     return app
