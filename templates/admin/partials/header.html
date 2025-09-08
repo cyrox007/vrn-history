@@ -2,8 +2,10 @@
     <div class="logo">
         <h1>Церковь в Истории</h1>
     </div>
-    <div class="user-panel">
-        <span>Здраствуйте, {{ current_user.user_data['firstname'] }}</span>
-        <a href="{{ url_for('auth.logout') }}" class="logout-link">Выход</a>
-    </div>
+    {% if session and session['user_id'] %}
+        <div class="user-panel">
+            <span>Здраствуйте, {{ current_user.user_data['firstname'] }}</span>
+            <a href="{{ url_for('auth.logout') }}" class="logout-link">Выход</a>
+        </div>
+    {% endif %}
 </header>

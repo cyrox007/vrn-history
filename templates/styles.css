@@ -7,5 +7,4 @@
 
 {% include 'public/articles/style.css' %}
 
-{% include 'auth/style.css' %}
 {% include 'public/home/style.css' %}

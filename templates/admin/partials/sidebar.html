@@ -1,3 +1,4 @@
+{% if session and session['user_id'] %}
 <aside class="admin-sidebar">
     <nav>
         <ul>
@@ -22,3 +23,4 @@
         </ul>
     </nav>
 </aside>
+{% endif %}

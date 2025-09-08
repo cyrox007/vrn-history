@@ -1,3 +1,10 @@
+:root {
+  --main-bg: #fffdf9;
+  --text-color: #1a1a1a;
+  --accent: gold;
+  --card-bg: #ffffff;
+  --border-color: #eaeaea;
+}
 .auth-container {
   display: flex;
   justify-content: space-between;
