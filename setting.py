@@ -9,6 +9,7 @@ from functools import lru_cache
 class Config:
     # Секретный ключ
     SECRET_KEY = os.getenv("SECRET_KEY", "fallback-secret-key-for-development")
+    ADMIN_ROUTE_PREFIX = os.getenv('ADMIN_ROUTE_PREFIX', '/x321/dashboard')
 
     # Путь к проекту
     BASE_DIR = os.path.dirname(os.path.abspath(__file__))
