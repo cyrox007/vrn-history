@@ -71,6 +71,7 @@
 				<b>Опубликовано:</b> {{ article.created_at|strftime_ru("%d %B %Y") }}
 			</time>
 			<span class="article__author"><b>Автор:</b> {{ author_macro.format_author(article.author) }}</span>
+			{% if session and session['user_id'] %}<span><a href="{{ url_for('admin.articles_edit', article_id=article.id) }}" target="_blank" rel="noopener noreferrer">редактировать</a></span>{% endif %}
 		</div>
 	</header>
 
