@@ -1,6 +1,6 @@
 from datetime import date
 from flask.views import MethodView
-from flask import abort, render_template, request
+from flask import abort, redirect, render_template, request, url_for
 from components.decorators.db import get_session
 from components.models.article import Article
 from components.models.category import Category
@@ -16,6 +16,9 @@ class ArticlesByCategory(MethodView):
         page = request.args.get('page', 1, type=int)
         page = max(page, 1)
 
+        if page == 1 and 'page' in request.args:
+            return redirect(url_for('public.articles_by_category', category_slug=category_slug), code=301)       
+
         # Получаем статьи
         articles, total_pages = Article.get_articles(
             db_session=db_session,
@@ -23,6 +26,9 @@ class ArticlesByCategory(MethodView):
             page=page,
             per_page=6
         )
+
+        if page > total_pages and total_pages > 0:
+            abort(404)
 
         # Хлебные крошки
         breadcrumbs = Article._build_breadcrumbs(db_session, category)

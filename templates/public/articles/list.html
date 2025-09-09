@@ -19,6 +19,12 @@
   <meta property="og:image" content="{{ image }}">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:image" content="{{ image }}">
+
+  {% if page == 1 %}
+      <link rel="canonical" href="{{ url_for('public.articles_by_category', category_slug=category.slug) }}">
+  {% else %}
+      <link rel="canonical" href="{{ url_for('public.articles_by_category', category_slug=category.slug, page=page) }}">
+  {% endif %}
 {% endblock %}
 
 {% block microschema %}

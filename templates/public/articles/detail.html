@@ -6,6 +6,13 @@
 
 {% block meta %}
 	<meta name="description" content="{{ article.content|striptags|truncate(160) }}">
+
+	{% if article.category %}
+		<link rel="canonical" href="{{ url_for('public.article_detail_with_category', category_slug=article.category.slug, article_slug=article.slug) }}">
+	{% else %}
+		<link rel="canonical" href="{{ url_for('public.article_detail', article_slug=article.slug) }}">
+	{% endif %}
+	
 	<meta property="og:title" content="{{ article.title }}">
 	<meta property="og:description" content="{{ article.content|striptags|truncate(160) }}">
 	<meta property="og:type" content="article">
