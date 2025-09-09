@@ -1,7 +1,9 @@
-User-agent: *
-Disallow: /dashboard
+Disallow: /dashboard/
 Disallow: /categories/create
-Disallow: /categories/[0-9]+/edit
+Disallow: /categories/*/edit
+Disallow: /article/check-slug
+Disallow: /user/*/change-password
+Disallow: /user/*/delete
 
 Allow: /
 
