@@ -142,3 +142,60 @@ class Article(Base):
         db_session.commit()
 
         return article
+
+class ArticleView(Base):
+    __tablename__ = 'article_views'
+
+    id = Column(Integer, primary_key=True)
+    article_id = Column(Integer, ForeignKey('articles.id'), nullable=False, index=True)
+    viewed_at = Column(DateTime, default=datetime.utcnow)
+    ip_address = Column(String(45))  # IPv4 + IPv6
+    user_agent = Column(Text)  # Для парсинга устройства
+    referrer = Column(Text)
+    session_id = Column(String(255), index=True)  # Для уникальности
+    duration_seconds = Column(Integer, default=0)  # Время на странице
+    scroll_depth = Column(Integer, default=0)  # 0–100%
+
+    # 🌍 Новые поля: география
+    country = Column(String(100), index=True)
+    city = Column(String(100), index=True)
+
+    # 📱 Устройства (опционально)
+    device_type = Column(String(20))  # desktop, mobile, tablet
+    browser = Column(String(50))
+    os = Column(String(50))
+
+    article = relationship("Article", backref="views")
+
+    @classmethod
+    def top_articles(cls, db_session: Session):
+        top_articles = (
+            db_session.query(
+                Article.id,
+                Article.title,
+                func.count(ArticleView.id).label('views'),
+                func.avg(ArticleView.duration_seconds).label('avg_duration'),
+                func.avg(ArticleView.scroll_depth).label('avg_scroll')
+            )
+            .join(Article.views)
+            .group_by(Article.id)
+            .order_by(func.count(ArticleView.id).desc())
+            .limit(10)
+            .all()
+        )
+        return top_articles
+    
+    @classmethod
+    def device_stats(cls, db_session: Session = None):
+        device_stats = (
+            db_session.query(
+                ArticleView.device_type,
+                func.count(ArticleView.id).label('count')
+            )
+            .filter(ArticleView.device_type.in_(['desktop', 'mobile', 'tablet']))
+            .group_by(ArticleView.device_type)
+            .all()
+        )
+        return [
+            {'type': d[0], 'count': d[1]} for d in device_stats
+        ]

@@ -1,3 +1,4 @@
+import math
 from flask import Flask, abort, render_template
 from setting import config
 from utils.logger import setup_logger
@@ -15,6 +16,7 @@ def create_app() -> Flask:
     from views.dashboard.articles import router as dashboard_articles
     from views.dashboard.categories import router as dashboard_categories
     from views.dashboard.settings import router as dashboard_settings
+    from views.dashboard.track import router as dashboard_track
     
     app = Flask(__name__, static_folder='static')
     app.config.from_mapping(
@@ -24,6 +26,19 @@ def create_app() -> Flask:
     app.jinja_env.filters['local_datetime'] = local_datetime
     app.jinja_env.filters['strftime_ru'] = format_datetime_ru
     setup_logger(app)
+
+    # === Добавляем математические фильтры ===
+    @app.template_filter('sin')
+    def sin_filter(value):
+        return math.sin(math.radians(value))
+
+    @app.template_filter('cos')
+    def cos_filter(value):
+        return math.cos(math.radians(value))
+
+    @app.template_filter('radians')
+    def radians_filter(value):
+        return math.radians(value)
 
     public_home.install(app)
     public_article.install(app)
@@ -35,6 +50,7 @@ def create_app() -> Flask:
     dashboard_articles.install(app)
     dashboard_categories.install(app)
     dashboard_settings.install(app)
+    dashboard_track.install(app)
 
     # === ОБРАБОТЧИК 404 ===
     @app.errorhandler(404)

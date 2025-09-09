@@ -145,4 +145,29 @@
 		<p class="article__forquote-text">{{ quote_macro.generate_citation(article, current_date) }}</p>
 	</div>
 </article>
+<script>
+// Таймер и прокрутка
+let startTime = new Date();
+let scrollDepth = 0;
+
+function updateScroll() {
+    const scrolled = (window.scrollY / (document.body.scrollHeight - window.innerHeight)) * 100;
+    scrollDepth = Math.min(100, Math.max(scrollDepth, Math.round(scrolled)));
+}
+
+// Обновляем при прокрутке
+window.addEventListener('scroll', updateScroll, { passive: true });
+
+// При выгрузке — отправляем
+window.addEventListener('beforeunload', function () {
+    const duration = Math.floor((new Date() - startTime) / 1000);
+    
+    // Отправляем данные
+    navigator.sendBeacon("{{ url_for('public.track_view') }}", JSON.stringify({
+        article_id: {{ article.id }},
+        duration: duration,
+        scroll_depth: scrollDepth
+    }));
+});
+</script>
 {% endblock %}
