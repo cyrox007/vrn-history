@@ -355,3 +355,59 @@
   height: 1px; /* Тонкая линия */
   background-color: #ddd; /* Серый цвет */
 }
+
+.also-read {
+  margin-top: 40px;
+  padding: 20px;
+  background: #f9f9f9;
+  border-radius: 8px;
+  box-shadow: 0 2px 6px rgba(0,0,0,0.05);
+  border: 1px solid #e0e0e0;
+}
+
+.section-title {
+  font-size: 1.2em;
+  color: #333;
+  margin-bottom: 15px;
+  font-weight: 600;
+}
+
+.card-list {
+  list-style: none;
+  padding: 0;
+}
+
+.card-item {
+  margin-bottom: 10px;
+  padding-bottom: 10px;
+  border-bottom: 1px dashed #ddd;
+  position: relative;
+}
+
+.card-item:last-child {
+  border-bottom: none;
+  padding-bottom: 0;
+}
+
+.card-link {
+  display: block;
+  color: #0066cc;
+  text-decoration: none;
+  font-size: 0.95em;
+  transition: color 0.2s ease;
+}
+
+.card-link:hover {
+  color: #004080;
+  text-decoration: underline;
+}
+
+.category-tag {
+  display: inline-block;
+  margin-top: 4px;
+  font-size: 0.75em;
+  color: #666;
+  background: #f0f0f0;
+  padding: 2px 6px;
+  border-radius: 4px;
+}

@@ -4,6 +4,7 @@ from flask import abort, redirect, render_template, request, url_for
 from components.decorators.db import get_session
 from components.models.article import Article
 from components.models.category import Category
+from utils.recommendations import get_similar_articles
 
 
 class ArticlesByCategory(MethodView):
@@ -71,9 +72,12 @@ class ArticleDetail(MethodView):
             'slug': article.slug
         })
 
+        recommendations = get_similar_articles(article, Article.get_all(db_session), top_n=5)
+
         return render_template(
             "public/articles/detail.html",
             article=article,
             breadcrumbs=breadcrumbs,
-            current_date=date.today().strftime("%d.%m.%Y")
+            current_date=date.today().strftime("%d.%m.%Y"),
+            recommendations=recommendations
         )

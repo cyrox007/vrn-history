@@ -145,6 +145,23 @@
 		<p class="article__forquote-text">{{ quote_macro.generate_citation(article, current_date) }}</p>
 	</div>
 </article>
+{% if recommendations %}
+	<div class="also-read">
+		<h3 class="section-title">Читайте также</h3>
+		<div class="card-list">
+			{% for rec in recommendations %}
+			<div class="card-item">
+			<a href="{{ url_for('public.article_detail', article_slug=rec.slug) }}" class="card-link">
+				{{ rec.title }}
+			</a>
+			{% if rec.category %}
+				<small class="category-tag">{{ rec.category.name }}</small>
+			{% endif %}
+			</div>
+			{% endfor %}
+		</div>
+	</div>
+{% endif %}
 <script>
 // Таймер и прокрутка
 let startTime = new Date();
