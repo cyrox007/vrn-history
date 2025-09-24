@@ -1,0 +1,131 @@
+<h2>📈 Просмотры по дням</h2>
+<div class="chart-wrapper" style="
+  max-width: 800px;
+  margin: 20px 0;
+  font-family: 'Segoe UI', sans-serif;
+  position: relative;
+">
+    <svg width="100%" height="300" viewBox="0 0 700 300" xmlns="http://www.w3.org/2000/svg">
+        <!-- Фон -->
+        <rect width="100%" height="100%" fill="#f9f9f9" rx="8" />
+
+        <!-- Оси -->
+        <line x1="60" y1="20" x2="60" y2="250" stroke="#ccc" />
+        <line x1="60" y1="250" x2="680" y2="250" stroke="#ccc" />
+
+        <!-- Метки по оси Y (слева) -->
+        {% for value in daily_views.y_ticks %}
+        {% set y = 250 - (value / (daily_views.max_views or 1) * 200) | int %}
+        {% if y >= 20 %} <!-- не выходить за верхнюю границу -->
+        <text x="55" y="{{ y + 4 }}" font-size="12" text-anchor="end" fill="#555">
+            {{ value }}
+        </text>
+        <!-- Горизонтальные пунктирные линии -->
+        <line x1="60" x2="680" y1="{{ y }}" y2="{{ y }}" stroke="#eee" stroke-dasharray="4,4" />
+        {% endif %}
+        {% endfor %}
+
+        <!-- Данные -->
+        {% set points = [] %}
+        {% set path_d = namespace(value="") %}
+        {% set ns = namespace(x=0, y=0) %}
+
+        <!-- Генерируем точки и путь -->
+        {% for i in range(daily_views.views | length) %}
+        {% set x = 60 + i * 90 %} <!-- шаг 90px между днями -->
+        {% set y = 250 - (daily_views.views[i] / daily_views.max_views * 200) | int %}
+        {% if i == 0 %}
+        {% set path_d.value = "M " + x|string + " " + y|string %}
+        {% else %}
+        {% set path_d.value = path_d.value + " L " + x|string + " " + y|string %}
+        {% endif %}
+
+        <!-- Точки -->
+        <circle cx="{{ x }}" cy="{{ y }}" r="5" fill="#e95f2a" data-views="{{ daily_views.views[i] }}"
+            data-date="{{ daily_views.labels[i] }}" class="point" style="cursor: pointer; transition: r 0.2s;"
+            onmouseenter="showTooltip(event, {{ daily_views.views[i] }}, '{{ daily_views.labels[i] }}')"
+            onmouseleave="hideTooltip()" />
+        {% endfor %}
+
+        <!-- Линия -->
+        <polyline fill="none" stroke="#e95f2a" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"
+            points="{% for i in range(daily_views.views|length) %}{% set x = 60 + i*90 %}{% set y = 250 - (daily_views.views[i]/daily_views.max_views*200)|int %}{{ x }},{{ y }} {% endfor %}"
+            class="animated-line" />
+
+        <!-- Подписи по оси X (дни) -->
+        {% for i in range(daily_views.labels | length) %}
+        {% set x = 60 + i * 90 %}
+        <text x="{{ x }}" y="270" font-size="12" text-anchor="middle" fill="#555">
+            {{ daily_views.labels[i] }}
+        </text>
+        {% endfor %}
+
+        <!-- Заголовок -->
+        <text x="350" y="15" text-anchor="middle" font-size="16" fill="#333">Динамика просмотров (последние 7
+            дней)</text>
+    </svg>
+</div>
+
+<!-- Стили -->
+<style>
+    .point:hover {
+        r: 7;
+        opacity: 0.9;
+    }
+
+    .animated-line {
+        stroke-dasharray: 0;
+        stroke-dashoffset: 0;
+        animation: drawLine 1.8s ease-out forwards;
+    }
+
+    @keyframes drawLine {
+        to {
+            stroke-dasharray: 1000;
+        }
+    }
+</style>
+
+<!-- Тултип -->
+<div id="tooltip" style="
+  position: absolute;
+  background: rgba(0,0,0,0.8);
+  color: white;
+  padding: 6px 10px;
+  border-radius: 4px;
+  font-size: 13px;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.2s;
+  z-index: 1000;
+  transform: translate(-50%, -100%);
+  white-space: nowrap;
+"></div>
+
+<!-- JavaScript -->
+<script>
+    function showTooltip(e, views, date) {
+        const tooltip = document.getElementById('tooltip');
+        tooltip.textContent = `${views} просмотров — ${date}`;
+        tooltip.style.left = e.pageX + 'px';
+        tooltip.style.top = e.pageY + 'px';
+        tooltip.style.opacity = '1';
+    }
+
+    function hideTooltip() {
+        const tooltip = document.getElementById('tooltip');
+        tooltip.style.opacity = '0';
+    }
+
+    // Альтернатива: анимация через JS (если хочется больше контроля)
+    document.addEventListener("DOMContentLoaded", () => {
+        const line = document.querySelector('.animated-line');
+        const length = line.getTotalLength();
+        line.style.strokeDasharray = length;
+        line.style.strokeDashoffset = length;
+        setTimeout(() => {
+            line.style.transition = 'stroke-dashoffset 1.8s ease-out';
+            line.style.strokeDashoffset = '0';
+        }, 100);
+    });
+</script>

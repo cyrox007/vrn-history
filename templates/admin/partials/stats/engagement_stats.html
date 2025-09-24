@@ -1,0 +1,79 @@
+<h2>🎯 Вовлечённость пользователей</h2>
+<div class="engagement-list" style="
+  max-width: 800px;
+  margin: 20px 0;
+  font-family: 'Segoe UI', sans-serif;
+  background: white;
+  border-radius: 8px;
+  overflow: hidden;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+">
+	<!-- Заголовок таблицы -->
+	<div style="
+    display: grid;
+    grid-template-columns: 2fr 1fr 1fr;
+    padding: 12px;
+    background: #f5f7fa;
+    font-size: 14px;
+    font-weight: 600;
+    color: #333;
+    border-bottom: 1px solid #eee;
+  ">
+		<div>Статья</div>
+		<div>Время</div>
+		<div>Прокрутка</div>
+	</div>
+
+	{% for item in engagement_stats %}
+	<div style="
+      display: grid;
+      grid-template-columns: 2fr 1fr 1fr;
+      padding: 12px;
+      border-bottom: 1px dashed #eee;
+      font-size: 13px;
+      align-items: center;
+    ">
+		<!-- Название статьи -->
+		<div style="
+        font-weight: 500;
+        color: #2c3e50;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        max-width: 100%;
+      ">
+			{{ item.title }}
+		</div>
+
+		<!-- Время на странице -->
+		<div style="color: #555;">
+			{% set min = item.avg_duration // 60 %}
+			{% set sec = item.avg_duration % 60 %}
+			<strong>{{ "%dм"|format(min) if min > 0 else "" }} {{ "%ds"|format(sec) }}</strong>
+		</div>
+
+		<!-- Прогресс-бар прокрутки -->
+		<div style="display: flex; align-items: center; gap: 10px;">
+			<div style="
+          width: 80px;
+          height: 8px;
+          background: #eee;
+          border-radius: 4px;
+          overflow: hidden;
+          flex-shrink: 0;
+        ">
+				{% set scroll = item.avg_scroll %}
+				{% set bar_color = '#7ed321' if scroll > 50 else '#f5a623' if scroll > 20 else '#d0021b' %}
+				<div style="
+            width: {{ scroll }}%;
+            height: 100%;
+            background: {{ bar_color }};
+            border-radius: 4px;
+            transition: width 0.3s ease;
+          "></div>
+			</div>
+			<span style="font-size: 11px; color: #888; white-space: nowrap;">{{ scroll }}%</span>
+		</div>
+	</div>
+	{% endfor %}
+</div>

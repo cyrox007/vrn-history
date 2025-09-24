@@ -1,6 +1,7 @@
-from datetime import datetime
+from datetime import datetime, timedelta
+from typing import List, Dict, Any
 
-from sqlalchemy import Column, Integer, String, Text, DateTime, ForeignKey, func
+from sqlalchemy import Column, Integer, String, Text, DateTime, ForeignKey, extract, func
 from sqlalchemy.orm import relationship, Session
 
 from database import Base
@@ -167,9 +168,12 @@ class ArticleView(Base):
 
     article = relationship("Article", backref="views")
 
+    # -----------------------------
+    # 1. Топ статей
+    # -----------------------------
     @classmethod
-    def top_articles(cls, db_session: Session):
-        top_articles = (
+    def top_articles(cls, db_session: Session) -> List[Dict[str, Any]]:
+        result = (
             db_session.query(
                 Article.id,
                 Article.title,
@@ -183,11 +187,24 @@ class ArticleView(Base):
             .limit(10)
             .all()
         )
-        return top_articles
+
+        return [
+            {
+                'id': r.id,
+                'title': r.title,
+                'views': r.views,
+                'avg_duration': round(float(r.avg_duration or 0), 1),
+                'avg_scroll': int(round(r.avg_scroll or 0))
+            }
+            for r in result
+        ]
     
+    # -----------------------------
+    # 2. Устройства (с процентами и цветами)
+    # -----------------------------
     @classmethod
-    def device_stats(cls, db_session: Session = None):
-        device_stats = (
+    def device_stats(cls, db_session: Session) -> Dict[str, Any]:
+        raw_stats = (
             db_session.query(
                 ArticleView.device_type,
                 func.count(ArticleView.id).label('count')
@@ -196,6 +213,123 @@ class ArticleView(Base):
             .group_by(ArticleView.device_type)
             .all()
         )
+
+        total = sum(row.count for row in raw_stats)
+        colors = {'desktop': '#4a90e2', 'mobile': '#7ed321', 'tablet': '#bd10e0'}
+
+        data = []
+        offset = 0
+        for row in raw_stats:
+            percent = (row.count / total * 100) if total > 0 else 0
+            item = {
+                'type': row.device_type,
+                'count': row.count,
+                'percent': round(percent, 1),
+                'color': colors.get(row.device_type, '#ccc'),
+                'offset': round(offset, 1)
+            }
+            data.append(item)
+            offset += percent
+
+        return {
+            'data': data,
+            'total': total
+        }
+    
+    # -----------------------------
+    # 3. Просмотры по дням (последние 7 дней)
+    # -----------------------------
+    @classmethod
+    def daily_views(cls, db_session: Session, days: int = 7) -> Dict[str, Any]:
+        since = datetime.utcnow() - timedelta(days=days - 1)
+        result = (
+            db_session.query(
+                func.date(ArticleView.viewed_at).label('date'),
+                func.count(ArticleView.id).label('views')
+            )
+            .filter(ArticleView.viewed_at >= since)
+            .group_by('date')
+            .order_by('date')
+            .all()
+        )
+
+        # Генерируем все дни
+        start_date = since.date()
+        labels = [(start_date + timedelta(days=i)) for i in range(days)]
+        date_map = {r.date: r.views for r in result}
+        views = [date_map.get(day, 0) for day in labels]
+        max_views = max(views) if views else 0
+
+        # 📏 Рассчитываем "красивые" метки по оси Y
+        def calculate_y_ticks(max_val):
+            if max_val <= 0:
+                return [0]
+            # Определяем порядок величины: 1, 10, 100...
+            order = 10 ** (len(str(max_val)) - 1)
+            # Берём шаг: 1, 2, 5, 10, 20, 50, 100...
+            candidates = [1, 2, 5, 10, 20, 25, 50, 100, 200, 500]
+            step = 1
+            for c in candidates:
+                if c > max_val / 5:  # хотим ~5–6 делений
+                    break
+                step = c
+            # Убедимся, что step не слишком мал
+            step = max(step, 1)
+            return list(range(0, max_val + step, step))
+
+        y_ticks = calculate_y_ticks(max_views)
+
+        return {
+            'labels': [d.strftime('%d.%m') for d in labels],
+            'dates': labels,
+            'views': views,
+            'max_views': max_views,
+            'y_ticks': y_ticks
+        }
+    
+    # -----------------------------
+    # 4. Активность по часам (тепловая карта)
+    # -----------------------------
+    @classmethod
+    def hourly_activity(cls, db_session: Session, days: int = 7) -> List[int]:
+        since = datetime.utcnow() - timedelta(days=days-1)
+        result = (
+            db_session.query(
+                extract('hour', ArticleView.viewed_at).label('hour'),
+                func.count(ArticleView.id)
+            )
+            .filter(ArticleView.viewed_at >= since)
+            .group_by('hour')
+            .order_by('hour')
+            .all()
+        )
+
+        hourly_map = {int(h): count for h, count in result}
+        return [hourly_map.get(h, 0) for h in range(24)]
+    
+    # -----------------------------
+    # 5. Средняя прокрутка и время — как прогресс-бары
+    # -----------------------------
+    @classmethod
+    def engagement_stats(cls, db_session: Session, limit: int = 10) -> List[Dict[str, Any]]:
+        result = (
+            db_session.query(
+                Article.title,
+                func.avg(ArticleView.duration_seconds).label('avg_duration'),
+                func.avg(ArticleView.scroll_depth).label('avg_scroll')
+            )
+            .join(Article.views)
+            .group_by(Article.id)
+            .order_by(func.count(ArticleView.id).desc())
+            .limit(limit)
+            .all()
+        )
+
         return [
-            {'type': d[0], 'count': d[1]} for d in device_stats
+            {
+                'title': r.title,
+                'avg_duration': int(r.avg_duration or 0),
+                'avg_scroll': int(round(r.avg_scroll or 0))
+            }
+            for r in result
         ]

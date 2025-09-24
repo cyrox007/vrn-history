@@ -1,5 +1,6 @@
 from flask import flash, redirect, render_template, request, url_for, session
 from flask.views import MethodView
+from numpy import cos, radians, sin
 from sqlalchemy import func
 
 from components.forms.login import CHURCH_RANK_MONK, CHURCH_RANK_NON_MONK, LoginForm, RegistrationForm
@@ -11,10 +12,23 @@ from components.decorators.auth import login_required
 class DashboardPage(MethodView):
     @login_required
     @get_session
-    def get(self, current_user, db_session = None):
+    def get(self, current_user, db_session=None):
+        # Все данные получаем через методы модели
         top_articles = ArticleView.top_articles(db_session)
         device_stats = ArticleView.device_stats(db_session)
-        return render_template('admin/dashboard.html', current_user=current_user, top_articles=top_articles, device_stats=device_stats)
+        daily_views = ArticleView.daily_views(db_session, days=7)
+        heatmap_data = ArticleView.hourly_activity(db_session, days=7)
+        engagement_stats = ArticleView.engagement_stats(db_session, limit=10)
+
+        return render_template(
+            'admin/dashboard.html',
+            current_user=current_user,
+            top_articles=top_articles,
+            device_stats=device_stats,
+            daily_views=daily_views,
+            heatmap_data=heatmap_data,
+            engagement_stats=engagement_stats
+        )
 
 
 class LoginPage(MethodView):

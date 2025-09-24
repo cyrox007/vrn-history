@@ -1,0 +1,59 @@
+<h2>🔥 Топ статей по просмотрам</h2>
+<div class="top-articles-list" style="
+    max-width: 800px;
+    margin: 20px 0;
+    font-family: 'Segoe UI', sans-serif;
+">
+	{% for art in top_articles %}
+	<div style="
+        display: flex;
+        align-items: center;
+        padding: 12px 0;
+        border-bottom: 1px solid #eee;
+        gap: 15px;
+        font-size: 14px;
+    ">
+		<!-- Место (индекс) -->
+		<div style="
+          width: 28px;
+          height: 28px;
+          background: #4a90e2;
+          color: white;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          border-radius: 50%;
+          font-weight: bold;
+          font-size: 12px;
+          flex-shrink: 0;
+      ">
+			{{ loop.index }}
+		</div>
+
+		<!-- Название статьи -->
+		<div style="flex: 1; min-width: 0;">
+			<div
+				style="font-weight: 600; color: #2c3e50; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+				{{ art.title }}
+			</div>
+
+			<!-- Статистика -->
+			<div
+				style="margin-top: 4px; color: #777; display: grid; grid-template-columns: repeat(2, auto); gap: 10px; font-size: 12px;">
+				<span>👁️ <strong>{{ art.views }}</strong> просмотров</span>
+				<span>⏱️ <strong>{{ "%dм %02dс"|format(art.avg_duration // 60, art.avg_duration % 60) }}</strong></span>
+			</div>
+
+			<!-- Прогресс-бар прокрутки -->
+			<div style="margin-top: 6px; display: flex; align-items: center; gap: 8px;">
+				<div
+					style="width: 120px; height: 6px; background: #eee; border-radius: 3px; overflow: hidden; flex-shrink: 0;">
+					<div style="width: {{ art.avg_scroll }}%; height: 100%; background: #7ed321; border-radius: 3px;">
+					</div>
+				</div>
+				<span style="color: #555; font-size: 11px; white-space: nowrap;">{{ art.avg_scroll }}% прочитано</span>
+			</div>
+		</div>
+	</div>
+	{% endfor %}
+</div>

@@ -7,6 +7,7 @@
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css ">
 
     <style>
+        {% include 'admin/style.css' %}
         {% include 'auth/style.css' %}
         {% include 'admin/^elements/category/style.css' %}
         {% include 'admin/^elements/article/style.css' %}
@@ -41,5 +42,6 @@
 </div>
 
 <script src="{{ url_for('static', filename='js/admin.js') }}"></script>
+
 </body>
 </html>
