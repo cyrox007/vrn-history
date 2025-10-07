@@ -55,11 +55,11 @@ def create_app() -> Flask:
     # === ОБРАБОТЧИК 404 ===
     @app.errorhandler(404)
     def not_found(error):
-        return render_template('errors/404.html'), 404
+        return render_template('public/errors/404.html'), 404
 
     # Можно добавить и другие ошибки (опционально)
     @app.errorhandler(500)
     def internal_error(error):
-        return render_template('errors/500.html'), 500
+        return render_template('public/errors/500.html'), 500
 
     return app

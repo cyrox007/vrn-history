@@ -21,7 +21,7 @@ class DashboardPage(MethodView):
         engagement_stats = ArticleView.engagement_stats(db_session, limit=10)
 
         return render_template(
-            'admin/dashboard.html',
+            'admin/home/dashboard.html',
             current_user=current_user,
             top_articles=top_articles,
             device_stats=device_stats,
@@ -34,7 +34,7 @@ class DashboardPage(MethodView):
 class LoginPage(MethodView):
     def get(self):
         form = LoginForm()
-        return render_template('auth/login.html', form=form)
+        return render_template('admin/auth/login.html', form=form)
     
     @get_session
     def post(self, db_session):
@@ -56,12 +56,12 @@ class LoginPage(MethodView):
 
                 flash('Неверные имя пользователя или пароль')
 
-            return render_template('auth/login.html', form=form)
+            return render_template('admin/auth/login.html', form=form)
 
         except Exception as e:
             db_session.rollback()
             flash(f'Произошла внутренняя ошибка {e}')
-            return render_template('auth/login.html', form=form), 500
+            return render_template('admin/auth/login.html', form=form), 500
     
 class RegisterPage(MethodView):
     registration_enabled = True
@@ -84,7 +84,7 @@ class RegisterPage(MethodView):
             form.church_rank.choices = CHURCH_RANK_NON_MONK
 
         return render_template(
-            'auth/register.html', 
+            'admin/auth/register.html', 
             form=form,
             CHURCH_RANK_MONK=CHURCH_RANK_MONK,
             CHURCH_RANK_NON_MONK=CHURCH_RANK_NON_MONK

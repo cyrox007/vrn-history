@@ -3,17 +3,10 @@
 	<head>
 		<meta charset="UTF-8">
 		<title>{% block title %}Панель управления{% endblock %}</title>
-		<link rel="stylesheet" href="{{ url_for('static', filename='css/admin.css') }}">
 		<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css ">
 
 		<style>
-			{% include 'admin/style.css' %}
-			{% include 'auth/style.css' %}
-			{% include 'admin/^elements/category/style.css' %}
-			{% include 'admin/^elements/article/style.css' %}
-			
-			{% include 'admin/articles/style.css' %}
-			{% include 'admin/users/style.css' %}
+			{% include "admin/styles.css" %}
 		</style>
 	</head>
 	<body class="admin-layout">
