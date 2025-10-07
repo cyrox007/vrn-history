@@ -1,4 +1,4 @@
-{% extends "admin/base.html" %}
+{% extends "admin/^core/base.html" %}
 {% block title %}Главная админка — Церковь в Истории{% endblock %}
 {% block content %}
 <h1>📊 Аналитика</h1>
@@ -12,7 +12,7 @@
   font-family: 'Segoe UI', sans-serif;
   gap: 2px;
 ">
-  <button class="tab-btn active" onclick="openTab(event, 'top-articles')" style="
+	<button class="tab-btn active" onclick="openTab(event, 'top-articles')" style="
     padding: 10px 20px;
     background: #4a90e2;
     color: white;
@@ -22,7 +22,7 @@
     font-weight: 500;
   ">🔥 Топ статей</button>
 
-  <button class="tab-btn" onclick="openTab(event, 'devices')" style="
+	<button class="tab-btn" onclick="openTab(event, 'devices')" style="
     padding: 10px 20px;
     background: #f0f0f0;
     color: #555;
@@ -31,7 +31,7 @@
     cursor: pointer;
   ">📱 Устройства</button>
 
-  <button class="tab-btn" onclick="openTab(event, 'daily')" style="
+	<button class="tab-btn" onclick="openTab(event, 'daily')" style="
     padding: 10px 20px;
     background: #f0f0f0;
     color: #555;
@@ -40,7 +40,7 @@
     cursor: pointer;
   ">📈 Динамика</button>
 
-  <button class="tab-btn" onclick="openTab(event, 'heatmap')" style="
+	<button class="tab-btn" onclick="openTab(event, 'heatmap')" style="
     padding: 10px 20px;
     background: #f0f0f0;
     color: #555;
@@ -49,7 +49,7 @@
     cursor: pointer;
   ">🌡️ По часам</button>
 
-  <button class="tab-btn" onclick="openTab(event, 'engagement')" style="
+	<button class="tab-btn" onclick="openTab(event, 'engagement')" style="
     padding: 10px 20px;
     background: #f0f0f0;
     color: #555;
@@ -61,77 +61,76 @@
 
 <!-- Стили для вкладок -->
 <style>
-  .tab-content {
-    display: none;
-    padding: 20px 0;
-  }
-  .active-tab {
-    display: block !important;
-  }
-  h2 {
-    color: #2c3e50;
-    margin-top: 20px;
-  }
+	.tab-content {
+		display: none;
+		padding: 20px 0;
+	}
+
+	.active-tab {
+		display: block !important;
+	}
+
+	h2 {
+		color: #2c3e50;
+		margin-top: 20px;
+	}
 </style>
 
 <!-- JS: переключение вкладок -->
 <script>
-  function openTab(evt, tabName) {
-    // Скрыть все
-    document.querySelectorAll('.tab-content').forEach(t => t.classList.remove('active-tab'));
-    // Убрать актив у кнопок
-    document.querySelectorAll('.tab-btn').forEach(b => {
-      b.style.background = '#f0f0f0';
-      b.style.color = '#555';
-    });
-    // Показать выбранную
-    document.getElementById(tabName).classList.add('active-tab');
-    evt.currentTarget.style.background = '#4a90e2';
-    evt.currentTarget.style.color = 'white';
-  }
+	function openTab(evt, tabName) {
+		// Скрыть все
+		document.querySelectorAll('.tab-content').forEach(t => t.classList.remove('active-tab'));
+		// Убрать актив у кнопок
+		document.querySelectorAll('.tab-btn').forEach(b => {
+			b.style.background = '#f0f0f0';
+			b.style.color = '#555';
+		});
+		// Показать выбранную
+		document.getElementById(tabName).classList.add('active-tab');
+		evt.currentTarget.style.background = '#4a90e2';
+		evt.currentTarget.style.color = 'white';
+	}
 
-  // Открыть первую по умолчанию
-  document.addEventListener("DOMContentLoaded", () => {
-    openTab({currentTarget: document.querySelector('[onclick*="top-articles"]')}, 'top-articles');
-  });
+	// Открыть первую по умолчанию
+	document.addEventListener("DOMContentLoaded", () => {
+		openTab({ currentTarget: document.querySelector('[onclick*="top-articles"]') }, 'top-articles');
+	});
 </script>
 
 <!-- =========================================== -->
 <!-- ВКЛАДКА 1: ТОП СТАТЕЙ -->
 <!-- =========================================== -->
 <div id="top-articles" class="tab-content">
-  	{% include 'admin/partials/stats/top_articles.html' %}
+	{% include 'admin/^elements/stats/top_articles.html' %}
 </div>
 
 <!-- =========================================== -->
 <!-- ВКЛАДКА 2: УСТРОЙСТВА -->
 <!-- =========================================== -->
 <div id="devices" class="tab-content">
-  {% include 'admin/partials/stats/device_stats.html' %}
+	{% include 'admin/^elements/stats/device_stats.html' %}
 </div>
 
 <!-- =========================================== -->
 <!-- ВКЛАДКА 3: ДИНАМИКА -->
 <!-- =========================================== -->
 <div id="daily" class="tab-content">
-  {% include 'admin/partials/stats/daily_views.html' %}
+	{% include 'admin/^elements/stats/daily_views.html' %}
 </div>
 
 <!-- =========================================== -->
 <!-- ВКЛАДКА 4: ТЕПЛОВАЯ КАРТА -->
 <!-- =========================================== -->
 <div id="heatmap" class="tab-content">
-  {% include 'admin/partials/stats/heatmap_hourly.html' %}
+	{% include 'admin/^elements/stats/heatmap_hourly.html' %}
 </div>
 
 <!-- =========================================== -->
 <!-- ВКЛАДКА 5: ВОВЛЕЧЁННОСТЬ -->
 <!-- =========================================== -->
 <div id="engagement" class="tab-content">
-  {% include 'admin/partials/stats/engagement_stats.html' %}
+	{% include 'admin/^elements/stats/engagement_stats.html' %}
 </div>
 
-<div class="">
-	
-</div>
 {% endblock %}

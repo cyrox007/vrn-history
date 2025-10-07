@@ -1,4 +1,4 @@
-{% extends "admin/base.html" %}
+{% extends "admin/^core/base.html" %}
 
 {% block content %}
 <main class="user-edit">
@@ -10,8 +10,6 @@
     	<h2 class="user-edit__subtitle">Основные данные</h2>
 		<form method="POST" action="{{ url_for('admin.user_edit', user_id=user.id) }}" class="form user-edit__form" enctype="multipart/form-data">
 			{{ form.hidden_tag() }}
-
-			
 
 			<div class="form__group">
 				<label for="{{ form.firstname.id }}" class="form__label">{{ form.firstname.label.text }}</label>

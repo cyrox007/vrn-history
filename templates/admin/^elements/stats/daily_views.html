@@ -33,7 +33,7 @@
         <!-- Генерируем точки и путь -->
         {% for i in range(daily_views.views | length) %}
         {% set x = 60 + i * 90 %} <!-- шаг 90px между днями -->
-        {% set y = 250 - (daily_views.views[i] / daily_views.max_views * 200) | int %}
+        {% set y = 250 - (daily_views.views[i] / (daily_views.max_views or 1) * 200) | int %}
         {% if i == 0 %}
         {% set path_d.value = "M " + x|string + " " + y|string %}
         {% else %}
@@ -49,7 +49,7 @@
 
         <!-- Линия -->
         <polyline fill="none" stroke="#e95f2a" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"
-            points="{% for i in range(daily_views.views|length) %}{% set x = 60 + i*90 %}{% set y = 250 - (daily_views.views[i]/daily_views.max_views*200)|int %}{{ x }},{{ y }} {% endfor %}"
+            points="{% for i in range(daily_views.views|length) %}{% set x = 60 + i*90 %}{% set y = 250 - (daily_views.views[i] / (daily_views.max_views or 1) * 200) | int %}{{ x }},{{ y }} {% endfor %}"
             class="animated-line" />
 
         <!-- Подписи по оси X (дни) -->

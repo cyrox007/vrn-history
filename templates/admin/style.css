@@ -1,82 +1,83 @@
 .canvas {
-      display: flex;
-      align-items: center;
-      gap: 40px;
-      margin: 30px 0;
-      max-width: 900px;
-    }
+	display: flex;
+	align-items: center;
+	gap: 40px;
+	margin: 30px 0;
+	max-width: 900px;
+}
 
-    /* SVG график */
-    .chart {
-      width: 300px;
-      height: 300px;
-    }
+/* SVG график */
+.chart {
+	width: 300px;
+	height: 300px;
+}
 
-    .unit {
-      fill: none;
-      stroke-width: 10;
-      stroke-linecap: round;
-      transition: all 0.3s ease;
-    }
+.unit {
+	fill: none;
+	stroke-width: 10;
+	stroke-linecap: round;
+	transition: all 0.3s ease;
+}
 
-    .unit:hover, .unit.hovered {
-      stroke-width: 11;
-      opacity: 0.9;
-      cursor: pointer;
-    }
+.unit:hover,
+.unit.hovered {
+	stroke-width: 11;
+	opacity: 0.9;
+	cursor: pointer;
+}
 
-    /* Анимация появления */
-    @keyframes render {
-      0% {
-        stroke-dasharray: 0 100;
-      }
-    }
+/* Анимация появления */
+@keyframes render {
+	0% {
+		stroke-dasharray: 0 100;
+	}
+}
 
-    .unit.animated {
-      animation-name: render;
-      animation-duration: 1.8s;
-      animation-timing-function: ease-out;
-      animation-fill-mode: forwards;
-    }
+.unit.animated {
+	animation-name: render;
+	animation-duration: 1.8s;
+	animation-timing-function: ease-out;
+	animation-fill-mode: forwards;
+}
 
-    /* Легенда */
-    .legend {
-      max-width: 280px;
-    }
+/* Легенда */
+.legend {
+	max-width: 280px;
+}
 
-    .title {
-      font-size: 18px;
-      font-weight: 600;
-      color: #2c3e50;
-      margin-bottom: 15px;
-    }
+.title {
+	font-size: 18px;
+	font-weight: 600;
+	color: #2c3e50;
+	margin-bottom: 15px;
+}
 
-    .caption-list {
-      list-style: none;
-      padding: 0;
-      margin: 0;
-    }
+.caption-list {
+	list-style: none;
+	padding: 0;
+	margin: 0;
+}
 
-    .caption-item {
-      position: relative;
-      padding-left: 30px;
-      margin: 12px 0;
-      font-size: 15px;
-      color: #555;
-      cursor: pointer;
-      transition: opacity 0.2s;
-    }
+.caption-item {
+	position: relative;
+	padding-left: 30px;
+	margin: 12px 0;
+	font-size: 15px;
+	color: #555;
+	cursor: pointer;
+	transition: opacity 0.2s;
+}
 
-    .caption-item:hover {
-      opacity: 0.8;
-    }
+.caption-item:hover {
+	opacity: 0.8;
+}
 
-    .caption-item::before {
-      content: '';
-      position: absolute;
-      left: 0;
-      top: 3px;
-      width: 20px;
-      height: 20px;
-      border-radius: 6px;
-    }
+.caption-item::before {
+	content: '';
+	position: absolute;
+	left: 0;
+	top: 3px;
+	width: 20px;
+	height: 20px;
+	border-radius: 6px;
+}
