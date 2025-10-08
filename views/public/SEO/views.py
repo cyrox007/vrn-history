@@ -1,5 +1,6 @@
 from datetime import datetime
 from flask import Response, render_template, url_for
+from flask import send_from_directory
 from flask.views import MethodView
 
 from components.decorators.db import get_session
@@ -63,3 +64,8 @@ class Sitemap(MethodView):
         # Рендерим XML
         xml = render_template('public/sitemap.xml', pages=pages)
         return Response(xml, mimetype='application/xml')
+    
+
+class Robots(MethodView):
+    def get(self):
+        return send_from_directory('static', 'robots.txt')

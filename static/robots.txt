@@ -5,6 +5,7 @@ Disallow: /categories/*/edit
 Disallow: /article/check-slug
 Disallow: /user/*/change-password
 Disallow: /user/*/delete
+Disallow: /x321/
 
 Allow: /
 
