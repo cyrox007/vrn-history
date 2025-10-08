@@ -1,5 +1,5 @@
 {% extends "admin/^core/base.html" %}
-{% block title %}{% if category %}Редактирование: {{ category.name }}{% else %}Создание категории{% endif %}{% endblock %}
+{% block title %}{% if category %}Редактирование: {{ category.name }} | Церковная генеалогия Админ-панель{% else %}Создание категории | Церковная генеалогия Админ-панель{% endif %}{% endblock %}
 
 {% from "admin/^elements/UI/Fields/index.html" import text_input, select_input %}
 {% from "admin/^elements/UI/Buttons/index.html" import button %}
@@ -10,7 +10,6 @@
 <link href="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/css/select2.min.css" rel="stylesheet">
 
 <h2>{% if category %}Редактирование категории{% else %}Создание категории{% endif %}</h2>
-{{category.parent_id}}
 <form method="post" class="form-category" id="category-form">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
     <div class="category-content">
