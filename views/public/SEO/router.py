@@ -8,5 +8,5 @@ def install(app: Flask):
     )
     app.add_url_rule(
         '/robots.txt', 
-        view_func=views.Robots.as_view('public.sitemap')
+        view_func=views.Robots.as_view('public.robots')
     )

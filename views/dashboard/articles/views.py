@@ -12,6 +12,8 @@ from components.models.article import Article
 from utils.image_processor import save_preview_image
 from utils.search import add_article_to_index, delete_article_from_index
 
+from setting import config
+
 def generate_unique_slug(db_session, base_slug, counter=1):
     """
     Генерирует уникальный слаг, добавляя суффиксы (-1, -2 и т.д.), если основной слаг занят.
@@ -177,6 +179,15 @@ class ArticleEditDashboardView(MethodView):
             article.content = form.content.data
             article.slug = form.slug.data
             article.category_id = form.category.data or None  # поддержка "Без категории"
+            
+            # 🔥 Обработка удаления превью
+            if request.form.get('remove_preview'):
+                if article.preview_image:
+                    # Путь к файлу
+                    preview_path = os.path.join(config.UPLOAD_FOLDER, article.preview_image)
+                    if os.path.exists(preview_path):
+                        os.remove(preview_path)
+                    article.preview_image = None
 
             # Обработка превью
             if form.preview.data:

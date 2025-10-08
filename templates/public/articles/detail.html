@@ -85,7 +85,7 @@
 	{% if article.preview_image %}
 	<div class="article__image-wrapper">
 		<img src="{{ url_for('static', filename='uploads/previews/' + article.preview_image) }}"
-			alt="{{ article.title }}" class="article__image">
+			alt="{{ article.title }}" class="article__image" width="300" height="300">
 	</div>
 	{% endif %}
 	<div class="article__content">

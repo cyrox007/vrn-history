@@ -23,6 +23,11 @@
     {% endif %}
     {% if current_image_path %}
         <img width="300" height="300" src="{{ current_image_path }}" alt="">
+    
+        <label style="font-size: 0.75rem; display: flex; align-items: center; gap: 0.25rem; margin: 0;">
+            <input type="checkbox" name="remove_preview" value="1" style="width: auto;">
+            Удалить
+        </label>
     {% endif %}
 </div>
 {% endmacro %}
