@@ -22,6 +22,7 @@ class Article(Base):
     slug = Column(String(255), unique=True, nullable=False)
     created_at = Column(DateTime, default=datetime.utcnow)
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    status = Column(String(50), default="published")
 
     preview_image = Column(String(255), nullable=True)
 

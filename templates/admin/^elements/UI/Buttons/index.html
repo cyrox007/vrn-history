@@ -1,0 +1,30 @@
+{# Макрос кнопки в стиле Bootstrap #}
+{% macro button(text, type='button', name='', id='', value='', btn_class='primary', size='', disabled=False, href=None) %}
+{%- set classes = ['btn', 'btn-' + btn_class] -%}
+{%- if size == 'sm' -%}
+  {%- set _ = classes.append('btn-sm') -%}
+{%- elif size == 'lg' -%}
+  {%- set _ = classes.append('btn-lg') -%}
+{%- endif -%}
+
+{%- if disabled -%}
+  {%- set _ = classes.append('disabled') -%}
+{%- endif -%}
+
+{%- if href -%}
+  <a href="{{ href }}"
+     class="{{ classes|join(' ') }}"
+     {% if disabled %}aria-disabled="true" tabindex="-1"{% endif %}>
+    {{ text }}
+  </a>
+{%- else -%}
+  <button type="{{ type }}"
+          name="{{ name }}"
+          id="{{ id if id else name }}"
+          value="{{ value }}"
+          class="{{ classes|join(' ') }}"
+          {% if disabled %}disabled{% endif %}>
+    {{ text }}
+  </button>
+{%- endif -%}
+{% endmacro %}

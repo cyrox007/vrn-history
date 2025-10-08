@@ -1,16 +1,58 @@
 {% extends "admin/^core/base.html" %}
 {% block title %}{% if category %}Редактирование: {{ category.name }}{% else %}Создание категории{% endif %}{% endblock %}
 
+{% from "admin/^elements/UI/Fields/index.html" import text_input, select_input %}
+{% from "admin/^elements/UI/Buttons/index.html" import button %}
+{% import 'admin/^elements/UI/QuillInput/index.html' as quillInput_macro %}
+
 {% block content %}
 <link href="https://cdn.jsdelivr.net/npm/quill@2.0.3/dist/quill.snow.css" rel="stylesheet">
 <link href="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/css/select2.min.css" rel="stylesheet">
 
 <h2>{% if category %}Редактирование категории{% else %}Создание категории{% endif %}</h2>
-
+{{category.parent_id}}
 <form method="post" class="form-category" id="category-form">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <div class="category-content">
+        <div class="title-and-save">
+            {{ text_input(
+                name='name',
+                label='Название',
+                value=category.name if category else '',
+                help_text=''
+            ) }}
+            <div class="save-button-wrapper">
+                {{ button(
+                    text="Сохранить" if category else "Создать",
+                    type="submit",
+                    btn_class="primary",
+                    id="save-btn"
+                ) }}
+            </div>
+        </div>
+        {{ text_input(
+            name='slug',
+            label='Slug',
+            value=category.slug if category else '',
+            help_text=''
+        ) }}
 
-    <div class="form-group">
+        {{ select_input(
+            name='parent_id',
+            label='Родительская категория',
+            options=choices,
+            selected_value=category.parent_id if category else '',
+            help_text=''
+        ) }}
+
+        {{ quillInput_macro.QuillInput(
+			fieldName='description',
+			fieldId='category-description',
+			labelText='Описание',
+			value=category.description if category else ''
+		) }}
+    </div>
+    <!-- <div class="form-group">
         <label for="name">Название</label>
         <input
             type="text"
@@ -57,7 +99,7 @@
             {% if category %}Сохранить{% else %}Создать{% endif %}
         </button>
         <a href="{{ url_for('admin.articles_list') }}" class="btn btn-secondary">Отмена</a>
-    </div>
+    </div> -->
 </form>
 
 <!-- Подключаем скрипты -->
@@ -68,40 +110,56 @@
 <script>
     // Инициализация Select2
     $(document).ready(function () {
+		const $select = $('#parent_id');
+
+		// Явно устанавливаем значение до инициализации
+		const currentValue = $select.val();
         $('#parent_id').select2({
             placeholder: "Выберите родительскую категорию",
             allowClear: true,
             width: '100%'
         });
+
+		// Принудительно обновляем Select2
+    	$select.val(currentValue).trigger('change');
     });
 
-    // Инициализация Quill
-    const quill = new Quill('#quill-editor', {
-        theme: 'snow',
-        modules: {
-            toolbar: [
-                ['bold', 'italic', 'underline', 'strike'],
-                [{ 'size': ['small', false, 'large', 'huge'] }],
-                [{ 'header': [1, 2, 3, 4, 5, 6, false] }],
-                [{ 'color': [] }, { 'background': [] }],
-                [{ 'font': [] }],
-                [{ 'align': [] }],
-                ['clean']
-            ]
-        }
-    });
+    // Инициализация Quill для описания
+	const editorId = 'category-description'; // должно совпадать с fieldId в макросе
+	const editorContainer = document.getElementById(editorId + '-editor');
+	const input = document.getElementById(editorId + '-input');
 
-    // Заполняем Quill содержимым из поля формы (если есть)
-    const descriptionContent = {{ (category.description if category else '') | tojson }};
-    if (descriptionContent) {
-        quill.clipboard.dangerouslyPasteHTML(descriptionContent);
-    }
+	if (editorContainer && input) {
+		const quill = new Quill('#' + editorId + '-editor', {
+			theme: 'snow',
+			modules: {
+				toolbar: [
+					['bold', 'italic', 'underline', 'strike'],
+					[{ 'size': ['small', false, 'large', 'huge'] }],
+					[{ 'header': [1, 2, 3, 4, 5, 6, false] }],
+					[{ 'color': [] }, { 'background': [] }],
+					[{ 'font': [] }],
+					[{ 'align': [] }],
+					['clean']
+				]
+			}
+		});
 
-    // Синхронизируем Quill с скрытым полем формы
-    document.getElementById('category-form').onsubmit = function () {
-        const descriptionHtml = quill.root.innerHTML;
-        document.getElementById('description-input').value = descriptionHtml;
-    };
+		// Загружаем существующий контент
+		if (input.value) {
+			quill.root.innerHTML = input.value;
+		}
+
+		// Синхронизируем при изменении
+		quill.on('text-change', function() {
+			input.value = quill.root.innerHTML;
+		});
+
+		// Синхронизируем при отправке (на всякий случай)
+		document.getElementById('category-form')?.addEventListener('submit', function() {
+			input.value = quill.root.innerHTML;
+		});
+	}
 
     // Таблица транслитерации
     const ruToEnMap = {

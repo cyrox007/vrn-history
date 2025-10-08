@@ -1,0 +1,23 @@
+.js-text-area {
+	flex: 1;
+	display: flex;
+	flex-direction: column;
+}
+
+.js-text-area label {
+	/* font-weight: bold; */
+	/* margin-top: 10px; */
+	display: block;
+}
+
+.js-text-area textarea {
+	width: 100%;
+	height: 100%;
+	padding: 8px;
+	margin-top: 5px;
+	box-sizing: border-box;
+}
+
+#article-content-editor {
+	flex: 1;
+}

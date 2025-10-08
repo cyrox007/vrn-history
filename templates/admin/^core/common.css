@@ -11,14 +11,14 @@ body.admin-layout {
 
 .admin-container {
 	display: flex;
-	min-height: 100vh;
+	min-height: calc(100vh - 52px);
 }
 
 .admin-sidebar {
 	width: 250px;
 	background: #2c3e50;
 	color: white;
-	height: 100vh;
+	min-height: 100%;
 	position: sticky;
 	top: 0;
 	padding-top: 20px;
@@ -205,14 +205,14 @@ body.admin-layout {
 	background: #2980b9;
 }
 
-input[type=text],
+/* input[type=text],
 textarea {
 	width: 100%;
 	padding: 10px;
 	margin-bottom: 15px;
-}
+} */
 
-.article-editor {
+/* .article-editor {
 	display: flex;
 	flex-direction: column;
 }
@@ -249,4 +249,4 @@ textarea {
 	padding: 8px;
 	margin-top: 5px;
 	box-sizing: border-box;
-}
+} */

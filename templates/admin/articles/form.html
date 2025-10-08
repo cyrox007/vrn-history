@@ -1,72 +1,13 @@
 {% extends "admin/^core/base.html" %}
-{% block title %}{{ 'Редактировать статью' if article else 'Новая статья' }}{% endblock %}
+{% import 'admin/^elements/UI/QuillInput/index.html' as quillInput_macro %}
+
+{% from "admin/^elements/UI/Fields/index.html" import text_input, image_input, select_input %}
+{% from "admin/^elements/UI/Buttons/index.html" import button %}
+
+{% block title %}{{ 'Редактировать статью ' + article.title + ' | Церковная генеалогия Админ-панель' if article else 'Новая статья | Церковная генеалогия Админ-панель' }}{% endblock %}
 {% block content %}
 <link href="https://cdn.jsdelivr.net/npm/quill@2.0.3/dist/quill.snow.css" rel="stylesheet" />
 <link href="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/css/select2.min.css" rel="stylesheet">
-<style>
-    .article-editor {
-        display: grid;
-        grid-template-columns: 2fr 1fr;
-        /* как было */
-        gap: 30px;
-        flex: 1;
-        overflow: hidden;
-        /* Отключаем внутренние скроллы */
-    }
-
-    .article-content {
-        grid-column: 1 / span 1;
-        display: flex;
-        flex-direction: column;
-        flex: 1;
-    }
-
-    #quill-editor {
-        flex-grow: 1;
-        min-height: 200px;
-    }
-
-    .article-sidebar {
-        grid-column: 2 / span 1;
-        background-color: #f9f9f9;
-        padding: 15px;
-        border-radius: 8px;
-    }
-
-    .submit-button-container {
-        grid-column: 1 / span 2;
-        /* Расширяется на обе колонки */
-        margin-top: 20px;
-        align-self: start;
-        /* Прижимаем к верхней части */
-        max-height: 50px;
-        /* Ограничиваем высоту */
-    }
-
-    label {
-        font-weight: bold;
-        margin-top: 10px;
-        display: block;
-    }
-
-    input[type="text"],
-    select,
-    textarea {
-        width: 100%;
-        padding: 8px;
-        margin-top: 5px;
-        box-sizing: border-box;
-    }
-
-    small {
-        color: #666;
-        font-size: 0.9em;
-        display: block;
-        margin-top: 4px;
-    }
-</style>
-
-<h2>{{ 'Редактировать статью' if article else 'Новая статья' }}</h2>
 
 {% for field, errors in form.errors.items() %}
     <div class="alert alert-danger">
@@ -76,50 +17,64 @@
 
 <form method="post" class="article-editor" enctype="multipart/form-data">
     {{ form.csrf_token }}
-
-    <!-- Основная зона контента -->
-    <div class="article-content">
-        <label for="title">Заголовок</label>
-        {{ form.title(id="title") }}
-
-        <label for="content">Текст статьи</label>
-        <input type="hidden" name="content" id="content-input">
-        <div id="quill-editor">{{ form.content.data | safe if form.content.data is not none else '' }}</div>
-    </div>
-    
-    <!-- Боковая панель -->
-    <div class="article-sidebar">
-        <label for="category-select">Категория</label>
-        <select id="category-select" name="category" style="width: 100%;">
-            <option value="">Без категории</option>
-            {% for category in categories %}
-            <option value="{{ category.id }}" {% if category==form.category.data %}selected{% endif %}>
-                {{ category.name }}
-            </option>
-            {% endfor %}
-        </select>
-        <div class="">
-            <label for="slug">Слаг (URL)</label>
-            <input type="text" id="slug" name="slug" value="{{ form.slug.data if form.slug.data is not none else '' }}">
-            <small>Слаг должен быть уникальным.</small>
-        </div>
-        <div class="">
-            <label for="preview">Превью статьи</label>
-            <input type="file" id="preview" name="preview" accept="image/*">
-            <small>Изображение будет преобразовано в формат WebP для экономии места.</small>
-            {% if article and article.preview_image is not none %}<img width="300" height="300" src="{{ '/static/uploads/previews/' + article.preview_image }}" alt="" srcset="">{% endif %}
-        </div>
-        <div class="">
-            <label for="tags">Теги</label>
-            <input type="text" id="tags" name="tags" 
-                value="{{ form.tags.data|map(attribute='name')|join(', ') if form.tags.data is not none else '' }}">
-            <small>Введите теги через запятую (например: жизнеописание, канон, анафора).</small>
-        </div>
-    </div>
-
-    <!-- Кнопка сохранения -->
-    <div class="submit-button-container">
-        <button type="submit" class="btn btn-success">Сохранить</button>
+	<div class="article-content">
+		<div class="title-and-save">
+			{{ text_input(
+				name='title',
+				label='Заголовок',
+				value=article.title if article else '',
+				help_text=''
+			) }}
+			<div class="save-button-wrapper">
+				{{ button("Сохранить", type="submit", btn_class="primary", id="save-btn") }}
+			</div>
+		</div>
+		
+		{{ quillInput_macro.QuillInput(
+			fieldName='description',
+			fieldId='category-description',
+			labelText='Описание',
+			value=article.content if article else ''
+		) }}
+	</div>
+	<div class="article-sidebar">
+        {# Превью изображения #}
+		{{ image_input(
+			name='preview',
+			label='Превью статьи',
+			current_image_path=('/static/uploads/previews/' + article.preview_image) if article and article.preview_image else '',
+			help_text='Изображение будет преобразовано в формат WebP для экономии места.'
+		) }}
+        {# Категория #}
+		{{ select_input(
+			name='category',
+			label='Категория',
+			options=categories,
+			selected_value=article.category_id if article else '',
+			help_text=''
+		) }}
+		{# Теги #}
+		{{ text_input(
+			name='tags',
+			label='Теги',
+			value=form.tags.data|map(attribute='name')|join(', ') if form.tags.data else '',
+			help_text='Введите теги через запятую (например: жизнеописание, канон, анафора).'
+		) }}
+		{# Слаг #}
+		{{ text_input(
+			name='slug',
+			label='Слаг (URL)',
+			value=form.slug.data or '',
+			help_text='Слаг должен быть уникальным.'
+		) }}
+		{# Статус публикации #}
+		{{ select_input(
+			name='status',
+			label='Статус публикации',
+			options=[('published', 'Опубликован'), ('draft', 'Черновик'), ('deleted', 'Удален')],
+			selected_value='published',
+			disabled=True
+		) }}
     </div>
 </form>
 <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
@@ -128,40 +83,70 @@
 
 <script>
     document.addEventListener("DOMContentLoaded", function () {
-        // Инициализируем Quill
-        const quill = new Quill('#quill-editor', {
-            theme: 'snow',
-            modules: {
-                toolbar: [
-                    ['bold', 'italic', 'underline', 'strike'],        // стили текста
-                    ['blockquote', 'code-block'],                     // цитаты и код
+		// При загрузке страницы — убрать состояние loading, если есть ошибки
+		if (document.querySelectorAll('.alert-danger').length > 0) {
+			const saveBtn = document.getElementById('save-btn');
+			saveBtn.classList.remove('loading');
+			saveBtn.textContent = 'Сохранить';
+		}
+		// Добавляем обработчик отправки формы
+		document.querySelector('form').addEventListener('submit', function(e) {
+			const saveBtn = document.getElementById('save-btn');
 
-                    [{ 'header': 1 }, { 'header': 2 }],              // заголовки H1 и H2
-                    [{ 'list': 'ordered' }, { 'list': 'bullet' }],     // списки
-                    [{ 'script': 'sub' }, { 'script': 'super' }],      // индексы
-                    [{ 'indent': '-1' }, { 'indent': '+1' }],          // отступы
+			saveBtn.style.width = saveBtn.offsetWidth + 'px';
+    		saveBtn.style.height = saveBtn.offsetHeight + 'px';
 
-                    [{ 'size': ['small', false, 'large', 'huge'] }],  // размер шрифта
-                    [{ 'header': [1, 2, 3, 4, 5, 6, false] }],        // все заголовки
+			saveBtn.classList.add('loading'); // Показываем спиннер
+			saveBtn.textContent = ''; // Убираем текст, чтобы спиннер был по центру
+		});
 
-                    [{ 'color': [] }, { 'background': [] }],          // цвет текста и фона
-                    [{ 'font': [] }],                                 // шрифты
-                    [{ 'align': [] }],                                // выравнивание
+        // Инициализируем все Quill-редакторы на странице
+		document.querySelectorAll('.quill-editor-container').forEach(function(container) {
+			const fieldId = container.id.replace('-editor', '');
+			const input = document.getElementById(fieldId + '-input');
+			const quill = new Quill('#' + container.id, {
+				theme: 'snow',
+				modules: {
+					toolbar: [
+						['bold', 'italic', 'underline', 'strike'],
+						['blockquote', 'code-block'],
+						[{ 'header': 1 }, { 'header': 2 }],
+						[{ 'list': 'ordered' }, { 'list': 'bullet' }],
+						[{ 'script': 'sub' }, { 'script': 'super' }],
+						[{ 'indent': '-1' }, { 'indent': '+1' }],
+						[{ 'size': ['small', false, 'large', 'huge'] }],
+						[{ 'header': [1, 2, 3, 4, 5, 6, false] }],
+						[{ 'color': [] }, { 'background': [] }],
+						[{ 'font': [] }],
+						[{ 'align': [] }],
+						['clean'],
+						['link', 'image', 'video']
+					]
+				}
+			});
 
-                    ['clean'],                                        // очистка стилей
-                    ['link', 'image', 'video']                        // медиа
-                ]
-            }
-        });
+			// Загрузка существующего контента
+			if (input.value) {
+				quill.root.innerHTML = input.value;
+			}
 
-        const contentInput = document.getElementById('content-input');
-        if (contentInput.value) {
-            quill.root.innerHTML = contentInput.value;
-        }
+			// Синхронизация при изменении
+			quill.on('text-change', function() {
+				input.value = quill.root.innerHTML;
+			});
+		});
 
-        document.querySelector('.article-editor').addEventListener('submit', function () {
-            contentInput.value = quill.root.innerHTML;
-        });
+		// При отправке формы — дополнительно обновляем (на всякий случай)
+		document.querySelector('form').addEventListener('submit', function() {
+			document.querySelectorAll('.quill-editor-container').forEach(function(container) {
+				const fieldId = container.id.replace('-editor', '');
+				const input = document.getElementById(fieldId + '-input');
+				const quill = Quill.find(container);
+				if (quill) {
+					input.value = quill.root.innerHTML;
+				}
+			});
+		});
 
         // Таблица транслитерации кириллица -> латиница
         const ruToEnMap = {
@@ -231,7 +216,7 @@
         });
 
         // Инициализируем Select2
-        $('#category-select').select2({
+        $('#category').select2({
             placeholder: 'Выберите категорию',
             allowClear: true
         });

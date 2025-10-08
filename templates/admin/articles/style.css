@@ -1,28 +1,98 @@
 .file-manager-layout {
-  display: grid;
-  grid-template-columns: 250px 1fr;
-  gap: 20px;
-  padding: 20px;
+	display: grid;
+	grid-template-columns: 250px 1fr;
+	gap: 20px;
+	padding: 20px;
 }
 
 .sidebar {
-  border-right: 1px solid #ddd;
-  padding-right: 15px;
-  height: calc(100vh - 60px); /* Фиксируем высоту */
-  overflow-y: auto; /* Возможность прокрутки */
+	border-right: 1px solid #ddd;
+	padding-right: 15px;
+	height: calc(100vh - 60px);
+	overflow-y: auto;
 }
 
 .main-content {
-  padding-left: 15px;
+	padding-left: 15px;
 }
 
-/* Для мобильных устройств */
 @media (max-width: 768px) {
-  .file-manager-layout {
-    grid-template-columns: 1fr;
-  }
-  .sidebar {
-    height: auto;
-    overflow-y: visible;
-  }
+	.file-manager-layout {
+		grid-template-columns: 1fr;
+	}
+
+	.sidebar {
+		height: auto;
+		overflow-y: visible;
+	}
+}
+
+.article-editor {
+	position: relative;
+	height: 100%;
+	display: flex;
+	gap: 15px;
+}
+
+.article-content {
+	flex: 1;
+	display: flex;
+	flex-direction: column;
+}
+
+/* Стиль для строки заголовка + кнопки */
+.title-and-save {
+	display: flex;
+	align-items: center;
+	gap: 1rem; /* отступ между полем и кнопкой */
+	margin-bottom: 1rem;
+}
+
+.title-and-save .text-input {
+	flex: 1; /* поле занимает всё доступное пространство */
+}
+.title-and-save .text-input label {
+	margin-bottom: 0; 
+	display: inline-block;
+	vertical-align: middle;
+}
+.title-and-save .save-button-wrapper {
+	flex-shrink: 0; /* кнопка не сжимается */
+}
+
+/* Стиль кнопки при загрузке */
+#save-btn.loading {
+	position: relative;
+	pointer-events: none;
+}
+
+#save-btn.loading::after {
+	content: '';
+	position: absolute;
+	top: 50%;
+	left: 50%;
+	transform: translate(-50%, -50%);
+	width: 16px;
+	height: 16px;
+	border: 2px solid #fff;
+	border-top: 2px solid transparent;
+	border-radius: 50%;
+	animation: spin 1s linear infinite;
+}
+
+@keyframes spin {
+	0% {
+		transform: translate(-50%, -50%) rotate(0deg);
+	}
+
+	100% {
+		transform: translate(-50%, -50%) rotate(360deg);
+	}
+}
+
+.article-sidebar {
+	flex: 0.5;
+	background-color: #f9f9f9;
+	padding: 15px;
+	border-radius: 8px;
 }

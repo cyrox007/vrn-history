@@ -1,0 +1,45 @@
+{# Макрос для текстового поля #}
+{% macro text_input(name, label, value='', help_text='', placeholder='') %}
+<div class="text-input">
+    <label for="{{ name }}">{{ label }}</label>
+    <input type="text"
+           id="{{ name }}"
+           name="{{ name }}"
+           value="{{ value }}"
+           placeholder="{{ placeholder }}">
+    {% if help_text %}
+        <small>{{ help_text }}</small>
+    {% endif %}
+</div>
+{% endmacro %}
+
+{# Макрос для поля загрузки изображения #}
+{% macro image_input(name, label, current_image_path='', help_text='', accept='image/*') %}
+<div class="image-input">
+    <label for="{{ name }}">{{ label }}</label>
+    <input type="file" id="{{ name }}" name="{{ name }}" accept="{{ accept }}">
+    {% if help_text %}
+        <small>{{ help_text }}</small>
+    {% endif %}
+    {% if current_image_path %}
+        <img width="300" height="300" src="{{ current_image_path }}" alt="">
+    {% endif %}
+</div>
+{% endmacro %}
+
+{# Макрос для выпадающего списка (select) #}
+{% macro select_input(name, label, options, selected_value='', help_text='', disabled=False) %}
+<div class="select-input">
+    <label for="{{ name }}">{{ label }}</label>
+    <select id="{{ name }}" name="{{ name }}" style="width: 100%;" {% if disabled %}disabled{% endif %}>
+        {% for value, label in options %}
+            <option value="{{ value }}" {% if value == selected_value|string %}selected{% endif %}>
+                {{ label }}
+            </option>
+        {% endfor %}
+    </select>
+    {% if help_text %}
+        <small>{{ help_text }}</small>
+    {% endif %}
+</div>
+{% endmacro %}

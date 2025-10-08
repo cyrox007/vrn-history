@@ -68,12 +68,14 @@ class ArticleCreateDashboardView(MethodView):
     @get_session
     def get(self, current_user, db_session):
         form = ArticleForm()
+        
         categories = db_session.query(Category).all()
+        
         tags = db_session.query(Tag).all()
         # Заполняем поля выбора
         form.category.choices = [('', 'Без категории')] + [(c.id, c.name) for c in categories]
         form.tags.choices = [(t.id, t.name) for t in tags]
-        return render_template('admin/articles/form.html', current_user=current_user, form=form, categories=categories)
+        return render_template('admin/articles/form.html', current_user=current_user, form=form, categories=form.category.choices)
     
     @login_required
     @get_session
@@ -84,7 +86,9 @@ class ArticleCreateDashboardView(MethodView):
         categories = db_session.query(Category).all()
         tags = db_session.query(Tag).all()
 
-        form.category.choices = [('', 'Без категории')] + [(c.id, c.name) for c in categories]
+        form.category.choices = [('', 'Без категории')] + [
+            (cat.id, cat.name) for cat in categories
+        ]
         form.tags.choices = [(t.id, t.name) for t in tags]
 
         if form.validate_on_submit():
@@ -132,13 +136,15 @@ class ArticleEditDashboardView(MethodView):
         categories = db_session.query(Category).all()
         tags = db_session.query(Tag).all()
 
-        form.category.choices = [('', 'Без категории')] + [(c.id, c.name) for c in categories]
+        form.category.choices = [('', 'Без категории')] + [
+            (cat.id, cat.name) for cat in categories
+        ]
         form.tags.choices = [(t.id, t.name) for t in tags]
-
+        
         return render_template(
             'admin/articles/form.html',
             current_user=current_user,
-            categories=categories,
+            categories=form.category.choices,
             form=form,
             article=article
         )

@@ -1,4 +1,6 @@
 {% include "admin/^core/common.css" %}
+{% include "admin/^elements/UI/Fields/style.css" %}
+{% include "admin/^elements/UI/QuillInput/style.css" %}
 
 {% include "admin/home/style.css" %}
 
