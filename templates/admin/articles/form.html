@@ -31,8 +31,8 @@
 		</div>
 		
 		{{ quillInput_macro.QuillInput(
-			fieldName='description',
-			fieldId='category-description',
+			fieldName='content',
+			fieldId='article-content',
 			labelText='Описание',
 			value=article.content if article else ''
 		) }}
@@ -45,6 +45,7 @@
 			current_image_path=('/static/uploads/previews/' + article.preview_image) if article and article.preview_image else '',
 			help_text='Изображение будет преобразовано в формат WebP для экономии места.'
 		) }}
+		
         {# Категория #}
 		{{ select_input(
 			name='category',
@@ -216,10 +217,10 @@
         });
 
         // Инициализируем Select2
-        $('#category').select2({
+        /*$('#category').select2({
             placeholder: 'Выберите категорию',
             allowClear: true
-        });
+        });*/
     });
 </script>
 {% endblock %}

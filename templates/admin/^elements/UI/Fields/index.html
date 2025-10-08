@@ -33,7 +33,7 @@
     <label for="{{ name }}">{{ label }}</label>
     <select id="{{ name }}" name="{{ name }}" style="width: 100%;" {% if disabled %}disabled{% endif %}>
         {% for value, label in options %}
-            <option value="{{ value }}" {% if value == selected_value|string %}selected{% endif %}>
+            <option value="{{ value }}" {% if value|string == selected_value|string %}selected{% endif %}>
                 {{ label }}
             </option>
         {% endfor %}

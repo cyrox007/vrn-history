@@ -116,9 +116,14 @@ class ArticleCreateDashboardView(MethodView):
                 db_session.rollback()
                 print("Ошибка при создании статьи:", str(e))
                 # Можно добавить flash-сообщение об ошибке
-
+        print(";;;;"+form.category.choices)
         print("❌ Ошибки формы:", form.errors)
-        return render_template('admin/articles/form.html', current_user=current_user, form=form)
+        return render_template(
+        'admin/articles/form.html',
+            current_user=current_user,
+            form=form,
+            categories=form.category.choices
+        )
 
 
 class ArticleEditDashboardView(MethodView):
@@ -193,7 +198,7 @@ class ArticleEditDashboardView(MethodView):
         return render_template(
             'admin/articles/form.html',
             current_user=current_user,
-            categories=categories,
+            categories=form.category.choices,
             form=form,
             article=article
         )
