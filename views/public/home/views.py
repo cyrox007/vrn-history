@@ -18,9 +18,10 @@ class MainPage(MethodView):
             order='desc'
         )
 
-        categories = Category.get_all(db_session)
+        # categories = Category.get_all(db_session)
+        category_tree = Category.get_all_with_tree(db_session)
         return render_template(
             'public/home/index.html', 
             articles=latest_articles,
-            categories=categories 
+            categories=category_tree 
         )

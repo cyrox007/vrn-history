@@ -6,15 +6,12 @@
 {% set h1_title = 'Именной указатель храмов и персоналий, упоминаемых в "Воронежских епархиальных ведомостях"' %}
 
 {% block content %}
-<!-- Hero -->
-<section class="container hero" aria-label="О проекте">
-	<h1>{{ h1_title }}</h1>
-</section>
-<div class="container">
-	{{ search_form.search_form(class="hero__search", placeholder="Найти статью, имя, храм...") }}
-</div>
 <!-- Main Content -->
 <main class="container">
+	<!-- Hero -->
+	<section class="hero" aria-label="О проекте">
+		<h1>{{ h1_title }}</h1>
+	</section>
 	<!-- Latest Articles -->
 	<section class="latest-articles section" aria-labelledby="latest-articles-title">
 		<h2 id="latest-articles-title" class="section-title">Последние статьи</h2>
@@ -29,23 +26,6 @@
 			<p class="no-articles">Пока нет опубликованных статей. Следите за обновлениями!</p>
 		{% endif %}
 	</section>
-
-	<!-- Categories -->
-	<div class="section" id="category">
-		<h2 class="section-title">Категории</h2>
-		
-		<div class="categories">
-			{% if categories %}
-				{% for category in categories %}
-				
-					<div class="category-tag">
-						<a href="{{ url_for('public.articles_by_category', category_slug=category.slug) }}">{{ category.name }}</a>
-					</div>
-				
-				{% endfor %}
-			{% endif %}
-		</div>
-	</div>
 
 	<!-- Saint of the Day -->
 	<!-- <div class="saint-of-the-day">
@@ -62,6 +42,5 @@
 			<button type="submit">Подписаться</button>
 		</form>
 	</div> -->
-
 </main>
 {% endblock %}

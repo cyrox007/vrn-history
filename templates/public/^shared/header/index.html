@@ -1,3 +1,4 @@
+{% from 'public/^macros/search/index.html' import search_form %}
 <!-- Header -->
 <header class="header">
     <div class="sitename">Церковная генеалогия</div>
@@ -13,4 +14,68 @@
 		</div>
     </nav>
 </header>
-<section class="sub_header"></section>
+<section class="sub_header">
+	<div class="sub_header__burger" id="burger_btn">
+		<span></span>
+		<span></span>
+		<span></span>
+	</div>
+	<div class="sub_header__search">
+		{{ search_form(class="hero__search", placeholder="Найти статью, имя, храм...") }}
+	</div>
+	<div class="sub_header__social">
+		<span>
+			<a href="#" target="_blank" rel="noopener noreferrer">
+				<img src="{{url_for('static', filename='icons/icons8-телеграм-96.svg')}}" alt="telegram" width="35" height="35">
+			</a>
+		</span>
+		<span>
+			<a href="#" target="_blank" rel="noopener noreferrer">
+				<img src="{{url_for('static', filename='icons/icons8-вконтакте-96.svg')}}" alt="VK" width="35" height="35">
+			</a>
+		</span>
+	</div>
+</section>
+{% macro render_category(node) %}
+	<div class="category-item">
+		<a href="{{ url_for('public.articles_by_category', category_slug=node.category.slug) }}">
+			{{ node.category.name }}
+		</a>
+		{% if node.children %}
+		<div class="submenu">
+			{% for child in node.children %}
+				{{ render_category(child) }}
+			{% endfor %}
+		</div>
+		{% endif %}
+	</div>
+{% endmacro %}
+<nav class="floating-categories" id="floating-categories">
+	<div class="categories-content">
+		<button class="close-btn" id="close-categories">×</button>
+		<h3>Категории</h3>
+		<div class="category-tree">
+			{% for node in nav_categories %}
+				{{ render_category(node) }}
+			{% endfor %}
+		</div>
+	</div>
+</nav>
+
+<script>
+	document.addEventListener('DOMContentLoaded', () => {
+		let category = document.getElementById('floating-categories');
+		let burgerBtn = document.getElementById('burger_btn');
+		let closeBtn = document.getElementById('close-categories');
+
+		burgerBtn.addEventListener('click', () => {
+			burgerBtn.classList.toggle('active');
+			category.classList.toggle('open');
+		});
+
+		closeBtn.addEventListener('click', () => {
+			burgerBtn.classList.toggle('active');
+			category.classList.toggle('open');
+		});
+	});
+</script>
