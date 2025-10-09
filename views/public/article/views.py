@@ -36,9 +36,11 @@ class ArticlesByCategory(MethodView):
 
         # Получаем подкатегории (дочерние категории)
         subcategories = db_session.query(Category).filter(Category.parent_id == category.id).all()
+        category_tree = Category.get_all_with_tree(db_session)
 
         return render_template(
             "public/articles/list.html",
+            nav_categories=category_tree,
             articles=articles,
             breadcrumbs=breadcrumbs,
             pages=total_pages,
@@ -73,9 +75,10 @@ class ArticleDetail(MethodView):
         })
 
         recommendations = get_similar_articles(article, Article.get_all(db_session), top_n=5)
-
+        category_tree = Category.get_all_with_tree(db_session)
         return render_template(
             "public/articles/detail.html",
+            nav_categories=category_tree,
             article=article,
             breadcrumbs=breadcrumbs,
             current_date=date.today().strftime("%d.%m.%Y"),

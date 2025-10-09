@@ -23,5 +23,5 @@ class MainPage(MethodView):
         return render_template(
             'public/home/index.html', 
             articles=latest_articles,
-            categories=category_tree 
+            nav_categories=category_tree 
         )

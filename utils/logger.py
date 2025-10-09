@@ -3,8 +3,10 @@ import os
 from logging.handlers import RotatingFileHandler
 from flask import request
 
+from setting import config
+
 # Создаем папку logs, если её нет
-LOG_DIR = ".logs"
+LOG_DIR = os.path.join(config.BASE_DIR, "static", ".logs")
 os.makedirs(LOG_DIR, exist_ok=True)
 
 def setup_logger(app):
