@@ -1,55 +1,55 @@
 /* === Header === */
 .header {
-  position: relative;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 58px;
-  padding: 20px 40px;
-  background: url("{{ url_for('static', filename='images/binary16.webp')}}") no-repeat center/cover;
-  color: white;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  transition: all 0.5s ease-in-out;
-  /* z-index: 1000; */
+	position: relative;
+	top: 0;
+	left: 0;
+	right: 0;
+	height: 58px;
+	padding: 20px 40px;
+	background: url("{{ url_for('static', filename='images/binary16.webp')}}") no-repeat center/cover;
+	color: white;
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	transition: all 0.5s ease-in-out;
+	/* z-index: 1000; */
 }
 @media (max-width: 768px) {
-  .header {
-    height: 200px;
-    padding: 15px 20px;
-  }
+	.header {
+		height: 200px;
+		padding: 15px 20px;
+	}
 }
 .header::after {
-  content: "";
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  background-color: rgba(0, 0, 0, 0.5);
-  z-index: 0;
+	content: "";
+	position: absolute;
+	top: 0;
+	left: 0;
+	right: 0;
+	bottom: 0;
+	background-color: rgba(0, 0, 0, 0.5);
+	z-index: 0;
 }
 .header nav,
 .header .sitename {
-  position: relative;
-  z-index: 1;
+	position: relative;
+	z-index: 1;
 }
 .header .sitename {
-  font-size: 28px;
-  font-weight: bold;
-  transition: font-size 0.3s ease;
+	font-size: 28px;
+	font-weight: bold;
+	transition: font-size 0.3s ease;
 }
 .header .top-nav {
-  display: flex;
-  gap: 20px;
+	display: flex;
+	gap: 20px;
 }
 .header .top-nav--item a {
-  text-decoration: none;
-  color: white;
+	text-decoration: none;
+	color: white;
 }
 @media (max-width: 768px) {
-  .header .top-nav {
-    gap: 15px;
-  }
+	.header .top-nav {
+		gap: 15px;
+	}
 }
