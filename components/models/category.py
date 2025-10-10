@@ -70,7 +70,7 @@ class Category(Base):
     # --- Получение данных ---
     @classmethod
     def get_all(cls, db_session: Session):
-        return db_session.query(cls).all()
+        return db_session.query(cls).order_by(cls.name.asc()).all()
 
     # --- Дерево категорий ---
     @classmethod
