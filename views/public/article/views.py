@@ -26,7 +26,8 @@ class ArticlesByCategory(MethodView):
             db_session=db_session,
             category_id=category.id,
             page=page,
-            per_page=6
+            per_page=6,
+            status_filter='published'
         )
 
         if page > total_pages and total_pages > 0:

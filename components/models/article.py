@@ -71,7 +71,11 @@ class Article(Base):
         return db_session.query(cls).all()
     
     @classmethod
-    def get_articles(cls, db_session: Session, category_id=None, page=1, per_page=10, sort='id', order='asc'):
+    def get_articles(
+        cls, 
+        db_session: Session, category_id: int = None, page: int = 1, per_page: int = 10, 
+        sort: str = 'id' , order: str = 'asc', status_filter: str|list = None
+    ):
         offset = (page - 1) * per_page
 
         # Инициализируем запрос
@@ -79,6 +83,16 @@ class Article(Base):
 
         if category_id:
             articles_query = articles_query.filter(cls.category_id == category_id)
+
+        # Фильтр по статусу (новая функциональность)
+        if status_filter is not None:
+            if isinstance(status_filter, list):
+                # Если передан список статусов
+                articles_query = articles_query.filter(cls.status.in_(status_filter))
+            else:
+                # Если передан одиночный статус
+                articles_query = articles_query.filter(cls.status == status_filter)
+        # Если status_filter не указан - фильтрации по статусу нет (обратная совместимость)
 
         # Простая сортировка
         if sort == 'id':
