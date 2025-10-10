@@ -1,5 +1,7 @@
 import os
 from dotenv import load_dotenv
+from flask_caching import Cache
+from redis import Redis
 
 load_dotenv()
 
@@ -25,6 +27,10 @@ class Config:
         driver = "postgresql+asyncpg" if async_mode else "postgresql"
         return f"{driver}://{self.DB_USER}:{self.DB_PASSWORD}@{self.DB_HOST}:{self.DB_PORT}/{self.DB_NAME}"
 
+    # Redis
+    REDIS_URL = os.environ.get('REDIS_URL', 'redis://localhost:6379/0')
+    redis = Redis()
+
     # Настройки загрузки файлов
     UPLOAD_FOLDER = os.getenv("UPLOAD_FOLDER", os.path.join(BASE_DIR, 'static', 'uploads', 'previews'))
     ALLOWED_EXTENSIONS = {'png', 'jpg', 'jpeg', 'gif'}
@@ -47,3 +53,6 @@ class Config:
 
 
 config = Config()
+
+# Инициализируем кэш
+cache = Cache()

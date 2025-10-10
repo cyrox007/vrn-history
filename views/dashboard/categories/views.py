@@ -4,10 +4,12 @@ from sqlalchemy.exc import IntegrityError
 
 from components.decorators.auth import login_required
 from components.decorators.db import get_session
-from components.forms.category import CategoryForm
 from components.models.category import Category
 
+from utils.category_cache import get_cached_category_tree
 from utils.csrf import generate_csrf_token, validate_csrf_token
+
+from setting import cache
     
 class CategoriesCreateDashboardView(MethodView):
     @login_required
@@ -90,6 +92,7 @@ class CategoriesCreateDashboardView(MethodView):
         db_session.add(category)
         try:
             db_session.commit()
+            cache.delete_memoized(get_cached_category_tree)
             flash('Категория создана', 'success')
             return redirect(url_for('admin.categories_edit', category_id=category.id))
         except IntegrityError:
@@ -171,6 +174,7 @@ class CategoriesEditDashboardView(MethodView):
 
                 db_session.add(category)
                 db_session.commit()
+                cache.delete_memoized(get_cached_category_tree)
                 flash('Категория обновлена', 'success')
                 return redirect(url_for('admin.categories_edit', category_id=category.id))
             except IntegrityError:

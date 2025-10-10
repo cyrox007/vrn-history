@@ -1,9 +1,10 @@
 import math
 from flask import Flask, abort, render_template
-from setting import config
+from flask_caching import Cache
+
+from setting import config, cache
 from utils.logger import setup_logger
 from utils.date_convertor import local_datetime, format_datetime_ru
-
 
 def create_app() -> Flask:
     from views.public.home import router as public_home
@@ -22,6 +23,13 @@ def create_app() -> Flask:
     app.config.from_mapping(
         SECRET_KEY=config.SECRET_KEY
     )
+
+    # Загружаем REDIS_URL из настроек или напрямую из env
+    app.config['CACHE_TYPE'] = 'RedisCache'
+    app.config['CACHE_REDIS_URL'] = config.REDIS_URL or 'redis://localhost:6379/0'
+
+    # Инициализируем кэш с приложением
+    cache.init_app(app)
 
     app.jinja_env.filters['local_datetime'] = local_datetime
     app.jinja_env.filters['strftime_ru'] = format_datetime_ru
