@@ -45,6 +45,11 @@
 	transition: font-size 0.3s ease;
 }
 
+.header .sitename a {
+	color: inherit;
+	text-decoration: none;
+}
+
 .header .top-nav {
 	display: flex;
 	gap: 20px;
@@ -58,6 +63,12 @@
 @media (max-width: 768px) {
 	.header .top-nav {
 		gap: 15px;
+	}
+}
+
+@media (max-width: 440px) {
+	.header .top-nav {
+		display: none;
 	}
 }
 
