@@ -2,7 +2,7 @@ from datetime import datetime, timedelta
 from typing import List, Dict, Any
 
 from sqlalchemy import Column, Integer, String, Text, DateTime, ForeignKey, extract, func
-from sqlalchemy.orm import relationship, Session
+from sqlalchemy.orm import relationship, Session, joinedload
 
 from database import Base
 
@@ -158,6 +158,23 @@ class Article(Base):
         db_session.commit()
 
         return article
+    
+    def get_by_slug_with_category_check(cls, db_session: Session, article_slug: str, category_slug: str = None):
+        """
+        Получает статью по slug с проверкой категории
+        и eager loading категории
+        """
+        query = db_session.query(cls).options(
+            joinedload(cls.category)
+        ).filter(
+            cls.slug == article_slug,
+            cls.status == 'published'
+        )
+        
+        if category_slug:
+            query = query.join(Category).filter(Category.slug == category_slug)
+        
+        return query.first()
 
 class ArticleView(Base):
     __tablename__ = 'article_views'

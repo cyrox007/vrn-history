@@ -55,16 +55,22 @@ class ArticlesByCategory(MethodView):
 class ArticleDetail(MethodView):
     @get_session
     def get(self, db_session, article_slug, category_slug=None):
-        if category_slug:
-            article = db_session.query(Article).join(Category).filter(
-                Category.slug == category_slug,
-                Article.slug == article_slug
-            ).first()
-        else:
-            article = db_session.query(Article).filter_by(slug=article_slug).first()
+        if not article_slug:
+            abort(404)
+            
+        # Запрос статьи с категорией
+        article = Article.get_by_slug_with_category_check(
+            db_session=db_session,
+            article_slug=article_slug,
+            category_slug=category_slug
+        )
 
         if not article:
             abort(404)
+
+        # 🔄 УНИФИЦИРОВАННАЯ ЛОГИКА РЕДИРЕКТА
+        canonical_url = self._get_canonical_url(article)
+        current_url = self._get_current_url(category_slug, article_slug)
 
         # Хлебные крошки
         breadcrumbs = []
@@ -73,7 +79,7 @@ class ArticleDetail(MethodView):
         
         breadcrumbs.append({
             'name': article.title,
-            'slug': article.slug
+            'slug': article.slug or ''
         })
 
         recommendations = get_similar_articles(article, Article.get_all(db_session), top_n=5)
@@ -86,3 +92,25 @@ class ArticleDetail(MethodView):
             current_date=date.today().strftime("%d.%m.%Y"),
             recommendations=recommendations
         )
+    
+    def _get_canonical_url(self, article):
+        """Возвращает канонический URL для статьи"""
+        if article.category:
+            # Статьи с категорией: /category-slug/article-slug
+            return url_for('public.article_detail', 
+                         category_slug=article.category.slug,
+                         article_slug=article.slug)
+        else:
+            # Статьи без категории: /articles/article-slug
+            return url_for('public.article_detail', 
+                         article_slug=article.slug)
+        
+    def _get_current_url(self, category_slug, article_slug):
+        """Возвращает текущий запрошенный URL"""
+        if category_slug:
+            return url_for('public.article_detail',
+                         category_slug=category_slug,
+                         article_slug=article_slug)
+        else:
+            return url_for('public.article_detail',
+                         article_slug=article_slug)
