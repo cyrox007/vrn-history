@@ -4,7 +4,7 @@ from flask import abort, redirect, render_template, request, url_for
 from components.decorators.db import get_session
 from components.models.article import Article
 from components.models.category import Category
-from utils.category_cache import get_cached_category_tree
+from utils.category_cache import get_category_tree_with_session
 from utils.recommendations import get_similar_articles
 
 
@@ -37,7 +37,7 @@ class ArticlesByCategory(MethodView):
 
         # Получаем подкатегории (дочерние категории)
         subcategories = db_session.query(Category).filter(Category.parent_id == category.id).all()
-        category_tree = get_cached_category_tree()
+        category_tree = get_category_tree_with_session(db_session)
 
         return render_template(
             "public/articles/list.html",
@@ -76,7 +76,7 @@ class ArticleDetail(MethodView):
         })
 
         recommendations = get_similar_articles(article, Article.get_all(db_session), top_n=5)
-        category_tree = get_cached_category_tree()
+        category_tree = get_category_tree_with_session(db_session)
         return render_template(
             "public/articles/detail.html",
             nav_categories=category_tree,

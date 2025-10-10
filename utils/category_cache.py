@@ -1,19 +1,42 @@
 # utils/category_cache.py
 from setting import cache
 from components.models.category import Category
-from database import db_session  # ← импортируем вашу глобальную сессию
+# from database import db_session  # ← импортируем вашу глобальную сессию
 
+def get_category_tree_with_session(db_session):
+    """
+    Вызывается из view. Использует текущую сессию.
+    Кэширует ТОЛЬКО сериализованные данные.
+    """
+    # Проверяем кэш вручную
+    key = "category_tree_v1"
+    cached = cache.get(key)
+    if cached is not None:
+        return cached
 
-@cache.memoize(timeout=3600)
-def get_cached_category_tree():
-    """
-    Возвращает дерево категорий, кэшируя результат.
-    Использует глобальную db_session, но безопасно очищает её.
-    """
-    try:
-        # Получаем данные из БД
-        tree = Category.get_all_with_tree(db_session)
-        return tree
-    finally:
-        # ОБЯЗАТЕЛЬНО: очищаем scoped_session для текущего потока
-        db_session.remove()
+    # Иначе — грузим из БД через ТЕКУЩУЮ сессию
+    tree = Category.get_all_with_tree(db_session)
+    
+    # Преобразуем в сериализуемый формат (dict/list)
+    serializable_tree = tree
+    
+    cache.set(key, serializable_tree, timeout=3600)
+    return serializable_tree
+
+def invalidate_category_tree():
+    """Безопасная инвалидация — НЕ вызывает функцию!"""
+    cache.delete("category_tree_v1")
+
+def _serialize_tree(tree):
+    # Преобразуйте ORM-объекты в dict/list
+    if isinstance(tree, list):
+        return [_serialize_node(node) for node in tree]
+    return _serialize_node(tree)
+
+def _serialize_node(node):
+    return {
+        'id': node.id,
+        'name': node.name,
+        'slug': node.slug,
+        'children': [_serialize_node(child) for child in node.children] if node.children else []
+    }

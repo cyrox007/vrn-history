@@ -3,7 +3,7 @@ from flask.views import MethodView
 
 from components.decorators.db import get_session
 from components.models.article import Article
-from utils.category_cache import get_cached_category_tree
+from utils.category_cache import get_category_tree_with_session
 
 
 class MainPage(MethodView):
@@ -18,7 +18,7 @@ class MainPage(MethodView):
             order='desc'
         )
 
-        category_tree = get_cached_category_tree()
+        category_tree = get_category_tree_with_session(db_session)
         return render_template(
             'public/home/index.html', 
             articles=latest_articles,
