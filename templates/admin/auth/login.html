@@ -1,4 +1,6 @@
 {% extends 'admin/^core/base.html' %}
+{% from 'admin/^elements/UI/Fields/index.html' import text_input %}
+{% from 'admin/^elements/UI/Buttons/index.html' import button %}
 {% set title = "Вход" %}
 
 {% block content %}
@@ -12,7 +14,7 @@
 			{{ form.hidden_tag() if form }}
 
 			<!-- Логин или email -->
-			{% if form %}
+			{#{% if form %}
 				{{ form.username_or_email.label }}
 				{{ form.username_or_email(placeholder='Логин или Email') }}
 				{% for error in form.username_or_email.errors %}
@@ -33,7 +35,19 @@
 			{% else %}
 				<label for="password">Пароль</label>
 				<input type="password" name="password" id="password" placeholder="Введите пароль" required>
-			{% endif %}
+			{% endif %}#}
+
+			{{ text_input(
+				type='text',
+				name='username_or_email',
+				label='Логин или Email'
+			) }}
+			
+			{{ text_input(
+				type='password',
+				name='password',
+				label='Пароль'
+			) }}
 
 			<!-- Сообщения об ошибках -->
 			{% with messages = get_flashed_messages() %}
@@ -47,14 +61,20 @@
 			{% endwith %}
 
 			<!-- Кнопка отправки -->
-			{% if form %}
+			{#{% if form %}
 				{{ form.submit(class="btn-login") }}
 			{% else %}
 				<input type="submit" value="Войти" class="btn-login">
-			{% endif %}
+			{% endif %}#}
 
-			<p>Еще не зарегистрированы?</p>
-			<a href="{{ url_for('auth.register') }}" class="link-register">Зарегистрируйтесь</a>
+			{{ button(
+				type='submit',
+				text='Войти',
+				btn_class='primary'
+			) }}
+
+			<!-- <p>Еще не зарегистрированы?</p>
+			<a href="{{ url_for('auth.register') }}" class="link-register">Зарегистрируйтесь</a> -->
 		</form>
 	</div>
 </section>

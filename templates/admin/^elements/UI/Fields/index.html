@@ -1,8 +1,8 @@
 {# Макрос для текстового поля #}
-{% macro text_input(name, label, value='', help_text='', placeholder='') %}
+{% macro text_input(name, label, value='', help_text='', placeholder='', type='') %}
 <div class="text-input">
     <label for="{{ name }}">{{ label }}</label>
-    <input type="text"
+    <input type="{{ type if type else 'text'}}"
            id="{{ name }}"
            name="{{ name }}"
            value="{{ value }}"

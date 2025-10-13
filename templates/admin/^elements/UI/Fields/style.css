@@ -18,7 +18,8 @@
 }
 
 /* Стили для input[type="text"] */
-.text-input input[type="text"] {
+.text-input input[type="text"],
+.text-input input[type="password"] {
   display: block;
   width: 100%;
   padding: 0.375rem 0.75rem;
@@ -34,7 +35,8 @@
   box-sizing: border-box;
 }
 
-.text-input input[type="text"]:focus {
+.text-input input[type="text"]:focus,
+.text-input input[type="password"]:focus {
   color: #212529;
   background-color: #fff;
   border-color: #86b7fe;
