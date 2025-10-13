@@ -1,7 +1,10 @@
+import logging
 from sqlalchemy import Column, Integer, String, Text, ForeignKey
 from sqlalchemy.orm import Session, relationship
 
 from database import Base
+
+logger = logging.getLogger(__name__)
 
 class Category(Base):
     __tablename__ = 'categories'
@@ -23,7 +26,14 @@ class Category(Base):
     # --- CRUD операции ---
     @classmethod
     def insert_category(cls, db_session: Session, **kwargs):
+        if kwargs.get('parent_id') is not None:
+            parent = db_session.query(cls).filter(cls.id == kwargs['parent_id']).first()
+            if not parent:
+                logger.warning("Попытка создать категорию с несуществующим parent_id")
+                return None
+            
         category = cls(**kwargs)
+        
         try:
             db_session.add(category)
             db_session.commit()
@@ -31,7 +41,7 @@ class Category(Base):
             return category
         except Exception as e:
             db_session.rollback()
-            print(f"Ошибка при создании категории: {e}")
+            logger.error(f"Ошибка при создании категории: {e}")
             return None
 
     @classmethod
@@ -47,7 +57,7 @@ class Category(Base):
             return category
         except Exception as e:
             db_session.rollback()
-            print(f"Ошибка при обновлении категории: {e}")
+            logger.error(f"Ошибка при обновлении категории: {e}")
             return None
 
     @classmethod
@@ -56,7 +66,7 @@ class Category(Base):
         if not category:
             return False
         if len(category.children) > 0:
-            print("Невозможно удалить категорию: есть подкатегории")
+            logger.warning("Невозможно удалить категорию: есть подкатегории")
             return False
         try:
             db_session.delete(category)
@@ -64,7 +74,7 @@ class Category(Base):
             return True
         except Exception as e:
             db_session.rollback()
-            print(f"Ошибка при удалении категории: {e}")
+            logger.error(f"Ошибка при удалении категории: {e}")
             return False
 
     # --- Получение данных ---
@@ -118,4 +128,8 @@ class Category(Base):
     @classmethod
     def get_category(cls, db_session: Session, category_id):
         return db_session.query(cls).filter(cls.id == category_id).first()
+    
+    @classmethod
+    def get_subcategories(cls, db_session: Session, parent_id: int):
+        return db_session.query(cls).filter(cls.parent_id == parent_id).all()
     

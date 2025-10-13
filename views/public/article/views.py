@@ -37,7 +37,7 @@ class ArticlesByCategory(MethodView):
         breadcrumbs = Article._build_breadcrumbs(db_session, category)
 
         # Получаем подкатегории (дочерние категории)
-        subcategories = db_session.query(Category).filter(Category.parent_id == category.id).all()
+        subcategories = Category.get_subcategories(db_session, category.id)
         category_tree = get_category_tree_with_session(db_session)
 
         return render_template(

@@ -11,24 +11,33 @@ def retrain_recommendation_model(self):
     """
     Фоновая задача: переобучает модель рекомендаций и сохраняет на диск.
     """
-    logger.info("Starting recommendation model retraining...")
+    task_id = self.request.id
+    logger.info(f"[Task {task_id}] Starting recommendation model retraining...")
     
     session = SessionFactory()  # ← обычная сессия, безопасна в фоне
     try:
         articles = session.query(Article).all()
-        logger.info(f"Fetched {len(articles)} articles from DB")
+        logger.info(f"[Task {task_id}] Fetched {len(articles)} articles from DB")
 
         model = ArticleRecommendationModel()
         success = model.fit(articles)
         
         if success:
             model.save()
-            logger.info("Recommendation model successfully retrained and saved.")
+            logger.info(f"[Task {task_id}] Model saved to {model.model_path}")
         else:
-            logger.warning("Model training failed or not enough data.")
+            logger.warning(f"[Task {task_id}] Not enough published articles for training")
             
     except Exception as e:
-        logger.error(f"Error in retrain_recommendation_model: {e}", exc_info=True)
+        logger.error(
+            f"[Task {task_id}] ❌ Critical error in retrain_recommendation_model: {str(e)}",
+            exc_info=True,  # ← это добавит полный traceback
+            extra={
+                'task_id': task_id,
+                'task_name': self.name,
+                'module': __name__,
+            }
+        )
         session.rollback()
         raise self.retry(exc=e, countdown=60, max_retries=3)
         
