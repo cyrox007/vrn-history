@@ -17,3 +17,4 @@ build/
 uploads/
 search/*
 .logs/
+data/*

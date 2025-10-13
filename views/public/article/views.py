@@ -5,7 +5,7 @@ from components.decorators.db import get_session
 from components.models.article import Article
 from components.models.category import Category
 from utils.category_cache import get_category_tree_with_session
-from utils.recommendations import get_similar_articles
+from utils.recommendations import get_article_recommendations
 
 
 class ArticlesByCategory(MethodView):
@@ -72,6 +72,9 @@ class ArticleDetail(MethodView):
         canonical_url = self._get_canonical_url(article)
         current_url = self._get_current_url(category_slug, article_slug)
 
+        if current_url != canonical_url:
+            return redirect(canonical_url, code=301)
+
         # Хлебные крошки
         breadcrumbs = []
         if article.category:
@@ -82,7 +85,8 @@ class ArticleDetail(MethodView):
             'slug': article.slug or ''
         })
 
-        recommendations = get_similar_articles(article, Article.get_all(db_session), top_n=5)
+        recommendations = get_article_recommendations(article.id, top_n=5)
+        print(recommendations)
         category_tree = get_category_tree_with_session(db_session)
         return render_template(
             "public/articles/detail.html",

@@ -159,6 +159,7 @@ class Article(Base):
 
         return article
     
+    @classmethod
     def get_by_slug_with_category_check(cls, db_session: Session, article_slug: str, category_slug: str = None):
         """
         Получает статью по slug с проверкой категории
