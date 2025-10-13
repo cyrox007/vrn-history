@@ -1,12 +1,14 @@
 {% include "admin/^core/common.css" %}
+
+{% include "admin/^shared/header/style.css" %}
+{% include "admin/^shared/sidebar/style.css" %}
+
 {% include "admin/^elements/UI/Fields/style.css" %}
 {% include "admin/^elements/UI/QuillInput/style.css" %}
-
-{% include "admin/home/style.css" %}
-
-{% include 'admin/auth/style.css' %}
 {% include 'admin/^elements/category/style.css' %}
 {% include 'admin/^elements/article/style.css' %}
 
+{% include 'admin/auth/style.css' %}
+{% include "admin/home/style.css" %}
 {% include 'admin/articles/style.css' %}
 {% include 'admin/users/style.css' %}

@@ -1,0 +1,30 @@
+.admin-header {
+	display: flex;
+	justify-content: space-between;
+	align-items: center;
+	background: #ecf0f1;
+	padding: 15px 20px;
+	border-bottom: 1px solid #ccc;
+}
+
+.admin-header .logo {
+	display: flex;
+}
+
+.admin-header .logo h1 {
+	font-size: 1.125rem;
+}
+
+.admin-header .logo a {
+	margin-left: 10px;
+}
+
+.user-panel {
+	text-align: right;
+	font-size: 1rem;
+}
+
+.user-panel .logout-link {
+	color: red;
+	text-decoration: underline;
+}

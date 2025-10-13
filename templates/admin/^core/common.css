@@ -14,84 +14,12 @@ body.admin-layout {
 	min-height: calc(100vh - 52px);
 }
 
-.admin-sidebar {
-	width: 250px;
-	background: #2c3e50;
-	color: white;
-	min-height: 100%;
-	position: sticky;
-	top: 0;
-	padding-top: 20px;
-}
-
-.admin-sidebar ul {
-	list-style: none;
-	padding: 0;
-}
-
-.admin-sidebar li a {
-	display: block;
-	padding: 15px 20px;
-	color: white;
-	text-decoration: none;
-}
-
-.admin-sidebar li {
-	display: flex;
-	justify-content: space-between;
-	align-items: center;
-}
-
-.admin-sidebar li:hover {
-	background: #34495e;
-}
-
-.admin-sidebar li .link-add {
-	border-radius: 8px;
-	background: green;
-	width: 40px;
-	height: 40px;
-	display: flex;
-	justify-content: center;
-	align-items: center;
-	margin-right: 10px;
-}
-
 .admin-content {
 	padding: 20px;
 	flex: 1;
 	background: #fff;
 	display: flex;
 	flex-direction: column;
-}
-
-.admin-header {
-	display: flex;
-	justify-content: space-between;
-	align-items: center;
-	background: #ecf0f1;
-	padding: 15px 20px;
-	border-bottom: 1px solid #ccc;
-}
-.admin-header .logo {
-	display: flex;
-}
-.admin-header .logo h1 {
-	font-size: 1.125rem;
-}
-
-.admin-header .logo a {
-	margin-left: 10px;
-}
-
-.user-panel {
-	text-align: right;
-	font-size: 1rem;
-}
-
-.user-panel .logout-link {
-	color: red;
-	text-decoration: underline;
 }
 
 .flashes .flash {
@@ -168,7 +96,6 @@ body.admin-layout {
 /* Иконки действий */
 .actions a,
 .actions button {
-	/* margin-right: 8px; */
 	color: #333;
 	text-decoration: none;
 	background: none;
@@ -204,49 +131,3 @@ body.admin-layout {
 .btn:hover {
 	background: #2980b9;
 }
-
-/* input[type=text],
-textarea {
-	width: 100%;
-	padding: 10px;
-	margin-bottom: 15px;
-} */
-
-/* .article-editor {
-	display: flex;
-	flex-direction: column;
-}
-
-.article-editor-field {
-	display: flex;
-	flex-direction: column;
-}
-
-.form-actions {
-	margin-top: 10px;
-	display: flex;
-	align-items: center;
-	gap: 5px;
-}
-
-.mt-3 {
-	margin-top: 1.15rem;
-}
-
-.form-group {
-	display: flex;
-	flex-direction: column;
-}
-
-.form-group label {
-	font-weight: 600;
-}
-
-.form-group input[type=text],
-.form-group select,
-.form-group textarea {
-	width: 100%;
-	padding: 8px;
-	margin-top: 5px;
-	box-sizing: border-box;
-} */
