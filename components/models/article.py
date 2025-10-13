@@ -1,3 +1,4 @@
+import logging
 from datetime import datetime, timedelta
 from typing import List, Dict, Any
 
@@ -12,6 +13,7 @@ from components.models.tags import Tag
 
 from utils.slug import generate_slug
 
+logger = logging.getLogger(__name__)
 
 class Article(Base):
     __tablename__ = 'articles'
@@ -69,6 +71,10 @@ class Article(Base):
     @classmethod
     def get_all(cls, db_session: Session):
         return db_session.query(cls).all()
+    
+    @classmethod
+    def get_by_id(cls, db_session: Session, article_id: int):
+        return db_session.query(cls).get(article_id)
     
     @classmethod
     def get_articles(
@@ -176,6 +182,15 @@ class Article(Base):
             query = query.join(Category).filter(Category.slug == category_slug)
         
         return query.first()
+    
+    @classmethod
+    def delete_article(db_session: Session, article):
+        try:
+            db_session.delete(article)
+            db_session.commit()
+        except Exception as e:
+            db_session.rollback()
+            logger.error("Ошибка удаления")
 
 class ArticleView(Base):
     __tablename__ = 'article_views'

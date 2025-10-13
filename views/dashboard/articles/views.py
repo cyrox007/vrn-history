@@ -1,18 +1,22 @@
 import os
+import logging
+
 from flask.views import MethodView
 from flask import jsonify, render_template, session, redirect, url_for, request, flash
 
 from components.forms.article import ArticleForm
 from components.models.category import Category
 from components.models.tags import Tag
-
 from components.decorators.db import get_session
 from components.decorators.auth import login_required
 from components.models.article import Article
+
 from utils.image_processor import save_preview_image
 from utils.search import add_article_to_index, delete_article_from_index
 
 from setting import config
+
+logger = logging.getLogger(__name__)
 
 def generate_unique_slug(db_session, base_slug, counter=1):
     """
@@ -27,6 +31,13 @@ def generate_unique_slug(db_session, base_slug, counter=1):
         # Если занят — увеличиваем счётчик
         base_slug = f"{original_slug}-{counter}"
         counter += 1
+
+def populate_form_choices(form, db_session):
+    # Заполняем категории и теги через db_session
+    categories = db_session.query(Category).all()
+    tags = db_session.query(Tag).all()
+    form.category.choices = [('', 'Без категории')] + [(c.id, c.name) for c in categories]
+    form.tags.choices = [(t.id, t.name) for t in tags]
 
 class ArticlesListDashboardView(MethodView):
     @login_required
@@ -56,7 +67,6 @@ class ArticlesListDashboardView(MethodView):
             current_user=current_user,
             category_tree=category_tree,
             current_category=current_category,
-            #breadcrumbs=breadcrumbs,
             articles=articles,
             pages=pages,
             page=page,
@@ -64,42 +74,28 @@ class ArticlesListDashboardView(MethodView):
             sort=sort,
             order=order
         )
-
+ 
 class ArticleCreateDashboardView(MethodView):
     @login_required
     @get_session
     def get(self, current_user, db_session):
         form = ArticleForm()
-        
-        categories = db_session.query(Category).all()
-        
-        tags = db_session.query(Tag).all()
-        # Заполняем поля выбора
-        form.category.choices = [('', 'Без категории')] + [(c.id, c.name) for c in categories]
-        form.tags.choices = [(t.id, t.name) for t in tags]
+        populate_form_choices(form, db_session)
         return render_template('admin/articles/form.html', current_user=current_user, form=form, categories=form.category.choices)
     
     @login_required
     @get_session
     def post(self, current_user, db_session):
         form = ArticleForm()
-
-        # Заполняем категории и теги через db_session
-        categories = db_session.query(Category).all()
-        tags = db_session.query(Tag).all()
-
-        form.category.choices = [('', 'Без категории')] + [
-            (cat.id, cat.name) for cat in categories
-        ]
-        form.tags.choices = [(t.id, t.name) for t in tags]
+        populate_form_choices(form, db_session)
 
         if form.validate_on_submit():
             preview_url = None
+            
             # Обработка превью
             if form.preview.data:
-                print(form.preview.data)
                 preview_url = save_preview_image(form.preview.data)
-                print(preview_url)
+            
             try:
                 new_article = Article.create_with_tags_and_preview(
                     db_session=db_session,
@@ -112,16 +108,19 @@ class ArticleCreateDashboardView(MethodView):
                     preview_url=preview_url
                 )
                 add_article_to_index(new_article)
+                logger.info(f"Article created: ID={new_article.id}, title='{new_article.title}' by user_id={session['user_id']}")
+                flash("Статья успешно создана", "success")
                 return redirect(url_for('admin.articles_list'))
 
             except Exception as e:
                 db_session.rollback()
-                print("Ошибка при создании статьи:", str(e))
-                # Можно добавить flash-сообщение об ошибке
-        print(";;;;"+form.category.choices)
-        print("❌ Ошибки формы:", form.errors)
+                logger.error(f"Failed to create article: {e}", exc_info=True)
+                flash("Ошибка при создании статьи. Попробуйте позже.", "error")
+                
+        logger.debug(f"Form errors: {form.errors}")
+        flash("Форма содержит ошибки", "warning")
         return render_template(
-        'admin/articles/form.html',
+            'admin/articles/form.html',
             current_user=current_user,
             form=form,
             categories=form.category.choices
@@ -140,13 +139,7 @@ class ArticleEditDashboardView(MethodView):
         form = ArticleForm(obj=article)
 
         # Заполняем поля выбора
-        categories = db_session.query(Category).all()
-        tags = db_session.query(Tag).all()
-
-        form.category.choices = [('', 'Без категории')] + [
-            (cat.id, cat.name) for cat in categories
-        ]
-        form.tags.choices = [(t.id, t.name) for t in tags]
+        populate_form_choices(form, db_session)
         
         return render_template(
             'admin/articles/form.html',
@@ -166,12 +159,7 @@ class ArticleEditDashboardView(MethodView):
 
         form = ArticleForm()
 
-        # Обновляем choices
-        categories = db_session.query(Category).all()
-        tags = db_session.query(Tag).all()
-
-        form.category.choices = [('', 'Без категории')] + [(c.id, c.name) for c in categories]
-        form.tags.choices = [(t.id, t.name) for t in tags]
+        populate_form_choices(form, db_session)
 
         if form.validate_on_submit():
             # Ручное обновление полей
@@ -192,7 +180,6 @@ class ArticleEditDashboardView(MethodView):
             # Обработка превью
             if form.preview.data:
                 preview_url = save_preview_image(form.preview.data)
-                print(preview_url)
                 article.preview_image = preview_url
 
             try:
@@ -202,10 +189,10 @@ class ArticleEditDashboardView(MethodView):
                 return redirect(url_for('admin.articles_list'))
             except Exception as e:
                 db_session.rollback()
+                logger.error(f"Failed to edit article: {e}", exc_info=True)
                 flash(f"Ошибка при обновлении статьи: {str(e)}", "error")
-                print("❌ Ошибка:", str(e))
 
-        print("❌ Ошибки формы:", form.errors)
+        logger.debug(f"Form errors: {form.errors}")
         return render_template(
             'admin/articles/form.html',
             current_user=current_user,
@@ -215,9 +202,10 @@ class ArticleEditDashboardView(MethodView):
         )
     
 class ArticleDeleteDashboardView(MethodView):
+    @login_required
     @get_session
     def post(self, db_session, article_id):
-        article = db_session.query(Article).get(article_id)
+        article = Article.get_by_id(db_session, article_id)
         if not article:
             flash("Статья не найдена")
             return redirect(url_for('admin.articles_list'))

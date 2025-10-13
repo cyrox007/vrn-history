@@ -39,7 +39,7 @@
 	</div>
 	<div class="article-sidebar">
 		{% if article %}
-			<a href="{{ url_for('public.article_detail', article_slug=article.slug) }}" 
+			<a href="{{ url_for('public.article_detail_with_category', article_slug=article.slug, category_slug=article.category.slug) }}" 
 			target="_blank" 
 			class="btn btn-sm btn-secondary"
 			style="font-size: 0.875rem; padding: 0.25rem 0.5rem;">
