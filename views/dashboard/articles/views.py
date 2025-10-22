@@ -45,9 +45,12 @@ class ArticlesListDashboardView(MethodView):
     def get(self, current_user, db_session):
         page = request.args.get('page', default=1, type=int)
         per_page = request.args.get('per_page', default=10, type=int)
-        sort = request.args.get('sort', default='id')
+        sort = request.args.get('sort', default='title')
         order = request.args.get('order', default='asc')
         category_id = request.args.get('category_id', default=None)
+        status_filter = request.args.get('status', default='all')
+
+        status_for_query = None if status_filter == 'all' else status_filter
         
         articles, pages = Article.get_articles(
             db_session=db_session,
@@ -55,10 +58,20 @@ class ArticlesListDashboardView(MethodView):
             page=page, 
             per_page=per_page,
             sort=sort,
-            order=order
+            order=order,
+            status_filter=status_for_query
         )
 
         current_category = Category.get_category(db_session, category_id)
+        if current_category:
+            subcategories = db_session.query(Category).filter(
+                Category.parent_id == current_category.id
+            ).order_by(Category.name.asc()).all()
+        else:
+            # Корень: категории без родителя
+            subcategories = db_session.query(Category).filter(
+                Category.parent_id.is_(None)
+            ).order_by(Category.name.asc()).all()
         
         category_tree = Category.get_all_with_tree(db_session)
         
@@ -67,12 +80,14 @@ class ArticlesListDashboardView(MethodView):
             current_user=current_user,
             category_tree=category_tree,
             current_category=current_category,
+            subcategories=subcategories,
             articles=articles,
             pages=pages,
             page=page,
             per_page=per_page,
             sort=sort,
-            order=order
+            order=order,
+            status_filter=status_filter
         )
  
 class ArticleCreateDashboardView(MethodView):
@@ -131,7 +146,7 @@ class ArticleEditDashboardView(MethodView):
     @login_required
     @get_session
     def get(self, current_user, db_session, article_id):
-        article = db_session.query(Article).get(article_id)
+        article = Article.get_by_id(db_session, article_id)
         if not article:
             flash("Статья не найдена", "error")
             return redirect(url_for('admin.articles_list'))
@@ -152,7 +167,7 @@ class ArticleEditDashboardView(MethodView):
     @login_required
     @get_session
     def post(self, current_user, db_session, article_id):
-        article = db_session.query(Article).get(article_id)
+        article = Article.get_by_id(db_session, article_id)
         if not article:
             flash("Статья не найдена", "error")
             return redirect(url_for('admin.articles_list'))

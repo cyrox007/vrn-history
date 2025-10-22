@@ -1,30 +1,163 @@
-.file-manager-layout {
-	display: grid;
-	grid-template-columns: 250px 1fr;
-	gap: 20px;
-	padding: 20px;
+.article-list {
+	width: 100%;
+	display: flex;
+	flex-direction: row;
+	gap: 8px;
+	flex: 1; 
+	min-height: 0; 
 }
 
-.sidebar {
-	border-right: 1px solid #ddd;
-	padding-right: 15px;
-	height: calc(100vh - 60px);
+.article-list__tree {
+	flex: 0 0 280px;
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	padding: 12px;
+	background-color: var(--color-white);
+	border-radius: 8px;
+	border: 1px solid var(--color-border);
+
 	overflow-y: auto;
+	overflow-x: hidden;
+	max-height: calc(100vh - 52px - 14px);
 }
 
-.main-content {
-	padding-left: 15px;
+.article-list__tree::-webkit-scrollbar {
+  	width: 8px;
+}
+.article-list__tree::-webkit-scrollbar-track {
+	background: #f1f1f1;
+	border-radius: 4px;
+}
+.article-list__tree::-webkit-scrollbar-thumb {
+	background: #c1c1c1;
+	border-radius: 4px;
+}
+.article-list__tree::-webkit-scrollbar-thumb:hover {
+  	background: #a8a8a8;
 }
 
-@media (max-width: 768px) {
-	.file-manager-layout {
-		grid-template-columns: 1fr;
-	}
+/* Элемент категории */
+.article-list__tree--item {
+	display: flex;
+	flex-direction: column;
+}
 
-	.sidebar {
-		height: auto;
-		overflow-y: visible;
-	}
+/* Ссылка категории */
+.article-list__tree--item > a {
+	display: block;
+	padding: 8px 12px;
+	text-decoration: none;
+	color: var(--text-primary);
+	border-radius: 6px;
+	transition: all 0.15s ease;
+	position: relative;
+}
+
+/* Отступы для вложенности */
+.article-list__tree--children {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	padding-left: 16px; /* Визуальная иерархия */
+	margin-top: 4px;
+	border-left: 1px solid var(--color-border);
+}
+
+/* Hover-эффект */
+.article-list__tree--item > a:hover {
+	background-color: var(--hover-bg);
+	color: var(--text-primary);
+}
+
+/* Активная категория */
+.article-list__tree--item_active > a {
+	background-color: var(--active-bg);
+	color: var(--color-primary);
+	font-weight: 600;
+}
+
+/* Убираем левую границу у корневых элементов */
+.article-list__tree > .article-list__tree--item > .article-list__tree--children {
+	border-left: none;
+	padding-left: 16px;
+}
+
+/* Опционально: иконка для папки (можно добавить через ::before) */
+.article-list__tree--item > a::before {
+	content: "📁";
+	margin-right: 6px;
+	font-size: 0.9em;
+	opacity: 0.7;
+}
+
+.article-list__tree--item_active > a::before {
+	content: "📂";
+	opacity: 1;
+}
+
+.catalog-controls {
+	display: flex;
+}
+
+.catalog-list {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+}
+
+.article-list__catalog {
+	width: 100%;
+}
+
+.catalog-item {
+	display: flex;
+	justify-content: space-between;
+	align-items: center;
+	padding: 8px;
+	border: 1px solid var(--color-border);
+	border-radius: 6px;
+	background: var(--bg-secondary);
+}
+
+.catalog-item__content {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	flex: 1;
+}
+
+.catalog-item__icon {
+  	font-size: 1.2em;
+}
+
+.catalog-item__name a {
+	text-decoration: none;
+	color: var(--text-primary);
+	font-weight: 500;
+}
+
+.catalog-item__status {
+	font-size: 0.85em;
+	padding: 2px 8px;
+	border-radius: 4px;
+	background: #e0e0e0;
+	color: #555;
+}
+
+.status-published {
+	background: #d4edda;
+	color: #155724;
+}
+
+.status-draft {
+	background: #fff3cd;
+	color: #856404;
+}
+
+.catalog-item__actions {
+	display: flex;
+	gap: 6px;
 }
 
 .article-editor {
@@ -88,11 +221,4 @@
 	100% {
 		transform: translate(-50%, -50%) rotate(360deg);
 	}
-}
-
-.article-sidebar {
-	flex: 0.5;
-	background-color: #f9f9f9;
-	padding: 15px;
-	border-radius: 8px;
 }

@@ -18,3 +18,5 @@ uploads/
 search/*
 .logs/
 data/*
+
+celerybeat-schedule

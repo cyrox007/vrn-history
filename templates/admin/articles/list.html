@@ -1,30 +1,134 @@
 {% extends "admin/^core/base.html" %}
 {% block title %}Статьи | Церковная генеалогия Админ-панель{% endblock %}
-{% import 'admin/^elements/category/index.html' as category_macro %}
-{% import 'admin/^elements/article/index.html' as article_macro %}
+{% from "admin/^elements/UI/Fields/index.html" import nav_select %}
 {% block content %}
-<!-- Контейнер с деревом и списком -->
-<div class="file-manager-layout">
-    <!-- Дерево категорий -->
-    <div class="sidebar">
-        <h4>Категории</h4>
-        {{ category_macro.render_category_tree(category_tree, current_category) }}
-        <a href="{{ url_for('admin.categories_create') }}" class="btn btn-sm btn-primary mt-3">
-            <i class="fa-solid fa-folder-plus"></i> Новая категория
-        </a>
-    </div>
-
-    <!-- Таблица статей -->
-    <div class="main-content">
-        {{ article_macro.render_article_list(
-            articles=articles,
-            pages=pages,
-            page=page,
-            per_page=per_page,
-            sort=sort,
-            order=order,
-            category_id=category_id
-        ) }}
-    </div>
+{% macro render_category(node, current_category, level=0) %}
+<div class="article-list__tree--item {% if current_category and current_category.id == node.category.id %}article-list__tree--item_active{% endif %}" data-level="{{ level }}">
+	<a href="{{ url_for('admin.articles_list', category_id=node.category.id) }}">
+		{{ node.category.name }}
+	</a>
+	{% if node.children %}
+		<div class="article-list__tree--children">
+			{% for child in node.children %}
+				{{ render_category(child, current_category, level + 1) }}
+			{% endfor %}
+		</div>
+	{% endif %}
 </div>
+{% endmacro %}
+<div class="article-list">
+	<div class="article-list__tree">
+		{% for node in category_tree %}
+			{{ render_category(node, current_category) }}
+		{% endfor %}
+	</div>
+	<div class="article-list__catalog">
+		<!-- Панель действий -->
+		{% if current_category %}
+			<div class="catalog-actions">
+			<a href="{{ url_for('admin.categories_create', parent_id=current_category.id) }}" class="btn btn-secondary">
+				📁 Создать подраздел
+			</a>
+			<a href="{{ url_for('admin.articles_create', category_id=current_category.id) }}" class="btn btn-primary">
+				📄 Создать статью
+			</a>
+			</div>
+		{% endif %}
+
+		<!-- Сортировка -->
+		<div class="catalog-controls mb-3">
+			{{ nav_select(
+				label='Статус:',
+				options=[
+					(url_for('admin.articles_list', category_id=current_category.id if current_category else None, status='all', sort=sort, order=order, page=1), 'Все'),
+					(url_for('admin.articles_list', category_id=current_category.id if current_category else None, status='published', sort=sort, order=order, page=1), 'Опубликовано'),
+					(url_for('admin.articles_list', category_id=current_category.id if current_category else None, status='draft', sort=sort, order=order, page=1), 'Черновики'),
+					(url_for('admin.articles_list', category_id=current_category.id if current_category else None, status='deleted', sort=sort, order=order, page=1), 'Удалённые')
+				],
+				selected_value=url_for('admin.articles_list', category_id=current_category.id if current_category else None, status=status_filter, sort=sort, order=order, page=1)
+			) }}
+
+			{{ nav_select(
+				label='Сортировать по:',
+				options=[
+					(url_for('admin.articles_list', category_id=current_category.id if current_category else None, status=status_filter, sort='title', order='desc' if sort == 'title' and order == 'asc' else 'asc', page=1), 'Названию'),
+					(url_for('admin.articles_list', category_id=current_category.id if current_category else None, status=status_filter, sort='created_at', order='desc' if sort == 'created_at' and order == 'asc' else 'asc', page=1), 'Дате'),
+					(url_for('admin.articles_list', category_id=current_category.id if current_category else None, status=status_filter, sort='status', order='desc' if sort == 'status' and order == 'asc' else 'asc', page=1), 'Статусу')
+				],
+				selected_value=url_for('admin.articles_list', category_id=current_category.id if current_category else None, status=status_filter, sort=sort, order=order, page=1)
+			) }}
+		</div>
+
+		<script>
+		function applySort() {
+			const url = new URL(window.location);
+			const sort = document.getElementById('sort-select').value;
+			const order = document.getElementById('order-select').value;
+
+			// Обновляем параметры
+			url.searchParams.set('sort', sort);
+			url.searchParams.set('order', order);
+			// Сбрасываем на первую страницу при смене сортировки
+			url.searchParams.set('page', '1');
+
+			// Переходим
+			window.location.href = url.toString();
+		}
+		</script>
+
+		<!-- Список -->
+		<div class="catalog-list">
+			<!-- Подкатегории -->
+			{% for cat in subcategories %}
+			<div class="catalog-item catalog-item--category" data-id="{{ cat.id }}" data-title="{{ cat.name }}" data-status="category">
+				<div class="catalog-item__content">
+					<span class="catalog-item__icon">📁</span>
+					<span class="catalog-item__name">
+						<a href="{{ url_for('admin.articles_list', category_id=cat.id) }}">{{ cat.name }}</a>
+					</span>
+				</div>
+				<div class="catalog-item__actions">
+					<a href="{{ url_for('admin.categories_edit', category_id=cat.id) }}" class="btn btn-sm btn-outline">✏️</a>
+					<button class="btn btn-sm btn-danger" onclick="confirmDelete('категорию', '{{ cat.name }}', '/x321/dashboard/category/{{ cat.id }}/delete')">🗑️</button>
+				</div>
+			</div>
+			{% endfor %}
+
+			<!-- Статьи -->
+			{% for article in articles %}
+			<div class="catalog-item catalog-item--article" 
+				data-id="{{ article.id }}" 
+				data-title="{{ article.title }}" 
+				data-created="{{ article.created_at.isoformat() }}" 
+				data-status="{{ article.status }}">
+				<div class="catalog-item__content">
+					<span class="catalog-item__icon">📄</span>
+					<span class="catalog-item__name">
+						<a href="{{ url_for('admin.articles_edit', article_id=article.id) }}">{{ article.title }}</a>
+					</span>
+					<span class="catalog-item__status {{ 'status-published' if article.status == 'published' else 'status-draft' }}">
+						{{ 'Опубликовано' if article.status == 'published' else 'Черновик' }}
+					</span>
+				</div>
+				<div class="catalog-item__actions">
+					<a href="{{ url_for('admin.articles_edit', article_id=article.id) }}" class="btn btn-sm btn-outline">✏️</a>
+					<button class="btn btn-sm btn-danger" onclick="confirmDelete('статью', '{{ article.title }}', '/x321/dashboard/article/{{ article.id }}/delete')">🗑️</button>
+				</div>
+			</div>
+			{% endfor %}
+		</div>
+		</div>
+</div>
+
+<script>
+document.querySelectorAll('.btn-delete').forEach(button => {
+  button.addEventListener('click', function(e) {
+    e.preventDefault();
+    const url = this.dataset.url;
+    if (confirm('Вы уверены, что хотите удалить этот элемент? Это действие нельзя отменить.')) {
+      window.location.href = url;
+    }
+  });
+});
+</script>
 {% endblock %}

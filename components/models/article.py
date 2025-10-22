@@ -70,10 +70,12 @@ class Article(Base):
     
     @classmethod
     def get_all(cls, db_session: Session):
+        """ получаем весь список """
         return db_session.query(cls).all()
     
     @classmethod
     def get_by_id(cls, db_session: Session, article_id: int):
+        """ Получаем статью по ее ID """
         return db_session.query(cls).get(article_id)
     
     @classmethod
@@ -82,6 +84,7 @@ class Article(Base):
         db_session: Session, category_id: int = None, page: int = 1, per_page: int = 10, 
         sort: str = 'id' , order: str = 'asc', status_filter: str|list = None
     ):
+        """ Метод для получения списка статей с пагинецией и фильтрацией """
         offset = (page - 1) * per_page
 
         # Инициализируем запрос
@@ -118,10 +121,12 @@ class Article(Base):
     
     @classmethod
     def check_slug(cls, db_session: Session, slug):
+        """ Проверяем не занят ли слаг """
         return db_session.query(cls).filter_by(slug=slug).first()
     
     @classmethod
     def create_with_tags_and_preview(cls, db_session: Session, title, content, slug, category_id, author_id, tags_str=None, preview_url=None):
+        """ Метод создания статьи """
         # 1. Обработка тегов
         selected_tags = []
         if tags_str:
@@ -185,6 +190,7 @@ class Article(Base):
     
     @classmethod
     def delete_article(db_session: Session, article):
+        """ Полное удаление статьи из БД """
         try:
             db_session.delete(article)
             db_session.commit()

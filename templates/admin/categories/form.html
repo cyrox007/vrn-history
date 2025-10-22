@@ -40,7 +40,7 @@
             name='parent_id',
             label='Родительская категория',
             options=choices,
-            selected_value=category.parent_id if category else '',
+            selected_value=category.parent_id if category else request.args.get('parent_id') if request.args.get('parent_id') else '',
             help_text=''
         ) }}
 

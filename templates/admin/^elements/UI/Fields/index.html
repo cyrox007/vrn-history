@@ -48,3 +48,19 @@
     {% endif %}
 </div>
 {% endmacro %}
+
+{# Макрос для навигационного селекта (фильтры, сортировка) #}
+{% macro nav_select(label, options, selected_value='', extra_class='') %}
+<div class="select-input {{ extra_class }}">
+    <label>
+        {{ label }}
+        <select onchange="location.href=this.value">
+            {% for value, display in options %}
+                <option value="{{ value }}" {% if value == selected_value %}selected{% endif %}>
+                    {{ display }}
+                </option>
+            {% endfor %}
+        </select>
+    </label>
+</div>
+{% endmacro %}

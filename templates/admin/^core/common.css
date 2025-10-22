@@ -1,3 +1,71 @@
+:root {
+	/* ===== Основные цвета ===== */
+	--color-primary: #EE4266;      /* Red (Crayola) — акцент, кнопки, заголовки */
+	--color-secondary: #3CBBB1;    /* Verdigris — вторичные действия */
+	--color-warning: #F1D302;      /* School bus yellow — предупреждения */
+	--color-danger: #EE4266;       /* Красный — удаление, ошибки */
+	--color-success: #dff0d8;      /* Светлый фон успеха */
+	--color-success-text: #3c763d; /* Текст успеха */
+	--color-danger-text: #c0392b;
+
+	/* ===== Нейтральные тона ===== */
+	--color-charcoal: #2C3E50;     /* Основной текст, темный фон */
+	--color-silver: #C4CBCA;       /* Серый — разделители, фоны */
+	--color-light-bg: #f4f4f4;     /* Фон body */
+	--color-white: #ffffff;        /* Фон контента */
+
+	/* ===== Фоны и текст ===== */
+	--bg-primary: var(--color-white);
+	--bg-secondary: #F8F9FA;       /* Очень светлый серый для блоков */
+	--bg-dark: var(--color-charcoal);
+	--text-primary: var(--color-charcoal);
+	--text-light: var(--color-white);
+	--text-muted: #777;
+
+	/* ===== Границы и разделители ===== */
+	--border-color: var(--color-silver);
+	--divider-color: var(--color-silver);
+	--color-border: var(--border-color); /* Алиас для таблиц */
+	--color-table-header: #f2f2f2;
+
+	/* ===== Интерактивные состояния ===== */
+	--hover-bg: #F0F0F0;
+	--active-bg: #E6F0FF;
+	--hover-primary: #d03a5a;
+	--hover-secondary: #2ea69a;
+
+	/* ===== Кнопки ===== */
+	--btn-primary-bg: var(--color-primary);
+	--btn-primary-text: var(--color-white);
+	--btn-primary-hover: var(--hover-primary);
+
+	--btn-secondary-bg: var(--color-secondary);
+	--btn-secondary-text: var(--color-white);
+	--btn-secondary-hover: var(--hover-secondary);
+
+	--btn-warning-bg: var(--color-warning);
+	--btn-warning-text: #333;
+	--btn-warning-hover: #E0C000;
+
+	--btn-danger-bg: var(--color-danger);
+	--btn-danger-text: var(--color-white);
+	--btn-danger-hover: var(--hover-primary);
+
+	/* ===== Статусы ===== */
+	--status-pending: var(--color-warning);
+	--status-active: var(--color-secondary);
+	--status-inactive: var(--color-silver);
+
+	/* ===== Размеры и отступы ===== */
+	--spacing-xs: 4px;
+	--spacing-sm: 8px;
+	--spacing-md: 12px;
+	--spacing-lg: 16px;
+	--border-radius: 8px;
+	--btn-height: 35px;
+}
+
+/* ===== Базовые стили ===== */
 * {
 	box-sizing: border-box;
 	margin: 0;
@@ -5,8 +73,9 @@
 }
 
 body.admin-layout {
-	font-family: Arial, sans-serif;
-	background: #f4f4f4;
+	font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+	background: var(--color-light-bg);
+	color: var(--color-charcoal);
 }
 
 .admin-container {
@@ -15,18 +84,35 @@ body.admin-layout {
 }
 
 .admin-content {
-	padding: 20px;
+	padding: var(--spacing-sm);
 	flex: 1;
-	background: #fff;
+	background: var(--color-white);
 	display: flex;
 	flex-direction: column;
 }
 
+/* ===== Уведомления (flash-сообщения) ===== */
 .flashes .flash {
-	padding: 10px;
-	background: #dff0d8;
-	color: #3c763d;
-	margin-bottom: 10px;
+	padding: var(--spacing-md);
+	margin-bottom: var(--spacing-md);
+	border-radius: var(--border-radius);
+	font-weight: 500;
+}
+
+.flashes .flash.flash-success {
+	background: var(--color-success);
+	color: var(--color-success-text);
+}
+
+.flashes .flash.flash-error,
+.flashes .flash.flash-danger {
+	background: #f8d7da;
+	color: var(--color-danger-text);
+}
+
+.flashes .flash.flash-warning {
+	background: #fff3cd;
+	color: #856404;
 }
 
 .article-list-header {
@@ -35,23 +121,23 @@ body.admin-layout {
 	gap: 10px;
 }
 
+/* ===== Таблицы ===== */
 .table {
 	width: 100%;
 	border-collapse: collapse;
 	margin: 1rem 0;
-	font-family: sans-serif;
+	font-family: inherit;
 }
 
 .table thead {
-	background-color: #f2f2f2;
+  	background-color: var(--color-table-header);
 }
 
 .table th,
 .table td {
-	padding: 12px;
+	padding: var(--spacing-md);
 	text-align: left;
-	border-bottom: 1px solid #ddd;
-	position: relative;
+	border-bottom: 1px solid var(--color-border);
 }
 
 /* Для маленьких экранов */

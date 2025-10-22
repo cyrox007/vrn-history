@@ -59,7 +59,7 @@
 			name='category',
 			label='Категория',
 			options=categories,
-			selected_value=article.category_id if article else '',
+			selected_value=article.category_id if article else request.args.get('category_id') if request.args.get('category_id') else '',
 			help_text=''
 		) }}
 		{# Теги #}
