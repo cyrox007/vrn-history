@@ -49,7 +49,7 @@ class ArticlesListDashboardView(MethodView):
         order = request.args.get('order', default='asc')
         category_id = request.args.get('category_id', default=None)
         status_filter = request.args.get('status', default='all')
-
+        
         status_for_query = None if status_filter == 'all' else status_filter
         
         articles, pages = Article.get_articles(

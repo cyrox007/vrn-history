@@ -13,8 +13,6 @@ from components.models.tags import Tag
 
 from utils.slug import generate_slug
 
-logger = logging.getLogger(__name__)
-
 class Article(Base):
     __tablename__ = 'articles'
 
@@ -48,7 +46,7 @@ class Article(Base):
         return ids
 
     @staticmethod
-    def _build_breadcrumbs( db_session, category):
+    def _build_breadcrumbs(category):
         """Строим цепочку хлебных крошек"""
         breadcrumbs = []
         while category:
@@ -196,7 +194,6 @@ class Article(Base):
             db_session.commit()
         except Exception as e:
             db_session.rollback()
-            logger.error("Ошибка удаления")
 
 class ArticleView(Base):
     __tablename__ = 'article_views'

@@ -34,7 +34,7 @@ class ArticlesByCategory(MethodView):
             abort(404)
 
         # Хлебные крошки
-        breadcrumbs = Article._build_breadcrumbs(db_session, category)
+        breadcrumbs = Article._build_breadcrumbs(category)
 
         # Получаем подкатегории (дочерние категории)
         subcategories = Category.get_subcategories(db_session, category.id)
@@ -78,7 +78,7 @@ class ArticleDetail(MethodView):
         # Хлебные крошки
         breadcrumbs = []
         if article.category:
-            breadcrumbs = list(Article._build_breadcrumbs(db_session, article.category))
+            breadcrumbs = list(Article._build_breadcrumbs(article.category))
         
         breadcrumbs.append({
             'name': article.title,
