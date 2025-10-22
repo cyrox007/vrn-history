@@ -131,5 +131,5 @@ class Category(Base):
     
     @classmethod
     def get_subcategories(cls, db_session: Session, parent_id: int):
-        return db_session.query(cls).filter(cls.parent_id == parent_id).all()
+        return db_session.query(cls).filter(cls.parent_id == parent_id).order_by(cls.name.asc()).all()
     

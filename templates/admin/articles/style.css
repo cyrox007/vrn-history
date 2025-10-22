@@ -222,3 +222,32 @@
 		transform: translate(-50%, -50%) rotate(360deg);
 	}
 }
+
+.pagination {
+	display: flex;
+	gap: 6px;
+	margin-top: 20px;
+	justify-content: center;
+	flex-wrap: wrap;
+}
+.page-link {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 36px;
+	height: 36px;
+	border-radius: 6px;
+	text-decoration: none;
+	color: var(--color-charcoal);
+	border: 1px solid var(--color-border);
+	transition: all 0.15s ease;
+}
+.page-link:hover {
+	background: var(--hover-bg);
+	color: var(--color-primary);
+}
+.page-link.active {
+	background: var(--color-primary);
+	color: white;
+	border-color: var(--color-primary);
+}

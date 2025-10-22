@@ -26,12 +26,18 @@
 		<!-- Панель действий -->
 		{% if current_category %}
 			<div class="catalog-actions">
-			<a href="{{ url_for('admin.categories_create', parent_id=current_category.id) }}" class="btn btn-secondary">
-				📁 Создать подраздел
-			</a>
-			<a href="{{ url_for('admin.articles_create', category_id=current_category.id) }}" class="btn btn-primary">
-				📄 Создать статью
-			</a>
+				<a href="{{ url_for('admin.categories_create', parent_id=current_category.id) }}" class="btn btn-secondary">
+					📁 Создать подраздел
+				</a>
+				<a href="{{ url_for('admin.articles_create', category_id=current_category.id) }}" class="btn btn-primary">
+					📄 Создать статью
+				</a>
+			</div>
+		{% else %}
+			<div class="catalog-actions">
+				<a href="{{ url_for('admin.categories_create') }}" class="btn btn-secondary">
+					📁 Создать раздел
+				</a>
 			</div>
 		{% endif %}
 
@@ -78,46 +84,58 @@
 
 		<!-- Список -->
 		<div class="catalog-list">
-			<!-- Подкатегории -->
-			{% for cat in subcategories %}
-			<div class="catalog-item catalog-item--category" data-id="{{ cat.id }}" data-title="{{ cat.name }}" data-status="category">
-				<div class="catalog-item__content">
-					<span class="catalog-item__icon">📁</span>
-					<span class="catalog-item__name">
-						<a href="{{ url_for('admin.articles_list', category_id=cat.id) }}">{{ cat.name }}</a>
-					</span>
-				</div>
-				<div class="catalog-item__actions">
-					<a href="{{ url_for('admin.categories_edit', category_id=cat.id) }}" class="btn btn-sm btn-outline">✏️</a>
-					<button class="btn btn-sm btn-danger" onclick="confirmDelete('категорию', '{{ cat.name }}', '/x321/dashboard/category/{{ cat.id }}/delete')">🗑️</button>
-				</div>
-			</div>
+			{% for item in items %}
+				{% if item.type == 'category' %}
+					<div class="catalog-item catalog-item--category" data-id="{{ item.data.id }}" data-title="{{ item.data.name }}" data-status="category">
+						<div class="catalog-item__content">
+							<span class="catalog-item__icon">📁</span>
+							<span class="catalog-item__name">
+								<a href="{{ url_for('admin.articles_list', category_id=item.data.id) }}">{{ item.data.name }}</a>
+							</span>
+						</div>
+						<div class="catalog-item__actions">
+							<a href="{{ url_for('admin.categories_edit', category_id=item.data.id) }}" class="btn btn-sm btn-outline">✏️</a>
+							<button class="btn btn-sm btn-danger" onclick="confirmDelete('категорию', '{{ item.data.name }}', '/x321/dashboard/category/{{ item.data.id }}/delete')">🗑️</button>
+						</div>
+					</div>
+				{% elif item.type == 'article' %}
+					<div class="catalog-item catalog-item--article" 
+						data-id="{{ item.data.id }}" 
+						data-title="{{ item.data.title }}" 
+						data-created="{{ item.data.created_at.isoformat() }}" 
+						data-status="{{ item.data.status }}">
+						<div class="catalog-item__content">
+							<span class="catalog-item__icon">📄</span>
+							<span class="catalog-item__name">
+								<a href="{{ url_for('admin.articles_edit', article_id=item.data.id) }}">{{ item.data.title }}</a>
+							</span>
+							<span class="catalog-item__status {{ 'status-published' if item.data.status == 'published' else 'status-draft' }}">
+								{{ 'Опубликовано' if item.data.status == 'published' else 'Черновик' }}
+							</span>
+						</div>
+						<div class="catalog-item__actions">
+							<a href="{{ url_for('admin.articles_edit', article_id=item.data.id) }}" class="btn btn-sm btn-outline">✏️</a>
+							<button class="btn btn-sm btn-danger" onclick="confirmDelete('статью', '{{ item.data.title }}', '/x321/dashboard/article/{{ item.data.id }}/delete')">🗑️</button>
+						</div>
+					</div>
+				{% endif %}
 			{% endfor %}
+		</div>
 
-			<!-- Статьи -->
-			{% for article in articles %}
-			<div class="catalog-item catalog-item--article" 
-				data-id="{{ article.id }}" 
-				data-title="{{ article.title }}" 
-				data-created="{{ article.created_at.isoformat() }}" 
-				data-status="{{ article.status }}">
-				<div class="catalog-item__content">
-					<span class="catalog-item__icon">📄</span>
-					<span class="catalog-item__name">
-						<a href="{{ url_for('admin.articles_edit', article_id=article.id) }}">{{ article.title }}</a>
-					</span>
-					<span class="catalog-item__status {{ 'status-published' if article.status == 'published' else 'status-draft' }}">
-						{{ 'Опубликовано' if article.status == 'published' else 'Черновик' }}
-					</span>
-				</div>
-				<div class="catalog-item__actions">
-					<a href="{{ url_for('admin.articles_edit', article_id=article.id) }}" class="btn btn-sm btn-outline">✏️</a>
-					<button class="btn btn-sm btn-danger" onclick="confirmDelete('статью', '{{ article.title }}', '/x321/dashboard/article/{{ article.id }}/delete')">🗑️</button>
-				</div>
-			</div>
-			{% endfor %}
-		</div>
-		</div>
+<!-- Пагинация -->
+{% if pages > 1 %}
+  <div class="pagination">
+    {% for p in range(1, pages + 1) %}
+      <a href="{{ url_for('admin.articles_list',
+          category_id=current_category.id if current_category else None,
+          status=status_filter,
+          sort=sort, order=order, per_page=per_page, page=p) }}"
+         class="page-link {% if p == page %}active{% endif %}">
+        {{ p }}
+      </a>
+    {% endfor %}
+  </div>
+{% endif %}
 </div>
 
 <script>

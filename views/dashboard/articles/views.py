@@ -1,5 +1,6 @@
 import os
 import logging
+from math import ceil
 
 from flask.views import MethodView
 from flask import jsonify, render_template, session, redirect, url_for, request, flash
@@ -51,27 +52,69 @@ class ArticlesListDashboardView(MethodView):
         status_filter = request.args.get('status', default='all')
         
         status_for_query = None if status_filter == 'all' else status_filter
-        
-        articles, pages = Article.get_articles(
-            db_session=db_session,
-            category_id=category_id,
-            page=page, 
-            per_page=per_page,
-            sort=sort,
-            order=order,
-            status_filter=status_for_query
-        )
 
         current_category = Category.get_category(db_session, category_id)
+
+        # === 1. Получаем подкатегории (всегда без пагинации) ===
         if current_category:
-            subcategories = db_session.query(Category).filter(
-                Category.parent_id == current_category.id
-            ).order_by(Category.name.asc()).all()
+            subcategories = Category.get_subcategories(db_session, current_category.id)
         else:
-            # Корень: категории без родителя
             subcategories = db_session.query(Category).filter(
                 Category.parent_id.is_(None)
             ).order_by(Category.name.asc()).all()
+
+        # === 2. Получаем ВСЕ статьи текущей категории (без пагинации!) ===
+        articles_query = db_session.query(Article)
+        if current_category:
+            # Внутри категории — статьи с category_id = current_category.id
+            articles_query = articles_query.filter(Article.category_id == current_category.id)
+        else:
+            # В корне — только статьи БЕЗ категории
+            articles_query = articles_query.filter(Article.category_id.is_(None))
+        if status_for_query:
+            articles_query = articles_query.filter(Article.status == status_for_query)
+
+        # Применяем сортировку
+        if sort == 'title':
+            articles_query = articles_query.order_by(
+                Article.title if order == 'asc' else Article.title.desc()
+            )
+        elif sort == 'created_at':
+            articles_query = articles_query.order_by(
+                Article.created_at if order == 'asc' else Article.created_at.desc()
+            )
+        elif sort == 'status':
+            articles_query = articles_query.order_by(
+                Article.status if order == 'asc' else Article.status.desc()
+            )
+        else:
+            articles_query = articles_query.order_by(Article.id)
+
+        all_articles = articles_query.all()
+
+        # === 3. Объединяем в единый список ===
+        combined_items = []
+
+        # Сначала категории
+        for cat in subcategories:
+            combined_items.append({
+                'type': 'category',
+                'data': cat
+            })
+
+        # Затем статьи
+        for art in all_articles:
+            combined_items.append({
+                'type': 'article',
+                'data': art
+            })
+
+        # === 4. Ручная пагинация ===
+        total_items = len(combined_items)
+        total_pages = ceil(total_items / per_page)
+        start = (page - 1) * per_page
+        end = start + per_page
+        paginated_items = combined_items[start:end]
         
         category_tree = Category.get_all_with_tree(db_session)
         
@@ -81,8 +124,9 @@ class ArticlesListDashboardView(MethodView):
             category_tree=category_tree,
             current_category=current_category,
             subcategories=subcategories,
-            articles=articles,
-            pages=pages,
+            items=paginated_items,
+            total_items=total_items,
+            pages=total_pages,
             page=page,
             per_page=per_page,
             sort=sort,
@@ -120,7 +164,8 @@ class ArticleCreateDashboardView(MethodView):
                     category_id=form.category.data or None,
                     author_id=session['user_id'],
                     tags_str=form.tags.data,
-                    preview_url=preview_url
+                    preview_url=preview_url,
+                    status=request.form.get('status', 'published')
                 )
                 add_article_to_index(new_article)
                 logger.info(f"Article created: ID={new_article.id}, title='{new_article.title}' by user_id={session['user_id']}")
@@ -182,6 +227,7 @@ class ArticleEditDashboardView(MethodView):
             article.content = form.content.data
             article.slug = form.slug.data
             article.category_id = form.category.data or None  # поддержка "Без категории"
+            article.status = request.form.get('status', 'published')
             
             # 🔥 Обработка удаления превью
             if request.form.get('remove_preview'):

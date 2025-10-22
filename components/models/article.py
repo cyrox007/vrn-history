@@ -103,7 +103,7 @@ class Article(Base):
         return db_session.query(cls).filter_by(slug=slug).first()
     
     @classmethod
-    def create_with_tags_and_preview(cls, db_session: Session, title, content, slug, category_id, author_id, tags_str=None, preview_url=None):
+    def create_with_tags_and_preview(cls, db_session: Session, title, content, slug, category_id, author_id, tags_str=None, preview_url=None, status='published'):
         """ Метод создания статьи """
         # 1. Обработка тегов
         selected_tags = []
@@ -139,7 +139,8 @@ class Article(Base):
             slug=slug,
             category_id=category_id,
             author_id=author_id,
-            preview_image=preview_url
+            preview_image=preview_url,
+            status=status
         )
         article.tags.extend(selected_tags)
 

@@ -81,8 +81,7 @@
 			name='status',
 			label='Статус публикации',
 			options=[('published', 'Опубликован'), ('draft', 'Черновик'), ('deleted', 'Удален')],
-			selected_value='published',
-			disabled=True
+			selected_value= article.status if article else 'published'
 		) }}
     </div>
 </form>
