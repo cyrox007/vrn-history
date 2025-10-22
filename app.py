@@ -3,7 +3,6 @@ from flask import Flask, abort, render_template
 from flask_caching import Cache
 
 from setting import config, cache
-from utils.logger import setup_logger
 from utils.date_convertor import local_datetime, format_datetime_ru
 
 def create_app() -> Flask:
@@ -33,7 +32,6 @@ def create_app() -> Flask:
 
     app.jinja_env.filters['local_datetime'] = local_datetime
     app.jinja_env.filters['strftime_ru'] = format_datetime_ru
-    setup_logger(app)
 
     # === Добавляем математические фильтры ===
     @app.template_filter('sin')

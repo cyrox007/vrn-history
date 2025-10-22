@@ -36,14 +36,6 @@ class Article(Base):
 
     def __repr__(self):
         return f"<Article {self.id}>"
-    
-    @staticmethod
-    def _get_all_subcategory_ids(category):
-        """Получаем ID категории и всех её подкатегорий"""
-        ids = [category.id]
-        for child in category.children:
-            ids.extend(Article._get_all_subcategory_ids(child))
-        return ids
 
     @staticmethod
     def _build_breadcrumbs(category):
@@ -53,18 +45,6 @@ class Article(Base):
             breadcrumbs.append({'id': category.id, 'name': category.name, 'slug': category.slug})
             category = category.parent
         return reversed(breadcrumbs)
-    
-    @staticmethod
-    def build_category_tree(categories, parent_id=None):
-        tree = []
-        for category in categories:
-            if category.parent_id == parent_id:
-                children = Article.build_category_tree(categories=categories, parent_id=category.id)
-                tree.append({
-                    'category': category,
-                    'children': children
-                })
-        return tree
     
     @classmethod
     def get_all(cls, db_session: Session):
