@@ -25,7 +25,7 @@ class MainPage(MethodView):
         context = {
             'latest_articles': latest_articles,
             'pages': pages,
-            'category_tree': get_category_tree_with_session(db_session),
+            'nav_categories': get_category_tree_with_session(db_session),
             'today_commemorations': today_commemorations  # ← добавили
         }
         
