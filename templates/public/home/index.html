@@ -16,9 +16,9 @@
 	<section class="latest-articles section" aria-labelledby="latest-articles-title">
 		<h2 id="latest-articles-title" class="section-title">Последние статьи</h2>
 
-		{% if articles|length > 0 %}
+		{% if latest_articles|length > 0 %}
 			<div class="articles-grid">
-				{% for article in articles %}
+				{% for article in latest_articles %}
 					{{ article_macro.render_article_card(article, loop_index=loop.index) }}
 				{% endfor %}
 			</div>
@@ -27,12 +27,55 @@
 		{% endif %}
 	</section>
 
-	<!-- Saint of the Day -->
-	<!-- <div class="saint-of-the-day">
-		<strong>Святой дня:</strong> Митрополит Антоний Сурожский<br />
-		День памяти: 27 января<br />
-		Один из великих проповедников XX века. Подробнее →
-	</div> -->
+	<!-- Месяцеслов: клирики -->
+	{% set clergy = today_commemorations | selectattr('commemoration_type', '==', 'clergy_death') | list %}
+	{% if clergy %}
+		<div class="commemoration-block commemoration--clergy">
+			<h3>В этот день отошли ко Господу:</h3>
+			<ul>
+			{% for item in clergy %}
+				<li>
+				<a href="{{ url_for('public.article_detail_with_category', 
+									category_slug=item.category.slug, 
+									article_slug=item.slug) }}">
+					{{ item.title }}
+				</a>
+				{% if item.commemoration_date %}
+					(† {{ item.commemoration_date.strftime('%Y') }})
+				{% endif %}
+				</li>
+			{% endfor %}
+			</ul>
+		</div>
+	{% endif %}
+
+	<!-- Престольные праздники -->
+	{% set temples = today_commemorations | selectattr('commemoration_type', '==', 'temple_feast') | list %}
+	{% if temples %}
+		<div class="commemoration-block commemoration--temple">
+			<h3>Сегодня престольный праздник:</h3>
+			<ul>
+			{% for item in temples %}
+				<li>
+				<a href="{{ url_for('public.article_detail_with_category', 
+									category_slug=item.category.slug, 
+									article_slug=item.slug) }}">
+					{{ item.title }}
+				</a>
+				</li>
+			{% endfor %}
+			</ul>
+		</div>
+	{% endif %}
+
+	<!-- Fallback: если ничего нет -->
+	{% if not clergy and not temples %}
+		<div class="commemoration-block commemoration--empty">
+			<p class="commemoration-empty-text">
+				Сегодня нет записей в месяцеслове.
+			</p>
+		</div>
+	{% endif %}
 
 	<!-- Subscribe Form -->
 	<!-- <div class="section">

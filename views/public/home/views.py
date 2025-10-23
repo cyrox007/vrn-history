@@ -10,17 +10,23 @@ class MainPage(MethodView):
     @get_session
     def get(self, db_session):
         # Получаем 4 последние статьи
-        latest_articles, _ = Article.get_articles(
+        latest_articles, pages = Article.get_articles(
             db_session=db_session,
             page=1,
             per_page=3,
             sort='created_at',
-            order='desc'
+            order='desc',
+            status_filter='published'
         )
 
-        category_tree = get_category_tree_with_session(db_session)
-        return render_template(
-            'public/home/index.html', 
-            articles=latest_articles,
-            nav_categories=category_tree 
-        )
+        # Получаем сегодняшние поминовения
+        today_commemorations = Article.get_today_commemorations(db_session)
+
+        context = {
+            'latest_articles': latest_articles,
+            'pages': pages,
+            'category_tree': get_category_tree_with_session(db_session),
+            'today_commemorations': today_commemorations  # ← добавили
+        }
+        
+        return render_template('public/home/index.html', **context)

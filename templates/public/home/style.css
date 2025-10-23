@@ -88,3 +88,100 @@ main {
 		font-size: 20px;
 	}
 }
+
+/* Общий стиль для всех типов поминовений */
+.commemoration-block {
+	margin-top: 20px;
+	padding: 20px;
+	margin-bottom: 30px;
+	border-radius: 6px;
+	font-size: 16px;
+	line-height: 1.5;
+	background: var(--commemoration-bg, #fff8e1);
+}
+
+.commemoration-block h3 {
+	margin-top: 0;
+	margin-bottom: 12px;
+	font-size: 20px;
+	color: var(--text-color);
+}
+
+.commemoration-block ul {
+	list-style: none;
+	padding-left: 0;
+	margin: 0;
+}
+
+.commemoration-block li {
+	margin-bottom: 10px;
+	padding-left: 28px;
+	position: relative;
+}
+
+.commemoration-block a {
+	color: var(--text-color);
+	text-decoration: none;
+	font-weight: 500;
+}
+
+.commemoration-block a:hover {
+  	text-decoration: underline;
+}
+
+/* === Тип: Поминовение клириков === */
+.commemoration--clergy {
+  	border-left: 4px solid var(--accent);
+}
+
+.commemoration--clergy li::before {
+	content: "🕯️"; /* Свеча — символ молитвы за усопших */
+	position: absolute;
+	left: 0;
+	top: 0;
+	font-size: 16px;
+	line-height: 1.4;
+}
+
+/* === Тип: Престольный праздник храма === */
+.commemoration--temple {
+	border-left: 4px solid #4a90e2; /* Можно другой акцентный цвет, например синий */
+	background: #f0f7ff; /* Светло-голубой фон — символ неба, храма */
+}
+
+.commemoration--temple li::before {
+	content: "⛪"; /* Храм — сразу понятно */
+	position: absolute;
+	left: 0;
+	top: 0;
+	font-size: 16px;
+	line-height: 1.4;
+}
+
+/* === Fallback === */
+.commemoration--empty {
+	text-align: center;
+	background: #fafafa;
+	border: 1px dashed #ddd;
+}
+
+.commemoration-empty-text {
+	margin: 0;
+	color: #777;
+	font-style: italic;
+	padding: 16px 0;
+}
+
+/* Адаптивность */
+@media (max-width: 600px) {
+	.commemoration-block {
+		padding: 16px;
+		font-size: 15px;
+	}
+	.commemoration-block h3 {
+		font-size: 18px;
+	}
+	.commemoration-block li {
+		padding-left: 24px;
+	}
+}
