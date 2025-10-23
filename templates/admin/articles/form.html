@@ -9,14 +9,16 @@
 <link href="https://cdn.jsdelivr.net/npm/quill@2.0.3/dist/quill.snow.css" rel="stylesheet" />
 <link href="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/css/select2.min.css" rel="stylesheet">
 
-{% for field, errors in form.errors.items() %}
-    <div class="alert alert-danger">
-        {{ form[field].label }}: {{ ', '.join(errors) }}
-    </div>
-{% endfor %}
+<!-- Сообщения об ошибках (если есть) -->
+{% if get_flashed_messages() %}
+	{% for message in get_flashed_messages(with_categories=true) %}
+		<div class="alert alert-{{ 'danger' if message[0] in ['error', 'warning'] else 'success' }}">
+			{{ message[1] }}
+		</div>
+	{% endfor %}
+{% endif %}
 
 <form method="post" class="article-editor" enctype="multipart/form-data">
-    {{ form.csrf_token }}
 	<div class="article-content">
 		<div class="title-and-save">
 			{{ text_input(
@@ -56,32 +58,56 @@
 		
         {# Категория #}
 		{{ select_input(
-			name='category',
+			name='category_id',
 			label='Категория',
 			options=categories,
-			selected_value=article.category_id if article else request.args.get('category_id') if request.args.get('category_id') else '',
+			selected_value=article.category_id if article else request.args.get('category_id') or '',
 			help_text=''
 		) }}
+
 		{# Теги #}
 		{{ text_input(
 			name='tags',
 			label='Теги',
-			value=form.tags.data|map(attribute='name')|join(', ') if form.tags.data else '',
+			value=article.tags|map(attribute='name')|join(', ') if article and article.tags else '',
 			help_text='Введите теги через запятую (например: жизнеописание, канон, анафора).'
 		) }}
+
 		{# Слаг #}
 		{{ text_input(
 			name='slug',
 			label='Слаг (URL)',
-			value=form.slug.data or '',
+			value=article.slug if article else '',
 			help_text='Слаг должен быть уникальным.'
 		) }}
+
 		{# Статус публикации #}
 		{{ select_input(
 			name='status',
 			label='Статус публикации',
 			options=[('published', 'Опубликован'), ('draft', 'Черновик'), ('deleted', 'Удален')],
-			selected_value= article.status if article else 'published'
+			selected_value=article.status if article else 'published'
+		) }}
+
+		<!-- === НОВЫЕ ПОЛЯ: МЕСЯЦЕСЛОВ === -->
+		{{ text_input(
+			name='commemoration_date',
+			label='Дата поминовения / праздника',
+			type='date',
+			value=article.commemoration_date.strftime('%Y-%m-%d') if article and article.commemoration_date else '',
+			help_text='Формат: ГГГГ-ММ-ДД. Например: 1937-10-22'
+		) }}
+
+		{{ select_input(
+			name='commemoration_type',
+			label='Тип поминовения',
+			options=[
+				('', '— Не указан —'),
+				('clergy_death', 'Поминовение клирика'),
+				('temple_feast', 'Престольный праздник храма'),
+				('saint_feast', 'День памяти святого')
+			],
+			selected_value=article.commemoration_type if article else ''
 		) }}
     </div>
 </form>

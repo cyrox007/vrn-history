@@ -1,9 +1,11 @@
+from datetime import datetime
 import os
 import logging
 from math import ceil
 
 from flask.views import MethodView
 from flask import jsonify, render_template, session, redirect, url_for, request, flash
+from sqlalchemy import func
 
 from components.forms.article import ArticleForm
 from components.models.category import Category
@@ -33,12 +35,41 @@ def generate_unique_slug(db_session, base_slug, counter=1):
         base_slug = f"{original_slug}-{counter}"
         counter += 1
 
-def populate_form_choices(form, db_session):
-    # Заполняем категории и теги через db_session
+def process_tags_from_string(db_session, tags_str: str):
+    """
+    Принимает строку тегов через запятую, возвращает список объектов Tag.
+    Создаёт новые теги при необходимости.
+    """
+    from utils.slug import generate_slug
+
+    selected_tags = []
+    if tags_str:
+        tag_names = [t.strip() for t in tags_str.split(',') if t.strip()]
+        for name in tag_names:
+            tag = db_session.query(Tag).filter(func.lower(Tag.name) == func.lower(name)).first()
+            if not tag:
+                slug = generate_slug(name)
+                counter = 1
+                original_slug = slug
+                while db_session.query(Tag).filter(Tag.slug == slug).first():
+                    slug = f"{original_slug}-{counter}"
+                    counter += 1
+                tag = Tag(name=name, slug=slug)
+                db_session.add(tag)
+                db_session.flush()
+            selected_tags.append(tag)
+    return selected_tags
+
+def get_form_context(db_session, article=None):
+    """Возвращает контекст для рендеринга формы статьи."""
     categories = db_session.query(Category).all()
+    category_choices = [('', 'Без категории')] + [(c.id, c.name) for c in categories]
     tags = db_session.query(Tag).all()
-    form.category.choices = [('', 'Без категории')] + [(c.id, c.name) for c in categories]
-    form.tags.choices = [(t.id, t.name) for t in tags]
+    return {
+        'categories': category_choices,
+        'tags': tags,
+        'article': article
+    }
 
 class ArticlesListDashboardView(MethodView):
     @login_required
@@ -138,53 +169,79 @@ class ArticleCreateDashboardView(MethodView):
     @login_required
     @get_session
     def get(self, current_user, db_session):
-        form = ArticleForm()
-        populate_form_choices(form, db_session)
-        return render_template('admin/articles/form.html', current_user=current_user, form=form, categories=form.category.choices)
+        # Получаем категории и теги для выпадающих списков (если нужны в шаблоне)
+        context = get_form_context(db_session)
+        context['current_user'] = current_user
+        return render_template('admin/articles/form.html', **context)
     
     @login_required
     @get_session
     def post(self, current_user, db_session):
-        form = ArticleForm()
-        populate_form_choices(form, db_session)
+        # === 1. Извлекаем данные из формы ===
+        title = request.form.get('title', '').strip()
+        content = request.form.get('content', '').strip()
+        slug = request.form.get('slug', '').strip()
+        category_id = request.form.get('category_id')
+        tags_str = request.form.get('tags', '')
+        status = request.form.get('status', 'published')
+        remove_preview = bool(request.form.get('remove_preview'))
 
-        if form.validate_on_submit():
-            preview_url = None
-            
-            # Обработка превью
-            if form.preview.data:
-                preview_url = save_preview_image(form.preview.data)
-            
+
+        # === 2. Валидация обязательных полей ===
+        if not title or not content or not slug:
+            flash("Заголовок, содержание и слаг обязательны", "error")
+            context = get_form_context(db_session)
+            context.update({
+                'current_user': current_user,
+                'article': None
+            })
+            return render_template('admin/articles/form.html', **context)
+        
+        # === 3. Обработка превью ===
+        preview_url = None
+        if 'preview' in request.files and request.files['preview'].filename:
+            preview_url = save_preview_image(request.files['preview'])
+
+        # === 4. Обработка новых полей месяцеслова ===
+        commemoration_date = None
+        commemoration_date_str = request.form.get('commemoration_date')
+        if commemoration_date_str:
             try:
-                new_article = Article.create_with_tags_and_preview(
-                    db_session=db_session,
-                    title=form.title.data,
-                    content=form.content.data,
-                    slug=form.slug.data,
-                    category_id=form.category.data or None,
-                    author_id=session['user_id'],
-                    tags_str=form.tags.data,
-                    preview_url=preview_url,
-                    status=request.form.get('status', 'published')
-                )
-                add_article_to_index(new_article)
-                logger.info(f"Article created: ID={new_article.id}, title='{new_article.title}' by user_id={session['user_id']}")
-                flash("Статья успешно создана", "success")
-                return redirect(url_for('admin.articles_list'))
+                commemoration_date = datetime.strptime(commemoration_date_str, '%Y-%m-%d').date()
+            except ValueError:
+                flash("Неверный формат даты поминовения", "warning")
 
-            except Exception as e:
-                db_session.rollback()
-                logger.error(f"Failed to create article: {e}", exc_info=True)
-                flash("Ошибка при создании статьи. Попробуйте позже.", "error")
-                
-        logger.debug(f"Form errors: {form.errors}")
-        flash("Форма содержит ошибки", "warning")
-        return render_template(
-            'admin/articles/form.html',
-            current_user=current_user,
-            form=form,
-            categories=form.category.choices
-        )
+        commemoration_type = request.form.get('commemoration_type') or None
+            
+        try:
+            new_article = Article.create_with_tags_and_preview(
+                db_session=db_session,
+                title=title,
+                content=content,
+                slug=slug,
+                category_id=int(category_id) if category_id else None,
+                author_id=session['user_id'],
+                tags_str=tags_str,
+                preview_url=preview_url,
+                status=status,
+                commemoration_date=commemoration_date,
+                commemoration_type=commemoration_type
+            )
+            add_article_to_index(new_article)
+            logger.info(f"Article created: ID={new_article.id}, title='{new_article.title}' by user_id={session['user_id']}")
+            flash("Статья успешно создана", "success")
+            return redirect(url_for('admin.articles_list'))
+
+        except Exception as e:
+            db_session.rollback()
+            logger.error(f"Failed to create article: {e}", exc_info=True)
+            flash("Ошибка при создании статьи", "error")
+            context = get_form_context(db_session)
+            context.update({
+                'current_user': current_user,
+                'article': None
+            })
+            return render_template('admin/articles/form.html', **context)
 
 
 class ArticleEditDashboardView(MethodView):
@@ -196,18 +253,9 @@ class ArticleEditDashboardView(MethodView):
             flash("Статья не найдена", "error")
             return redirect(url_for('admin.articles_list'))
 
-        form = ArticleForm(obj=article)
-
-        # Заполняем поля выбора
-        populate_form_choices(form, db_session)
-        
-        return render_template(
-            'admin/articles/form.html',
-            current_user=current_user,
-            categories=form.category.choices,
-            form=form,
-            article=article
-        )
+        context = get_form_context(db_session, article=article)
+        context['current_user'] = current_user
+        return render_template('admin/articles/form.html', **context)
 
     @login_required
     @get_session
@@ -217,50 +265,71 @@ class ArticleEditDashboardView(MethodView):
             flash("Статья не найдена", "error")
             return redirect(url_for('admin.articles_list'))
 
-        form = ArticleForm()
+        # === 1. Извлекаем данные ===
+        title = request.form.get('title', '').strip()
+        content = request.form.get('content', '').strip()
+        slug = request.form.get('slug', '').strip()
+        category_id = request.form.get('category_id')
+        tags_str = request.form.get('tags', '')
+        status = request.form.get('status', 'published')
+        remove_preview = bool(request.form.get('remove_preview'))
 
-        populate_form_choices(form, db_session)
+        # === 2. Валидация ===
+        if not title or not content or not slug:
+            flash("Заголовок, содержание и слаг обязательны", "error")
+            context = get_form_context(db_session, article=article)
+            context['current_user'] = current_user
+            return render_template('admin/articles/form.html', **context)
 
-        if form.validate_on_submit():
-            # Ручное обновление полей
-            article.title = form.title.data
-            article.content = form.content.data
-            article.slug = form.slug.data
-            article.category_id = form.category.data or None  # поддержка "Без категории"
-            article.status = request.form.get('status', 'published')
-            
-            # 🔥 Обработка удаления превью
-            if request.form.get('remove_preview'):
-                if article.preview_image:
-                    # Путь к файлу
-                    preview_path = os.path.join(config.UPLOAD_FOLDER, article.preview_image)
-                    if os.path.exists(preview_path):
-                        os.remove(preview_path)
-                    article.preview_image = None
+        # === 3. Обновляем основные поля ===
+        article.title = title
+        article.content = content
+        article.slug = slug
+        article.category_id = int(category_id) if category_id else None
+        article.status = status
 
-            # Обработка превью
-            if form.preview.data:
-                preview_url = save_preview_image(form.preview.data)
-                article.preview_image = preview_url
+        # === 4. Превью ===
+        if remove_preview and article.preview_image:
+            preview_path = os.path.join(config.UPLOAD_FOLDER, article.preview_image)
+            if os.path.exists(preview_path):
+                os.remove(preview_path)
+            article.preview_image = None
 
+        if 'preview' in request.files and request.files['preview'].filename:
+            preview_url = save_preview_image(request.files['preview'])
+            article.preview_image = preview_url
+
+        # === 5. Новые поля месяцеслова ===
+        commemoration_date_str = request.form.get('commemoration_date')
+        if commemoration_date_str:
             try:
-                db_session.commit()
-                flash("Статья успешно обновлена", "success")
-                add_article_to_index(article)
-                return redirect(url_for('admin.articles_list'))
-            except Exception as e:
-                db_session.rollback()
-                logger.error(f"Failed to edit article: {e}", exc_info=True)
-                flash(f"Ошибка при обновлении статьи: {str(e)}", "error")
+                article.commemoration_date = datetime.strptime(commemoration_date_str, '%Y-%m-%d').date()
+            except ValueError:
+                flash("Неверный формат даты поминовения", "warning")
+        else:
+            article.commemoration_date = None
 
-        logger.debug(f"Form errors: {form.errors}")
-        return render_template(
-            'admin/articles/form.html',
-            current_user=current_user,
-            categories=form.category.choices,
-            form=form,
-            article=article
-        )
+        article.commemoration_type = request.form.get('commemoration_type') or None
+
+        # === 6. Обновляем теги ===
+        article.tags.clear()
+        db_session.flush()
+        new_tags = process_tags_from_string(db_session, tags_str)
+        article.tags.extend(new_tags)
+
+        # === 7. Сохраняем ===
+        try:
+            db_session.commit()
+            add_article_to_index(article)
+            flash("Статья успешно обновлена", "success")
+            return redirect(url_for('admin.articles_list'))
+        except Exception as e:
+            db_session.rollback()
+            logger.error(f"Failed to update article: {e}", exc_info=True)
+            flash("Ошибка при обновлении статьи", "error")
+            context = get_form_context(db_session, article=article)
+            context['current_user'] = current_user
+            return render_template('admin/articles/form.html', **context)
     
 class ArticleDeleteDashboardView(MethodView):
     @login_required

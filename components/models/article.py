@@ -1,8 +1,7 @@
-import logging
 from datetime import datetime, timedelta
 from typing import List, Dict, Any
 
-from sqlalchemy import Column, Integer, String, Text, DateTime, ForeignKey, extract, func
+from sqlalchemy import Column, Date, Integer, String, Text, DateTime, ForeignKey, extract, func
 from sqlalchemy.orm import relationship, Session, joinedload
 
 from database import Base
@@ -23,8 +22,9 @@ class Article(Base):
     created_at = Column(DateTime, default=datetime.utcnow)
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
     status = Column(String(50), default="published")
-
     preview_image = Column(String(255), nullable=True)
+    commemoration_date = Column(Date, nullable=True)  # например: 1925-10-22
+    commemoration_type = Column(String(50), nullable=True)  # 'clergy_death', 'temple_feast', и т.д.
 
     author_id = Column(Integer, ForeignKey('users.id'))
     author = relationship("User", back_populates="articles")
@@ -103,7 +103,40 @@ class Article(Base):
         return db_session.query(cls).filter_by(slug=slug).first()
     
     @classmethod
-    def create_with_tags_and_preview(cls, db_session: Session, title, content, slug, category_id, author_id, tags_str=None, preview_url=None, status='published'):
+    def get_today_commemorations(cls, db_session: Session):
+        """Возвращает статьи, у которых день и месяц commemoration_date совпадают с сегодняшними"""
+        from datetime import datetime
+        today = datetime.utcnow()
+        month, day = today.month, today.day
+
+        return (
+            db_session.query(cls)
+            .filter(
+                cls.status == 'published',
+                cls.commemoration_date.isnot(None),
+                extract('month', cls.commemoration_date) == month,
+                extract('day', cls.commemoration_date) == day
+            )
+            .options(joinedload(cls.category))
+            .all()
+        )
+    
+    @classmethod
+    def create_with_tags_and_preview(
+        cls, 
+        db_session: Session, 
+        title, 
+        content, 
+        slug, 
+        category_id, 
+        author_id, 
+        tags_str=None, 
+        preview_url=None, 
+        status='published',
+        # === НОВЫЕ ПАРАМЕТРЫ ===
+        commemoration_date=None,
+        commemoration_type=None
+    ):
         """ Метод создания статьи """
         # 1. Обработка тегов
         selected_tags = []
@@ -140,7 +173,10 @@ class Article(Base):
             category_id=category_id,
             author_id=author_id,
             preview_image=preview_url,
-            status=status
+            status=status,
+            # === НОВЫЕ ПОЛЯ ===
+            commemoration_date=commemoration_date,
+            commemoration_type=commemoration_type
         )
         article.tags.extend(selected_tags)
 
