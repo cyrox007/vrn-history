@@ -9,7 +9,9 @@ from components.decorators.auth import login_required
 from components.decorators.db import get_session
 from components.models.article import Article
 
-from utils.search import add_article_to_index
+from utils.search import add_article_to_index, bulk_index_articles
+
+from database import engine, SessionFactory
 
 # Глобальная переменная для отслеживания прогресса
 reindex_progress = {
@@ -46,24 +48,23 @@ class ReindexView(MethodView):
 
         return jsonify({'status': 'started'})
     
-    def reindex_task(self, db_session):
+    def reindex_task(self, *args, **kwargs):
+        # Создаём новую сессию, независимую от Flask
+        db_session = SessionFactory()
         try:
-            # Получаем все опубликованные статьи
-            articles = Article.get_all(db_session)
+            # Получаем только опубликованные статьи
+            articles = db_session.query(Article).filter(Article.status == 'published').all()
 
             reindex_progress['total'] = len(articles)
             reindex_progress['log'].append(f'Найдено статей: {len(articles)}')
-            
+
             # Удаляем старый индекс
             if os.path.exists('search/index'):
                 shutil.rmtree('search/index')
                 reindex_progress['log'].append('Старый индекс удалён')
 
-            for i, article in enumerate(articles):
-                add_article_to_index(article)
-                reindex_progress['current'] = i + 1
-                if (i + 1) % 10 == 0 or i == len(articles) - 1:
-                    reindex_progress['log'].append(f'Индексировано: {i + 1}/{len(articles)}')
+            # Bulk-индексация (рекомендуется)
+            bulk_index_articles(articles)
 
             reindex_progress['status'] = 'done'
             reindex_progress['log'].append('Переиндексация завершена!')
@@ -71,6 +72,8 @@ class ReindexView(MethodView):
         except Exception as e:
             reindex_progress['status'] = 'error'
             reindex_progress['log'].append(f'Ошибка: {str(e)}')
+        finally:
+            db_session.close()
 
 # API для получения прогресса
 class ReindexProgressView(MethodView):

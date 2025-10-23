@@ -1,4 +1,3 @@
-# utils/search.py
 import os
 from whoosh.index import create_in, open_dir
 from whoosh.fields import Schema, TEXT, ID, DATETIME
@@ -6,7 +5,6 @@ from whoosh.analysis import NgramWordAnalyzer, StandardAnalyzer
 from whoosh.qparser import MultifieldParser
 from pymorphy2 import MorphAnalyzer
 import re
-from datetime import datetime
 
 # --- Морфологический анализатор ---
 morph = MorphAnalyzer()
@@ -115,3 +113,31 @@ def delete_article_from_index(article_id: str):
     writer = idx.writer()
     writer.delete_by_term("id", article_id)
     writer.commit()
+
+def bulk_index_articles(articles):
+    idx = get_index()
+    writer = idx.writer()
+
+    for article in articles:
+        # Удаляем старую версию
+        writer.delete_by_term("id", str(article.id))
+
+        # Подготавливаем данные
+        author_name = ""
+        if article.author:
+            ud = article.author.user_data or {}
+            firstname = ud.get("firstname", "")
+            surname = ud.get("surname", "")
+            author_name = f"{surname} {firstname}".strip() or article.author.username
+
+        writer.add_document(
+            id=str(article.id),
+            slug=article.slug,
+            title=article.title or "",
+            content=article.content or "",
+            author=author_name,
+            category=article.category.name if article.category else "",
+            created_at=article.created_at
+        )
+
+    writer.commit(optimize=True)
