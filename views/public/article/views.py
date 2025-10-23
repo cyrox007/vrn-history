@@ -112,7 +112,7 @@ class ArticleDetail(MethodView):
         """Возвращает канонический URL для статьи"""
         if article.category:
             # Статьи с категорией: /category-slug/article-slug
-            return url_for('public.article_detail', 
+            return url_for('public.article_detail_with_category', 
                          category_slug=article.category.slug,
                          article_slug=article.slug)
         else:
@@ -123,7 +123,7 @@ class ArticleDetail(MethodView):
     def _get_current_url(self, category_slug, article_slug):
         """Возвращает текущий запрошенный URL"""
         if category_slug:
-            return url_for('public.article_detail',
+            return url_for('public.article_detail_with_category',
                          category_slug=category_slug,
                          article_slug=article_slug)
         else:
