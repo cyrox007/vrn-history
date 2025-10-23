@@ -25,10 +25,10 @@ class Sitemap(MethodView):
         categories = db_session.query(Category).all()
         for cat in categories:
             # Используем created_at, если нет updated_at
-            lastmod = cat.created_at or datetime.now()
+            """ lastmod = cat.created_at or datetime.now() """
             pages.append({
                 'url': url_for('public.articles_by_category', category_slug=cat.slug, _external=True),
-                'lastmod': lastmod.strftime('%Y-%m-%d'),
+                """ 'lastmod': lastmod.strftime('%Y-%m-%d'), """
                 'changefreq': 'monthly',
                 'priority': '0.8'
             })
