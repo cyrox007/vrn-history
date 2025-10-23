@@ -9,15 +9,6 @@
 <link href="https://cdn.jsdelivr.net/npm/quill@2.0.3/dist/quill.snow.css" rel="stylesheet" />
 <link href="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/css/select2.min.css" rel="stylesheet">
 
-<!-- Сообщения об ошибках (если есть) -->
-{% if get_flashed_messages() %}
-	{% for message in get_flashed_messages(with_categories=true) %}
-		<div class="alert alert-{{ 'danger' if message[0] in ['error', 'warning'] else 'success' }}">
-			{{ message[1] }}
-		</div>
-	{% endfor %}
-{% endif %}
-
 <form method="post" class="article-editor" enctype="multipart/form-data">
 	<div class="article-content">
 		<div class="title-and-save">

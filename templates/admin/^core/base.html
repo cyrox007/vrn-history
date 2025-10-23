@@ -21,15 +21,31 @@
 
 			<!-- Content -->
 			<main class="admin-content">
-				{% with messages = get_flashed_messages() %}
+				<!-- Сообщения об ошибках (если есть) -->
+				{% with messages = get_flashed_messages(with_categories=true) %}
 					{% if messages %}
 						<div class="flashes">
-							{% for message in messages %}
-								<div class="flash">{{ message }}</div>
+							{% for category, message in messages %}
+								<div class="flash flash-{{ category }} animate-in" data-timeout="5000">{{ message }}</div>
 							{% endfor %}
 						</div>
 					{% endif %}
 				{% endwith %}
+				<script>
+				document.addEventListener('DOMContentLoaded', function () {
+					const flashes = document.querySelectorAll('.flashes .flash[data-timeout]');
+					flashes.forEach(flash => {
+						const timeout = parseInt(flash.dataset.timeout);
+						// Для ошибок можно не скрывать автоматически — раскомментируйте, если нужно:
+						// if (flash.classList.contains('flash-error') || flash.classList.contains('flash-danger')) return;
+
+						setTimeout(() => {
+							flash.classList.add('animate-out');
+							flash.addEventListener('animationend', () => flash.remove());
+						}, timeout);
+					});
+				});
+				</script>
 				{% block content %}{% endblock %}
 			</main>
 		</div>
