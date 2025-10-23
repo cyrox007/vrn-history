@@ -129,10 +129,10 @@ main {
   	text-decoration: underline;
 }
 
-/* === Тип: Поминовение клириков === */
-.commemoration--clergy {
-  	border-left: 4px solid var(--accent);
-}
+/* Цветовые акценты (по желанию) */
+.commemoration--clergy { border-left: 4px solid #8B4513; }     /* коричневый — поминовение */
+.commemoration--temple { border-left: 4px solid #4682B4; }     /* синий — храм */
+.commemoration--saint  { border-left: 4px solid #DAA520; }     /* золотой — святые */
 
 .commemoration--clergy li::before {
 	content: "🕯️"; /* Свеча — символ молитвы за усопших */
@@ -141,12 +141,6 @@ main {
 	top: 0;
 	font-size: 16px;
 	line-height: 1.4;
-}
-
-/* === Тип: Престольный праздник храма === */
-.commemoration--temple {
-	border-left: 4px solid #4a90e2; /* Можно другой акцентный цвет, например синий */
-	background: #f0f7ff; /* Светло-голубой фон — символ неба, храма */
 }
 
 .commemoration--temple li::before {

@@ -1,66 +1,77 @@
 {# Макрос для текстового поля #}
 {% macro text_input(name, label, value='', help_text='', placeholder='', type='') %}
 <div class="text-input">
-    <label for="{{ name }}">{{ label }}</label>
-    <input type="{{ type if type else 'text'}}"
-           id="{{ name }}"
-           name="{{ name }}"
-           value="{{ value }}"
-           placeholder="{{ placeholder }}">
-    {% if help_text %}
-        <small>{{ help_text }}</small>
-    {% endif %}
+	<label for="{{ name }}">{{ label }}</label>
+	<input type="{{ type if type else 'text'}}"
+		id="{{ name }}"
+		name="{{ name }}"
+		value="{{ value }}"
+		placeholder="{{ placeholder }}">
+	{% if help_text %}
+		<small>{{ help_text }}</small>
+	{% endif %}
 </div>
 {% endmacro %}
 
 {# Макрос для поля загрузки изображения #}
 {% macro image_input(name, label, current_image_path='', help_text='', accept='image/*') %}
 <div class="image-input">
-    <label for="{{ name }}">{{ label }}</label>
-    <input type="file" id="{{ name }}" name="{{ name }}" accept="{{ accept }}">
-    {% if help_text %}
-        <small>{{ help_text }}</small>
-    {% endif %}
-    {% if current_image_path %}
-        <img width="300" height="300" src="{{ current_image_path }}" alt="">
-    
-        <label style="font-size: 0.75rem; display: flex; align-items: center; gap: 0.25rem; margin: 0;">
-            <input type="checkbox" name="remove_preview" value="1" style="width: auto;">
-            Удалить
-        </label>
-    {% endif %}
+	<label for="{{ name }}">{{ label }}</label>
+	<input type="file" id="{{ name }}" name="{{ name }}" accept="{{ accept }}">
+	{% if help_text %}
+		<small>{{ help_text }}</small>
+	{% endif %}
+	{% if current_image_path %}
+		<img width="300" height="300" src="{{ current_image_path }}" alt="">
+	
+		<label style="font-size: 0.75rem; display: flex; align-items: center; gap: 0.25rem; margin: 0;">
+			<input type="checkbox" name="remove_preview" value="1" style="width: auto;">
+			Удалить
+		</label>
+	{% endif %}
 </div>
 {% endmacro %}
 
 {# Макрос для выпадающего списка (select) #}
 {% macro select_input(name, label, options, selected_value='', help_text='', disabled=False) %}
 <div class="select-input">
-    <label for="{{ name }}">{{ label }}</label>
-    <select id="{{ name }}" name="{{ name }}" style="width: 100%;" {% if disabled %}disabled{% endif %}>
-        {% for value, label in options %}
-            <option value="{{ value }}" {% if value|string == selected_value|string %}selected{% endif %}>
-                {{ label }}
-            </option>
-        {% endfor %}
-    </select>
-    {% if help_text %}
-        <small>{{ help_text }}</small>
-    {% endif %}
+	<label for="{{ name }}">{{ label }}</label>
+	<select id="{{ name }}" name="{{ name }}" style="width: 100%;" {% if disabled %}disabled{% endif %}>
+		{% for value, label in options %}
+			<option value="{{ value }}" {% if value|string == selected_value|string %}selected{% endif %}>
+				{{ label }}
+			</option>
+		{% endfor %}
+	</select>
+	{% if help_text %}
+		<small>{{ help_text }}</small>
+	{% endif %}
 </div>
 {% endmacro %}
 
 {# Макрос для навигационного селекта (фильтры, сортировка) #}
-{% macro nav_select(label, options, selected_value='', extra_class='') %}
+{% macro nav_select(label, options, selected_key=None, selected_value='', extra_class='') %}
 <div class="select-input {{ extra_class }}">
-    <label>
-        {{ label }}
-        <select onchange="location.href=this.value">
-            {% for value, display in options %}
-                <option value="{{ value }}" {% if value == selected_value %}selected{% endif %}>
-                    {{ display }}
-                </option>
-            {% endfor %}
-        </select>
-    </label>
+	<label>
+		{{ label }}
+		<select onchange="location.href=this.value">
+			{% for item in options %}
+				{% if item|length == 3 %}
+					{% set value = item[0] %}
+					{% set display = item[1] %}
+					{% set key = item[2] %}
+					<option value="{{ value }}" {% if selected_key and key == selected_key %}selected{% endif %}>
+						{{ display }}
+					</option>
+				{% else %}
+					{% set value = item[0] %}
+					{% set display = item[1] %}
+					<option value="{{ value }}" {% if not selected_key and value == selected_value %}selected{% endif %}>
+						{{ display }}
+					</option>
+				{% endif %}
+			{% endfor %}
+		</select>
+	</label>
 </div>
 {% endmacro %}

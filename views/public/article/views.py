@@ -86,15 +86,26 @@ class ArticleDetail(MethodView):
         })
 
         recommendations = get_article_recommendations(article.id, top_n=5)
-        print(recommendations)
+        
         category_tree = get_category_tree_with_session(db_session)
+
+        today = date.today()
+        is_commemoration_day = False
+        if article.commemoration_date:
+            # Сравниваем только день и месяц (год не важен)
+            if (article.commemoration_date.month == today.month and
+                article.commemoration_date.day == today.day):
+                is_commemoration_day = True
+
         return render_template(
             "public/articles/detail.html",
             nav_categories=category_tree,
             article=article,
             breadcrumbs=breadcrumbs,
             current_date=date.today().strftime("%d.%m.%Y"),
-            recommendations=recommendations
+            recommendations=recommendations,
+            is_commemoration_day=is_commemoration_day,
+            today=today
         )
     
     def _get_canonical_url(self, article):

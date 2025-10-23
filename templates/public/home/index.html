@@ -68,6 +68,25 @@
 		</div>
 	{% endif %}
 
+	<!-- Дни памяти святых -->
+	{% set saints = today_commemorations | selectattr('commemoration_type', '==', 'saint_feast') | list %}
+	{% if saints %}
+		<div class="commemoration-block commemoration--saint">
+			<h3>Сегодня день памяти святых:</h3>
+			<ul>
+			{% for item in saints %}
+				<li>
+					<a href="{{ url_for('public.article_detail_with_category', 
+										category_slug=item.category.slug if item.category else None,
+										article_slug=item.slug) }}">
+						{{ item.title }}
+					</a>
+				</li>
+			{% endfor %}
+			</ul>
+		</div>
+	{% endif %}
+
 	<!-- Fallback: если ничего нет -->
 	{% if not clergy and not temples %}
 		<div class="commemoration-block commemoration--empty">

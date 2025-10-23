@@ -57,14 +57,26 @@
 			{{ nav_select(
 				label='Сортировать по:',
 				options=[
-					(url_for('admin.articles_list', category_id=current_category.id if current_category else None, status=status_filter, sort='title', order='desc' if sort == 'title' and order == 'asc' else 'asc', page=1), 'Названию'),
-					(url_for('admin.articles_list', category_id=current_category.id if current_category else None, status=status_filter, sort='created_at', order='desc' if sort == 'created_at' and order == 'asc' else 'asc', page=1), 'Дате'),
-					(url_for('admin.articles_list', category_id=current_category.id if current_category else None, status=status_filter, sort='status', order='desc' if sort == 'status' and order == 'asc' else 'asc', page=1), 'Статусу')
+					(
+						url_for('admin.articles_list', category_id=current_category.id if current_category else None, status=status_filter, sort='title', order='desc' if sort == 'title' and order == 'asc' else 'asc', page=1),
+						'Названию',
+						'title'
+					),
+					(
+						url_for('admin.articles_list', category_id=current_category.id if current_category else None, status=status_filter, sort='created_at', order='desc' if sort == 'created_at' and order == 'asc' else 'asc', page=1),
+						'Дате',
+						'created_at'
+					),
+					(
+						url_for('admin.articles_list', category_id=current_category.id if current_category else None, status=status_filter, sort='status', order='desc' if sort == 'status' and order == 'asc' else 'asc', page=1),
+						'Статусу',
+						'status'
+					)
 				],
-				selected_value=url_for('admin.articles_list', category_id=current_category.id if current_category else None, status=status_filter, sort=sort, order=order, page=1)
+				selected_key=sort
 			) }}
 		</div>
-
+		
 		<script>
 		function applySort() {
 			const url = new URL(window.location);
@@ -108,6 +120,9 @@
 							<span class="catalog-item__icon">📄</span>
 							<span class="catalog-item__name">
 								<a href="{{ url_for('admin.articles_edit', article_id=item.data.id) }}">{{ item.data.title }}</a>
+							</span>
+							<span>
+								Дата создания: {{ item.data.created_at.strftime('%d.%m.%Y %H:%M') }}
 							</span>
 							<span class="catalog-item__status {{ 'status-published' if item.data.status == 'published' else 'status-draft' }}">
 								{{ 'Опубликовано' if item.data.status == 'published' else 'Черновик' }}

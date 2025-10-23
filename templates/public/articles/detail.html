@@ -68,8 +68,38 @@
 	{{ breadcrumbs_macro.render_breadcrumbs(breadcrumbs) }}
 
 	<header class="article__header">
-		<h1 class="article__title">{{ article.title }}</h1>
-		
+		<h1 class="article__title">
+			{{ article.title }}
+			{% if is_commemoration_day %}
+				<span class="commemoration-badge" title="Сегодня особый день">
+					{% if article.commemoration_type == 'clergy_death' %}
+						🕯️
+					{% elif article.commemoration_type == 'temple_feast' %}
+						⛪
+					{% elif article.commemoration_type == 'saint_feast' %}
+						✝️
+					{% else %}
+						🌹
+					{% endif %}
+				</span>
+			{% endif %}
+		</h1>
+		{% if is_commemoration_day %}
+			<div class="commemoration-banner">
+				{% if article.commemoration_type == 'clergy_death' %}
+					Сегодня день поминовения усопшего
+					<strong>{{ article.title }}</strong>.
+				{% elif article.commemoration_type == 'temple_feast' %}
+					Сегодня престольный праздник храма
+					<strong>{{ article.title }}</strong>.
+				{% elif article.commemoration_type == 'saint_feast' %}
+					Сегодня день памяти святого
+					<strong>{{ article.title }}</strong>.
+				{% else %}
+					Сегодня особый день, связанный с этой статьёй.
+				{% endif %}
+			</div>
+		{% endif %}
 		<div class="article__meta">
 			{% set dt_iso = article.created_at.isoformat() %}
 			{% set dt_clean = dt_iso.split('.')[0] %}
