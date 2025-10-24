@@ -2,6 +2,7 @@ from datetime import datetime
 from flask import Response, render_template, url_for
 from flask import send_from_directory
 from flask.views import MethodView
+from sqlalchemy import func
 
 from components.decorators.db import get_session
 from components.models.article import Article
@@ -22,13 +23,17 @@ class Sitemap(MethodView):
         })
 
         # 2. Категории
-        categories = db_session.query(Category).all()
-        for cat in categories:
+        categories = db_session.query(
+            Category,
+            func.max(Article.updated_at).label('last_article_update')
+        ).outerjoin(Article, (Article.category_id == Category.id) & (Article.status == 'published'))\
+        .group_by(Category.id).all()
+        for cat, last_update in categories:
             # Используем created_at, если нет updated_at
-            """ lastmod = cat.created_at or datetime.now() """
+            lastmod = last_update or datetime.now()
             pages.append({
                 'url': url_for('public.articles_by_category', category_slug=cat.slug, _external=True),
-                """ 'lastmod': lastmod.strftime('%Y-%m-%d'), """
+                'lastmod': lastmod.strftime('%Y-%m-%d'),
                 'changefreq': 'monthly',
                 'priority': '0.8'
             })
