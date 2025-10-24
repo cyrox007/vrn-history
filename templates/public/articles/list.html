@@ -8,49 +8,49 @@
 {% endif %}
 
 {% if category and category.description %}
-  	{% set base_description = category.description|striptags|truncate(160) %}
+	{% set base_description = category.description|striptags|truncate(160) %}
 {% else %}
-  	{% set base_description = 'Список статей по категории ' + title %}
+	{% set base_description = 'Список статей по категории ' + title %}
 {% endif %}
 
 {% set description = base_description %}
 {% if page and page > 1 %}
-    {% set description = base_description + ' (страница ' + page|string + ')' %}
+	{% set description = base_description + ' (страница ' + page|string + ')' %}
 {% endif %}
 
 {% block meta %}
-  	<meta name="description" content="{{ description }}">
-  	<meta property="og:title" content="{{ title }}">
-  	<meta property="og:description" content="{{ description }}">
-  	<meta property="og:type" content="website">
-  	<meta property="og:url" content="{{ request.url }}">
-  	<meta property="og:site_name" content="genealogiya-i-cerkov.ru">
-  	<meta property="og:image" content="{{ image }}">
-  	<meta name="twitter:card" content="summary_large_image">
-  	<meta name="twitter:image" content="{{ image }}">
+<meta name="description" content="{{ description }}">
+<meta property="og:title" content="{{ title }}">
+<meta property="og:description" content="{{ description }}">
+<meta property="og:type" content="website">
+<meta property="og:url" content="{{ request.url }}">
+<meta property="og:site_name" content="genealogiya-i-cerkov.ru">
+<meta property="og:image" content="{{ image }}">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="{{ image }}">
 
-  	<link rel="canonical" href="{{ url_for('public.articles_by_category', category_slug=category.slug) }}">
+<link rel="canonical" href="{{ url_for('public.articles_by_category', category_slug=category.slug) }}">
 {% endblock %}
 
 {% block microschema %}
 <script type="application/ld+json">
 {
-  "@context": "https://schema.org ",
-  "@type": "ItemList",
-  "name": "{{ title }}",
-  "description": "{{ description }}",
-  "url": "{{ request.url }}",
-  "numberOfItems": {{ articles|length }},
-  "itemListElement": [
-    {% for article in articles %}
-    {
-      "@type": "ListItem",
-      "position": {{ loop.index }},
-      "url": "{{ url_for('public.article_detail', article_slug=article.slug) }}",
-      "name": "{{ article.title }}"
-    }{% if not loop.last %},{% endif %}
-    {% endfor %}
-  ]
+	"@context": "https://schema.org ",
+	"@type": "ItemList",
+	"name": "{{ title }}",
+	"description": "{{ description }}",
+	"url": "{{ request.url }}",
+	"numberOfItems": {{ articles|length }},
+	"itemListElement": [
+		{% for article in articles %}
+		{
+			"@type": "ListItem",
+			"position": {{ loop.index }},
+			"url": "{{ url_for('public.article_detail', article_slug=article.slug) }}",
+			"name": "{{ article.title }}"
+		}{% if not loop.last %},{% endif %}
+		{% endfor %}
+	]
 }
 </script>
 {% endblock %}
@@ -60,55 +60,62 @@
 	{{ breadcrumbs_macro.render_breadcrumbs(breadcrumbs) }}
 
 	<!-- Заголовок категории и подкатегории -->
-    <section class="category-header">
-        <h1 class="section-title category-title">{{ category.name }}</h1>
-        {% if category.description %}
-            <div class="category-description">{{ category.description|safe }}</div>
-        {% endif %}
+	<section class="category-header">
+		<h1 class="section-title category-title">
+			{% if page and page > 1 %}
+				{{ category.name + ' — Страница ' + page|string }}
+			{% else %}
+				{{ category.name }}
+			{% endif %}
+		</h1>
+		{% if category.description %}
+			<div class="category-description">{{ category.description|safe }}</div>
+		{% endif %}
 
-        <!-- Блок подкатегорий -->
-        {% if subcategories and subcategories|length > 0 %}
-            <div class="subcategory-grid">
-                {% for subcat in subcategories %}
-                    <div class="subcategory-card">
-                        <a href="{{ url_for('public.articles_by_category', category_slug=subcat.slug) }}" class="subcategory-card__link">
-                            <h2 class="subcategory-card__title">{{ subcat.name }}</h2>
-                            {% if subcat.description %}
-                                <div class="subcategory-card__description">{{ subcat.description|striptags|truncate(100) }}</div>
-                            {% endif %}
-                        </a>
-                    </div>
-                {% endfor %}
-            </div>
-        {% endif %}
-    </section>
+		<!-- Блок подкатегорий -->
+		{% if subcategories and subcategories|length > 0 %}
+			<div class="subcategory-grid">
+				{% for subcat in subcategories %}
+					<div class="subcategory-card">
+						<a href="{{ url_for('public.articles_by_category', category_slug=subcat.slug) }}"
+							class="subcategory-card__link">
+							<h2 class="subcategory-card__title">{{ subcat.name }}</h2>
+							{% if subcat.description %}
+								<div class="subcategory-card__description">{{ subcat.description|striptags|truncate(100) }}</div>
+							{% endif %}
+						</a>
+					</div>
+				{% endfor %}
+			</div>
+		{% endif %}
+	</section>
 
 	<section class="articles-grid">
 		<h2 class="visually-hidden">Статьи</h2>
-			{% if articles|length > 0 %}
-				{% for article in articles %}
-					{{ article_macro.render_article_card(article, loop.index) }}
-				{% endfor %}
-			{% else %}
-				<p>Статей пока нет.</p>
-			{% endif %}
+		{% if articles|length > 0 %}
+			{% for article in articles %}
+				{{ article_macro.render_article_card(article, loop.index) }}
+			{% endfor %}
+		{% else %}
+			<p>Статей пока нет.</p>
+		{% endif %}
 	</section>
 
 	<!-- Пагинация -->
-  {% if pages > 1 %}
-    <nav class="pagination" aria-label="Пагинация" style="margin-top: 1rem">
-      <ul class="pagination__list">
-        {% for p in range(1, pages + 1) %}
-          <li class="pagination__item">
-            {% if p == page %}
-              <span class="pagination__link pagination__link--active" aria-current="page">{{ p }}</span>
-            {% else %}
-              <a href="?page={{ p }}" class="pagination__link">{{ p }}</a>
-            {% endif %}
-          </li>
-        {% endfor %}
-      </ul>
-    </nav>
-  {% endif %}
+	{% if pages > 1 %}
+		<nav class="pagination" aria-label="Пагинация" style="margin-top: 1rem">
+			<ul class="pagination__list">
+				{% for p in range(1, pages + 1) %}
+					<li class="pagination__item">
+						{% if p == page %}
+							<span class="pagination__link pagination__link--active" aria-current="page">{{ p }}</span>
+						{% else %}
+							<a href="?page={{ p }}" class="pagination__link">{{ p }}</a>
+						{% endif %}
+					</li>
+				{% endfor %}
+			</ul>
+		</nav>
+	{% endif %}
 </main>
 {% endblock %}
