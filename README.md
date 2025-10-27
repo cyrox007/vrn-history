@@ -58,9 +58,9 @@ redis-cli ping
 ### 2. Подготовка среды
 ``` bash
 # Создание директории проекта
-sudo mkdir -p /var/www/vrn_history
-sudo chown $USER:$USER /var/www/vrn_history
-cd /var/www/vrn_history
+sudo mkdir -p /var/www/project
+sudo chown $USER:$USER /var/www/project
+cd /var/www/project
 ```
 ### 3. Настройка виртуального окружения
 ``` bash 
@@ -85,8 +85,8 @@ pip install -r requirements.txt
 ``` bash 
 # Создание базы данных и пользователя
 sudo -u postgres psql -c "CREATE USER gen_user WITH PASSWORD '}-(G^\$1d.u\\UXL';"
-sudo -u postgres psql -c "CREATE DATABASE vrn_history OWNER gen_user;"
-sudo -u postgres psql -c "GRANT ALL PRIVILEGES ON DATABASE vrn_history TO gen_user;"
+sudo -u postgres psql -c "CREATE DATABASE project OWNER gen_user;"
+sudo -u postgres psql -c "GRANT ALL PRIVILEGES ON DATABASE project TO gen_user;"
 ```
 ### Настройка подключения
 Создайте файл `.env` в корне проекта:
@@ -105,14 +105,14 @@ DB_PASSWORD=password
 # Redis для Celery
 REDIS_URL=redis://localhost:6379/0
 
-ADMIN_ROUTE_PREFIX=/x321/dashboard
+ADMIN_ROUTE_PREFIX=/prefix/dashboard
 
 # Папка загрузки превью
-UPLOAD_FOLDER=/var/www/vrn_history/static/uploads/previews
+UPLOAD_FOLDER=/var/www/project/static/uploads/previews
 
 # Логирование
 LOG_LEVEL=INFO
-LOG_FILE=/var/www/vrn_history/logs/app.log
+LOG_FILE=/var/www/project/logs/app.log
 ```
 ### 🗃️ Миграции базы данных
 ``` bash
@@ -159,7 +159,7 @@ celery -A celery_app worker --loglevel=info
 #### Celery Beat (для периодических задач)
 ``` bash 
 # Активация виртуального окружения
-source /home/alex/projects/vrn_history/venv/bin/activate
+source /home/alex/projects/project/venv/bin/activate
 
 # Запуск Celery beat (планировщик)
 celery -A celery_app beat --loglevel=info
@@ -182,9 +182,9 @@ After=network.target postgresql.service redis.service
 Type=simple
 User=www-data
 Group=www-data
-WorkingDirectory=/var/www/vrn_history
-Environment=PATH=/var/www/vrn_history/venv/bin
-ExecStart=/var/www/vrn_history/venv/bin/gunicorn -w 4 -b 127.0.0.1:8000 app:app
+WorkingDirectory=/var/www/project
+Environment=PATH=/var/www/project/venv/bin
+ExecStart=/var/www/project/venv/bin/gunicorn -w 4 -b 127.0.0.1:8000 app:app
 Restart=always
 RestartSec=5
 
@@ -202,9 +202,9 @@ After=network.target postgresql.service redis.service
 Type=simple
 User=www-data
 Group=www-data
-WorkingDirectory=/var/www/vrn_history
-Environment=PATH=/var/www/vrn_history/venv/bin
-ExecStart=/var/www/vrn_history/venv/bin/celery -A celery_app worker --loglevel=info
+WorkingDirectory=/var/www/project
+Environment=PATH=/var/www/project/venv/bin
+ExecStart=/var/www/project/venv/bin/celery -A celery_app worker --loglevel=info
 Restart=always
 RestartSec=5
 
@@ -222,9 +222,9 @@ After=network.target postgresql.service redis.service
 Type=simple
 User=www-data
 Group=www-data
-WorkingDirectory=/var/www/vrn_history
-Environment=PATH=/var/www/vrn_history/venv/bin
-ExecStart=/var/www/vrn_history/venv/bin/celery -A celery_app beat --loglevel=info
+WorkingDirectory=/var/www/project
+Environment=PATH=/var/www/project/venv/bin
+ExecStart=/var/www/project/venv/bin/celery -A celery_app beat --loglevel=info
 Restart=always
 RestartSec=5
 
