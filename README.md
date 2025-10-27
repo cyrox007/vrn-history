@@ -1,63 +1,248 @@
-# Urn of Thought))
-## Системные требования (Requirement)
-* Python 3.8+
-* SQLite3
-## Подготовка виртуальной среды проекта (Prepare project virtual environment):
-### Настройка SSH-соединения для получения файлов проекта
-Для начала нужно сгенерировать специальный SSH ключ, чтобы сделать это, в консоли надо ввести следующую команду:
-``` console
-cd ~/.ssh && ssh-keygen -t rsa
-```
-Нас интересует файл id_rsa. 
-* Если вы работаете под OS MS Windows, то этот файл будет находиться по пути C:\Users\Имя пользователя\.ssh. Этот файл нужно открыть любым приложением для чтение и редактирования текста, и скопировать содержимое. Для этой цели подойдет программа "Блокнот" или "Notepat++". 
-* Если вы пользователь ОС Linux, то для получения ключа необходимо в терминале ввести след. команду.
-``` console
-cat ~/.ssh/id_rsa.pub
-```
-Затем возьмите SSH-ключ из id_rsa.pub и поместите в конфигурацию SSH в Git. Для большего понимания вы можете посмотреть видео - https://www.youtube.com/watch?v=KqzVaUTCPbQ&t=80s 
+# The Church CMS
+## Система управления церковной генеалогией
 
-### Создание папки проекта
-Создайте и перейдите в общую папку проекта в удобном для вас месте.
-``` console
-mkdir ~/Project && cd ~/Project
+**The Church CMS** - профессиональная система управления контентом для церковной генеалогии, предназначенная для создания и управления именным указателем храмов и персоналий, упоминаемых в "Воронежских епархиальных ведомостях".
+
+## 🚀 Быстрый старт
+
+### Автоматическая установка
+
+Для быстрой установки используйте наш установщик:
+
+```bash
+# Скачайте установщик
+wget https://example.com/church_cms_installer
+
+# Запустите установку (требуются права администратора)
+sudo ./church_cms_installer
 ```
-Клонируйте содержимое репозитория в папку. Затем вы должны создать виртуальное окружение. 
-``` console
+
+Установщик автоматически выполнит:
+
+* Проверку лицензии
+* Загрузку последней версии CMS
+* Установку всех зависимостей
+* Настройку конфигурации
+* Инициализацию базы данных
+* Создание администратора
+* Настройку системных сервисов
+
+### Ручная установка
+
+## 📋 Системные требования
+* Python 3.8 или новее
+* PostgreSQL 14+ или совместимая СУБД
+* Redis 6.0+ (для Celery и кэширования)
+* Память: минимум 2GB RAM
+* Дисковое пространство: 1GB свободного места
+* Операционная система: Linux (Ubuntu 20.04+, CentOS 8+)
+
+## 🔧 Установка вручную
+### 1. Установка и настройка Redis
+``` bash
+# Установка Redis
+sudo apt update
+sudo apt install redis-server
+
+# Запуск Redis
+sudo systemctl start redis
+sudo systemctl enable redis
+
+# Проверка статуса
+sudo systemctl status redis
+
+# Проверка работы
+redis-cli ping
+# Должен ответить: PONG
+```
+### 2. Подготовка среды
+``` bash
+# Создание директории проекта
+sudo mkdir -p /var/www/vrn_history
+sudo chown $USER:$USER /var/www/vrn_history
+cd /var/www/vrn_history
+```
+### 3. Настройка виртуального окружения
+``` bash 
+# Создание виртуального окружения
 python3 -m venv venv
+source venv/bin/activate
 ```
-Активируйте виртуальную среду и перейдите в папку с файлами.
-``` console
-source venv/bin/activate && cd ~/Project/project
+### 4. Получение исходного кода
+``` bash
+# Клонирование репозитория (если используется Git)
+git clone https://github.com/your-org/church-cms.git .
+# ИЛИ распаковка архива
+tar -xzf church-cms-latest.tar.gz
 ```
-Установите требуемые библиотеки.
-``` console
+### 5. Установка зависимостей
+``` bash 
+pip install --upgrade pip
 pip install -r requirements.txt
 ```
-## Подключение базы данных SQLite3
-В этой версии приложения в качестве базы данных используеться SQLite3. 
+## 🗄️ Настройка базы данных
+### PostgreSQL
 ``` bash 
-python ./db_create.py
+# Создание базы данных и пользователя
+sudo -u postgres psql -c "CREATE USER gen_user WITH PASSWORD '}-(G^\$1d.u\\UXL';"
+sudo -u postgres psql -c "CREATE DATABASE vrn_history OWNER gen_user;"
+sudo -u postgres psql -c "GRANT ALL PRIVILEGES ON DATABASE vrn_history TO gen_user;"
 ```
-## Запуск проекта 
-Находясь в папке с проектом, и активированным виртуальным окружением выполните следующую команду:
-``` console
+### Настройка подключения
+Создайте файл `.env` в корне проекта:
+``` env
+SITE_NAME="Церковная генеалогия"
+SITE_DESCRIPTION="Именной указатель храмов и персоналий, упоминаемых в &quot;Воронежских епархиальных ведомостях&quot;"
+SECRET_KEY=your_strong_secret_key_here
+
+# База данных
+DB_HOST=147.45.160.217
+DB_PORT=5432
+DB_NAME=name
+DB_USER=user
+DB_PASSWORD=password
+
+# Redis для Celery
+REDIS_URL=redis://localhost:6379/0
+
+ADMIN_ROUTE_PREFIX=/x321/dashboard
+
+# Папка загрузки превью
+UPLOAD_FOLDER=/var/www/vrn_history/static/uploads/previews
+
+# Логирование
+LOG_LEVEL=INFO
+LOG_FILE=/var/www/vrn_history/logs/app.log
+```
+### 🗃️ Миграции базы данных
+``` bash
+# Инициализация
+alembic init alembic
+
+# Создание миграций (при изменениях в моделях)
+alembic revision --message="Описание изменений" --autogenerate
+
+# Применение миграций
+alembic upgrade head
+```
+### 🚀 Запуск приложения
+#### Режим разработки
+``` bash 
+# Активация виртуального окружения
+source venv/bin/activate
+
+# Запуск Flask приложения
 export FLASK_APP=app
 export FLASK_ENV=development
 flask run
 ```
-Если ошибок не будет, в консоле будет выведен адрес и порт сервера. Его нужно ввести в адресную строку браузера для перехода на веб приложение.
-The launch methods known to me
-``` bash
+#### Альтернативные способы запуска
+``` bash 
+# Через Flask CLI
 flask --app app --debug run
+
+# Через Python скрипт
+python run_server.py
+
+# Production с Gunicorn
+gunicorn -w 4 -b 0.0.0.0:8000 app:app
 ```
-or from file
+### 🔄 Запуск Celery Workers
+#### Celery Worker (для выполнения фоновых задач)
 ``` bash
-python ./run_server.py
+# Активация виртуального окружения
+source venv/bin/activate
+
+# Запуск Celery worker
+celery -A celery_app worker --loglevel=info
 ```
-migration
+#### Celery Beat (для периодических задач)
 ``` bash 
-alembic revision --message="Initial" --autogenerate
+# Активация виртуального окружения
+source /home/alex/projects/vrn_history/venv/bin/activate
+
+# Запуск Celery beat (планировщик)
+celery -A celery_app beat --loglevel=info
 ```
+##### Одновременный запуск worker и beat (для разработки)
 ``` bash 
-alembic upgrade head
+# Запуск в одном процессе (только для разработки)
+celery -A celery_app worker --beat --loglevel=info
+```
+### 🔧 Настройка сервисов (для production)
+#### Systemd сервисы (Linux)
+1. Сервис основного приложения
+Создайте файл `/etc/systemd/system/church-cms.service`:
+``` ini
+[Unit]
+Description=The Church CMS Flask Application
+After=network.target postgresql.service redis.service
+
+[Service]
+Type=simple
+User=www-data
+Group=www-data
+WorkingDirectory=/var/www/vrn_history
+Environment=PATH=/var/www/vrn_history/venv/bin
+ExecStart=/var/www/vrn_history/venv/bin/gunicorn -w 4 -b 127.0.0.1:8000 app:app
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
+```
+#### 2. Сервис Celery Worker
+Создайте `/etc/systemd/system/church-cms-celery.service`:
+``` ini
+[Unit]
+Description=The Church CMS Celery Worker
+After=network.target postgresql.service redis.service
+
+[Service]
+Type=simple
+User=www-data
+Group=www-data
+WorkingDirectory=/var/www/vrn_history
+Environment=PATH=/var/www/vrn_history/venv/bin
+ExecStart=/var/www/vrn_history/venv/bin/celery -A celery_app worker --loglevel=info
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
+```
+#### 3. Сервис Celery Beat
+Создайте `/etc/systemd/system/church-cms-celery-beat.service`:
+``` ini
+[Unit]
+Description=The Church CMS Celery Beat Scheduler
+After=network.target postgresql.service redis.service
+
+[Service]
+Type=simple
+User=www-data
+Group=www-data
+WorkingDirectory=/var/www/vrn_history
+Environment=PATH=/var/www/vrn_history/venv/bin
+ExecStart=/var/www/vrn_history/venv/bin/celery -A celery_app beat --loglevel=info
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
+```
+#### Активация сервисов
+``` bash
+# Перезагрузка systemd
+sudo systemctl daemon-reload
+
+# Включение автозапуска
+sudo systemctl enable church-cms
+sudo systemctl enable church-cms-celery
+sudo systemctl enable church-cms-celery-beat
+
+# Запуск сервисов
+sudo systemctl start church-cms
+sudo systemctl start church-cms-celery
+sudo systemctl start church-cms-celery-beat
 ```
