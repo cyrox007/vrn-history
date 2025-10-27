@@ -84,7 +84,7 @@ pip install -r requirements.txt
 ### PostgreSQL
 ``` bash 
 # Создание базы данных и пользователя
-sudo -u postgres psql -c "CREATE USER gen_user WITH PASSWORD '}-(G^\$1d.u\\UXL';"
+sudo -u postgres psql -c "CREATE USER gen_user WITH PASSWORD 'password';"
 sudo -u postgres psql -c "CREATE DATABASE project OWNER gen_user;"
 sudo -u postgres psql -c "GRANT ALL PRIVILEGES ON DATABASE project TO gen_user;"
 ```
