@@ -9,7 +9,6 @@ from components.models.category import Category
 from utils.category_cache import invalidate_category_tree
 from utils.csrf import generate_csrf_token, validate_csrf_token
 
-from setting import cache
     
 class CategoriesCreateDashboardView(MethodView):
     @login_required

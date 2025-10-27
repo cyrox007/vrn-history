@@ -319,7 +319,11 @@ class ArticleEditDashboardView(MethodView):
         # === 7. Сохраняем ===
         try:
             db_session.commit()
-            add_article_to_index(article)
+            if article.status == 'published':
+                add_article_to_index(article)
+            else:
+                delete_article_from_index(article_id)
+
             flash("Статья успешно обновлена", "success")
             return redirect(url_for('admin.articles_list'))
         except Exception as e:
@@ -329,21 +333,30 @@ class ArticleEditDashboardView(MethodView):
             context = get_form_context(db_session, article=article)
             context['current_user'] = current_user
             return render_template('admin/articles/form.html', **context)
-    
+        
+
 class ArticleDeleteDashboardView(MethodView):
     @login_required
     @get_session
     def post(self, db_session, article_id):
         article = Article.get_by_id(db_session, article_id)
         if not article:
-            flash("Статья не найдена")
+            flash("Статья не найдена", "error")
             return redirect(url_for('admin.articles_list'))
         
-        db_session.delete(article)
-        db_session.commit()
-        delete_article_from_index(article_id)
+        article.status = "deleted"
         
+        try:
+            db_session.commit()
+
+            delete_article_from_index(article_id)
+            flash("Статья успешно удалена", "success")
+        except Exception as e:
+            db_session.rollback()
+            flash("Ошибка при удалении статьи", "error")
+
         return redirect(url_for('admin.articles_list'))
+
     
 class ArticleCheckSlugDashboardView(MethodView):
     @login_required
