@@ -7,7 +7,6 @@ from flask.views import MethodView
 from flask import jsonify, render_template, session, redirect, url_for, request, flash
 from sqlalchemy import func
 
-from components.forms.article import ArticleForm
 from components.models.category import Category
 from components.models.tags import Tag
 from components.decorators.db import get_session
