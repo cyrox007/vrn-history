@@ -165,7 +165,9 @@ document.querySelectorAll('.btn-delete').forEach(button => {
 		window.location.href = url;
 		}
 	});
+});
 
+document.addEventListener('DOMContentLoader', () => {
 	function deleteFunc(deleteUrl) {
 		if (confirm('Удалить категорию?')) {
 			window.location.href = deleteUrl;
