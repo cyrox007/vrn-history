@@ -111,7 +111,7 @@
 								type="button"
 								id="delete-category"
 								class="btn btn-sm btn-danger" 
-								data-category="{{ url_for('admin.categories_delete', category_id=item.data.id) }}"
+								data-url="{{ url_for('admin.categories_delete', category_id=item.data.id) }}"
 							>🗑️</button>
 						</div>
 					</div>
@@ -135,7 +135,7 @@
 						</div>
 						<div class="catalog-item__actions">
 							<a href="{{ url_for('admin.articles_edit', article_id=item.data.id) }}" class="btn btn-sm btn-outline">✏️</a>
-							<button id="article-delete" class="btn btn-sm btn-danger" onclick="">🗑️</button>
+							<button id="article-delete" class="btn btn-sm btn-danger" data-url="{{ url_for('admin.article_delete', article_id=item.data.id) }}">🗑️</button>
 						</div>
 					</div>
 				{% endif %}
@@ -165,7 +165,7 @@ document.addEventListener('DOMContentLoaded', () => {
 		e.preventDefault();
 		
 		if (confirm('Удалить категорию?')) {
-			window.location.href = deleteCategoryBtn.dataset.category;
+			window.location.href = this.dataset.url;
 		}
 	});
 
