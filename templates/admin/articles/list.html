@@ -107,7 +107,7 @@
 						</div>
 						<div class="catalog-item__actions">
 							<a href="{{ url_for('admin.categories_edit', category_id=item.data.id) }}" class="btn btn-sm btn-outline">✏️</a>
-							<button class="btn btn-sm btn-danger" onclick="confirmDelete('категорию', '{{ item.data.name }}', '/x321/dashboard/category/{{ item.data.id }}/delete')">🗑️</button>
+							<button class="btn btn-sm btn-danger" onclick="deleteFunc">🗑️</button>
 						</div>
 					</div>
 				{% elif item.type == 'article' %}
@@ -130,7 +130,7 @@
 						</div>
 						<div class="catalog-item__actions">
 							<a href="{{ url_for('admin.articles_edit', article_id=item.data.id) }}" class="btn btn-sm btn-outline">✏️</a>
-							<button class="btn btn-sm btn-danger" onclick="confirmDelete('статью', '{{ item.data.title }}', '/x321/dashboard/article/{{ item.data.id }}/delete')">🗑️</button>
+							<button class="btn btn-sm btn-danger" onclick="">🗑️</button>
 						</div>
 					</div>
 				{% endif %}
@@ -155,13 +155,18 @@
 
 <script>
 document.querySelectorAll('.btn-delete').forEach(button => {
-  button.addEventListener('click', function(e) {
-    e.preventDefault();
-    const url = this.dataset.url;
-    if (confirm('Вы уверены, что хотите удалить этот элемент? Это действие нельзя отменить.')) {
-      window.location.href = url;
-    }
-  });
+	button.addEventListener('click', function(e) {
+		e.preventDefault();
+		const url = this.dataset.url;
+			if (confirm('Вы уверены, что хотите удалить этот элемент? Это действие нельзя отменить.')) {
+		window.location.href = url;
+		}
+	});
+
+	const deleteFunc = () => {
+		const deleteRoute = "{{ url_for('admin.categories_delete') }}"
+		confirmDelete('статью', '{{ item.data.title }}', deleteRoute)
+	};
 });
 </script>
 {% endblock %}

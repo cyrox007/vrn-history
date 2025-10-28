@@ -183,3 +183,10 @@ class CategoriesEditDashboardView(MethodView):
                 flash('Неверный родитель', 'error')
 
         return redirect(url_for('admin.categories_edit', category_id=category_id))
+    
+
+class CategoriesDeleteDashboardView(MethodView):
+    @login_required
+    @get_session
+    def post(self):
+        return redirect(url_for('admin.articles_list'))
