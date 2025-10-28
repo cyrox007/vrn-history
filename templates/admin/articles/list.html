@@ -112,7 +112,7 @@
 								id="delete-category"
 								class="btn btn-sm btn-danger" 
 								data-url="{{ url_for('admin.categories_delete', category_id=item.data.id) }}"
-							>🗑️</button>
+								data-title="{{ item.data.name }}">🗑️</button>
 						</div>
 					</div>
 				{% elif item.type == 'article' %}
@@ -135,7 +135,11 @@
 						</div>
 						<div class="catalog-item__actions">
 							<a href="{{ url_for('admin.articles_edit', article_id=item.data.id) }}" class="btn btn-sm btn-outline">✏️</a>
-							<button id="article-delete" class="btn btn-sm btn-danger" data-url="{{ url_for('admin.articles_delete', article_id=item.data.id) }}">🗑️</button>
+							<button 
+								id="article-delete" 
+								class="btn btn-sm btn-danger" 
+								data-url="{{ url_for('admin.articles_delete', article_id=item.data.id) }}" 
+								data-title="{{ item.data.title }}">🗑️</button>
 						</div>
 					</div>
 				{% endif %}
@@ -161,22 +165,26 @@
 <script>
 document.addEventListener('DOMContentLoaded', () => {
 	const deleteCategoryBtn = document.getElementById('delete-category');
-	deleteCategoryBtn.addEventListener('click', (e) => {
-		e.preventDefault();
-		
-		if (confirm('Удалить категорию?')) {
-			window.location.href = this.dataset.url;
-		}
-	});
+	if (deleteCategoryBtn) {
+		deleteCategoryBtn.addEventListener('click', (e) => {
+			e.preventDefault();
+			
+			if (confirm(`Вы уверены, что хотите удалить категорию '${e.target.dataset.title}'? Это действие необратимо`)) {
+				window.location.href = this.dataset.url;
+			}
+		});
+	}
 
 	const deleteArticleBtn = document.getElementById('article-delete');
-	deleteArticleBtn.addEventListener('click', (e) => {
-		e.preventDefault();
-		
-		if (confirm('Вы уверены, что хотите удалить этот элемент? Это действие нельзя отменить.')) {
-			window.location.href = this.dataset.url;
-		}
-	});
+	if (deleteArticleBtn) {
+		deleteArticleBtn.addEventListener('click', (e) => {
+			e.preventDefault();
+			
+			if (confirm(`Удалить статью '${e.target.dataset.title}'?`)) {
+				window.location.href = this.dataset.url;
+			}
+		});
+	}
 });
 </script>
 {% endblock %}
