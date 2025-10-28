@@ -4,10 +4,12 @@ from sqlalchemy.exc import IntegrityError
 
 from components.decorators.auth import login_required
 from components.decorators.db import get_session
+from components.models.article import Article
 from components.models.category import Category
 
 from utils.category_cache import invalidate_category_tree
 from utils.csrf import generate_csrf_token, validate_csrf_token
+from utils.search import delete_article_from_index
 
     
 class CategoriesCreateDashboardView(MethodView):
@@ -188,5 +190,35 @@ class CategoriesEditDashboardView(MethodView):
 class CategoriesDeleteDashboardView(MethodView):
     @login_required
     @get_session
-    def post(self):
+    def post(self, current_user, db_session, category_id: int):
+        # 1. Получаем категорию
+        category = db_session.query(Category).filter_by(id=category_id).first()
+        if not category:
+            flash("Категория не найдена", "error")
+            return redirect(url_for('admin.articles_list'))
+
+        # 2. Находим все статьи в этой категории (включая черновики и опубликованные)
+        articles = db_session.query(Article).filter_by(category_id=category_id).all()
+
+        # 3. Обрабатываем статьи: отвязываем и помечаем как удалённые
+        for article in articles:
+            article.category_id = None
+            article.status = "deleted"
+
+        # 4. Удаляем категорию из БД (жёсткое удаление)
+        db_session.delete(category)
+
+        try:
+            db_session.commit()
+
+            # 5. Опционально: удалить статьи из поискового индекса
+            for article in articles:
+                delete_article_from_index(str(article.id))
+
+            flash(f"Категория «{category.name}» и все её статьи успешно удалены", "success")
+        except Exception as e:
+            db_session.rollback()
+            flash(f"Ошибка при удалении категории {e}", "error")
+            # current_app.logger.error(f"Ошибка удаления категории {category_id}: {e}")
+
         return redirect(url_for('admin.articles_list'))
