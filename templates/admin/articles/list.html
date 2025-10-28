@@ -172,14 +172,11 @@ document.addEventListener('DOMContentLoader', () => {
 	const deleteCategoryBtn = document.getElementById('delete-category');
 	deleteCategoryBtn.addEventListener('click', (e) => {
 		e.preventDefault();
-		deleteCategoryBtn.dataset.category
+		
 		if (confirm('Удалить категорию?')) {
-			window.location.href = deleteUrl;
+			window.location.href = deleteCategoryBtn.dataset.category;
 		}
 	});
-	function deleteFunc(deleteUrl) {
-		
-	}
 });
 </script>
 {% endblock %}
