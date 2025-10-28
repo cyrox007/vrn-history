@@ -135,7 +135,7 @@
 						</div>
 						<div class="catalog-item__actions">
 							<a href="{{ url_for('admin.articles_edit', article_id=item.data.id) }}" class="btn btn-sm btn-outline">✏️</a>
-							<button id="article-delete" class="btn btn-sm btn-danger" data-url="{{ url_for('admin.article_delete', article_id=item.data.id) }}">🗑️</button>
+							<button id="article-delete" class="btn btn-sm btn-danger" data-url="{{ url_for('admin.articles_delete', article_id=item.data.id) }}">🗑️</button>
 						</div>
 					</div>
 				{% endif %}
