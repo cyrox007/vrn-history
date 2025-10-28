@@ -164,8 +164,8 @@ document.querySelectorAll('.btn-delete').forEach(button => {
 	});
 
 	const deleteFunc = (category_id) => {
-		const deleteRoute = "{{ url_for('admin.categories_delete', category_id=category_id) }}"
-		confirmDelete('статью', '{{ item.data.title }}', deleteRoute)
+		const deleteRoute = "{{ url_for('admin.categories_delete', category_id=${category_id}) }}"
+		confirmDelete('статью', '', deleteRoute)
 	};
 });
 </script>
