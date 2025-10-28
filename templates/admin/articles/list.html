@@ -163,10 +163,14 @@ document.querySelectorAll('.btn-delete').forEach(button => {
 		}
 	});
 
-	const deleteFunc = (category_id) => {
-		const deleteRoute = "{{ url_for('admin.categories_delete', category_id=${category_id}) }}"
-		confirmDelete('статью', '', deleteRoute)
-	};
+	const deleteCategoryUrlTemplate = "{{ url_for('admin.categories_delete', category_id='__ID__') }}";
+
+	function deleteFunc(category_id) {
+		const deleteRoute = deleteCategoryUrlTemplate.replace('__ID__', category_id);
+		if (confirm('Вы уверены, что хотите удалить эту категорию?')) {
+			window.location.href = deleteRoute;
+		}
+	}
 });
 </script>
 {% endblock %}
