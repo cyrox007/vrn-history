@@ -108,8 +108,9 @@
 						<div class="catalog-item__actions">
 							<a href="{{ url_for('admin.categories_edit', category_id=item.data.id) }}" class="btn btn-sm btn-outline">✏️</a>
 							<button 
+								id="delete-category"
 								class="btn btn-sm btn-danger" 
-								onclick="deleteFunc('{{ url_for('admin.categories_delete', category_id=item.data.id) }}')"
+								data-category="{{ url_for('admin.categories_delete', category_id=item.data.id) }}"
 							>🗑️</button>
 						</div>
 					</div>
@@ -168,10 +169,16 @@ document.querySelectorAll('.btn-delete').forEach(button => {
 });
 
 document.addEventListener('DOMContentLoader', () => {
-	function deleteFunc(deleteUrl) {
+	const deleteCategoryBtn = document.getElementById('delete-category');
+	deleteCategoryBtn.addEventListener('click', (e) => {
+		e.preventDefault();
+		deleteCategoryBtn.dataset.category
 		if (confirm('Удалить категорию?')) {
 			window.location.href = deleteUrl;
 		}
+	});
+	function deleteFunc(deleteUrl) {
+		
 	}
 });
 </script>
