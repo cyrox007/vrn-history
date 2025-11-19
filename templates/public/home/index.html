@@ -11,6 +11,7 @@
 	<!-- Hero -->
 	<section class="hero" aria-label="О проекте">
 		<h1>{{ h1_title }}</h1>
+		<h2>Всего статей на текущий момент: <span id="article-count">0</span></h2>
 	</section>
 	<!-- Latest Articles -->
 	<section class="latest-articles section" aria-labelledby="latest-articles-title">
@@ -105,4 +106,25 @@
 		</form>
 	</div> -->
 </main>
+<script>
+	const duration = 1000;
+	const step = 1;
+
+	function countAnimate (num, elem) {
+		const el = document.getElementById(elem);
+		n = 0;
+		let i = Math.round(duration/(num/step));
+		let intervar = setInterval(()=>{
+			n = n + step;
+			el.innerHTML = n;
+			if (n >= num) {
+				clearInterval(intervar);
+			}
+			
+		}, i);
+	};
+	document.addEventListener('DOMContentLoaded', () => {
+		countAnimate({{articles_count}}, 'article-count');
+	});
+</script>
 {% endblock %}

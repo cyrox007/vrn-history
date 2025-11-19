@@ -212,6 +212,10 @@ class Article(Base):
         except Exception as e:
             db_session.rollback()
 
+    @classmethod
+    def articles_count(cls, session: Session) -> int:
+        return session.query(cls).count()
+
 class ArticleView(Base):
     __tablename__ = 'article_views'
 

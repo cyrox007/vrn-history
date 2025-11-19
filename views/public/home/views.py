@@ -22,11 +22,14 @@ class MainPage(MethodView):
         # Получаем сегодняшние поминовения
         today_commemorations = Article.get_today_commemorations(db_session)
 
+        num_articles = Article.articles_count(db_session)
+
         context = {
             'latest_articles': latest_articles,
             'pages': pages,
             'nav_categories': get_category_tree_with_session(db_session),
-            'today_commemorations': today_commemorations  # ← добавили
+            'today_commemorations': today_commemorations,
+            'articles_count': num_articles
         }
         
         return render_template('public/home/index.html', **context)
