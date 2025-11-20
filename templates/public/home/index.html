@@ -107,7 +107,7 @@
 	</div> -->
 </main>
 <script>
-	const duration = 1000;
+	/*const duration = 1000;
 	const step = 1;
 
 	function countAnimate (num, elem) {
@@ -122,9 +122,33 @@
 			}
 			
 		}, i);
-	};
+	};*/
 	document.addEventListener('DOMContentLoaded', () => {
-		countAnimate({{articles_count}}, 'article-count');
+		/* countAnimate({{articles_count}}, 'article-count'); */
+
+		const countElement = document.getElementById('article-count');
+		const targetCount = parseInt("{{articles_count}}");
+		const duration = 1000;
+		let start = null;
+
+		function animateCount(timestamp) {
+			if (!start) start = timestamp;
+
+			const progress = Math.min((timestamp - start) / duration, 1);
+			const easeInOutQuad = (x) => x < 0.5 ? 2 * x * x : 1 - Math.pow(-2 * x + 2, 2) / 2;
+			const easedProgress = easeInOutQuad(progress);
+
+			const currentCount = Math.floor(easedProgress * targetCount);
+			countElement.textContent = currentCount;
+            
+            if (progress < 1) {
+                requestAnimationFrame(animateCount);
+            } else {
+                countElement.textContent = targetCount;
+            }
+		}
+
+		requestAnimationFrame(animateCount);
 	});
 </script>
 {% endblock %}

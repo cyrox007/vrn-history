@@ -7,9 +7,62 @@ main {
 }
 
 .hero h1 {
-	line-height: 1.2;
-	min-height: 3.6em; /* или фиксированная высота */
 	margin: 0;
+	margin-bottom: 1.5rem;
+	font-size: 1.8rem;
+	font-weight: 700;
+	line-height: 1.4;
+	
+	color: #4B382A;
+}
+
+.hero h2 {
+	font-size: 1.4rem;
+	font-weight: 600;
+	line-height: 1.4;
+
+	color: #6B4F3D;
+
+	display: flex;
+	justify-content: center;
+	align-items: center;
+	gap: 0.75rem;
+}
+
+.hero h2 span {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	min-width: 96px;
+	height: 56px;
+	background: white;
+	color: #D97706;
+	font-style: 2.25rem;
+	font-weight: 800;
+	box-shadow: 0 4px 12px rgba(217, 119, 6, .2);
+	border: 2px solid #FBBF24;
+	border-radius: 14px;
+	position: relative;
+	overflow: hidden;
+	animation: pulse 2s infinite;
+}
+
+@keyframes pulse {
+	0%, 100% {
+		box-shadow: 0 4px 12px rgba(217, 119, 6, .2);
+	}
+	50% {
+		box-shadow: 0 6px 18px rgba(217, 119, 6, .4);
+	}
+}
+
+@keyframes shine {
+	100% { transform: translateX(100%); }
+}
+
+@keyframes float {
+	0%, 100% {transform: translateY(0);}
+	50% {transform: translateY(-10px);}
 }
 
 .section-title {
