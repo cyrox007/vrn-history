@@ -109,7 +109,7 @@
 							<a href="{{ url_for('admin.categories_edit', category_id=item.data.id) }}" class="btn btn-sm btn-outline">✏️</a>
 							<button 
 								type="button"
-								id="delete-category"
+								data-action="delete-category"
 								class="btn btn-sm btn-danger" 
 								data-url="{{ url_for('admin.categories_delete', category_id=item.data.id) }}"
 								data-title="{{ item.data.name }}">🗑️</button>
@@ -136,7 +136,7 @@
 						<div class="catalog-item__actions">
 							<a href="{{ url_for('admin.articles_edit', article_id=item.data.id) }}" class="btn btn-sm btn-outline">✏️</a>
 							<button 
-								id="article-delete" 
+								data-action="article-delete" 
 								class="btn btn-sm btn-danger" 
 								data-url="{{ url_for('admin.articles_delete', article_id=item.data.id) }}" 
 								data-title="{{ item.data.title }}">🗑️</button>
@@ -164,27 +164,32 @@
 
 <script>
 document.addEventListener('DOMContentLoaded', () => {
-	const deleteCategoryBtn = document.getElementById('delete-category');
-	if (deleteCategoryBtn) {
-		deleteCategoryBtn.addEventListener('click', (e) => {
+	const deleteCategoryBtnArray = document.querySelectorAll("[data-action='delete-category']");
+	
+	deleteCategoryBtnArray.forEach(el => {
+		el.addEventListener('click', (e) => {
 			e.preventDefault();
 			
 			if (confirm(`Вы уверены, что хотите удалить категорию '${e.target.dataset.title}'? Это действие необратимо`)) {
-				window.location.href = this.dataset.url;
+				//console.log(e.target.dataset.url);
+				window.location.href = e.target.dataset.url;
 			}
 		});
-	}
+	});
+	
 
-	const deleteArticleBtn = document.getElementById('article-delete');
-	if (deleteArticleBtn) {
+	const deleteArticleBtnArray = document.querySelectorAll('[data-action="article-delete"]');
+	deleteArticleBtnArray.forEach(deleteArticleBtn => {
 		deleteArticleBtn.addEventListener('click', (e) => {
 			e.preventDefault();
 			
 			if (confirm(`Удалить статью '${e.target.dataset.title}'?`)) {
-				window.location.href = this.dataset.url;
+				window.location.href = e.target.dataset.url;
 			}
 		});
-	}
+	});
+		
+	
 });
 </script>
 {% endblock %}

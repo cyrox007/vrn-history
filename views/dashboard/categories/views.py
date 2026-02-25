@@ -190,7 +190,7 @@ class CategoriesEditDashboardView(MethodView):
 class CategoriesDeleteDashboardView(MethodView):
     @login_required
     @get_session
-    def post(self, current_user, db_session, category_id: int):
+    def get(self, current_user, db_session, category_id: int):
         # 1. Получаем категорию
         category = db_session.query(Category).filter_by(id=category_id).first()
         if not category:
