@@ -45,6 +45,8 @@
 .article-card-body {
   padding: 1rem;
   flex-grow: 1; /* Занимает оставшееся пространство */
+  display: grid;
+  grid-template-rows: auto auto 1fr auto; /* Подгоняем под заголовок и кнопку */
 }
 
 .article-card-body h3 {
@@ -85,17 +87,27 @@
 }
 
 .btn-read {
-  margin-top: 0.5rem;
   display: inline-block;
-  padding: 0.3rem 0.5rem;
-  background-color: #f7a400;
-  color: #222;
-  text-decoration: none;
-  border: none;
-  border-radius: 4px;
-  transition: background-color 0.2s ease;
+  padding: 0.45rem 0.9rem;
+
+  color: #8b5e3c;
+  background: transparent;
+
+  border: 1px solid #d6bfa7;
+  border-radius: 6px;
+
+  font-size: 0.95rem;
+
+  transition: all 0.25s ease;
 }
 
 .btn-read:hover {
-  background-color: #ffc107;
+  color: #fff;
+  background: #c89b6d;
+
+  border-color: #c89b6d;
+
+  box-shadow: 0 4px 10px rgba(200, 155, 109, 0.3);
+
+  transform: translateY(-1px);
 }
