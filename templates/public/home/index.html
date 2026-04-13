@@ -107,48 +107,47 @@
 	</div> -->
 </main>
 <script>
-	/*const duration = 1000;
-	const step = 1;
-
-	function countAnimate (num, elem) {
-		const el = document.getElementById(elem);
-		n = 0;
-		let i = Math.round(duration/(num/step));
-		let intervar = setInterval(()=>{
-			n = n + step;
-			el.innerHTML = n;
-			if (n >= num) {
-				clearInterval(intervar);
-			}
-			
-		}, i);
-	};*/
 	document.addEventListener('DOMContentLoaded', () => {
-		/* countAnimate({{articles_count}}, 'article-count'); */
+		const el = document.getElementById('article-count');
 
-		const countElement = document.getElementById('article-count');
-		const targetCount = parseInt("{{articles_count}}");
-		const duration = 1000;
+		const target = parseInt("{{articles_count}}") || 0;
+		const duration = 1200;
+
 		let start = null;
 
-		function animateCount(timestamp) {
+		const easeInOutQuad = (x) =>
+			x < 0.5
+			? 2 * x * x
+			: 1 - Math.pow(-2 * x + 2, 2) / 2;
+
+		const format = (num) =>
+			num.toLocaleString('ru-RU');
+
+		function animate(timestamp) {
 			if (!start) start = timestamp;
 
 			const progress = Math.min((timestamp - start) / duration, 1);
-			const easeInOutQuad = (x) => x < 0.5 ? 2 * x * x : 1 - Math.pow(-2 * x + 2, 2) / 2;
-			const easedProgress = easeInOutQuad(progress);
+			const eased = easeInOutQuad(progress);
 
-			const currentCount = Math.floor(easedProgress * targetCount);
-			countElement.textContent = currentCount;
-            
-            if (progress < 1) {
-                requestAnimationFrame(animateCount);
-            } else {
-                countElement.textContent = targetCount;
-            }
+			const value = Math.floor(eased * target);
+
+			el.textContent = format(value);
+
+			if (progress < 1) {
+				requestAnimationFrame(animate);
+			} else {
+				el.textContent = format(target);
+				el.classList.add('done');
+      			setTimeout(() => el.classList.remove('done'), 200);
+			}
 		}
 
-		requestAnimationFrame(animateCount);
+		// маленькая задержка = приятнее
+		setTimeout(() => {
+			requestAnimationFrame(animate);
+		}, 200);
+		el.classList.add('done');
+		setTimeout(() => el.classList.remove('done'), 200);
 	});
 </script>
 {% endblock %}

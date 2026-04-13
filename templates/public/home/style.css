@@ -33,18 +33,47 @@ main {
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
+
 	min-width: 96px;
 	height: 56px;
-	background: white;
-	color: #D97706;
-	font-style: 2.25rem;
+	padding: 0 12px;
+
+	background: linear-gradient(145deg, #fff, #f8f5f2);
+
+	color: #d97706;
+	font-size: 1.6rem;
 	font-weight: 800;
-	box-shadow: 0 4px 12px rgba(217, 119, 6, .2);
-	border: 2px solid #FBBF24;
+
 	border-radius: 14px;
+	border: 1px solid rgba(217, 119, 6, 0.3);
+
+	box-shadow:
+		0 4px 12px rgba(217, 119, 6, 0.15),
+		inset 0 1px 0 rgba(255, 255, 255, 0.8);
+
 	position: relative;
 	overflow: hidden;
-	animation: pulse 2s infinite;
+
+	animation: float 3s ease-in-out infinite;
+}
+
+.hero h2 span::after {
+	content: "";
+	position: absolute;
+	top: 0;
+	left: -75%;
+	width: 50%;
+	height: 100%;
+
+	background: linear-gradient(
+		120deg,
+		transparent,
+		rgba(255, 255, 255, 0.6),
+		transparent
+	);
+
+	transform: skewX(-20deg);
+	animation: shine 3s infinite;
 }
 
 @keyframes pulse {
@@ -57,12 +86,30 @@ main {
 }
 
 @keyframes shine {
-	100% { transform: translateX(100%); }
+	100% {
+		left: 125%;
+	}
 }
 
 @keyframes float {
-	0%, 100% {transform: translateY(0);}
-	50% {transform: translateY(-10px);}
+	0%, 100% {
+		transform: translateY(0);
+	}
+	50% {
+		transform: translateY(-3px);
+	}
+}
+#article-count {
+  	transition: transform 0.2s ease;
+}
+#article-count.done {
+  	animation: pop 0.25s ease;
+}
+
+@keyframes pop {
+	0%   { transform: scale(1); }
+	50%  { transform: scale(1.15); }
+	100% { transform: scale(1); }
 }
 
 .section-title {
