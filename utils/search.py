@@ -3,7 +3,7 @@ from whoosh.index import create_in, open_dir
 from whoosh.fields import Schema, TEXT, ID, DATETIME
 from whoosh.analysis import NgramWordAnalyzer, StandardAnalyzer
 from whoosh.qparser import MultifieldParser
-from pymorphy2 import MorphAnalyzer
+from pymorphy3 import MorphAnalyzer
 import re
 
 # --- Морфологический анализатор ---
