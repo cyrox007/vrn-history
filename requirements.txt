@@ -6,6 +6,7 @@ amqp==5.3.1
 async-timeout==5.0.1
 attrs==26.1.0
 babel==2.18.0
+beautifulsoup4==4.15.0
 billiard==4.2.4
 blinker==1.9.0
 braq==0.0.12
@@ -66,6 +67,7 @@ scipy==1.18.0
 setuptools==83.0.0
 shared==0.0.32
 six==1.17.0
+soupsieve==2.8.4
 SQLAlchemy==2.0.51
 sqlalchemy-media==0.17.4
 sqlparse==0.5.5

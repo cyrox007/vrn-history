@@ -2,7 +2,46 @@
 {% block title %}Главная | Церковная генеалогия Админ-панель{% endblock %}
 {% block content %}
 <h1>📊 Аналитика</h1>
-<p style="color: #777; font-size: 14px;">Выберите раздел для просмотра статистики</p>
+<div class="quality-grid">
+
+	<div class="quality-card danger">
+		<span class="value">{{ quality_stats.empty }}</span>
+		<span class="label">Пустые статьи</span>
+		<small class="text-muted" data-quality="empty">Нажмите для просмотра</small>
+	</div>
+
+	<div class="quality-card warning">
+		<span class="value">{{ quality_stats.no_preview }}</span>
+		<span class="label">Без изображения</span>
+		<small class="text-muted" data-quality="no-preview">Нажмите для просмотра</small>
+	</div>
+
+	<div class="quality-card warning">
+		<span class="value">{{ quality_stats.no_category }}</span>
+		<span class="label">Без категории</span>
+		<small class="text-muted" data-quality="no-category">Нажмите для просмотра</small>
+	</div>
+
+	<div class="quality-card">
+		<span class="value">{{ quality_stats.draft }}</span>
+		<span class="label">Черновики</span>
+		<small class="text-muted" data-quality="draft">Нажмите для просмотра</small>
+	</div>
+
+</div>
+
+<div class="quality-modal active">
+	<div class="quality-modal-overlay"></div>
+	<div class="quality-modal-content">
+		{% for article in problematic_articles.empty_content %}
+		
+			<div>{{article.id}}</div>
+			<div>{{article.title}}</div>
+			<div>{{article.slug}}</div>
+		
+		{% endfor %}
+	</div>
+</div>
 
 <!-- Вкладки -->
 <div style="

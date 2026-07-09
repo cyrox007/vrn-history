@@ -1,7 +1,7 @@
 from datetime import datetime, timedelta
 from typing import List, Dict, Any
 
-from sqlalchemy import Column, Date, Integer, String, Text, DateTime, ForeignKey, extract, func
+from sqlalchemy import Column, Date, Integer, String, Text, DateTime, ForeignKey, extract, func, or_
 from sqlalchemy.orm import relationship, Session, joinedload
 
 from database import Base
@@ -215,6 +215,74 @@ class Article(Base):
     @classmethod
     def articles_count(cls, session: Session) -> int:
         return session.query(cls).count()
+    
+    @classmethod
+    def content_quality_stats(cls, session: Session) -> dict:
+        stats = session.query(
+            func.count().filter(cls.status == "published").label("published"),
+            func.count().filter(cls.status == "draft").label("draft"),
+            func.count().filter(cls.status == "deleted").label("deleted"),
+
+            func.count().filter(
+                cls.status == "published",
+                or_(
+                    cls.content == None,
+                    cls.content == "",
+                    cls.content == "<p><br></p>",
+                    cls.content == "<p></p>",
+                )
+            ).label("empty"),
+
+            func.count().filter(
+                cls.status == "published",
+                or_(
+                    cls.preview_image == None,
+                    cls.preview_image == ""
+                )
+            ).label("no_preview"),
+
+            func.count().filter(
+                cls.category_id == None
+            ).label("no_category"),
+        ).one()
+
+        return stats._asdict()
+    
+    @classmethod
+    def get_problematic_articles(cls, session: Session) -> dict:
+        """Получить все проблемные статьи сгруппированные по типу проблемы"""
+        
+        # Статьи с пустым контентом
+        empty_content = session.query(cls).filter(
+            cls.status == "published",
+            or_(
+                cls.content == None,
+                cls.content == "",
+                cls.content == "<p><br></p>",
+                cls.content == "<p></p>",
+            )
+        ).all()
+        
+        # Статьи без превью
+        no_preview = session.query(cls).filter(
+            cls.status == "published",
+            or_(
+                cls.preview_image == None,
+                cls.preview_image == ""
+            )
+        ).all()
+        
+        # Статьи без категории
+        no_category = session.query(cls).filter(
+            cls.category_id == None
+        ).all()
+        
+        return {
+            'empty_content': empty_content,
+            'no_preview': no_preview,
+            'no_category': no_category,
+            'total_problems': len(empty_content) + len(no_preview) + len(no_category)
+        }
 
 class ArticleView(Base):
     __tablename__ = 'article_views'
@@ -405,3 +473,4 @@ class ArticleView(Base):
             }
             for r in result
         ]
+    
