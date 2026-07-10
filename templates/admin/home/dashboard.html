@@ -1,8 +1,81 @@
 {% extends "admin/^core/base.html" %}
+{% from "admin/^elements/modals/index.html" import modal %}
+
 {% block title %}Главная | Церковная генеалогия Админ-панель{% endblock %}
 {% block content %}
 <h1>📊 Аналитика</h1>
-<p style="color: #777; font-size: 14px;">Выберите раздел для просмотра статистики</p>
+<div class="quality-grid">
+
+	<div class="quality-card danger">
+		<span class="value">{{ quality_stats.empty }}</span>
+		<span class="label">Пустые статьи</span>
+		<small class="text-muted" data-quality="empty" onclick="showModal('quality-empty_content')">Нажмите для просмотра</small>
+	</div>
+
+	<div class="quality-card warning">
+		<span class="value">{{ quality_stats.no_preview }}</span>
+		<span class="label">Без изображения</span>
+		<small class="text-muted" data-quality="no-preview" onclick="showModal('quality-no_preview')">Нажмите для просмотра</small>
+	</div>
+
+	<div class="quality-card warning">
+		<span class="value">{{ quality_stats.no_category }}</span>
+		<span class="label">Без категории</span>
+		<small class="text-muted" data-quality="no-category" onclick="showModal('quality-no_category')">Нажмите для просмотра</small>
+	</div>
+
+	<div class="quality-card">
+		<span class="value">{{ quality_stats.draft }}</span>
+		<span class="label">Черновики</span>
+		<small class="text-muted" data-quality="draft" onclick="showModal('quality-draft')">Нажмите для просмотра</small>
+	</div>
+
+</div>
+
+{% for key, problem in problematic_articles.items() %}
+
+{% call modal(
+"quality-" ~ key,
+"quality-" ~ key ~ " (" ~ problem|length ~ ")"
+) %}
+
+<table class="table">
+	<thead>
+		<tr>
+			<th>ID</th>
+			<th>Название</th>
+			<th>Дата создания</th>
+			<th></th>
+		</tr>
+	</thead>
+
+	<tbody>
+
+		{% for article in problem %}
+
+		<tr>
+			<td>{{ article.id }}</td>
+
+			<td>{{ article.title }}</td>
+			
+			<td>{{ article.created_at.strftime('%d.%m.%Y %H:%M') }}</td>
+
+			<td class="actions">
+				<a class="btn" href="{{ url_for('admin.articles_edit', article_id=article.id) }}">
+					Открыть
+				</a>
+			</td>
+		</tr>
+
+		{% endfor %}
+
+	</tbody>
+
+</table>
+
+{% endcall %}
+
+{% endfor %}
 
 <!-- Вкладки -->
 <div style="
@@ -132,5 +205,10 @@
 <div id="engagement" class="tab-content">
 	{% include 'admin/^elements/stats/engagement_stats.html' %}
 </div>
-
+<script>
+	function showModal(id) {
+		document.getElementById(id)
+			?.classList.add("is-open");
+	}
+</script>
 {% endblock %}

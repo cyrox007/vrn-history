@@ -2,6 +2,8 @@ from datetime import datetime
 import os
 import logging
 from math import ceil
+from bs4 import BeautifulSoup
+import re
 
 from flask.views import MethodView
 from flask import jsonify, render_template, session, redirect, url_for, request, flash
@@ -69,6 +71,17 @@ def get_form_context(db_session, article=None) -> dict:
         'tags': tags,
         'article': article
     }
+
+def is_empty_html(html: str) -> bool:
+    if not html:
+        return True
+
+    text = BeautifulSoup(html, "html.parser").get_text(" ")
+
+    text = text.replace("\xa0", " ")
+    text = re.sub(r"\s+", "", text)
+
+    return text == ""
 
 class ArticlesListDashboardView(MethodView):
     @login_required
@@ -187,14 +200,20 @@ class ArticleCreateDashboardView(MethodView):
 
 
         # === 2. Валидация обязательных полей ===
-        if not title or not content or not slug:
-            flash("Заголовок, содержание и слаг обязательны", "error")
-            context = get_form_context(db_session)
-            context.update({
-                'current_user': current_user,
-                'article': None
-            })
-            return render_template('admin/articles/form.html', **context)
+        if not title or not is_empty_html(content) or not slug:
+            if status == "published" and is_empty_html(content):
+                flash(
+                    "Нельзя опубликовать статью без содержимого.",
+                    "error"
+                )
+                #flash("Заголовок, содержание и слаг обязательны", "error")
+                context = get_form_context(db_session)
+                context.update({
+                    'current_user': current_user,
+                    'article': None
+                })
+                return render_template('admin/articles/form.html', **context)
+            
         
         # === 3. Обработка превью ===
         preview_url = None

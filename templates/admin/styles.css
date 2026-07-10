@@ -5,6 +5,7 @@
 
 {% include "admin/^elements/UI/Fields/style.css" %}
 {% include "admin/^elements/UI/QuillInput/style.css" %}
+{% include 'admin/^elements/modals/style.css' %}
 {% include 'admin/^elements/category/style.css' %}
 {% include 'admin/^elements/article/style.css' %}
 
