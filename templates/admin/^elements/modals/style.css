@@ -1,0 +1,130 @@
+.modal {
+    position: fixed;
+    inset: 0;
+
+    display: flex;
+    justify-content: center;
+    align-items: center;
+
+    padding: 30px;
+
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+
+    transition:
+        opacity .25s ease,
+        visibility .25s ease;
+
+    z-index: 1000;
+}
+.modal__overlay {
+    position: absolute;
+    inset: 0;
+
+    background: rgba(44, 62, 80, .45);
+
+    opacity: 0;
+
+    transition: opacity .25s ease;
+}
+
+.modal__window {
+    position: relative;
+    z-index: 2;
+
+    width: min(650px, 100%);
+    max-height: calc(100vh - 80px);
+
+    display: flex;
+    flex-direction: column;
+
+    background: var(--bg-primary);
+
+    border-radius: 12px;
+
+    box-shadow:
+        0 20px 60px rgba(0,0,0,.18);
+
+    transform: translateY(20px) scale(.97);
+
+    opacity: 0;
+
+    transition:
+        transform .25s ease,
+        opacity .25s ease;
+}
+
+.modal.is-open {
+    opacity: 1;
+    visibility: visible;
+    pointer-events: auto;
+}
+
+.modal.is-open .modal__overlay {
+    opacity: 1;
+}
+
+.modal.is-open .modal__window {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+}
+
+.modal__header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+
+    padding: 18px 22px;
+
+    border-bottom: 1px solid var(--border-color);
+}
+
+.modal__content {
+    padding: 20px;
+    overflow-y: auto;
+}
+
+.modal__footer {
+    display: flex;
+    justify-content: flex-end;
+    gap: 10px;
+
+    padding: 18px 22px;
+
+    border-top: 1px solid var(--border-color);
+}
+
+.modal__close {
+    width: 34px;
+    height: 34px;
+
+    border: none;
+    border-radius: 50%;
+
+    background: transparent;
+
+    cursor: pointer;
+
+    transition: .15s;
+}
+
+.modal__close:hover {
+    background: var(--hover-bg);
+}
+
+.modal--sm .modal__window{
+    width:420px;
+}
+
+.modal--md .modal__window{
+    width:640px;
+}
+
+.modal--lg .modal__window{
+    width:900px;
+}
+
+.modal--xl .modal__window{
+    width:min(1200px,95vw);
+}

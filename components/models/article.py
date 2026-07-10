@@ -261,7 +261,7 @@ class Article(Base):
                 cls.content == "<p><br></p>",
                 cls.content == "<p></p>",
             )
-        ).all()
+        ).order_by(cls.created_at.asc()).all()
         
         # Статьи без превью
         no_preview = session.query(cls).filter(
@@ -270,18 +270,22 @@ class Article(Base):
                 cls.preview_image == None,
                 cls.preview_image == ""
             )
-        ).all()
+        ).order_by(cls.created_at.asc()).all()
         
         # Статьи без категории
         no_category = session.query(cls).filter(
             cls.category_id == None
-        ).all()
+        ).order_by(cls.created_at.asc()).all()
+
+        draft = session.query(cls).filter(
+            cls.status == 'draft'
+        ).order_by(cls.created_at.asc()).all()
         
         return {
             'empty_content': empty_content,
             'no_preview': no_preview,
             'no_category': no_category,
-            'total_problems': len(empty_content) + len(no_preview) + len(no_category)
+            'draft': draft
         }
 
 class ArticleView(Base):
