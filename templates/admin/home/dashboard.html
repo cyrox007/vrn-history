@@ -84,27 +84,27 @@
 <!-- Вкладки -->
 <div class="analytics-tabs" role="tablist">
 	<button class="tab-btn active" onclick="openTab(event, 'top-articles')">
-		<span class="tab-icon">🔥</span>
+		<i class="fas fa-fire tab-icon"></i>
 		<span class="tab-label">Топ статей</span>
 	</button>
 
 	<button class="tab-btn" onclick="openTab(event, 'devices')">
-		<span class="tab-icon">📱</span>
+		<i class="fas fa-mobile-alt tab-icon"></i>
 		<span class="tab-label">Устройства</span>
 	</button>
 
 	<button class="tab-btn" onclick="openTab(event, 'daily')">
-		<span class="tab-icon">📈</span>
+		<i class="fas fa-chart-line tab-icon"></i>
 		<span class="tab-label">Динамика</span>
 	</button>
 
 	<button class="tab-btn" onclick="openTab(event, 'heatmap')">
-		<span class="tab-icon">🌡</span>
+		<i class="fas fa-clock tab-icon"></i>
 		<span class="tab-label">По часам</span>
 	</button>
 
 	<button class="tab-btn" onclick="openTab(event, 'engagement')">
-		<span class="tab-icon">🎯</span>
+		<i class="fas fa-bullseye tab-icon"></i>
 		<span class="tab-label">Вовлечённость</span>
 	</button>
 
@@ -167,7 +167,7 @@
 <!-- =========================================== -->
 <!-- ВКЛАДКА 1: ТОП СТАТЕЙ -->
 <!-- =========================================== -->
-<div id="top-articles" class="tab-content">
+<div id="top-articles" class="tab-content active-tab">
 	{% include 'admin/^elements/stats/top_articles.html' %}
 </div>
 

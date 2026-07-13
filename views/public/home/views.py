@@ -33,3 +33,10 @@ class MainPage(MethodView):
         }
         
         return render_template('public/home/index.html', **context)
+    
+class DirectoryPage(MethodView):
+    def get(self):
+        context = {
+            "articles": []
+        }
+        return render_template('/', **context)
