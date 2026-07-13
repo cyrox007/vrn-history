@@ -1,161 +1,192 @@
-.quality-dashboard {
-    margin: 25px 0;
+/* ==========================================
+   СОВРЕМЕННЫЕ ТАБЫ АНАЛИТИКИ
+   ========================================== */
+.analytics-tabs {
+    display: flex;
+    align-items: center;
+    position: relative;
+    gap: 4px; /* Небольшой отступ между кнопками */
+    margin: 32px 0 24px; /* Увеличенные вертикальные отступы */
+    padding-bottom: 0;
+    border-bottom: 2px solid var(--border-color, #e2e8f0); /* Тонкая серая полоса вместо жирной */
+    -webkit-overflow-scrolling: touch;
 }
 
+.tab-btn {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 18px; /* Комфортный размер */
+    background: transparent;
+    color: var(--text-muted, #64748b);
+    border: none;
+    border-radius: 10px 10px 0 0; /* Скругление сверху */
+    cursor: pointer;
+    font-size: 14px;
+    font-weight: 500;
+    white-space: nowrap;
+    transition: color 0.2s ease, background 0.2s ease;
+    position: relative;
+    z-index: 1;
+    font-family: inherit;
+}
+
+/* Убираем стандартный outline и заменяем на стиль */
+.tab-btn:focus-visible {
+    outline: 2px solid var(--color-primary, #EE4266);
+    outline-offset: -2px;
+}
+
+.tab-btn:hover {
+    color: var(--text-primary, #1e293b);
+    background: var(--hover-bg, #f1f5f9);
+}
+
+/* Активная вкладка */
+.tab-btn.active {
+    color: var(--color-primary, #EE4266);
+    font-weight: 600;
+    background: transparent;
+}
+
+.tab-icon {
+    font-size: 16px; /* Немного увеличиваем иконку */
+    line-height: 1;
+}
+
+.tab-label {
+    line-height: 1;
+}
+
+/* Подвижная полоска-индикатор */
+.tab-indicator {
+    position: absolute;
+    bottom: -2px;
+    left: 0;
+    height: 3px;
+    background: var(--color-primary, #EE4266);
+    border-radius: 3px 3px 0 0;
+    transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1), width 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    z-index: 2;
+}
+
+/* Контент вкладок */
+.tab-content {
+    display: none;
+    padding: 24px 0 8px; /* Добавили воздух сверху и снизу */
+    animation: fadeInTab 0.2s ease-in-out;
+}
+
+.active-tab {
+    display: block !important;
+}
+
+@keyframes fadeInTab {
+    from {
+        opacity: 0;
+        transform: translateY(4px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+/* ==========================================
+   КАРТОЧКИ СТАТИСТИКИ (ОБНОВЛЕННЫЕ)
+   ========================================== */
 .quality-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-    gap: 16px;
-	margin-top: 20px;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); /* Чуть шире */
+    gap: 20px; /* Увеличенный отступ */
+    margin-top: 28px; /* Увеличенный отступ от заголовка */
+    margin-bottom: 8px;
 }
 
 .quality-card {
     display: flex;
     flex-direction: column;
     justify-content: center;
-
-    text-decoration: none;
-
     background: #fff;
-    border: 1px solid #ddd;
-    border-radius: 10px;
-
-    padding: 20px;
-
-    transition: .2s;
+    border: 1px solid var(--border-color, #e2e8f0);
+    border-radius: 12px; /* Единое скругление */
+    padding: 24px 20px;
+    transition: all 0.2s ease;
+    text-decoration: none;
+    position: relative;
+    overflow: hidden;
 }
 
 .quality-card:hover {
-    transform: translateY(-2px);
-    box-shadow: 0 6px 18px rgba(0,0,0,.08);
+    transform: translateY(-3px);
+    box-shadow: 0 8px 25px rgba(0, 0, 0, 0.05);
+    border-color: #cbd5e1;
 }
 
-.quality-card .value {
-    font-size: 34px;
-    font-weight: bold;
-    color: #2c3e50;
-}
-
-.quality-card .label {
-    margin-top: 8px;
-    color: #777;
-}
-
+/* Убираем цветные полосы слева. Вместо них — акцентные иконки/цвета */
 .quality-card.danger {
-    border-left: 5px solid #dc3545;
+    border-top: 3px solid #ef4444; /* Тонкая полоса сверху как мягкий акцент */
 }
 
 .quality-card.warning {
-    border-left: 5px solid #ffc107;
+    border-top: 3px solid #f59e0b;
+}
+
+/* Для карточки черновиков — нейтральный акцент */
+.quality-card:not(.danger):not(.warning) {
+    border-top: 3px solid #3b82f6;
+}
+
+.quality-card .value {
+    font-size: 36px;
+    font-weight: 700;
+    color: var(--text-primary, #1e293b);
+    line-height: 1.2;
+    margin-bottom: 4px;
+}
+
+.quality-card .label {
+    font-size: 14px;
+    font-weight: 500;
+    color: var(--text-muted, #64748b);
+    margin-top: 4px;
+    margin-bottom: 12px;
 }
 
 .quality-card .text-muted {
-	cursor: pointer;
-	display: block;
-	width: fit-content;
-	margin-top: 5px;
-	position: relative;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    font-size: 13px;
+    color: var(--color-secondary, #3CBBB1);
+    font-weight: 500;
+    margin-top: auto;
+    transition: color 0.2s ease;
+    text-decoration: none;
+    width: fit-content;
 }
 
+.quality-card .text-muted:hover {
+    color: var(--hover-secondary, #2ea69a);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+}
+
+/* Убираем старый псевдоэлемент, если он еще есть */
 .quality-card .text-muted::before {
-	position: absolute;
-	bottom: 0;left: 0;
-	content: '';
-	height: 1px;
-	width: 0%;
-	background: #000;
-	transition: width .15s ease-in-out;
+    display: none;
 }
 
-.quality-card .text-muted:hover::before {
-	width: 100%;
-}
-
-.quality-modal {
-	position: absolute;
-	top: 0;bottom: 0;left: 0;right: 0;
-}
-
-.canvas {
-	display: flex;
-	align-items: center;
-	gap: 40px;
-	margin: 30px 0;
-	max-width: 900px;
-}
-
-/* SVG график */
-.chart {
-	width: 300px;
-	height: 300px;
-}
-
-.unit {
-	fill: none;
-	stroke-width: 10;
-	stroke-linecap: round;
-	transition: all 0.3s ease;
-}
-
-.unit:hover,
-.unit.hovered {
-	stroke-width: 11;
-	opacity: 0.9;
-	cursor: pointer;
-}
-
-/* Анимация появления */
-@keyframes render {
-	0% {
-		stroke-dasharray: 0 100;
-	}
-}
-
-.unit.animated {
-	animation-name: render;
-	animation-duration: 1.8s;
-	animation-timing-function: ease-out;
-	animation-fill-mode: forwards;
-}
-
-/* Легенда */
-.legend {
-	max-width: 280px;
-}
-
-.title {
-	font-size: 18px;
-	font-weight: 600;
-	color: #2c3e50;
-	margin-bottom: 15px;
-}
-
-.caption-list {
-	list-style: none;
-	padding: 0;
-	margin: 0;
-}
-
-.caption-item {
-	position: relative;
-	padding-left: 30px;
-	margin: 12px 0;
-	font-size: 15px;
-	color: #555;
-	cursor: pointer;
-	transition: opacity 0.2s;
-}
-
-.caption-item:hover {
-	opacity: 0.8;
-}
-
-.caption-item::before {
-	content: '';
-	position: absolute;
-	left: 0;
-	top: 3px;
-	width: 20px;
-	height: 20px;
-	border-radius: 6px;
+@media (max-width: 640px) {
+    .analytics-tabs {
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+    }
+    .analytics-tabs::-webkit-scrollbar {
+        height: 4px;
+    }
+    .analytics-tabs::-webkit-scrollbar-thumb {
+        background: var(--color-silver, #c4cbca);
+        border-radius: 4px;
+    }
 }

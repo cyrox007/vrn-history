@@ -9,25 +9,29 @@
 	<div class="quality-card danger">
 		<span class="value">{{ quality_stats.empty }}</span>
 		<span class="label">Пустые статьи</span>
-		<small class="text-muted" data-quality="empty" onclick="showModal('quality-empty_content')">Нажмите для просмотра</small>
+		<small class="text-muted" data-quality="empty" onclick="showModal('quality-empty_content')">Нажмите для
+			просмотра</small>
 	</div>
 
 	<div class="quality-card warning">
 		<span class="value">{{ quality_stats.no_preview }}</span>
 		<span class="label">Без изображения</span>
-		<small class="text-muted" data-quality="no-preview" onclick="showModal('quality-no_preview')">Нажмите для просмотра</small>
+		<small class="text-muted" data-quality="no-preview" onclick="showModal('quality-no_preview')">Нажмите для
+			просмотра</small>
 	</div>
 
 	<div class="quality-card warning">
 		<span class="value">{{ quality_stats.no_category }}</span>
 		<span class="label">Без категории</span>
-		<small class="text-muted" data-quality="no-category" onclick="showModal('quality-no_category')">Нажмите для просмотра</small>
+		<small class="text-muted" data-quality="no-category" onclick="showModal('quality-no_category')">Нажмите для
+			просмотра</small>
 	</div>
 
 	<div class="quality-card">
 		<span class="value">{{ quality_stats.draft }}</span>
 		<span class="label">Черновики</span>
-		<small class="text-muted" data-quality="draft" onclick="showModal('quality-draft')">Нажмите для просмотра</small>
+		<small class="text-muted" data-quality="draft" onclick="showModal('quality-draft')">Нажмите для
+			просмотра</small>
 	</div>
 
 </div>
@@ -57,7 +61,7 @@
 			<td>{{ article.id }}</td>
 
 			<td>{{ article.title }}</td>
-			
+
 			<td>{{ article.created_at.strftime('%d.%m.%Y %H:%M') }}</td>
 
 			<td class="actions">
@@ -78,96 +82,85 @@
 {% endfor %}
 
 <!-- Вкладки -->
-<div style="
-  display: flex;
-  border-bottom: 2px solid #ddd;
-  margin: 20px 0;
-  font-family: 'Segoe UI', sans-serif;
-  gap: 2px;
-">
-	<button class="tab-btn active" onclick="openTab(event, 'top-articles')" style="
-    padding: 10px 20px;
-    background: #4a90e2;
-    color: white;
-    border: none;
-    border-radius: 6px 6px 0 0;
-    cursor: pointer;
-    font-weight: 500;
-  ">🔥 Топ статей</button>
+<div class="analytics-tabs" role="tablist">
+	<button class="tab-btn active" onclick="openTab(event, 'top-articles')">
+		<span class="tab-icon">🔥</span>
+		<span class="tab-label">Топ статей</span>
+	</button>
 
-	<button class="tab-btn" onclick="openTab(event, 'devices')" style="
-    padding: 10px 20px;
-    background: #f0f0f0;
-    color: #555;
-    border: none;
-    border-radius: 6px 6px 0 0;
-    cursor: pointer;
-  ">📱 Устройства</button>
+	<button class="tab-btn" onclick="openTab(event, 'devices')">
+		<span class="tab-icon">📱</span>
+		<span class="tab-label">Устройства</span>
+	</button>
 
-	<button class="tab-btn" onclick="openTab(event, 'daily')" style="
-    padding: 10px 20px;
-    background: #f0f0f0;
-    color: #555;
-    border: none;
-    border-radius: 6px 6px 0 0;
-    cursor: pointer;
-  ">📈 Динамика</button>
+	<button class="tab-btn" onclick="openTab(event, 'daily')">
+		<span class="tab-icon">📈</span>
+		<span class="tab-label">Динамика</span>
+	</button>
 
-	<button class="tab-btn" onclick="openTab(event, 'heatmap')" style="
-    padding: 10px 20px;
-    background: #f0f0f0;
-    color: #555;
-    border: none;
-    border-radius: 6px 6px 0 0;
-    cursor: pointer;
-  ">🌡️ По часам</button>
+	<button class="tab-btn" onclick="openTab(event, 'heatmap')">
+		<span class="tab-icon">🌡</span>
+		<span class="tab-label">По часам</span>
+	</button>
 
-	<button class="tab-btn" onclick="openTab(event, 'engagement')" style="
-    padding: 10px 20px;
-    background: #f0f0f0;
-    color: #555;
-    border: none;
-    border-radius: 6px 6px 0 0;
-    cursor: pointer;
-  ">🎯 Вовлечённость</button>
+	<button class="tab-btn" onclick="openTab(event, 'engagement')">
+		<span class="tab-icon">🎯</span>
+		<span class="tab-label">Вовлечённость</span>
+	</button>
+
+	<!-- Анимированная полоска под активной вкладкой -->
+	<div class="tab-indicator"></div>
 </div>
-
-<!-- Стили для вкладок -->
-<style>
-	.tab-content {
-		display: none;
-		padding: 20px 0;
-	}
-
-	.active-tab {
-		display: block !important;
-	}
-
-	h2 {
-		color: #2c3e50;
-		margin-top: 20px;
-	}
-</style>
 
 <!-- JS: переключение вкладок -->
 <script>
 	function openTab(evt, tabName) {
-		// Скрыть все
+		// 1. Скрываем все вкладки
 		document.querySelectorAll('.tab-content').forEach(t => t.classList.remove('active-tab'));
-		// Убрать актив у кнопок
-		document.querySelectorAll('.tab-btn').forEach(b => {
-			b.style.background = '#f0f0f0';
-			b.style.color = '#555';
-		});
-		// Показать выбранную
-		document.getElementById(tabName).classList.add('active-tab');
-		evt.currentTarget.style.background = '#4a90e2';
-		evt.currentTarget.style.color = 'white';
+
+		// 2. Убираем класс 'active' у всех кнопок
+		document.querySelectorAll('.tab-btn').forEach(btn => btn.classList.remove('active'));
+
+		// 3. Показываем нужную вкладку
+		const targetTab = document.getElementById(tabName);
+		if (targetTab) {
+			targetTab.classList.add('active-tab');
+		}
+
+		// 4. Активируем нажатую кнопку
+		const currentButton = evt.currentTarget;
+		currentButton.classList.add('active');
+
+		// 5. Анимируем индикатор
+		moveIndicator(currentButton);
 	}
 
-	// Открыть первую по умолчанию
+	function moveIndicator(activeButton) {
+		const indicator = document.querySelector('.tab-indicator');
+		if (!indicator) return;
+
+		const buttonRect = activeButton.getBoundingClientRect();
+		const tabsContainer = activeButton.closest('.analytics-tabs');
+		const containerRect = tabsContainer.getBoundingClientRect();
+
+		indicator.style.width = `${buttonRect.width}px`;
+		indicator.style.transform = `translateX(${buttonRect.left - containerRect.left}px)`;
+	}
+
+	// Установка начального положения индикатора и активация первой вкладки
 	document.addEventListener("DOMContentLoaded", () => {
-		openTab({ currentTarget: document.querySelector('[onclick*="top-articles"]') }, 'top-articles');
+		const firstTabButton = document.querySelector('.tab-btn.active');
+		if (firstTabButton) {
+			moveIndicator(firstTabButton);
+		}
+
+		// Небольшая задержка для корректного рендера
+		setTimeout(() => {
+			window.addEventListener('resize', () => {
+				const activeButton = document.querySelector('.tab-btn.active');
+				if (activeButton) moveIndicator(activeButton);
+			});
+		}, 100);
 	});
 </script>
 
