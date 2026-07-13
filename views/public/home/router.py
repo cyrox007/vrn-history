@@ -9,5 +9,5 @@ def install(app: Flask):
 
     app.add_url_rule(
         '/directory',
-        view_func=views.DirectoryPage.as_view('public.home')
+        view_func=views.DirectoryPage.as_view('public.directory')
     )
