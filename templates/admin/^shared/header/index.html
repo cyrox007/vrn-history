@@ -1,12 +1,32 @@
 <header class="admin-header">
-	<div class="logo">
-		<h1>Церковная генеалогия Админ-панель</h1>
-		<a href="{{ url_for('public.home') }}" target="_blank" rel="noopener noreferrer">На сайт</a>
+	<div class="header-left">
+		<a class="logo" href="{{ url_for('admin.dashboard') }}">
+			<span class="logo-title">Церковная генеалогия</span>
+			<span class="logo-subtitle">Админ-панель</span>
+		</a>
+
+		<a class="site-link" href="{{ url_for('public.home') }}" target="_blank" rel="noopener noreferrer">
+			<i class="fa-solid fa-arrow-up-right-from-square"></i>
+			На сайт
+		</a>
 	</div>
+
 	{% if session and session['user_id'] %}
-		<div class="user-panel">
-			<span>Здраствуйте, {{ current_user.user_data['firstname'] }}</span>
-			<a href="{{ url_for('auth.logout') }}" class="logout-link">Выход</a>
+		<div class="header-user">
+
+			<button class="user-button">
+				<i class="fa-solid fa-user"></i>
+				{{ current_user.user_data['firstname'] }}
+				<i class="fa-solid fa-chevron-down"></i>
+			</button>
+
+			<div class="user-dropdown">
+				<a href="{{ url_for('auth.logout') }}">
+					<i class="fa-solid fa-right-from-bracket"></i>
+					Выход
+				</a>
+			</div>
+
 		</div>
 	{% endif %}
 </header>
