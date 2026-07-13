@@ -1,26 +1,26 @@
 {% if session and session['user_id'] %}
 <aside class="admin-sidebar">
-    <nav>
-        <ul>
-            <li>
-                <a href="{{ url_for('admin.dashboard') }}">Главная</a>
-            </li>
-            <li>
-                <a href="{{ url_for('admin.articles_list') }}" style="flex: 1">Статьи</a>
-                <a class="link-add" href="{{ url_for('admin.articles_create') }}">
-                    <i class="fa-solid fa-plus"></i>
-                </a>
-            </li>
-            <li>
-                <a href="{{ url_for('admin.users_list') }}">Пользователи</a>
-            </li>
-            <!-- <li>
+	<nav>
+		<ul>
+			<li>
+				<a href="{{ url_for('admin.dashboard') }}">Главная</a>
+			</li>
+			<li>
+				<a href="{{ url_for('admin.articles_list') }}" style="flex: 1">Статьи</a>
+				<a class="link-add" href="{{ url_for('admin.articles_create') }}">
+					<i class="fa-solid fa-plus"></i>
+				</a>
+			</li>
+			<li>
+				<a href="{{ url_for('admin.users_list') }}">Пользователи</a>
+			</li>
+			<!-- <li>
                 <a href="{{ url_for('admin.users_list') }}">Пользователи</a>
             </li> -->
-            <li>
-                <a href="{{ url_for('admin.reindex') }}">Переиндексация</a>
-            </li> 
-        </ul>
-    </nav>
+			<li>
+				<a href="{{ url_for('admin.reindex') }}">Переиндексация</a>
+			</li>
+		</ul>
+	</nav>
 </aside>
 {% endif %}
