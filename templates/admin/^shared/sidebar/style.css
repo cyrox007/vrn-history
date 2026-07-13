@@ -1,43 +1,121 @@
+/* ===== Sidebar ===== */
 .admin-sidebar {
-	width: 250px;
-	background: #2c3e50;
-	color: white;
-	min-height: 100%;
+	width: 260px;
+	background: #1e293b;
+	/* Более глубокий, графитовый цвет */
+	color: #cbd5e1;
+	/* Мягкий серый для текста */
+	height: 100vh;
 	position: sticky;
 	top: 0;
-	padding-top: 20px;
+	left: 0;
+	display: flex;
+	flex-direction: column;
+	z-index: 100;
+	overflow-y: auto;
+	padding-top: 24px;
+	border-right: 1px solid rgba(255, 255, 255, 0.05);
+	/* Тонкая, едва заметная граница */
+}
+
+.admin-sidebar nav {
+	display: flex;
+	flex-direction: column;
+	height: 100%;
 }
 
 .admin-sidebar ul {
 	list-style: none;
 	padding: 0;
-}
-
-.admin-sidebar li a {
-	display: block;
-	padding: 15px 20px;
-	color: white;
-	text-decoration: none;
+	margin: 0;
+	flex: 1;
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	/* Воздух между пунктами */
 }
 
 .admin-sidebar li {
 	display: flex;
-	justify-content: space-between;
 	align-items: center;
+	margin: 0 12px;
+	/* Отступ от краев */
+	border-radius: 10px;
+	/* Единое скругление */
+	transition: background-color 0.2s ease;
 }
 
-.admin-sidebar li:hover {
-	background: #34495e;
-}
-
-.admin-sidebar li .link-add {
-	text-decoration: none;
-	border-radius: 8px;
-	background: green;
-	width: 40px;
-	height: 40px;
+/* Общие стили для ссылок */
+.admin-sidebar li a {
 	display: flex;
-	justify-content: center;
 	align-items: center;
-	margin-right: 10px;
+	padding: 12px 16px;
+	color: #cbd5e1;
+	text-decoration: none;
+	font-size: 15px;
+	font-weight: 500;
+	border-radius: 10px;
+	transition: all 0.2s ease;
+	flex: 1;
+}
+
+.admin-sidebar li a:hover {
+	background: rgba(255, 255, 255, 0.05);
+	color: #fff;
+}
+
+/* ===== Активный пункт меню ===== */
+/* Класс .active нужно будет добавлять динамически через Jinja2 */
+.admin-sidebar li.active {
+	background: rgba(238, 66, 102, 0.1);
+	/* Легкий красный фон */
+	position: relative;
+	overflow: hidden;
+}
+
+.admin-sidebar li.active a {
+	color: #fff;
+	font-weight: 600;
+}
+
+/* Вертикальная красная полоса слева */
+.admin-sidebar li.active::before {
+	content: '';
+	position: absolute;
+	left: 0;
+	top: 8px;
+	bottom: 8px;
+	width: 4px;
+	background: var(--color-primary, #EE4266);
+	border-radius: 0 4px 4px 0;
+}
+
+/* ===== Кнопка "+" ===== */
+.admin-sidebar li .link-add {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 36px;
+	height: 36px;
+	border-radius: 10px;
+	/* Единое скругление */
+	background: transparent;
+	color: #94a3b8;
+	text-decoration: none;
+	transition: all 0.2s ease;
+	flex: none;
+	margin-left: 4px;
+	font-size: 16px;
+}
+
+.admin-sidebar li .link-add:hover {
+	background: rgba(238, 66, 102, 0.2);
+	color: var(--color-primary, #EE4266);
+}
+
+/* Нижняя часть сайдбара, если понадобится */
+.sidebar-footer {
+	padding: 16px;
+	border-top: 1px solid rgba(255, 255, 255, 0.05);
+	margin-top: auto;
 }
