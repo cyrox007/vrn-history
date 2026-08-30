@@ -22,6 +22,13 @@ class Sitemap(MethodView):
             'priority': '1.0'
         })
 
+        pages.append({
+            'url': url_for('public.alphabetical', _external=True),
+            'lastmod': datetime.now().strftime('%Y-%m-%d'),
+            'changefreq': 'weekly',
+            'priority': '1.0'
+        })
+
         # 2. Категории
         categories = db_session.query(
             Category,
