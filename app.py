@@ -10,6 +10,7 @@ def create_app() -> Flask:
     from views.public.article import router as public_article
     from views.public.SEO import router as public_SEO
     from views.public.search import router as public_search
+    from views.public.alphabetical_list import router as public_alphabetical_list_router
         
     from views.dashboard.home import router as dashboard_home
     from views.dashboard.users import router as dashboard_user
@@ -50,6 +51,7 @@ def create_app() -> Flask:
     public_article.install(app)
     public_SEO.install(app)
     public_search.install(app)
+    public_alphabetical_list_router.install(app)
 
     dashboard_home.install(app)
     dashboard_user.install(app)
