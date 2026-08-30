@@ -1,4 +1,5 @@
 venv/
+nvenv/
 .env
 
 *.pyc

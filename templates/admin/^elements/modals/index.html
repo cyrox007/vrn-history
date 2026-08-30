@@ -1,0 +1,50 @@
+{% macro modal(id, title, size="", footer="") %}
+<div class="modal {% if size %}modal--{{ size }}{% endif %}" id="{{ id }}">
+
+    <div class="modal__overlay" data-modal-close></div>
+
+    <div class="modal__window">
+
+        <header class="modal__header">
+            <h2>{{ title }}</h2>
+            <button class="modal__close" data-modal-close>
+                ×
+            </button>
+        </header>
+
+        <main class="modal__content">
+            {{ caller() }}
+        </main>
+
+        {% if footer %}
+        <footer class="modal__footer">
+            {{ footer }}
+        </footer>
+        {% endif %}
+
+    </div>
+
+</div>
+
+<script>
+    function openModal(id) {
+        document.getElementById(id)?.classList.add("is-open");
+    }
+
+    function closeModal(modal) {
+        modal.classList.remove("is-open");
+    }
+
+    document.addEventListener("click", (e) => {
+        const btn = e.target.closest("[data-modal-close]");
+
+        if (!btn) return;
+
+        const modal = btn.closest(".modal");
+
+        if (modal) {
+            closeModal(modal);
+        }
+    });
+</script>
+{% endmacro %}

@@ -1,26 +1,40 @@
 {% if session and session['user_id'] %}
 <aside class="admin-sidebar">
-    <nav>
-        <ul>
-            <li>
-                <a href="{{ url_for('admin.dashboard') }}">Главная</a>
-            </li>
-            <li>
-                <a href="{{ url_for('admin.articles_list') }}" style="flex: 1">Статьи</a>
-                <a class="link-add" href="{{ url_for('admin.articles_create') }}">
-                    <i class="fa-solid fa-plus"></i>
-                </a>
-            </li>
-            <li>
-                <a href="{{ url_for('admin.users_list') }}">Пользователи</a>
-            </li>
-            <!-- <li>
-                <a href="{{ url_for('admin.users_list') }}">Пользователи</a>
-            </li> -->
-            <li>
-                <a href="{{ url_for('admin.reindex') }}">Переиндексация</a>
-            </li> 
-        </ul>
-    </nav>
+	<nav>
+		<ul>
+			<li class="{{ 'active' if request.endpoint == 'admin.dashboard' }}">
+				<a href="{{ url_for('admin.dashboard') }}">
+					<i class="fa-solid fa-gauge-high" style="width: 20px; margin-right: 12px;"></i>
+					Главная
+				</a>
+			</li>
+
+			<li class="{{ 'active' if request.endpoint in ['admin.articles_list', 'admin.articles_create'] }}">
+				<a href="{{ url_for('admin.articles_list') }}">
+					<i class="fa-solid fa-newspaper" style="width: 20px; margin-right: 12px;"></i>
+					Статьи
+				</a>
+				<a class="link-add" href="{{ url_for('admin.articles_create') }}" title="Добавить статью">
+					<i class="fa-solid fa-plus"></i>
+				</a>
+			</li>
+
+			<li class="{{ 'active' if request.endpoint == 'admin.users_list' }}">
+				<a href="{{ url_for('admin.users_list') }}">
+					<i class="fa-solid fa-users" style="width: 20px; margin-right: 12px;"></i>
+					Пользователи
+				</a>
+			</li>
+
+			<li class="{{ 'active' if request.endpoint == 'admin.reindex' }}">
+				<a href="{{ url_for('admin.reindex') }}">
+					<i class="fa-solid fa-arrows-rotate" style="width: 20px; margin-right: 12px;"></i>
+					Переиндексация
+				</a>
+			</li>
+		</ul>
+		<!-- Можно добавить футер сайдбара -->
+		<!-- <div class="sidebar-footer"> ... </div> -->
+	</nav>
 </aside>
 {% endif %}
