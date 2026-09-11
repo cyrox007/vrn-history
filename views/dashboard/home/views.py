@@ -1,141 +1,180 @@
-from flask import flash, redirect, render_template, request, url_for, session
-from flask.views import MethodView
-from numpy import cos, radians, sin
-from sqlalchemy import func
+import hashlib
+import logging
+from urllib.parse import urlparse
 
-from components.forms.login import CHURCH_RANK_MONK, CHURCH_RANK_NON_MONK, LoginForm, RegistrationForm
+from flask import flash, redirect, render_template, request, session, url_for
+from flask.views import MethodView
+
+from components.decorators.auth import login_required
+from components.decorators.db import get_session
+from components.forms.login import (
+    CHURCH_RANK_MONK,
+    CHURCH_RANK_NON_MONK,
+    LoginForm,
+    RegistrationForm,
+)
 from components.models.article import Article, ArticleView
 from components.models.user import User
-from components.decorators.db import get_session
-from components.decorators.auth import login_required
+from setting import cache, config
+
+logger = logging.getLogger(__name__)
+
+
+def _safe_next_url(target: str | None) -> str:
+    if not target:
+        return url_for("admin.dashboard")
+    parsed = urlparse(target)
+    if parsed.scheme or parsed.netloc or not target.startswith("/"):
+        return url_for("admin.dashboard")
+    return target
+
+
+def _login_attempt_key(login: str) -> str:
+    identity = f"{request.remote_addr or 'unknown'}:{login.casefold()}"
+    digest = hashlib.sha256(identity.encode("utf-8")).hexdigest()
+    return f"admin-login-attempts:{digest}"
+
+
+def _get_login_attempts(key: str) -> int:
+    try:
+        return int(cache.get(key) or 0)
+    except Exception:
+        logger.warning("Не удалось прочитать счётчик попыток входа", exc_info=True)
+        return 0
+
+
+def _register_failed_login(key: str) -> None:
+    try:
+        cache.set(
+            key,
+            _get_login_attempts(key) + 1,
+            timeout=config.LOGIN_BLOCK_SECONDS,
+        )
+    except Exception:
+        logger.warning("Не удалось обновить счётчик попыток входа", exc_info=True)
+
 
 class DashboardPage(MethodView):
     @login_required
     @get_session
     def get(self, current_user, db_session=None):
-        # Все данные получаем через методы модели
-        top_articles = ArticleView.top_articles(db_session)
-        device_stats = ArticleView.device_stats(db_session)
-        daily_views = ArticleView.daily_views(db_session, days=7)
-        heatmap_data = ArticleView.hourly_activity(db_session, days=7)
-        engagement_stats = ArticleView.engagement_stats(db_session, limit=10)
-        quality_stats = Article.content_quality_stats(db_session)
-        problematic_articles = Article.get_problematic_articles(db_session)
-
         return render_template(
-            'admin/home/dashboard.html',
+            "admin/home/dashboard.html",
             current_user=current_user,
-            top_articles=top_articles,
-            device_stats=device_stats,
-            daily_views=daily_views,
-            heatmap_data=heatmap_data,
-            engagement_stats=engagement_stats,
-            quality_stats=quality_stats,
-            problematic_articles=problematic_articles
+            top_articles=ArticleView.top_articles(db_session),
+            device_stats=ArticleView.device_stats(db_session),
+            daily_views=ArticleView.daily_views(db_session, days=7),
+            heatmap_data=ArticleView.hourly_activity(db_session, days=7),
+            engagement_stats=ArticleView.engagement_stats(db_session, limit=10),
+            quality_stats=Article.content_quality_stats(db_session),
+            problematic_articles=Article.get_problematic_articles(db_session),
         )
 
 
 class LoginPage(MethodView):
     def get(self):
-        form = LoginForm()
-        return render_template('admin/auth/login.html', form=form)
-    
+        return render_template("admin/auth/login.html", form=LoginForm())
+
     @get_session
     def post(self, db_session):
         form = LoginForm()
+        if not form.validate_on_submit():
+            return render_template("admin/auth/login.html", form=form), 400
+
+        login_input = form.username_or_email.data.strip()
+        attempt_key = _login_attempt_key(login_input)
+        if _get_login_attempts(attempt_key) >= config.LOGIN_MAX_ATTEMPTS:
+            flash("Слишком много попыток входа. Повторите позднее.", "error")
+            return render_template("admin/auth/login.html", form=form), 429
 
         try:
-            if form.validate_on_submit():
-                login_input = form.username_or_email.data
-                password = form.password.data
+            user = User.get_by_username_or_email(db_session, login_input)
+            if user and user.check_password(form.password.data):
+                try:
+                    cache.delete(attempt_key)
+                except Exception:
+                    logger.warning("Не удалось сбросить счётчик входа", exc_info=True)
 
-                user = db_session.query(User).filter(
-                    (User.username == login_input) | (User.email == login_input)
-                ).first()
-                
-                if user and user.check_password(password):
-                    session['user_id'] = user.id
-                    next_page = request.args.get('next') or url_for('admin.dashboard')
-                    return redirect(next_page)
+                next_page = _safe_next_url(request.args.get("next"))
+                session.clear()
+                session["user_id"] = user.id
+                session.permanent = True
+                return redirect(next_page)
 
-                flash('Неверные имя пользователя или пароль')
-
-            return render_template('admin/auth/login.html', form=form)
-
-        except Exception as e:
+            _register_failed_login(attempt_key)
+            flash("Неверные имя пользователя или пароль", "error")
+            return render_template("admin/auth/login.html", form=form), 401
+        except Exception:
             db_session.rollback()
-            flash(f'Произошла внутренняя ошибка {e}')
-            return render_template('admin/auth/login.html', form=form), 500
-    
-class RegisterPage(MethodView):
-    registration_enabled = True
+            logger.exception("Ошибка при входе в административную панель")
+            flash("Не удалось выполнить вход. Повторите позднее.", "error")
+            return render_template("admin/auth/login.html", form=form), 500
 
+
+class RegisterPage(MethodView):
     def get(self):
-        if not self.registration_enabled:
-            flash("Регистрация временно отключена")
-            return redirect(url_for('auth.login'))
+        if not config.REGISTRATION_ENABLED:
+            flash("Самостоятельная регистрация отключена", "warning")
+            return redirect(url_for("auth.login"))
 
         form = RegistrationForm()
-
-        # Установка начальных значений
-        is_monk = request.args.get('monk') or False
-        form.is_monk.data = bool(is_monk)
-
-        # Устанавливаем значения для church_rank
-        if is_monk:
-            form.church_rank.choices = CHURCH_RANK_MONK
-        else:
-            form.church_rank.choices = CHURCH_RANK_NON_MONK
-
+        is_monk = request.args.get("monk", "").lower() in ("1", "true", "on")
+        form.is_monk.data = is_monk
+        form.church_rank.choices = (
+            CHURCH_RANK_MONK if is_monk else CHURCH_RANK_NON_MONK
+        )
         return render_template(
-            'admin/auth/register.html', 
+            "admin/auth/register.html",
             form=form,
             CHURCH_RANK_MONK=CHURCH_RANK_MONK,
-            CHURCH_RANK_NON_MONK=CHURCH_RANK_NON_MONK
+            CHURCH_RANK_NON_MONK=CHURCH_RANK_NON_MONK,
         )
-    
+
     @get_session
     def post(self, db_session):
+        if not config.REGISTRATION_ENABLED:
+            return redirect(url_for("auth.login"))
+
         form = RegistrationForm()
-
-        is_monk = bool(form.is_monk.data)  # ← важно преобразовать к bool
-        form.church_rank.choices = CHURCH_RANK_MONK if is_monk else CHURCH_RANK_NON_MONK
-
+        form.church_rank.choices = (
+            CHURCH_RANK_MONK if form.is_monk.data else CHURCH_RANK_NON_MONK
+        )
         if form.validate_on_submit():
-            username = form.username.data
-            email = form.email.data
-            password = form.password.data
-            firstname = form.firstname.data
-            middlename = form.middlename.data
-            surname = form.surname.data
-            church_rank = form.church_rank.data
-            is_monk = form.is_monk.data
-            avatar = form.avatar.data
-            
             try:
-                # Создаём пользователя
-                user = User.create_user(db_session, username, email, password)
-
-                # Обновляем профиль
-                user.update_profile(db_session, firstname, middlename, surname, church_rank, is_monk, avatar)
-
-                flash("Вы успешно зарегистрировались!")
-                return redirect(url_for('auth.login'))
-
-            except ValueError as ve:
-                flash(str(ve))
-            except Exception as e:
+                user = User.create_user(
+                    db_session,
+                    form.username.data.strip(),
+                    form.email.data.strip(),
+                    form.password.data,
+                )
+                user.update_profile(
+                    db_session,
+                    form.firstname.data.strip(),
+                    form.middlename.data.strip() if form.middlename.data else None,
+                    form.surname.data.strip(),
+                    form.church_rank.data,
+                    bool(form.is_monk.data),
+                    form.avatar.data,
+                )
+                flash("Пользователь создан. Теперь можно войти.", "success")
+                return redirect(url_for("auth.login"))
+            except ValueError as exc:
                 db_session.rollback()
-                flash(f"Произошла ошибка при регистрации")
+                flash(str(exc), "error")
+            except Exception:
+                db_session.rollback()
+                logger.exception("Ошибка регистрации пользователя")
+                flash("Не удалось создать пользователя", "error")
 
         return render_template(
-            'auth/register.html',
+            "admin/auth/register.html",
             form=form,
             CHURCH_RANK_MONK=CHURCH_RANK_MONK,
-            CHURCH_RANK_NON_MONK=CHURCH_RANK_NON_MONK
-        )
-    
+            CHURCH_RANK_NON_MONK=CHURCH_RANK_NON_MONK,
+        ), 400
+
+
 class LogoutPage(MethodView):
     def get(self):
         session.clear()
-        return redirect(url_for('auth.login'))
+        return redirect(url_for("auth.login"))
