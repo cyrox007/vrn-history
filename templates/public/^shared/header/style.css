@@ -24,7 +24,8 @@
 }
 
 .header .sitename a,
-.header .top-nav a {
+.header .top-nav a,
+.header .top-nav button {
   color: inherit;
   text-decoration: none;
 }
@@ -37,16 +38,21 @@
   gap: clamp(16px, 2.2vw, 28px);
 }
 
-.header .top-nav a {
+.header .top-nav a,
+.header .top-nav button {
   position: relative;
   display: block;
   padding: 8px 0;
   color: rgba(255, 255, 255, 0.9);
+  background: transparent;
+  border: 0;
   font-size: 0.95rem;
+  cursor: pointer;
   transition: color var(--transition);
 }
 
-.header .top-nav a::after {
+.header .top-nav a::after,
+.header .top-nav button::after {
   content: "";
   position: absolute;
   left: 0;
@@ -58,12 +64,15 @@
   transition: right var(--transition);
 }
 
-.header .top-nav a:hover {
+.header .top-nav a:hover,
+.header .top-nav button:hover {
   color: #fff;
 }
 
 .header .top-nav a:hover::after,
-.header .top-nav a:focus-visible::after {
+.header .top-nav a:focus-visible::after,
+.header .top-nav button:hover::after,
+.header .top-nav button:focus-visible::after {
   right: 0;
 }
 
