@@ -3,7 +3,7 @@
 {% import 'public/^macros/quote/index.html' as quote_macro %}
 {% import 'public/^macros/author/index.html' as author_macro %}
 {% set title = article.title ~ (' — ' ~ article.category.name if article.category else '') %}
-{% set description = (article.title ~ '. ' ~ (article.content|striptags))|truncate(160) %}
+{% set description = (article.title ~ ('. ' ~ article.category.name if article.category else '') ~ '. ' ~ (article.content|striptags))|truncate(160) %}
 {% set canonical_url = url_for('public.article_detail_with_category', category_slug=article.category.slug, article_slug=article.slug, _external=True) if article.category else url_for('public.article_detail', article_slug=article.slug, _external=True) %}
 {% set image_url = url_for('static', filename='uploads/previews/' ~ article.preview_image, _external=True) if article.preview_image else 'https://genealogiya-i-cerkov.ru/static/images/cover.jpg' %}
 
