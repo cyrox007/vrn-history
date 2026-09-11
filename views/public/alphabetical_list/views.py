@@ -8,6 +8,7 @@ from components.decorators.db import get_session
 from sqlalchemy.orm import joinedload
 
 from components.models.article import Article
+from utils.category_cache import get_category_tree_with_session
 
 IGNORED_WORDS: Set[str] = {
     # Титулы священнослужителей
@@ -80,6 +81,7 @@ class AlphabeticalListPage(MethodView):
 
         context = {
             'articles': articles_with_letters,
+            'nav_categories': get_category_tree_with_session(db_session),
         }
 
         return render_template(
