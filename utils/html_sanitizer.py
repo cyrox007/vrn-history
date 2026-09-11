@@ -1,4 +1,5 @@
 import bleach
+from bs4 import BeautifulSoup
 from bleach.css_sanitizer import CSSSanitizer
 from markupsafe import Markup
 
@@ -34,7 +35,11 @@ CLEANER = bleach.Cleaner(
 
 
 def sanitize_rich_html(value: str | None) -> str:
-    return CLEANER.clean(value or "")
+    cleaned = CLEANER.clean(value or "")
+    soup = BeautifulSoup(cleaned, "html.parser")
+    for link in soup.find_all("a", target="_blank"):
+        link["rel"] = "noopener noreferrer"
+    return str(soup)
 
 
 def safe_rich_html(value: str | None) -> Markup:
