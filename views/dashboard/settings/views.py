@@ -9,7 +9,7 @@ from components.decorators.auth import login_required
 from components.decorators.db import get_session
 from components.models.article import Article
 
-from utils.search import add_article_to_index, bulk_index_articles
+from utils.search import INDEX_DIR, bulk_index_articles
 
 from database import engine, SessionFactory
 
@@ -59,12 +59,13 @@ class ReindexView(MethodView):
             reindex_progress['log'].append(f'Найдено статей: {len(articles)}')
 
             # Удаляем старый индекс
-            if os.path.exists('search/index'):
-                shutil.rmtree('search/index')
+            if os.path.exists(INDEX_DIR):
+                shutil.rmtree(INDEX_DIR)
                 reindex_progress['log'].append('Старый индекс удалён')
 
             # Bulk-индексация (рекомендуется)
             bulk_index_articles(articles)
+            reindex_progress['current'] = len(articles)
 
             reindex_progress['status'] = 'done'
             reindex_progress['log'].append('Переиндексация завершена!')

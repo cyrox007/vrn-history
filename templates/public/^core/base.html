@@ -19,38 +19,34 @@
 		<meta property="og:title" content="Статьи о церковной генеалогии"/>
 		<meta property="og:description" content='Именной указатель храмов и персоналий, упоминаемых в "Воронежских епархиальных ведомостях"'/>
 		<meta property="og:type" content="website"/>
-		<meta property="og:url" content="{{ request.url }}"/>
+		<meta property="og:url" content="{{ request.base_url }}"/>
 		<meta property="og:site_name" content="genealogiya-i-cerkov.ru"/>
 		<meta name="twitter:card" content="summary_large_image"/>
 
 		<!-- Open Graph Image -->
-		<meta property="og:image" content="https://genealogiya-i-cerkov.ru/static/images/cover.jpg "/>
-		<meta name="twitter:image" content="https://genealogiya-i-cerkov.ru/static/images/cover.jpg "/>
+		<meta property="og:image" content="https://genealogiya-i-cerkov.ru/static/images/cover.jpg"/>
+		<meta name="twitter:image" content="https://genealogiya-i-cerkov.ru/static/images/cover.jpg"/>
 		<meta name="yandex-verification" content="fe4a1c617f862f76" />
 		<meta name="google-site-verification" content="3hVkpKgkd4f1-dEHjlcoKncIfVRLy1xtzZzkUXgg9f0" />
 
-		<link rel="canonical" href="{{ url_for('public.home', _external=True) }}" />
+		<link rel="canonical" href="{{ request.base_url }}" />
     {% endblock %}
 
 	{% block microschema %}
     <script type="application/ld+json">
 	{
-		"@context": "https://schema.org ",
+		"@context": "https://schema.org",
 		"@type": "WebSite",
 		"name": "Церковная генеалогия",
 		"alternateName": "genealogiya-i-cerkov.ru",
-		"url": "https://genealogiya-i-cerkov.ru ",
+		"url": "https://genealogiya-i-cerkov.ru",
 		"description": "Именной указатель храмов и персоналий из «Воронежских епархиальных ведомостей»",
 		"publisher": {
 			"name": "Церковная генеалогия",
 			"logo": {
-			"url": "https://genealogiya-i-cerkov.ru/static/images/logo.png "
+			"url": "https://genealogiya-i-cerkov.ru/static/images/logo.png"
 			}
-		},
-		"sameAs": [
-			"https://facebook.com/example ",
-			"https://vk.com/example "
-		]
+		}
 	}
 	</script>
 	{% endblock %}
