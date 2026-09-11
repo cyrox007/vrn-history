@@ -115,7 +115,12 @@
 
 }
 
-.user-dropdown a {
+.user-dropdown form {
+	margin: 0;
+}
+
+.user-dropdown a,
+.user-dropdown button {
 
 	display: flex;
 
@@ -130,7 +135,16 @@
 	text-decoration: none;
 }
 
-.user-dropdown a:hover {
+.user-dropdown button {
+	width: 100%;
+	border: 0;
+	background: transparent;
+	font: inherit;
+	cursor: pointer;
+}
+
+.user-dropdown a:hover,
+.user-dropdown button:hover {
 
 	background: var(--hover-bg);
 
