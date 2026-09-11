@@ -2,8 +2,9 @@
 
 {% set title = "Алфавитный указатель" %}
 {% set description = "Алфавитный указатель сайта генеалогия и церковь" %}
+{% block meta_description %}{{ description }}{% endblock %}
+
 {% block meta %}
-<meta name="description" content="{{ description }}">
 <meta property="og:title" content="{{ title }}">
 <meta property="og:description" content="{{ description }}">
 <meta property="og:type" content="website">
