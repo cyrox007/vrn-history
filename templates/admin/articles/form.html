@@ -10,6 +10,7 @@
 <link href="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/css/select2.min.css" rel="stylesheet">
 
 <form method="post" class="article-editor" enctype="multipart/form-data">
+	<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
 	<div class="article-content">
 		<div class="title-and-save">
 			{{ text_input(
@@ -213,7 +214,7 @@
         async function checkSlug(slug) {
             if (!slug) return;
             try {
-                const response = await fetch(`/dashboard/article/check-slug?slug=${encodeURIComponent(slug)}`);
+                const response = await fetch(`{{ url_for('admin.articles_check-slug') }}?slug=${encodeURIComponent(slug)}`);
                 const data = await response.json()
                 if (!data.unique) {
                     // Сервер предлагает уникальный слаг
