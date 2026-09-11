@@ -16,6 +16,7 @@ from components.decorators.auth import login_required
 from components.models.article import Article
 
 from utils.image_processor import save_preview_image
+from utils.html_sanitizer import sanitize_rich_html
 from utils.search import add_article_to_index, delete_article_from_index
 
 from setting import config
@@ -191,7 +192,7 @@ class ArticleCreateDashboardView(MethodView):
     def post(self, current_user, db_session):
         # === 1. Извлекаем данные из формы ===
         title = request.form.get('title', '').strip()
-        content = request.form.get('content', '').strip()
+        content = sanitize_rich_html(request.form.get('content', '').strip())
         slug = request.form.get('slug', '').strip()
         category_id = request.form.get('category_id')
         tags_str = request.form.get('tags', '')
@@ -289,7 +290,7 @@ class ArticleEditDashboardView(MethodView):
 
         # === 1. Извлекаем данные ===
         title = request.form.get('title', '').strip()
-        content = request.form.get('content', '').strip()
+        content = sanitize_rich_html(request.form.get('content', '').strip())
         slug = request.form.get('slug', '').strip()
         category_id = request.form.get('category_id')
         tags_str = request.form.get('tags', '')
