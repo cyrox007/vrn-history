@@ -103,16 +103,15 @@ class User(Base):
                 "is_monk": is_monk,
             }
         )
-        data.setdefault("role", "admin" if self.id else "editor")
+        data.setdefault("role", self.role)
 
         old_avatar = data.get("avatar")
         if avatar and avatar.filename:
             filename = save_avatar_image(avatar)
             data["avatar"] = config.AVATAR_DIR + filename
 
-            default_avatar = config.AVATAR_DIR + "user_default.jpg"
-            if old_avatar and old_avatar != default_avatar:
-                old_name = os.path.basename(old_avatar)
+            old_name = os.path.basename(old_avatar or "")
+            if old_avatar and old_name != "user_default.jpg":
                 old_path = os.path.join(config.FULL_AVATARS_PATH, old_name)
                 try:
                     if os.path.isfile(old_path):
