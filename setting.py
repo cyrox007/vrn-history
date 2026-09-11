@@ -83,6 +83,7 @@ class Config:
             "",
             "fallback-secret-key-for-development",
             "development-only-secret-key-change-me",
+            "replace-with-a-random-secret-of-at-least-32-characters",
         }
         if not cls.DEBUG and (
             cls.SECRET_KEY in unsafe_keys or len(cls.SECRET_KEY or "") < 32
