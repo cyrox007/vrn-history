@@ -105,15 +105,18 @@ class DashboardUserEdit(MethodView):
             })
 
             if form.avatar.data and form.avatar.data.filename:
-                filename = save_avatar_image(form.avatar.data)
+                try:
+                    filename = save_avatar_image(form.avatar.data)
+                except ValueError as exc:
+                    flash(str(exc), "error")
+                    return redirect(url_for("admin.user_edit", user_id=user_id))
+
                 old_avatar = user_data.get("avatar")
                 user_data["avatar"] = config.AVATAR_DIR + filename
 
-                default_avatar = config.AVATAR_DIR + "user_default.jpg"
-                if old_avatar and old_avatar != default_avatar:
-                    old_path = os.path.join(
-                        config.FULL_AVATARS_PATH, os.path.basename(old_avatar)
-                    )
+                old_name = os.path.basename(old_avatar or "")
+                if old_avatar and old_name != "user_default.jpg":
+                    old_path = os.path.join(config.FULL_AVATARS_PATH, old_name)
                     if os.path.isfile(old_path):
                         try:
                             os.remove(old_path)
