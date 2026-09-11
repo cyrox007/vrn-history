@@ -11,7 +11,8 @@ def install(app: Flask):
 
     app.add_url_rule(
         f'{config.ADMIN_ROUTE_PREFIX}/logout',
-        view_func=views.LogoutPage.as_view('auth.logout')
+        view_func=views.LogoutPage.as_view('auth.logout'),
+        methods=['POST']
     )
 
     app.add_url_rule(
