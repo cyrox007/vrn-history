@@ -1,281 +1,197 @@
 main {
-	min-height: calc(100vh - 58px - 58px - 63px);
+  min-height: calc(100vh - 190px);
 }
+
 .hero {
-	text-align: center;
-	padding: 40px 20px;
+  padding: clamp(42px, 7vw, 76px) 0 clamp(32px, 5vw, 54px);
+  text-align: center;
 }
 
 .hero h1 {
-	margin: 0;
-	margin-bottom: 1.5rem;
-	font-size: 1.8rem;
-	font-weight: 700;
-	line-height: 1.4;
-	
-	color: #4B382A;
+  max-width: 920px;
+  margin: 0 auto 28px;
+  color: #49372c;
+  font-size: clamp(1.75rem, 3.5vw, 2.65rem);
+  line-height: 1.32;
+  text-wrap: balance;
 }
 
 .hero h2 {
-	font-size: 1.4rem;
-	font-weight: 600;
-	line-height: 1.4;
-
-	color: #6B4F3D;
-
-	display: flex;
-	justify-content: center;
-	align-items: center;
-	gap: 0.75rem;
+  margin: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  color: var(--text-muted);
+  font-family: inherit;
+  font-size: clamp(1rem, 2vw, 1.15rem);
+  font-weight: 600;
 }
 
 .hero h2 span {
-	display: inline-flex;
-	align-items: center;
-	justify-content: center;
-
-	min-width: 96px;
-	height: 56px;
-	padding: 0 12px;
-
-	background: linear-gradient(145deg, #fff, #f8f5f2);
-
-	color: #d97706;
-	font-size: 1.6rem;
-	font-weight: 800;
-
-	border-radius: 14px;
-	border: 1px solid rgba(217, 119, 6, 0.3);
-
-	box-shadow:
-		0 4px 12px rgba(217, 119, 6, 0.15),
-		inset 0 1px 0 rgba(255, 255, 255, 0.8);
-
-	position: relative;
-	overflow: hidden;
-
-	animation: float 3s ease-in-out infinite;
+  min-width: 72px;
+  min-height: 46px;
+  padding: 7px 14px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--accent-strong);
+  background: var(--surface);
+  border: 1px solid #dcc3aa;
+  border-radius: 999px;
+  box-shadow: var(--shadow-sm);
+  font-family: "Playfair Display", Georgia, serif;
+  font-size: 1.35rem;
+  font-weight: 700;
+  transition: transform var(--transition), box-shadow var(--transition);
 }
 
-.hero h2 span::after {
-	content: "";
-	position: absolute;
-	top: 0;
-	left: -75%;
-	width: 50%;
-	height: 100%;
-
-	background: linear-gradient(
-		120deg,
-		transparent,
-		rgba(255, 255, 255, 0.6),
-		transparent
-	);
-
-	transform: skewX(-20deg);
-	animation: shine 3s infinite;
-}
-
-@keyframes pulse {
-	0%, 100% {
-		box-shadow: 0 4px 12px rgba(217, 119, 6, .2);
-	}
-	50% {
-		box-shadow: 0 6px 18px rgba(217, 119, 6, .4);
-	}
-}
-
-@keyframes shine {
-	100% {
-		left: 125%;
-	}
-}
-
-@keyframes float {
-	0%, 100% {
-		transform: translateY(0);
-	}
-	50% {
-		transform: translateY(-3px);
-	}
-}
-#article-count {
-  	transition: transform 0.2s ease;
-}
 #article-count.done {
-  	animation: pop 0.25s ease;
+  animation: count-pop 280ms ease;
 }
 
-@keyframes pop {
-	0%   { transform: scale(1); }
-	50%  { transform: scale(1.15); }
-	100% { transform: scale(1); }
+@keyframes count-pop {
+  50% {
+    transform: scale(1.08);
+  }
+}
+
+.section {
+  margin-bottom: 36px;
 }
 
 .section-title {
-	font-size: 22px;
-	margin-bottom: 15px;
-	border-bottom: 2px solid var(--accent);
-	padding-bottom: 5px;
-	width: -moz-fit-content;
-	width: fit-content;
+  position: relative;
+  width: fit-content;
+  margin: 0 0 22px;
+  padding-bottom: 8px;
+  color: var(--text-color);
+  font-size: 1.4rem;
+}
+
+.section-title::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 52px;
+  height: 3px;
+  border-radius: 3px;
+  background: var(--accent);
 }
 
 .articles-grid {
-	display: grid;
-	grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
-	gap: 20px;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 22px;
 }
 
-.categories {
-	display: flex;
-	flex-wrap: wrap;
-	gap: 10px;
-	margin-bottom: 30px;
-}
-
-.category-tag {
-	background: #f0f0f0;
-	padding: 8px 12px;
-	border-radius: 20px;
-	font-size: 14px;
-	transition: background 0.3s;
-}
-.category-tag a {
-	text-decoration: none;
-	color: inherit;
-}
-
-.category-tag:hover {
-  	background: var(--accent);
-}
-
-.saint-of-the-day {
-	background: #fff8dc;
-	padding: 20px;
-	border-left: 4px solid var(--accent);
-	margin-bottom: 30px;
-	border-radius: 4px;
-}
-
-.subscribe-form {
-	display: flex;
-	flex-direction: column;
-	gap: 10px;
-	margin-bottom: 50px;
-}
-
-.subscribe-form input {
-	flex: 1;
-	padding: 12px;
-	font-size: 16px;
-	border: 1px solid #ccc;
-	border-radius: 4px;
-}
-
-.subscribe-form button {
-	padding: 12px;
-	background-color: var(--text-color);
-	color: white;
-	border: none;
-	cursor: pointer;
-	border-radius: 4px;
-	font-weight: bold;
-}
-
-@media (max-width: 600px) {
-	.hero h2 {
-		font-size: 20px;
-	}
-}
-
-/* Общий стиль для всех типов поминовений */
 .commemoration-block {
-	margin-top: 20px;
-	padding: 20px;
-	margin-bottom: 30px;
-	border-radius: 6px;
-	font-size: 16px;
-	line-height: 1.5;
-	background: var(--commemoration-bg, #fff8e1);
+  margin: 28px 0;
+  padding: 20px 22px;
+  background: var(--surface);
+  border: 1px solid var(--border-color);
+  border-left: 4px solid var(--commemoration-accent, var(--accent));
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-sm);
 }
 
 .commemoration-block h3 {
-	margin-top: 0;
-	margin-bottom: 12px;
-	font-size: 20px;
-	color: var(--text-color);
+  margin: 0 0 12px;
+  font-size: 1.18rem;
 }
 
 .commemoration-block ul {
-	list-style: none;
-	padding-left: 0;
-	margin: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
 .commemoration-block li {
-	margin-bottom: 10px;
-	padding-left: 28px;
-	position: relative;
+  position: relative;
+  margin: 8px 0;
+  padding-left: 28px;
 }
 
 .commemoration-block a {
-	color: var(--text-color);
-	text-decoration: none;
-	font-weight: 500;
+  color: var(--text-color);
+  font-weight: 600;
+  text-decoration: none;
+  transition: color var(--transition);
 }
 
 .commemoration-block a:hover {
-  	text-decoration: underline;
+  color: var(--accent-strong);
 }
 
-/* Цветовые акценты (по желанию) */
-.commemoration--clergy { border-left: 4px solid #8B4513; }     /* коричневый — поминовение */
-.commemoration--temple { border-left: 4px solid #4682B4; }     /* синий — храм */
-.commemoration--saint  { border-left: 4px solid #DAA520; }     /* золотой — святые */
+.commemoration--clergy { --commemoration-accent: #8b5a3c; }
+.commemoration--temple { --commemoration-accent: #557a91; }
+.commemoration--saint { --commemoration-accent: #b38a28; }
 
-.commemoration--clergy li::before {
-	content: "🕯️"; /* Свеча — символ молитвы за усопших */
-	position: absolute;
-	left: 0;
-	top: 0;
-	font-size: 16px;
-	line-height: 1.4;
-}
-
+.commemoration--clergy li::before,
 .commemoration--temple li::before {
-	content: "⛪"; /* Храм — сразу понятно */
-	position: absolute;
-	left: 0;
-	top: 0;
-	font-size: 16px;
-	line-height: 1.4;
+  position: absolute;
+  left: 0;
+  top: 0;
 }
 
-/* === Fallback === */
+.commemoration--clergy li::before { content: "🕯️"; }
+.commemoration--temple li::before { content: "⛪"; }
+
 .commemoration--empty {
-	text-align: center;
-	background: #fafafa;
-	border: 1px dashed #ddd;
+  color: var(--text-muted);
+  background: transparent;
+  border-style: dashed;
+  border-left-width: 1px;
+  box-shadow: none;
+  text-align: center;
 }
 
 .commemoration-empty-text {
-	margin: 0;
-	color: #777;
-	font-style: italic;
-	padding: 16px 0;
+  margin: 0;
+  padding: 5px 0;
+  font-style: italic;
 }
 
-/* Адаптивность */
+@media (max-width: 900px) {
+  .articles-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 620px) {
+  .hero {
+    padding-top: 34px;
+  }
+
+  .articles-grid {
+    grid-template-columns: 1fr;
+    gap: 16px;
+  }
+
+  .commemoration-block {
+    padding: 16px;
+  }
+}
+
+
+@media (max-width: 900px) {
+  .articles-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
 @media (max-width: 600px) {
-	.commemoration-block {
-		padding: 16px;
-		font-size: 15px;
-	}
-	.commemoration-block h3 {
-		font-size: 18px;
-	}
-	.commemoration-block li {
-		padding-left: 24px;
-	}
+  .hero {
+    padding-top: 36px;
+  }
+
+  .articles-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .commemoration-block {
+    padding: 17px;
+  }
 }

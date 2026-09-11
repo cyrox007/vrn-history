@@ -1,7 +1,9 @@
 footer {
-  background-color: #1a1a1a;
-  color: white;
-  padding: 20px;
+  margin-top: 48px;
+  padding: 24px 16px;
+  color: rgba(255, 255, 255, 0.78);
+  background: var(--header-bg);
+  border-top: 3px solid rgba(226, 185, 140, 0.55);
   text-align: center;
-  font-size: 14px;
+  font-size: 0.82rem;
 }

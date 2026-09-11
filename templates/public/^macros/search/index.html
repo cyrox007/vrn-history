@@ -2,77 +2,137 @@
 <div class="search {{ class }}">
     <form id="search-form" class="search__form" role="search">
         <input
-            type="text"
+            type="search"
             id="search-input"
             class="search__input"
             placeholder="{{ placeholder }}"
             autocomplete="off"
             aria-label="Поиск по сайту"
+            aria-controls="search-suggestions"
+            aria-expanded="false"
         >
-        <div id="search-suggestions" class="search__suggestions"></div>
+        <div id="search-suggestions" class="search__suggestions" role="listbox" aria-live="polite"></div>
     </form>
 </div>
 
 <script>
-document.addEventListener('DOMContentLoaded', function () {
+document.addEventListener('DOMContentLoaded', () => {
+    const form = document.getElementById('search-form');
     const searchInput = document.getElementById('search-input');
     const suggestionsBox = document.getElementById('search-suggestions');
     let searchTimeout;
+    let requestController;
 
-    if (!searchInput) return; // Если нет поля поиска — выходим
+    if (!form || !searchInput || !suggestionsBox) return;
 
-    searchInput.addEventListener('input', function () {
-        const query = this.value.trim();
+    const closeSuggestions = () => {
+        suggestionsBox.replaceChildren();
+        suggestionsBox.style.display = 'none';
+        searchInput.setAttribute('aria-expanded', 'false');
+    };
 
+    const renderSuggestions = (results) => {
+        suggestionsBox.replaceChildren();
+
+        results.forEach((item) => {
+            const suggestion = document.createElement('a');
+            suggestion.className = 'search-suggestion';
+            suggestion.href = item.url;
+            suggestion.setAttribute('role', 'option');
+
+            const title = document.createElement('div');
+            title.className = 'search-suggestion-title';
+            title.textContent = item.title;
+            suggestion.appendChild(title);
+
+            const details = [item.category && `Категория: ${item.category}`, item.author && `Автор: ${item.author}`]
+                .filter(Boolean);
+
+            if (details.length) {
+                const meta = document.createElement('div');
+                meta.className = 'search-suggestion-meta';
+                meta.textContent = details.join(' • ');
+                suggestion.appendChild(meta);
+            }
+
+            suggestionsBox.appendChild(suggestion);
+        });
+
+        suggestionsBox.style.display = 'block';
+        searchInput.setAttribute('aria-expanded', 'true');
+    };
+
+    const runSearch = async (query) => {
+        requestController?.abort();
+        requestController = new AbortController();
+
+        try {
+            const response = await fetch(`/search/suggest?q=${encodeURIComponent(query)}`, {
+                signal: requestController.signal
+            });
+            if (!response.ok) throw new Error(`Search request failed: ${response.status}`);
+
+            const results = await response.json();
+            if (searchInput.value.trim() !== query || !results?.length) {
+                closeSuggestions();
+                return;
+            }
+            renderSuggestions(results);
+        } catch (error) {
+            if (error.name !== 'AbortError') {
+                console.error('Ошибка поиска:', error);
+                closeSuggestions();
+            }
+        }
+    };
+
+    searchInput.addEventListener('input', () => {
+        const query = searchInput.value.trim();
         clearTimeout(searchTimeout);
 
         if (query.length < 2) {
-            suggestionsBox.style.display = 'none';
+            requestController?.abort();
+            closeSuggestions();
             return;
         }
 
-        searchTimeout = setTimeout(() => {
-            fetch(`/search/suggest?q=${encodeURIComponent(query)}`)
-                .then(response => response.json())
-                .then(results => {
-                    if (!results || results.length === 0) {
-                        suggestionsBox.style.display = 'none';
-                        return;
-                    }
-
-                    let html = '';
-                    results.forEach(item => {
-                        html += `
-                            <div class="search-suggestion" onclick="window.location.href='${item.url}'">
-                                <div class="search-suggestion-title">${item.title}</div>
-                                <div class="search-suggestion-meta">
-                                    ${item.category ? `Категория: ${item.category}` : ''}
-                                    ${item.author ? ` • Автор: ${item.author}` : ''}
-                                </div>
-                            </div>`;
-                    });
-
-                    /*html += `
-                        <div class="search-suggestion-more" 
-                             onclick="window.location.href='/search?q=${encodeURIComponent(query)}'">
-                            Показать все результаты
-                        </div>`;*/
-
-                    suggestionsBox.innerHTML = html;
-                    suggestionsBox.style.display = 'block';
-                })
-                .catch(err => {
-                    console.error('Ошибка поиска:', err);
-                    suggestionsBox.style.display = 'none';
-                });
-        }, 300);
+        searchTimeout = setTimeout(() => runSearch(query), 280);
     });
 
-    // Скрываем подсказки при клике вне поля
-    document.addEventListener('click', function (e) {
-        if (!searchInput.contains(e.target) && !suggestionsBox.contains(e.target)) {
-            suggestionsBox.style.display = 'none';
+    searchInput.addEventListener('keydown', (event) => {
+        const options = [...suggestionsBox.querySelectorAll('.search-suggestion')];
+        if (event.key === 'ArrowDown' && options.length) {
+            event.preventDefault();
+            options[0].focus();
+        } else if (event.key === 'Escape') {
+            closeSuggestions();
         }
+    });
+
+    suggestionsBox.addEventListener('keydown', (event) => {
+        const options = [...suggestionsBox.querySelectorAll('.search-suggestion')];
+        const index = options.indexOf(document.activeElement);
+        if (event.key === 'ArrowDown' && index < options.length - 1) {
+            event.preventDefault();
+            options[index + 1].focus();
+        } else if (event.key === 'ArrowUp') {
+            event.preventDefault();
+            if (index > 0) options[index - 1].focus();
+            else searchInput.focus();
+        } else if (event.key === 'Escape') {
+            closeSuggestions();
+            searchInput.focus();
+        }
+    });
+
+    form.addEventListener('submit', (event) => {
+        event.preventDefault();
+        const firstResult = suggestionsBox.querySelector('.search-suggestion');
+        if (firstResult) window.location.assign(firstResult.href);
+    });
+
+    document.addEventListener('click', (event) => {
+        if (!form.contains(event.target)) closeSuggestions();
     });
 });
 </script>

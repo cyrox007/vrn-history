@@ -2,15 +2,15 @@
 <!-- Header -->
 <header class="header">
     <div class="sitename"><a href="{{ url_for('public.home') }}">Церковная генеалогия</a></div>
-    <nav class="top-nav">
+    <nav class="top-nav" aria-label="Основная навигация">
 		<div class="top-nav--item">
-			<a href="{{ url_for('public.home') }}#">Главная</a>
+			<a href="{{ url_for('public.home') }}">Главная</a>
 		</div>
 		<div class="top-nav--item">
-			<a href="{{ url_for('public.home') }}#articles">Статьи</a>
+			<a href="{{ url_for('public.home') }}#latest-articles-title">Статьи</a>
 		</div>
 		<div class="top-nav--item">
-			<a href="{{ url_for('public.home') }}#category">Категории</a>
+			<button type="button" id="top-categories-btn">Категории</button>
 		</div>
 		<div class="top-nav--item">
 			<a href="{{ url_for('public.alphabetical') }}">Алфавитный указатель</a>
@@ -18,11 +18,12 @@
     </nav>
 </header>
 <section class="sub_header">
-	<div class="sub_header__burger" id="burger_btn">
+	<button class="sub_header__burger" id="burger_btn" type="button"
+		aria-label="Открыть категории" aria-controls="floating-categories" aria-expanded="false">
 		<span></span>
 		<span></span>
 		<span></span>
-	</div>
+	</button>
 	<div class="sub_header__search">
 		{{ search_form(class="hero__search", placeholder="Найти статью, имя, храм...") }}
 	</div>
@@ -53,9 +54,10 @@
 		{% endif %}
 	</div>
 {% endmacro %}
-<nav class="floating-categories" id="floating-categories">
+<div class="categories-backdrop" id="categories-backdrop"></div>
+<nav class="floating-categories" id="floating-categories" aria-label="Категории" aria-hidden="true">
 	<div class="categories-content">
-		<button class="close-btn" id="close-categories">×</button>
+		<button class="close-btn" id="close-categories" type="button" aria-label="Закрыть категории">×</button>
 		<h3>Категории</h3>
 		<div class="category-tree">
 			{% for node in nav_categories %}
@@ -67,18 +69,37 @@
 
 <script>
 	document.addEventListener('DOMContentLoaded', () => {
-		let category = document.getElementById('floating-categories');
-		let burgerBtn = document.getElementById('burger_btn');
-		let closeBtn = document.getElementById('close-categories');
+		const category = document.getElementById('floating-categories');
+		const burgerBtn = document.getElementById('burger_btn');
+		const closeBtn = document.getElementById('close-categories');
+		const topCategoriesBtn = document.getElementById('top-categories-btn');
+		const backdrop = document.getElementById('categories-backdrop');
+
+		const setCategoriesOpen = (isOpen) => {
+			burgerBtn.classList.toggle('active', isOpen);
+			category.classList.toggle('open', isOpen);
+			backdrop.classList.toggle('open', isOpen);
+			document.body.classList.toggle('drawer-open', isOpen);
+			burgerBtn.setAttribute('aria-expanded', String(isOpen));
+			burgerBtn.setAttribute('aria-label', isOpen ? 'Закрыть категории' : 'Открыть категории');
+			category.setAttribute('aria-hidden', String(!isOpen));
+
+			if (isOpen) {
+				closeBtn.focus();
+			}
+		};
 
 		burgerBtn.addEventListener('click', () => {
-			burgerBtn.classList.toggle('active');
-			category.classList.toggle('open');
+			setCategoriesOpen(!category.classList.contains('open'));
 		});
-
-		closeBtn.addEventListener('click', () => {
-			burgerBtn.classList.toggle('active');
-			category.classList.toggle('open');
+		closeBtn.addEventListener('click', () => setCategoriesOpen(false));
+		topCategoriesBtn?.addEventListener('click', () => setCategoriesOpen(true));
+		backdrop.addEventListener('click', () => setCategoriesOpen(false));
+		document.addEventListener('keydown', (event) => {
+			if (event.key === 'Escape' && category.classList.contains('open')) {
+				setCategoriesOpen(false);
+				burgerBtn.focus();
+			}
 		});
 	});
 </script>
