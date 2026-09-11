@@ -1,58 +1,97 @@
 import os
+
 from dotenv import load_dotenv
 from flask_caching import Cache
+from flask_wtf.csrf import CSRFProtect
 from redis import Redis
 
 load_dotenv()
 
-import os
-from functools import lru_cache
+
+def env_bool(name: str, default: bool = False) -> bool:
+    return os.getenv(name, str(default)).lower() in ("true", "1", "on", "yes")
+
 
 class Config:
-    # Секретный ключ
-    SECRET_KEY = os.getenv("SECRET_KEY", "fallback-secret-key-for-development")
-    ADMIN_ROUTE_PREFIX = os.getenv('ADMIN_ROUTE_PREFIX', '/x321/dashboard')
-
-    # Путь к проекту
     BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 
-    # Конфигурация базы данных
+    # Безопасность и административная панель
+    DEBUG = env_bool("DEBUG", False)
+    SECRET_KEY = os.getenv("SECRET_KEY") or (
+        "development-only-secret-key-change-me" if DEBUG else None
+    )
+    ADMIN_ROUTE_PREFIX = os.getenv("ADMIN_ROUTE_PREFIX", "/x321/dashboard")
+    REGISTRATION_ENABLED = env_bool("REGISTRATION_ENABLED", False)
+
+    SESSION_COOKIE_HTTPONLY = True
+    SESSION_COOKIE_SECURE = env_bool("SESSION_COOKIE_SECURE", not DEBUG)
+    SESSION_COOKIE_SAMESITE = os.getenv("SESSION_COOKIE_SAMESITE", "Lax")
+    PERMANENT_SESSION_LIFETIME_SECONDS = int(
+        os.getenv("PERMANENT_SESSION_LIFETIME_SECONDS", "28800")
+    )
+    MAX_CONTENT_LENGTH = int(os.getenv("MAX_CONTENT_LENGTH", str(8 * 1024 * 1024)))
+
+    LOGIN_MAX_ATTEMPTS = int(os.getenv("LOGIN_MAX_ATTEMPTS", "8"))
+    LOGIN_BLOCK_SECONDS = int(os.getenv("LOGIN_BLOCK_SECONDS", "900"))
+
+    # PostgreSQL
     DB_HOST = os.getenv("DB_HOST", "localhost")
     DB_PORT = os.getenv("DB_PORT", "5432")
     DB_NAME = os.getenv("DB_NAME", "vrn_history")
     DB_USER = os.getenv("DB_USER", "postgres")
     DB_PASSWORD = os.getenv("DB_PASSWORD", "postgres")
-    
-    def database_url(self, async_mode=False):
+
+    def database_url(self, async_mode: bool = False) -> str:
         driver = "postgresql+asyncpg" if async_mode else "postgresql"
-        return f"{driver}://{self.DB_USER}:{self.DB_PASSWORD}@{self.DB_HOST}:{self.DB_PORT}/{self.DB_NAME}"
+        return (
+            f"{driver}://{self.DB_USER}:{self.DB_PASSWORD}"
+            f"@{self.DB_HOST}:{self.DB_PORT}/{self.DB_NAME}"
+        )
 
     # Redis
-    REDIS_URL = os.environ.get('REDIS_URL', 'redis://localhost:6379/0')
+    REDIS_URL = os.getenv("REDIS_URL", "redis://localhost:6379/0")
     redis = Redis()
 
-    # Настройки загрузки файлов
-    UPLOAD_FOLDER = os.getenv("UPLOAD_FOLDER", os.path.join(BASE_DIR, 'static', 'uploads', 'previews'))
-    ALLOWED_EXTENSIONS = {'png', 'jpg', 'jpeg', 'gif'}
+    # Медиа
+    UPLOAD_FOLDER = os.getenv(
+        "UPLOAD_FOLDER", os.path.join(BASE_DIR, "static", "uploads", "previews")
+    )
+    ALLOWED_EXTENSIONS = {"png", "jpg", "jpeg", "gif", "webp"}
+    AVATARS_FOLDER = os.getenv(
+        "AVATARS_FOLDER", os.path.join(BASE_DIR, "static", "uploads", "us_avatars")
+    )
+    AVATARS_URL = "/static/uploads/us_avatars/"
 
-    @classmethod
-    def allowed_file(cls, filename: str) -> bool:
-        return '.' in filename and \
-            filename.rsplit('.', 1)[1].lower() in cls.ALLOWED_EXTENSIONS
+    # Совместимость со старым кодом
+    FULL_AVATARS_PATH = AVATARS_FOLDER
+    AVATAR_DIR = AVATARS_URL
 
-    # Папки для хранения медиа
-    AVATARS_FOLDER = os.getenv("AVATARS_FOLDER", os.path.join(BASE_DIR, 'static', 'uploads', 'us_avatars'))
-    AVATARS_URL = '/static/uploads/us_avatars/'
-
-    # Режим отладки
-    DEBUG = os.getenv("DEBUG", "False").lower() in ("true", "1", "on")
-
-    # Настройки логирования
     LOG_LEVEL = os.getenv("LOG_LEVEL", "INFO")
     LOG_FILE = os.getenv("LOG_FILE", os.path.join(BASE_DIR, "logs", "app.log"))
 
+    @classmethod
+    def allowed_file(cls, filename: str) -> bool:
+        return (
+            "." in filename
+            and filename.rsplit(".", 1)[1].lower() in cls.ALLOWED_EXTENSIONS
+        )
+
+    @classmethod
+    def validate(cls) -> None:
+        unsafe_keys = {
+            None,
+            "",
+            "fallback-secret-key-for-development",
+            "development-only-secret-key-change-me",
+        }
+        if not cls.DEBUG and (
+            cls.SECRET_KEY in unsafe_keys or len(cls.SECRET_KEY or "") < 32
+        ):
+            raise RuntimeError(
+                "В production необходимо задать SECRET_KEY длиной не менее 32 символов"
+            )
+
 
 config = Config()
-
-# Инициализируем кэш
 cache = Cache()
+csrf = CSRFProtect()
