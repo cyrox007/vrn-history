@@ -58,11 +58,11 @@ class ArticleDetail(MethodView):
         if not article_slug:
             abort(404)
             
-        # Запрос статьи с категорией
-        article = Article.get_by_slug_with_category_check(
+        # Ищем по уникальному slug независимо от категории в запрошенном URL.
+        # Это позволяет перенаправлять старые адреса после переноса статьи.
+        article = Article.get_published_by_slug(
             db_session=db_session,
-            article_slug=article_slug,
-            category_slug=category_slug
+            article_slug=article_slug
         )
 
         if not article:

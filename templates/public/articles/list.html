@@ -24,8 +24,9 @@
 	{% set canonical_url = url_for('public.articles_by_category', category_slug=category.slug, _external=True) %}
 {% endif %}
 
+{% block meta_description %}{{ description }}{% endblock %}
+
 {% block meta %}
-<meta name="description" content="{{ description }}">
 <meta property="og:title" content="{{ title }}">
 <meta property="og:description" content="{{ description }}">
 <meta property="og:type" content="website">
