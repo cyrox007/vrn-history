@@ -174,3 +174,24 @@ main {
     padding: 16px;
   }
 }
+
+
+@media (max-width: 900px) {
+  .articles-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 600px) {
+  .hero {
+    padding-top: 36px;
+  }
+
+  .articles-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .commemoration-block {
+    padding: 17px;
+  }
+}
