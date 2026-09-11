@@ -186,22 +186,23 @@ class Article(Base):
         return article
     
     @classmethod
-    def get_by_slug_with_category_check(cls, db_session: Session, article_slug: str, category_slug: str = None):
+    def get_published_by_slug(cls, db_session: Session, article_slug: str):
+        """Return a published article by its globally unique slug.
+
+        The category is deliberately not checked here. A request can contain an
+        outdated category slug after an article has been moved; the view must
+        still find the article and permanently redirect that URL to its current
+        canonical address.
         """
-        Получает статью по slug с проверкой категории
-        и eager loading категории
-        """
-        query = db_session.query(cls).options(
-            joinedload(cls.category)
-        ).filter(
-            cls.slug == article_slug,
-            cls.status == 'published'
+        return (
+            db_session.query(cls)
+            .options(joinedload(cls.category))
+            .filter(
+                cls.slug == article_slug,
+                cls.status == 'published'
+            )
+            .first()
         )
-        
-        if category_slug:
-            query = query.join(Category).filter(Category.slug == category_slug)
-        
-        return query.first()
     
     @classmethod
     def delete_article(db_session: Session, article):
