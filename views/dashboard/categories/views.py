@@ -7,6 +7,7 @@ from components.decorators.db import get_session
 from components.models.article import Article
 from components.models.category import Category
 from utils.category_cache import invalidate_category_tree
+from utils.html_sanitizer import sanitize_rich_html
 
 
 def _build_choices(categories, excluded_id=None):
@@ -57,7 +58,7 @@ class CategoriesCreateDashboardView(MethodView):
         name = request.form.get("name", "").strip()
         slug = request.form.get("slug", "").strip()
         parent_value = request.form.get("parent_id") or None
-        description = request.form.get("description", "")
+        description = sanitize_rich_html(request.form.get("description", ""))
 
         if not name or not slug:
             flash("Название и slug обязательны", "error")
@@ -120,7 +121,7 @@ class CategoriesEditDashboardView(MethodView):
         name = request.form.get("name", "").strip()
         slug = request.form.get("slug", "").strip()
         parent_value = request.form.get("parent_id") or None
-        description = request.form.get("description", "")
+        description = sanitize_rich_html(request.form.get("description", ""))
 
         if not name or not slug:
             flash("Название и slug обязательны", "error")
