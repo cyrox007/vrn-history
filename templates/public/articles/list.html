@@ -18,36 +18,42 @@
 	{% set description = base_description + ' (страница ' + page|string + ')' %}
 {% endif %}
 
+{% if page and page > 1 %}
+	{% set canonical_url = url_for('public.articles_by_category', category_slug=category.slug, page=page, _external=True) %}
+{% else %}
+	{% set canonical_url = url_for('public.articles_by_category', category_slug=category.slug, _external=True) %}
+{% endif %}
+
 {% block meta %}
 <meta name="description" content="{{ description }}">
 <meta property="og:title" content="{{ title }}">
 <meta property="og:description" content="{{ description }}">
 <meta property="og:type" content="website">
-<meta property="og:url" content="{{ request.url }}">
+<meta property="og:url" content="{{ canonical_url }}">
 <meta property="og:site_name" content="genealogiya-i-cerkov.ru">
 <meta property="og:image" content="{{ image }}">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:image" content="{{ image }}">
 
-<link rel="canonical" href="{{ url_for('public.articles_by_category', category_slug=category.slug) }}">
+<link rel="canonical" href="{{ canonical_url }}">
 {% endblock %}
 
 {% block microschema %}
 <script type="application/ld+json">
 {
-	"@context": "https://schema.org ",
+	"@context": "https://schema.org",
 	"@type": "ItemList",
 	"name": "{{ title }}",
 	"description": "{{ description }}",
-	"url": "{{ request.url }}",
+	"url": {{ canonical_url|tojson }},
 	"numberOfItems": {{ articles|length }},
 	"itemListElement": [
 		{% for article in articles %}
 		{
 			"@type": "ListItem",
 			"position": {{ loop.index }},
-			"url": "{{ url_for('public.article_detail', article_slug=article.slug) }}",
-			"name": "{{ article.title }}"
+			"url": {{ url_for('public.article_detail_with_category', category_slug=article.category.slug, article_slug=article.slug, _external=True)|tojson }},
+			"name": {{ article.title|tojson }}
 		}{% if not loop.last %},{% endif %}
 		{% endfor %}
 	]
