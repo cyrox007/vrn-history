@@ -4,13 +4,13 @@
     <div class="sitename"><a href="{{ url_for('public.home') }}">Церковная генеалогия</a></div>
     <nav class="top-nav" aria-label="Основная навигация">
 		<div class="top-nav--item">
-			<a href="{{ url_for('public.home') }}#">Главная</a>
+			<a href="{{ url_for('public.home') }}">Главная</a>
 		</div>
 		<div class="top-nav--item">
-			<a href="{{ url_for('public.home') }}#articles">Статьи</a>
+			<a href="{{ url_for('public.home') }}#latest-articles-title">Статьи</a>
 		</div>
 		<div class="top-nav--item">
-			<a href="{{ url_for('public.home') }}#category">Категории</a>
+			<button type="button" id="top-categories-btn">Категории</button>
 		</div>
 		<div class="top-nav--item">
 			<a href="{{ url_for('public.alphabetical') }}">Алфавитный указатель</a>
@@ -72,6 +72,7 @@
 		const category = document.getElementById('floating-categories');
 		const burgerBtn = document.getElementById('burger_btn');
 		const closeBtn = document.getElementById('close-categories');
+		const topCategoriesBtn = document.getElementById('top-categories-btn');
 		const backdrop = document.getElementById('categories-backdrop');
 
 		const setCategoriesOpen = (isOpen) => {
@@ -92,6 +93,7 @@
 			setCategoriesOpen(!category.classList.contains('open'));
 		});
 		closeBtn.addEventListener('click', () => setCategoriesOpen(false));
+		topCategoriesBtn?.addEventListener('click', () => setCategoriesOpen(true));
 		backdrop.addEventListener('click', () => setCategoriesOpen(false));
 		document.addEventListener('keydown', (event) => {
 			if (event.key === 'Escape' && category.classList.contains('open')) {
