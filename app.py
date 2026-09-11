@@ -5,6 +5,7 @@ from flask import Flask, render_template, request
 
 from setting import cache, config, csrf
 from utils.date_convertor import format_datetime_ru, local_datetime
+from utils.html_sanitizer import safe_rich_html
 
 
 def create_app() -> Flask:
@@ -43,6 +44,7 @@ def create_app() -> Flask:
 
     app.jinja_env.filters["local_datetime"] = local_datetime
     app.jinja_env.filters["strftime_ru"] = format_datetime_ru
+    app.jinja_env.filters["safe_html"] = safe_rich_html
 
     @app.template_filter("sin")
     def sin_filter(value):
