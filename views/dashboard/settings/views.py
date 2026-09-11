@@ -5,7 +5,7 @@ from threading import Thread
 from flask import jsonify, render_template
 from flask.views import MethodView
 
-from components.decorators.auth import login_required
+from components.decorators.auth import admin_required
 from components.decorators.db import get_session
 from components.models.article import Article
 
@@ -22,7 +22,7 @@ reindex_progress = {
 }
 
 class ReindexView(MethodView):
-    @login_required
+    @admin_required
     def get(self, current_user):
         return render_template(
             'admin/settings/reindex.html',
@@ -30,7 +30,7 @@ class ReindexView(MethodView):
             progress=reindex_progress
         )
     
-    @login_required
+    @admin_required
     @get_session
     def post(self, current_user, db_session):
         global reindex_progress
@@ -42,13 +42,13 @@ class ReindexView(MethodView):
             'log': ['Запущена переиндексация...']
         }
 
-        thread = Thread(target=self.reindex_task, kwargs={'db_session': db_session})
+        thread = Thread(target=self.reindex_task)
         thread.daemon = True
         thread.start()
 
         return jsonify({'status': 'started'})
     
-    def reindex_task(self, *args, **kwargs):
+    def reindex_task(self):
         # Создаём новую сессию, независимую от Flask
         db_session = SessionFactory()
         try:
@@ -78,12 +78,12 @@ class ReindexView(MethodView):
 
 # API для получения прогресса
 class ReindexProgressView(MethodView):
-    @login_required
+    @admin_required
     def get(self, current_user):
         return jsonify(reindex_progress)
     
 class DashboardDebugDB(MethodView):
-    @login_required
+    @admin_required
     @get_session
     def get(self, current_user, db_session):
         from sqlalchemy import inspect
