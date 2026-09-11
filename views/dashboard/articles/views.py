@@ -223,7 +223,13 @@ class ArticleCreateDashboardView(MethodView):
         # === 3. Обработка превью ===
         preview_url = None
         if 'preview' in request.files and request.files['preview'].filename:
-            preview_url = save_preview_image(request.files['preview'])
+            try:
+                preview_url = save_preview_image(request.files['preview'])
+            except ValueError as exc:
+                flash(str(exc), "error")
+                context = get_form_context(db_session)
+                context.update({"current_user": current_user, "article": None})
+                return render_template('admin/articles/form.html', **context), 400
 
         # === 4. Обработка новых полей месяцеслова ===
         commemoration_date = None
@@ -319,7 +325,13 @@ class ArticleEditDashboardView(MethodView):
             article.preview_image = None
 
         if 'preview' in request.files and request.files['preview'].filename:
-            preview_url = save_preview_image(request.files['preview'])
+            try:
+                preview_url = save_preview_image(request.files['preview'])
+            except ValueError as exc:
+                flash(str(exc), "error")
+                context = get_form_context(db_session, article=article)
+                context["current_user"] = current_user
+                return render_template('admin/articles/form.html', **context), 400
             article.preview_image = preview_url
 
         # === 5. Новые поля месяцеслова ===
