@@ -175,6 +175,6 @@ class RegisterPage(MethodView):
 
 
 class LogoutPage(MethodView):
-    def get(self):
+    def post(self):
         session.clear()
         return redirect(url_for("auth.login"))
