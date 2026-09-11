@@ -1,31 +1,40 @@
 import os
-from pathlib import Path
 import uuid
-from PIL import Image
-from werkzeug.utils import secure_filename
+from pathlib import Path
 
-UPLOAD_FOLDER = 'static/uploads/previews'
-ALLOWED_EXTENSIONS = {'png', 'jpg', 'jpeg', 'gif'}
+from PIL import Image, ImageOps, UnidentifiedImageError
+
+from setting import config
+
+
+def _save_image_as_webp(file, folder: str, max_size: tuple[int, int]) -> str:
+    if not file or not file.filename:
+        raise ValueError("Файл изображения не выбран")
+
+    try:
+        file.stream.seek(0)
+        with Image.open(file.stream) as source:
+            source.load()
+            if source.width * source.height > 40_000_000:
+                raise ValueError("Слишком большое разрешение изображения")
+
+            image = ImageOps.exif_transpose(source)
+            if image.mode not in ("RGB", "RGBA"):
+                image = image.convert("RGBA" if "transparency" in image.info else "RGB")
+            image.thumbnail(max_size, Image.Resampling.LANCZOS)
+
+            Path(folder).mkdir(parents=True, exist_ok=True)
+            filename = f"{uuid.uuid4().hex}.webp"
+            destination = os.path.join(folder, filename)
+            image.save(destination, "WEBP", quality=86, method=6)
+            return filename
+    except (UnidentifiedImageError, OSError, Image.DecompressionBombError) as exc:
+        raise ValueError("Загруженный файл не является корректным изображением") from exc
+
 
 def save_preview_image(file):
-    if not file:
-        return None
+    return _save_image_as_webp(file, config.UPLOAD_FOLDER, (2400, 2400))
 
-    if '.' in file.filename and file.filename.rsplit('.', 1)[1].lower() in ALLOWED_EXTENSIONS:
-        # Убедимся, что папка существует
-        Path(UPLOAD_FOLDER).mkdir(parents=True, exist_ok=True)
 
-        ext = os.path.splitext(file.filename)[1]
-        unique_filename = f"{uuid.uuid4()}{ext}"
-        temp_path = os.path.join(UPLOAD_FOLDER, unique_filename)
-
-        file.save(temp_path)
-
-        webp_filename = os.path.splitext(unique_filename)[0] + '.webp'
-        with Image.open(temp_path) as img:
-            img.save(os.path.join(UPLOAD_FOLDER, webp_filename), 'WEBP')
-
-        os.remove(temp_path)
-        return webp_filename
-
-    return None
+def save_avatar_image(file):
+    return _save_image_as_webp(file, config.FULL_AVATARS_PATH, (512, 512))
