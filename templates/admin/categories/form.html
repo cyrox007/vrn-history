@@ -11,7 +11,7 @@
 
 <h2>{% if category %}Редактирование категории{% else %}Создание категории{% endif %}</h2>
 <form method="post" class="form-category" id="category-form">
-    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <div class="category-content">
         <div class="title-and-save">
             {{ text_input(
