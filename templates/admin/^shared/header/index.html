@@ -21,10 +21,13 @@
 			</button>
 
 			<div class="user-dropdown">
-				<a href="{{ url_for('auth.logout') }}">
-					<i class="fa-solid fa-right-from-bracket"></i>
-					Выход
-				</a>
+				<form method="post" action="{{ url_for('auth.logout') }}">
+					<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+					<button type="submit">
+						<i class="fa-solid fa-right-from-bracket"></i>
+						Выход
+					</button>
+				</form>
 			</div>
 
 		</div>
