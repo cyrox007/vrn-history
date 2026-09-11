@@ -25,6 +25,7 @@
 
 .header .sitename a {
   color: #fff;
+  text-decoration: none;
 }
 
 .header .top-nav a,
