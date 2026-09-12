@@ -11,7 +11,11 @@
 			{% include "admin/styles.css" %}
 		</style>
 	</head>
-	<body class="admin-layout">
+	{% set workspace_endpoints = [
+		'admin.articles_create', 'admin.articles_edit',
+		'admin.categories_create', 'admin.categories_edit'
+	] %}
+	<body class="admin-layout {% if request.endpoint in workspace_endpoints %}admin-layout--workspace{% endif %}">
 		<a class="skip-link" href="#admin-main">Перейти к содержимому</a>
 
 		{% include "admin/^shared/header/index.html" %}
