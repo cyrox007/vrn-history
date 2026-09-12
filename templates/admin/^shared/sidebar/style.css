@@ -1,3 +1,7 @@
+.admin-container {
+	min-height: calc(100vh - 64px);
+}
+
 .admin-sidebar {
 	position: sticky;
 	top: 64px;
@@ -136,7 +140,7 @@
 	}
 
 	.admin-sidebar {
-		top: 58px;
+		top: 64px;
 		width: 100%;
 		height: auto;
 		padding: 8px 10px;
@@ -187,6 +191,16 @@
 
 	.admin-sidebar .link-add {
 		display: none;
+	}
+}
+
+@media (max-width: 720px) {
+	.admin-container {
+		min-height: calc(100vh - 58px);
+	}
+
+	.admin-sidebar {
+		top: 58px;
 	}
 }
 
