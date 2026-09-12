@@ -229,7 +229,6 @@
 	min-height: 240px;
 }
 
-/* Article editor */
 .article-editor-page {
 	width: min(100%, 1500px);
 }
@@ -319,8 +318,33 @@
 	font-size: 0.94rem;
 }
 
-.article-editor__mobile-actions {
-	display: none;
+.article-slug-feedback {
+	min-height: 18px;
+	margin: -9px 0 8px;
+	color: var(--admin-muted, #64748b);
+	font-size: 0.76rem;
+	font-weight: 600;
+	line-height: 1.35;
+}
+
+.article-slug-feedback.is-success {
+	color: #16734b;
+}
+
+.article-slug-feedback.is-warning {
+	color: #9a6700;
+}
+
+.article-slug-feedback.is-error {
+	color: #be123c;
+}
+
+.article-slug-feedback.is-checking {
+	color: #64748b;
+}
+
+.article-slug-suggestion {
+	margin: 0 0 16px;
 }
 
 #save-btn.loading {
