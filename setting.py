@@ -57,7 +57,16 @@ class Config:
 
     # Redis
     REDIS_URL = os.getenv("REDIS_URL", "redis://localhost:6379/0")
-    redis = Redis()
+    CACHE_TYPE = os.getenv("CACHE_TYPE", "RedisCache")
+    CACHE_KEY_PREFIX = os.getenv("CACHE_KEY_PREFIX", "vrn-history:")
+    CONTENT_CACHE_ENABLED = env_bool("CONTENT_CACHE_ENABLED", True)
+    CONTENT_CACHE_TIMEOUT = max(1, int(os.getenv("CONTENT_CACHE_TIMEOUT", "300")))
+    CACHE_SOCKET_TIMEOUT = float(os.getenv("CACHE_SOCKET_TIMEOUT", "0.5"))
+    redis = Redis.from_url(
+        REDIS_URL,
+        socket_connect_timeout=CACHE_SOCKET_TIMEOUT,
+        socket_timeout=CACHE_SOCKET_TIMEOUT,
+    )
 
     # Медиа
     UPLOAD_FOLDER = os.getenv(
@@ -103,3 +112,4 @@ class Config:
 config = Config()
 cache = Cache()
 csrf = CSRFProtect()
+

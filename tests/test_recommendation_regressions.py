@@ -94,7 +94,7 @@ class RecommendationRegressionTests(unittest.TestCase):
         with (
             app.test_request_context("/temples/article-1"),
             patch("components.decorators.db.db_session", self.session),
-            patch("views.public.article.views.get_category_tree_with_session", return_value=[]),
+            patch("views.public.article.views.get_public_category_tree", return_value=[]),
             patch("views.public.article.views.render_template", return_value="rendered") as render,
             patch.object(ArticleRecommendationModel, "fit") as fit,
             patch.object(ArticleRecommendationModel, "save") as save,

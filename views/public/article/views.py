@@ -3,42 +3,31 @@ from flask.views import MethodView
 from flask import abort, redirect, render_template, request, url_for
 from components.decorators.db import get_session
 from components.models.article import Article
-from components.models.category import Category
-from utils.category_cache import get_category_tree_with_session
 from utils.recommendations import get_article_recommendations
+from services.public_content import (
+    get_public_article,
+    get_public_category_page,
+    get_public_category_tree,
+)
 
 
 class ArticlesByCategory(MethodView):
     @get_session
     def get(self, db_session, category_slug):
-        category = Category.get_by_slug(db_session, category_slug)
-        if not category:
+        page = max(1, request.args.get('page', 1, type=int))
+        payload = get_public_category_page(db_session, category_slug, page)
+        if payload is None:
             abort(404)
-
-        page = request.args.get('page', 1, type=int)
-        page = max(page, 1)
-
+        category = payload.category
+        articles = payload.articles
+        total_pages = payload.pages
+        subcategories = payload.subcategories
         if page == 1 and 'page' in request.args:
-            return redirect(url_for('public.articles_by_category', category_slug=category_slug), code=301)       
-
-        # Получаем статьи
-        articles, total_pages = Article.get_articles(
-            db_session=db_session,
-            category_id=category.id,
-            page=page,
-            per_page=6,
-            status_filter='published'
-        )
-
-        if page > total_pages and total_pages > 0:
+            return redirect(url_for('public.articles_by_category', category_slug=category_slug), code=301)
+        if page > max(1, total_pages):
             abort(404)
-
-        # Хлебные крошки
         breadcrumbs = Article._build_breadcrumbs(category)
-
-        # Получаем подкатегории (дочерние категории)
-        subcategories = Category.get_subcategories(db_session, category.id)
-        category_tree = get_category_tree_with_session(db_session)
+        category_tree = get_public_category_tree(db_session)
 
         return render_template(
             "public/articles/list.html",
@@ -60,7 +49,7 @@ class ArticleDetail(MethodView):
             
         # Ищем по уникальному slug независимо от категории в запрошенном URL.
         # Это позволяет перенаправлять старые адреса после переноса статьи.
-        article = Article.get_published_by_slug(
+        article = get_public_article(
             db_session=db_session,
             article_slug=article_slug
         )
@@ -91,7 +80,7 @@ class ArticleDetail(MethodView):
             top_n=5,
         )
         
-        category_tree = get_category_tree_with_session(db_session)
+        category_tree = get_public_category_tree(db_session)
 
         today = date.today()
         is_commemoration_day = False

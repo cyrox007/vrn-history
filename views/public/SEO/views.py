@@ -7,6 +7,7 @@ from sqlalchemy import func
 from components.decorators.db import get_session
 from components.models.article import Article
 from components.models.category import Category
+from services.public_content import get_public_article_directory
 
 
 class Sitemap(MethodView):
@@ -46,31 +47,21 @@ class Sitemap(MethodView):
             })
 
         # 3. Опубликованные статьи — с иерархическим URL
-        articles = db_session.query(Article).filter(Article.status == 'published').all()
-        for art in articles:
-            # Проверяем, есть ли категория
-            if art.category:
-                # Используем /category_slug/article_slug
+        for article in get_public_article_directory(db_session).items:
+            if article.category_slug:
                 url = url_for(
                     'public.article_detail_with_category',
-                    category_slug=art.category.slug,
-                    article_slug=art.slug,
-                    _external=True
+                    category_slug=article.category_slug, article_slug=article.slug,
+                    _external=True,
                 )
             else:
-                # Если статья без категории — используем /article/slug
-                url = url_for(
-                    'public.article_detail',
-                    article_slug=art.slug,
-                    _external=True
-                )
-
-            updated = art.updated_at or art.created_at
+                url = url_for('public.article_detail', article_slug=article.slug, _external=True)
+            updated = article.updated_at or article.created_at
             pages.append({
                 'url': url,
-                'lastmod': updated.strftime('%Y-%m-%d'),
+                'lastmod': updated.strftime('%Y-%m-%d') if updated else datetime.now().strftime('%Y-%m-%d'),
                 'changefreq': 'yearly',
-                'priority': '0.6'
+                'priority': '0.6',
             })
 
         # Рендерим XML

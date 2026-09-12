@@ -5,10 +5,11 @@ from flask import render_template
 from flask.views import MethodView
 
 from components.decorators.db import get_session
-from sqlalchemy.orm import joinedload
 
-from components.models.article import Article
-from utils.category_cache import get_category_tree_with_session
+from services.public_content import (
+    get_public_article_directory,
+    get_public_category_tree,
+)
 
 IGNORED_WORDS: Set[str] = {
     # Титулы священнослужителей
@@ -60,28 +61,19 @@ class AlphabeticalListPage(MethodView):
     @get_session
     def get(self, db_session):
 
-        articles = (
-            db_session.query(Article)
-            .options(joinedload(Article.category))
-            .filter(Article.status == 'published')
-            .order_by(Article.title)
-            .all()
-        )
-
-        # Добавляем вычисленную букву для каждого заголовка
         articles_with_letters = [
             {
                 'title': article.title,
                 'slug': article.slug,
-                'category_slug': article.category.slug if article.category else None,
+                'category_slug': article.category_slug,
                 'letter': get_alphabetical_key(article.title),
             }
-            for article in articles
+            for article in get_public_article_directory(db_session).items
         ]
 
         context = {
             'articles': articles_with_letters,
-            'nav_categories': get_category_tree_with_session(db_session),
+            'nav_categories': get_public_category_tree(db_session),
         }
 
         return render_template(

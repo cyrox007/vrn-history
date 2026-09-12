@@ -83,7 +83,7 @@ class AlphabeticalNavigationTests(unittest.TestCase):
             "views/public/alphabetical_list/views.py"
         ).read_text(encoding="utf-8")
 
-        self.assertIn("get_category_tree_with_session", source)
+        self.assertIn("get_public_category_tree", source)
         self.assertIn("'nav_categories':", source)
 
 
