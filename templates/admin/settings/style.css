@@ -1,0 +1,58 @@
+.reindex-page__notice {
+	margin-bottom: 18px;
+}
+
+.reindex-metrics {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: 12px;
+	margin-bottom: 20px;
+}
+
+.reindex-metrics .admin-metric {
+	padding: 14px;
+	background: var(--admin-surface-subtle, #f8fafc);
+	border: 1px solid var(--admin-border, #e2e8f0);
+	border-radius: 12px;
+}
+
+.reindex-progress-block {
+	display: grid;
+	gap: 8px;
+}
+
+.reindex-progress-text {
+	color: var(--admin-muted, #64748b);
+	font-size: 0.8rem;
+}
+
+.reindex-message {
+	min-height: 20px;
+	margin-top: 12px;
+	color: var(--admin-muted, #64748b);
+	font-size: 0.84rem;
+	font-weight: 600;
+	line-height: 1.45;
+}
+
+.reindex-message--success {
+	color: #16734b;
+}
+
+.reindex-message--error {
+	color: #be123c;
+}
+
+.reindex-log-card {
+	margin-top: 18px;
+}
+
+#start-reindex.is-loading i {
+	animation: admin-spin 0.7s linear infinite;
+}
+
+@media (max-width: 560px) {
+	.reindex-metrics {
+		grid-template-columns: 1fr;
+	}
+}
