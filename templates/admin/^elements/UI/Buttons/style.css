@@ -1,147 +1,147 @@
-/* Стили кнопок в стиле Bootstrap 5 */
 .btn {
-	display: inline-block;
-	font-weight: 400;
-	line-height: 1.5;
-	color: #212529;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 8px;
+	min-height: 40px;
+	padding: 9px 14px;
+	border: 1px solid transparent;
+	border-radius: 10px;
+	font: inherit;
+	font-size: 0.9rem;
+	font-weight: 650;
+	line-height: 1.2;
 	text-align: center;
 	text-decoration: none;
-	vertical-align: middle;
+	white-space: nowrap;
 	cursor: pointer;
-	-webkit-user-select: none;
-	-moz-user-select: none;
 	user-select: none;
-	background-color: transparent;
-	border: 1px solid transparent;
-	padding: 0.375rem 0.75rem;
-	font-size: 1rem;
-	border-radius: 0.375rem;
-	transition: color 0.15s ease-in-out, background-color 0.15s ease-in-out,
-		border-color 0.15s ease-in-out, box-shadow 0.15s ease-in-out;
+	transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, transform 0.15s ease;
 }
 
 .btn:hover {
 	text-decoration: none;
 }
 
-.btn:focus {
-	outline: 0;
-	box-shadow: 0 0 0 0.25rem rgba(13, 110, 253, 0.25);
+.btn:active:not(:disabled):not(.disabled) {
+	transform: translateY(1px);
 }
 
-/* Цвета кнопок */
 .btn-primary {
 	color: #fff;
-	background-color: #0d6efd;
-	border-color: #0d6efd;
+	background: var(--color-primary);
+	border-color: var(--color-primary);
+	box-shadow: 0 4px 12px rgba(238, 66, 102, 0.16);
 }
 
 .btn-primary:hover {
 	color: #fff;
-	background-color: #0b5ed7;
-	border-color: #0a58ca;
+	background: var(--hover-primary);
+	border-color: var(--hover-primary);
 }
 
 .btn-secondary {
 	color: #fff;
-	background-color: #6c757d;
-	border-color: #6c757d;
+	background: var(--color-secondary);
+	border-color: var(--color-secondary);
+	box-shadow: 0 4px 12px rgba(60, 187, 177, 0.14);
 }
 
 .btn-secondary:hover {
 	color: #fff;
-	background-color: #5c636a;
-	border-color: #565e64;
-}
-
-.btn-success {
-	color: #fff;
-	background-color: #198754;
-	border-color: #198754;
-}
-
-.btn-success:hover {
-	color: #fff;
-	background-color: #157347;
-	border-color: #146c43;
+	background: var(--hover-secondary);
+	border-color: var(--hover-secondary);
 }
 
 .btn-danger {
 	color: #fff;
-	background-color: #dc3545;
-	border-color: #dc3545;
+	background: var(--color-danger);
+	border-color: var(--color-danger);
 }
 
 .btn-danger:hover {
 	color: #fff;
-	background-color: #bb2d3b;
-	border-color: #b02a37;
+	background: #d33154;
+	border-color: #d33154;
 }
 
 .btn-warning {
-	color: #000;
-	background-color: #ffc107;
-	border-color: #ffc107;
+	color: #6f5600;
+	background: #fff7cf;
+	border-color: #f2d865;
 }
 
 .btn-warning:hover {
-	color: #000;
-	background-color: #ffca2c;
-	border-color: #ffc720;
+	background: #ffefad;
+	border-color: #e7c842;
 }
 
-.btn-info {
-	color: #000;
-	background-color: #0dcaf0;
-	border-color: #0dcaf0;
+.btn-success {
+	color: #146c43;
+	background: #ecfdf5;
+	border-color: #a7e6c9;
 }
 
-.btn-info:hover {
-	color: #000;
-	background-color: #31d2f2;
-	border-color: #25cff2;
+.btn-success:hover {
+	background: #dff8ec;
+	border-color: #7ed5ae;
 }
 
+.btn-outline,
 .btn-light {
-	color: #000;
-	background-color: #f8f9fa;
-	border-color: #f8f9fa;
+	color: #475569;
+	background: #fff;
+	border-color: var(--admin-border, #e2e8f0);
+	box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03);
 }
 
+.btn-outline:hover,
 .btn-light:hover {
-	color: #000;
-	background-color: #f9fafb;
-	border-color: #f9fafb;
+	color: var(--color-primary);
+	background: var(--admin-primary-soft, #fff5f7);
+	border-color: #f2a2b4;
 }
 
 .btn-dark {
 	color: #fff;
-	background-color: #212529;
-	border-color: #212529;
+	background: #1f2937;
+	border-color: #1f2937;
 }
 
-.btn-dark:hover {
-	color: #fff;
-	background-color: #1c1f23;
-	border-color: #1a1e21;
+.btn-info {
+	color: #0f5f59;
+	background: var(--admin-secondary-soft, #ecfdfb);
+	border-color: #9bded8;
 }
 
-/* Размеры */
 .btn-sm {
-	padding: 0.25rem 0.5rem;
-	font-size: 0.875rem;
-	border-radius: 0.25rem;
+	min-height: 34px;
+	padding: 6px 10px;
+	border-radius: 8px;
+	font-size: 0.82rem;
 }
 
 .btn-lg {
-	padding: 0.5rem 1rem;
-	font-size: 1.25rem;
-	border-radius: 0.5rem;
+	min-height: 46px;
+	padding: 11px 18px;
+	font-size: 0.98rem;
 }
 
-/* Disabled */
+.btn-icon {
+	width: 38px;
+	min-width: 38px;
+	padding: 0;
+}
+
+.btn-icon.btn-sm {
+	width: 34px;
+	min-width: 34px;
+}
+
 .btn:disabled,
-.btn.disabled {
+.btn.disabled,
+.btn[aria-disabled="true"] {
 	pointer-events: none;
-	opacity: 0.65;
+	opacity: 0.55;
+	box-shadow: none;
 }
