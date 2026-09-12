@@ -1,21 +1,26 @@
 .js-text-area {
+	min-width: 0;
 	flex: 1;
 	display: flex;
 	flex-direction: column;
 }
 
-.js-text-area label {
-	/* font-weight: bold; */
-	/* margin-top: 10px; */
+.js-text-area > label {
 	display: block;
+	margin-bottom: 6px;
+	color: #334155;
+	font-size: 0.82rem;
+	font-weight: 700;
+	line-height: 1.35;
 }
 
-.js-text-area textarea {
-	width: 100%;
-	height: 100%;
-	padding: 8px;
-	margin-top: 5px;
-	box-sizing: border-box;
+.quill-editor-container {
+	min-height: 300px;
+	background: #fff;
+}
+
+.js-text-area textarea[hidden] {
+	display: none;
 }
 
 #article-content-editor {
