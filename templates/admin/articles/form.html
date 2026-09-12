@@ -62,32 +62,46 @@
 		</section>
 
 		<aside class="article-sidebar" aria-label="Параметры статьи">
-			<div class="article-sidebar__section">
-				<h2 class="article-sidebar__heading">Публикация</h2>
-				{{ select_input(
-					name='category_id',
-					label='Категория',
-					options=categories,
-					selected_value=article.category_id if article else request.args.get('category_id') or '',
-					help_text='Определяет раздел и канонический адрес статьи.'
-				) }}
+			<div class="article-sidebar__section article-sidebar__section--publication">
+				<h2 class="article-sidebar__heading">Публикация и поминовение</h2>
+				<div class="article-sidebar__row">
+					{{ select_input(
+						name='category_id',
+						label='Категория',
+						options=categories,
+						selected_value=article.category_id if article else request.args.get('category_id') or '',
+						help_text='Определяет раздел и канонический адрес статьи.'
+					) }}
 
-				{{ select_input(
-					name='status',
-					label='Статус',
-					options=[('published', 'Опубликована'), ('draft', 'Черновик'), ('deleted', 'Удалена')],
-					selected_value=article.status if article else 'published'
-				) }}
-			</div>
+					{{ select_input(
+						name='status',
+						label='Статус публикации',
+						options=[('published', 'Опубликована'), ('draft', 'Черновик'), ('deleted', 'Удалена')],
+						selected_value=article.status if article else 'published'
+					) }}
+				</div>
 
-			<div class="article-sidebar__section">
-				<h2 class="article-sidebar__heading">Изображение</h2>
-				{{ image_input(
-					name='preview',
-					label='Превью статьи',
-					current_image_path=('/static/uploads/previews/' + article.preview_image) if article and article.preview_image else '',
-					help_text='Файл будет проверен и преобразован в WebP.'
-				) }}
+				<div class="article-sidebar__row">
+					{{ text_input(
+						name='commemoration_date',
+						label='Дата поминовения / праздника',
+						type='date',
+						value=article.commemoration_date.strftime('%Y-%m-%d') if article and article.commemoration_date else '',
+						help_text='Необязательно. Например: 1937-10-22.'
+					) }}
+
+					{{ select_input(
+						name='commemoration_type',
+						label='Тип поминовения',
+						options=[
+							('', '— Не указан —'),
+							('clergy_death', 'Поминовение клирика'),
+							('temple_feast', 'Престольный праздник храма'),
+							('saint_feast', 'День памяти святого')
+						],
+						selected_value=article.commemoration_type if article else ''
+					) }}
+				</div>
 			</div>
 
 			<div class="article-sidebar__section">
@@ -111,26 +125,13 @@
 				</button>
 			</div>
 
-			<div class="article-sidebar__section">
-				<h2 class="article-sidebar__heading">Месяцеслов</h2>
-				{{ text_input(
-					name='commemoration_date',
-					label='Дата поминовения / праздника',
-					type='date',
-					value=article.commemoration_date.strftime('%Y-%m-%d') if article and article.commemoration_date else '',
-					help_text='Необязательно. Например: 1937-10-22.'
-				) }}
-
-				{{ select_input(
-					name='commemoration_type',
-					label='Тип поминовения',
-					options=[
-						('', '— Не указан —'),
-						('clergy_death', 'Поминовение клирика'),
-						('temple_feast', 'Престольный праздник храма'),
-						('saint_feast', 'День памяти святого')
-					],
-					selected_value=article.commemoration_type if article else ''
+			<div class="article-sidebar__section article-sidebar__section--image">
+				<h2 class="article-sidebar__heading">Изображение</h2>
+				{{ image_input(
+					name='preview',
+					label='Превью статьи',
+					current_image_path=('/static/uploads/previews/' + article.preview_image) if article and article.preview_image else '',
+					help_text='Файл будет проверен и преобразован в WebP.'
 				) }}
 			</div>
 		</aside>
