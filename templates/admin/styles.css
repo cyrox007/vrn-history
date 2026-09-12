@@ -19,3 +19,6 @@
 {# Общий слой должен идти последним: он нормализует старые разделы без каскадных конфликтов. #}
 {% include "admin/^core/ui.css" %}
 {% include "admin/^core/utilities.css" %}
+{# Редакторы поверх UI-слоя получают отдельный viewport-workspace без прокрутки страницы. #}
+{% include "admin/^core/workspace.css" %}
+{% include "admin/^core/workspace-responsive.css" %}
