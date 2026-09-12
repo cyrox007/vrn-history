@@ -15,18 +15,20 @@
 
 {# Макрос для поля загрузки изображения #}
 {% macro image_input(name, label, current_image_path='', help_text='', accept='image/*') %}
-<div class="image-input">
+<div class="image-input{% if current_image_path %} image-input--has-current{% endif %}">
 	<label for="{{ name }}">{{ label }}</label>
 	<input type="file" id="{{ name }}" name="{{ name }}" accept="{{ accept }}">
 	{% if help_text %}
 		<small>{{ help_text }}</small>
 	{% endif %}
 	{% if current_image_path %}
-		<img src="{{ current_image_path }}" alt="Текущее изображение">
-		<label class="image-input__remove">
-			<input type="checkbox" name="remove_preview" value="1">
-			Удалить текущее изображение
-		</label>
+		<div class="image-input__current">
+			<img src="{{ current_image_path }}" alt="Текущее изображение">
+			<label class="image-input__remove">
+				<input type="checkbox" name="remove_preview" value="1">
+				Удалить текущее изображение
+			</label>
+		</div>
 	{% endif %}
 </div>
 {% endmacro %}

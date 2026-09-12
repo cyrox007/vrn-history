@@ -17,6 +17,13 @@ class AdminEditorWorkspaceTests(unittest.TestCase):
             self.assertIn(endpoint, base)
         self.assertIn("admin-layout--workspace", base)
 
+    def test_article_create_and_edit_render_same_template(self):
+        views = self._read("views/dashboard/articles/views.py")
+        self.assertGreaterEqual(
+            views.count("render_template('admin/articles/form.html'"),
+            2,
+        )
+
     def test_workspace_is_loaded_after_shared_ui(self):
         styles = self._read("templates/admin/styles.css")
         self.assertIn('admin/^core/workspace.css', styles)
@@ -59,6 +66,16 @@ class AdminEditorWorkspaceTests(unittest.TestCase):
         self.assertIn("Статус публикации", form)
         self.assertIn("Публикация и поминовение", form)
 
+    def test_existing_preview_does_not_add_vertical_form_block(self):
+        fields = self._read("templates/admin/^elements/UI/Fields/index.html")
+        fix = self._read("templates/admin/^core/article-workspace-fix.css")
+
+        self.assertIn("image-input--has-current", fields)
+        self.assertIn('class="image-input__current"', fields)
+        self.assertIn("grid-template-columns: minmax(0, 1fr) 104px", fix)
+        self.assertIn("grid-row: 2 / span 2", fix)
+        self.assertNotIn("image-input__current {\n\tdisplay: block", fix)
+
     def test_article_workspace_saves_height_without_narrowing_editor(self):
         fix = self._read("templates/admin/^core/article-workspace-fix.css")
         self.assertIn(".article-editor-page .admin-page__heading", fix)
@@ -73,11 +90,12 @@ class AdminEditorWorkspaceTests(unittest.TestCase):
         self.assertIn("max-width: none", workspace)
         self.assertIn("grid-template-columns: repeat(3, minmax(0, 1fr))", workspace)
 
-    def test_low_height_mode_hides_only_nonessential_preview_and_help(self):
+    def test_low_height_mode_does_not_hide_article_form_fields(self):
         workspace = self._read("templates/admin/^core/workspace.css")
-        self.assertIn("скрывается только превью, поле загрузки остаётся", workspace)
+        fix = self._read("templates/admin/^core/article-workspace-fix.css")
         self.assertNotIn(".article-editor-page .article-sidebar .text-input {\n\t\tdisplay: none", workspace)
         self.assertNotIn(".article-editor-page .article-sidebar .select-input {\n\t\tdisplay: none", workspace)
+        self.assertNotIn(".article-editor-page .article-sidebar__row {\n\t\tdisplay: none", fix)
 
 
 if __name__ == "__main__":

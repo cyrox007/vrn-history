@@ -1,7 +1,7 @@
 /*
  * Точечная коррекция workspace статьи.
- * Критические публикационные поля всегда находятся в верхней видимой части,
- * а экономия пространства идёт по высоте, не за счёт ширины редактора.
+ * Create и edit используют одну геометрию: существующее превью не должно
+ * увеличивать высоту формы и выталкивать публикационные поля из viewport.
  */
 .article-editor-page .admin-page__heading {
 	display: none;
@@ -15,6 +15,7 @@
 
 .article-editor-page .admin-page__actions {
 	gap: 6px;
+	min-height: 30px;
 }
 
 .article-editor-page .admin-page__actions .btn {
@@ -38,7 +39,7 @@
 	margin-bottom: 3px;
 }
 
-/* Категория + статус и дата + тип идут парами только внутри широкой правой панели. */
+/* Категория + статус и дата + тип всегда остаются в верхней видимой зоне. */
 .article-editor-page .article-sidebar__row {
 	display: grid;
 	grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
@@ -55,11 +56,32 @@
 	padding-top: 2px;
 }
 
+/*
+ * В create блока current нет, в edit он занимает место СПРАВА от file input,
+ * а не создаёт новую вертикальную строку. Поэтому высота обеих форм одинакова.
+ */
 .article-editor-page .article-sidebar__section--image .image-input {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	grid-template-rows: auto auto auto;
+	column-gap: 8px;
+	align-items: center;
 	margin-bottom: 0;
 }
 
+.article-editor-page .article-sidebar__section--image .image-input--has-current {
+	grid-template-columns: minmax(0, 1fr) 104px;
+}
+
+.article-editor-page .article-sidebar__section--image .image-input > label[for="preview"] {
+	grid-column: 1 / -1;
+	grid-row: 1;
+}
+
 .article-editor-page .article-sidebar__section--image .image-input input[type="file"] {
+	grid-column: 1;
+	grid-row: 2;
+	min-width: 0;
 	min-height: 30px;
 	padding: 3px 5px;
 }
@@ -70,9 +92,45 @@
 	font-size: .72rem;
 }
 
-.article-editor-page .article-sidebar__section--image .image-input img {
-	width: 92px;
+.article-editor-page .article-sidebar__section--image .image-input > small {
+	grid-column: 1;
+	grid-row: 3;
+	margin-top: 2px;
+}
+
+.article-editor-page .article-sidebar__section--image .image-input__current {
+	display: grid;
+	grid-column: 2;
+	grid-row: 2 / span 2;
+	grid-template-columns: 42px minmax(0, 1fr);
+	gap: 5px;
+	align-items: center;
+	min-width: 0;
+}
+
+.article-editor-page .article-sidebar__section--image .image-input__current img {
+	display: block;
+	width: 42px;
 	height: 42px;
+	margin: 0;
+	object-fit: cover;
+	border-radius: 7px;
+}
+
+.article-editor-page .article-sidebar__section--image .image-input__remove {
+	display: flex;
+	align-items: flex-start;
+	gap: 4px;
+	margin: 0;
+	font-size: .64rem;
+	line-height: 1.15;
+}
+
+.article-editor-page .article-sidebar__section--image .image-input__remove input {
+	width: 13px;
+	height: 13px;
+	margin-top: 1px;
+	flex: 0 0 auto;
 }
 
 @media (max-height: 820px) {
@@ -80,12 +138,13 @@
 		font-size: .62rem;
 	}
 
-	.article-editor-page .article-sidebar__section--image .image-input img {
-		display: none;
+	.article-editor-page .article-sidebar__section--image .image-input__current img {
+		width: 34px;
+		height: 34px;
 	}
 
-	.article-editor-page .article-sidebar__section--image .image-input__remove {
-		margin-top: 2px;
+	.article-editor-page .article-sidebar__section--image .image-input--has-current {
+		grid-template-columns: minmax(0, 1fr) 96px;
 	}
 }
 
@@ -114,12 +173,24 @@
 		padding-top: 3px;
 		padding-bottom: 3px;
 	}
+
+	.article-editor-page .article-sidebar__section--image .image-input > small {
+		display: none;
+	}
+
+	.article-editor-page .article-sidebar__section--image .image-input__current {
+		grid-row: 2;
+	}
 }
 
-/* На очень узкой правой колонке пары безопасно возвращаются в одну колонку. */
+/* На очень узкой правой колонке публикационные пары безопасно становятся одной колонкой. */
 @media (max-width: 760px) {
 	.article-editor-page .article-sidebar__row {
 		grid-template-columns: 1fr;
 		gap: 0;
+	}
+
+	.article-editor-page .article-sidebar__section--image .image-input--has-current {
+		grid-template-columns: minmax(0, 1fr) 88px;
 	}
 }
