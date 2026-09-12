@@ -29,13 +29,16 @@ class AdminUiRegressionTests(unittest.TestCase):
         self.assertIn("category not in ['error', 'danger']", source)
         self.assertNotIn("font-awesome/6.5.0/css/all.min.css ", source)
 
-    def test_users_page_exposes_existing_pagination_and_password_ui(self):
+    def test_users_page_exposes_existing_pagination_password_and_file_upload(self):
         view_source = self._read("views/dashboard/users/views.py")
         list_source = self._read("templates/admin/users/index.html")
         edit_source = self._read("templates/admin/users/edit.html")
 
         self.assertIn("page=page", view_source)
         self.assertIn("per_page=per_page", view_source)
+        self.assertIn("form = ProfileForm()", view_source)
+        self.assertNotIn("ProfileForm(request.form)", view_source)
+        self.assertIn('enctype="multipart/form-data"', edit_source)
         self.assertIn('class="admin-pagination"', list_source)
         self.assertIn("admin.user_change_password", edit_source)
         self.assertIn("password_form.hidden_tag()", edit_source)
