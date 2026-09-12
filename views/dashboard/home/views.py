@@ -54,20 +54,66 @@ def _register_failed_login(key: str) -> None:
         logger.warning("Не удалось обновить счётчик попыток входа", exc_info=True)
 
 
+def _build_analytics_summary(daily_views, heatmap_data):
+    """Build small, comparable KPIs for the same seven-day period."""
+    views = daily_views.get("views", [])
+    dates = daily_views.get("dates", [])
+    total_views = sum(views)
+    average_daily_views = round(total_views / len(views), 1) if views else 0
+
+    best_day_label = "—"
+    best_day_views = 0
+    if total_views > 0 and views and dates:
+        best_index = max(range(len(views)), key=views.__getitem__)
+        best_day_label = dates[best_index].strftime("%d.%m")
+        best_day_views = views[best_index]
+
+    peak_hour = None
+    peak_hour_views = 0
+    if heatmap_data and max(heatmap_data, default=0) > 0:
+        peak_hour = max(range(len(heatmap_data)), key=heatmap_data.__getitem__)
+        peak_hour_views = heatmap_data[peak_hour]
+
+    period_label = "Последние 7 дней"
+    if dates:
+        period_label = (
+            f"{dates[0].strftime('%d.%m')}–{dates[-1].strftime('%d.%m.%Y')}"
+        )
+
+    return {
+        "total_views": total_views,
+        "average_daily_views": average_daily_views,
+        "best_day_label": best_day_label,
+        "best_day_views": best_day_views,
+        "peak_hour": peak_hour,
+        "peak_hour_views": peak_hour_views,
+        "period_label": period_label,
+    }
+
+
 class DashboardPage(MethodView):
     @login_required
     @get_session
     def get(self, current_user, db_session=None):
+        top_articles = ArticleView.top_articles(db_session)
+        device_stats = ArticleView.device_stats(db_session)
+        daily_views = ArticleView.daily_views(db_session, days=7)
+        heatmap_data = ArticleView.hourly_activity(db_session, days=7)
+        engagement_stats = ArticleView.engagement_stats(db_session, limit=10)
+        quality_stats = Article.content_quality_stats(db_session)
+        problematic_articles = Article.get_problematic_articles(db_session)
+
         return render_template(
             "admin/home/dashboard.html",
             current_user=current_user,
-            top_articles=ArticleView.top_articles(db_session),
-            device_stats=ArticleView.device_stats(db_session),
-            daily_views=ArticleView.daily_views(db_session, days=7),
-            heatmap_data=ArticleView.hourly_activity(db_session, days=7),
-            engagement_stats=ArticleView.engagement_stats(db_session, limit=10),
-            quality_stats=Article.content_quality_stats(db_session),
-            problematic_articles=Article.get_problematic_articles(db_session),
+            top_articles=top_articles,
+            device_stats=device_stats,
+            daily_views=daily_views,
+            heatmap_data=heatmap_data,
+            engagement_stats=engagement_stats,
+            quality_stats=quality_stats,
+            problematic_articles=problematic_articles,
+            analytics_summary=_build_analytics_summary(daily_views, heatmap_data),
         )
 
 

@@ -1,79 +1,47 @@
-<h2>🎯 Вовлечённость пользователей</h2>
-<div class="engagement-list" style="
-  max-width: 800px;
-  margin: 20px 0;
-  font-family: 'Segoe UI', sans-serif;
-  background: white;
-  border-radius: 8px;
-  overflow: hidden;
-  box-shadow: 0 1px 3px rgba(0,0,0,0.1);
-">
-	<!-- Заголовок таблицы -->
-	<div style="
-    display: grid;
-    grid-template-columns: 2fr 1fr 1fr;
-    padding: 12px;
-    background: #f5f7fa;
-    font-size: 14px;
-    font-weight: 600;
-    color: #333;
-    border-bottom: 1px solid #eee;
-  ">
-		<div>Статья</div>
-		<div>Время</div>
-		<div>Прокрутка</div>
-	</div>
+<div class="stat-panel">
+    <div class="stat-panel__header">
+        <div>
+            <h3>Вовлечённость популярных статей</h3>
+            <p>Среднее время и глубина чтения у десяти самых просматриваемых материалов.</p>
+        </div>
+        <span class="stat-period">За всё время</span>
+    </div>
 
-	{% for item in engagement_stats %}
-	<div style="
-      display: grid;
-      grid-template-columns: 2fr 1fr 1fr;
-      padding: 12px;
-      border-bottom: 1px dashed #eee;
-      font-size: 13px;
-      align-items: center;
-    ">
-		<!-- Название статьи -->
-		<div style="
-        font-weight: 500;
-        color: #2c3e50;
-        white-space: nowrap;
-        overflow: hidden;
-        text-overflow: ellipsis;
-        max-width: 100%;
-      ">
-			{{ item.title }}
-		</div>
-
-		<!-- Время на странице -->
-		<div style="color: #555;">
-			{% set min = item.avg_duration // 60 %}
-			{% set sec = item.avg_duration % 60 %}
-			<strong>{{ "%dм"|format(min) if min > 0 else "" }} {{ "%ds"|format(sec) }}</strong>
-		</div>
-
-		<!-- Прогресс-бар прокрутки -->
-		<div style="display: flex; align-items: center; gap: 10px;">
-			<div style="
-          width: 80px;
-          height: 8px;
-          background: #eee;
-          border-radius: 4px;
-          overflow: hidden;
-          flex-shrink: 0;
-        ">
-				{% set scroll = item.avg_scroll %}
-				{% set bar_color = '#7ed321' if scroll > 50 else '#f5a623' if scroll > 20 else '#d0021b' %}
-				<div style="
-            width: {{ scroll }}%;
-            height: 100%;
-            background: {{ bar_color }};
-            border-radius: 4px;
-            transition: width 0.3s ease;
-          "></div>
-			</div>
-			<span style="font-size: 11px; color: #888; white-space: nowrap;">{{ scroll }}%</span>
-		</div>
-	</div>
-	{% endfor %}
+    {% if engagement_stats %}
+    <div class="stat-panel__body flush">
+        <div class="stats-list" role="table" aria-label="Вовлечённость по статьям">
+            <div class="stats-list__head" role="row">
+                <span>№</span>
+                <span>Статья</span>
+                <span>Просмотры</span>
+                <span>Среднее время</span>
+                <span>Глубина чтения</span>
+                <span></span>
+            </div>
+            {% for item in engagement_stats %}
+                {% set minutes = item.avg_duration // 60 %}
+                {% set seconds = item.avg_duration % 60 %}
+                <div class="stats-list__row" role="row">
+                    <span class="stats-rank">{{ loop.index }}</span>
+                    <span class="stats-article-title" title="{{ item.title }}">{{ item.title }}</span>
+                    <span class="stats-value"><strong>{{ item.views }}</strong></span>
+                    <span class="stats-value"><strong>{{ "%dм %02dс"|format(minutes, seconds) }}</strong></span>
+                    <span class="read-progress" aria-label="Прочитано в среднем {{ item.avg_scroll }} процентов">
+                        <span class="read-progress__track" aria-hidden="true">
+                            <span class="read-progress__bar" style="--progress: {{ item.avg_scroll }}%;"></span>
+                        </span>
+                        <span>{{ item.avg_scroll }}%</span>
+                    </span>
+                    <a class="stats-action" href="{{ url_for('admin.articles_edit', article_id=item.id) }}">Открыть →</a>
+                </div>
+            {% endfor %}
+        </div>
+    </div>
+    {% else %}
+    <div class="analytics-empty">
+        <i class="fas fa-bullseye"></i>
+        <strong>Недостаточно данных для вовлечённости</strong>
+        <span>Показатели появятся после накопления просмотров и времени чтения.</span>
+    </div>
+    {% endif %}
 </div>

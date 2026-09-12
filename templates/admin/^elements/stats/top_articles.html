@@ -1,59 +1,48 @@
-<h2>🔥 Топ статей по просмотрам</h2>
-<div class="top-articles-list" style="
-    max-width: 800px;
-    margin: 20px 0;
-    font-family: 'Segoe UI', sans-serif;
-">
-	{% for art in top_articles %}
-	<div style="
-        display: flex;
-        align-items: center;
-        padding: 12px 0;
-        border-bottom: 1px solid #eee;
-        gap: 15px;
-        font-size: 14px;
-    ">
-		<!-- Место (индекс) -->
-		<div style="
-          width: 28px;
-          height: 28px;
-          background: #4a90e2;
-          color: white;
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          border-radius: 50%;
-          font-weight: bold;
-          font-size: 12px;
-          flex-shrink: 0;
-      ">
-			{{ loop.index }}
-		</div>
+<div class="stat-panel">
+    <div class="stat-panel__header">
+        <div>
+            <h3>Топ статей по просмотрам</h3>
+            <p>Самые посещаемые материалы с показателями чтения.</p>
+        </div>
+        <span class="stat-period">За всё время</span>
+    </div>
 
-		<!-- Название статьи -->
-		<div style="flex: 1; min-width: 0;">
-			<div
-				style="font-weight: 600; color: #2c3e50; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
-				{{ art.title }}
-			</div>
-
-			<!-- Статистика -->
-			<div
-				style="margin-top: 4px; color: #777; display: grid; grid-template-columns: repeat(2, auto); gap: 10px; font-size: 12px;">
-				<span>👁️ <strong>{{ art.views }}</strong> просмотров</span>
-				<span>⏱️ <strong>{{ "%dм %02dс"|format(art.avg_duration // 60, art.avg_duration % 60) }}</strong></span>
-			</div>
-
-			<!-- Прогресс-бар прокрутки -->
-			<div style="margin-top: 6px; display: flex; align-items: center; gap: 8px;">
-				<div
-					style="width: 120px; height: 6px; background: #eee; border-radius: 3px; overflow: hidden; flex-shrink: 0;">
-					<div style="width: {{ art.avg_scroll }}%; height: 100%; background: #7ed321; border-radius: 3px;">
-					</div>
-				</div>
-				<span style="color: #555; font-size: 11px; white-space: nowrap;">{{ art.avg_scroll }}% прочитано</span>
-			</div>
-		</div>
-	</div>
-	{% endfor %}
+    {% if top_articles %}
+    <div class="stat-panel__body flush">
+        <div class="stats-list" role="table" aria-label="Топ статей">
+            <div class="stats-list__head" role="row">
+                <span>№</span>
+                <span>Статья</span>
+                <span>Просмотры</span>
+                <span>Среднее время</span>
+                <span>Глубина чтения</span>
+                <span></span>
+            </div>
+            {% for art in top_articles %}
+            <div class="stats-list__row" role="row">
+                <span class="stats-rank">{{ loop.index }}</span>
+                <span class="stats-article-title" title="{{ art.title }}">{{ art.title }}</span>
+                <span class="stats-value"><strong>{{ art.views }}</strong></span>
+                <span class="stats-value">
+                    {% set duration = art.avg_duration|int %}
+                    <strong>{{ "%dм %02dс"|format(duration // 60, duration % 60) }}</strong>
+                </span>
+                <span class="read-progress" aria-label="Прочитано в среднем {{ art.avg_scroll }} процентов">
+                    <span class="read-progress__track" aria-hidden="true">
+                        <span class="read-progress__bar" style="--progress: {{ art.avg_scroll }}%;"></span>
+                    </span>
+                    <span>{{ art.avg_scroll }}%</span>
+                </span>
+                <a class="stats-action" href="{{ url_for('admin.articles_edit', article_id=art.id) }}">Открыть →</a>
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+    {% else %}
+    <div class="analytics-empty">
+        <i class="far fa-chart-bar"></i>
+        <strong>Данных пока нет</strong>
+        <span>Топ появится после первых зарегистрированных просмотров.</span>
+    </div>
+    {% endif %}
 </div>

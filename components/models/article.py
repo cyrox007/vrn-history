@@ -336,6 +336,11 @@ class ArticleView(Base):
             .group_by(ArticleView.device_type)
             .all()
         )
+        device_order = {'desktop': 0, 'mobile': 1, 'tablet': 2}
+        raw_stats = sorted(
+            raw_stats,
+            key=lambda row: device_order.get(row.device_type, 99)
+        )
 
         total = sum(row.count for row in raw_stats)
         colors = {'desktop': '#4a90e2', 'mobile': '#7ed321', 'tablet': '#bd10e0'}
@@ -364,7 +369,9 @@ class ArticleView(Base):
     # -----------------------------
     @classmethod
     def daily_views(cls, db_session: Session, days: int = 7) -> Dict[str, Any]:
-        since = datetime.utcnow() - timedelta(days=days - 1)
+        since = datetime.utcnow().replace(
+            hour=0, minute=0, second=0, microsecond=0
+        ) - timedelta(days=days - 1)
         result = (
             db_session.query(
                 func.date(ArticleView.viewed_at).label('date'),
@@ -415,7 +422,9 @@ class ArticleView(Base):
     # -----------------------------
     @classmethod
     def hourly_activity(cls, db_session: Session, days: int = 7) -> List[int]:
-        since = datetime.utcnow() - timedelta(days=days-1)
+        since = datetime.utcnow().replace(
+            hour=0, minute=0, second=0, microsecond=0
+        ) - timedelta(days=days - 1)
         result = (
             db_session.query(
                 extract('hour', ArticleView.viewed_at).label('hour'),
@@ -437,7 +446,9 @@ class ArticleView(Base):
     def engagement_stats(cls, db_session: Session, limit: int = 10) -> List[Dict[str, Any]]:
         result = (
             db_session.query(
+                Article.id,
                 Article.title,
+                func.count(ArticleView.id).label('views'),
                 func.avg(ArticleView.duration_seconds).label('avg_duration'),
                 func.avg(ArticleView.scroll_depth).label('avg_scroll')
             )
@@ -450,7 +461,9 @@ class ArticleView(Base):
 
         return [
             {
+                'id': r.id,
                 'title': r.title,
+                'views': r.views,
                 'avg_duration': int(r.avg_duration or 0),
                 'avg_scroll': int(round(r.avg_scroll or 0))
             }
