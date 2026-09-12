@@ -58,6 +58,38 @@
   box-shadow: var(--shadow-md);
 }
 
+.search-status {
+  display: flex;
+  min-height: 50px;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 16px;
+  color: var(--text-muted);
+  font-size: 0.9rem;
+  line-height: 1.4;
+}
+
+.search-status--error {
+  color: var(--accent);
+}
+
+.search-status__spinner {
+  width: 18px;
+  height: 18px;
+  flex: 0 0 18px;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  opacity: 0.7;
+  animation: search-spinner 0.7s linear infinite;
+}
+
+@keyframes search-spinner {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
 .search-suggestion {
   display: block;
   padding: 12px 16px;
@@ -93,6 +125,12 @@
 .search-suggestion-meta {
   color: var(--text-muted);
   font-size: 0.82rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .search-status__spinner {
+    animation-duration: 1.4s;
+  }
 }
 
 @media (max-width: 520px) {
