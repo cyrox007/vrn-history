@@ -5,7 +5,9 @@
 	gap: 8px;
 	min-height: 40px;
 	padding: 9px 14px;
-	border: 1px solid transparent;
+	color: #475569;
+	background: #fff;
+	border: 1px solid var(--admin-border, #e2e8f0);
 	border-radius: 10px;
 	font: inherit;
 	font-size: 0.9rem;
@@ -16,11 +18,27 @@
 	white-space: nowrap;
 	cursor: pointer;
 	user-select: none;
+	box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03);
 	transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, transform 0.15s ease;
 }
 
 .btn:hover {
+	color: var(--color-primary);
+	background: var(--admin-primary-soft, #fff5f7);
+	border-color: #f2a2b4;
 	text-decoration: none;
+}
+
+.actions .btn {
+	color: #475569;
+	background: #fff;
+	border: 1px solid var(--admin-border, #e2e8f0);
+}
+
+.actions .btn:hover {
+	color: var(--color-primary);
+	background: var(--admin-primary-soft, #fff5f7);
+	border-color: #f2a2b4;
 }
 
 .btn:active:not(:disabled):not(.disabled) {
