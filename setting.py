@@ -24,7 +24,11 @@ class Config:
     REGISTRATION_ENABLED = env_bool("REGISTRATION_ENABLED", False)
 
     SESSION_COOKIE_HTTPONLY = True
-    SESSION_COOKIE_SECURE = env_bool("SESSION_COOKIE_SECURE", not DEBUG)
+    # Secure-cookie нельзя включать неявно для существующих HTTP-развёртываний:
+    # браузер не вернёт такую session cookie по HTTP, и Flask-WTF потеряет
+    # серверную часть CSRF-токена между GET формы и POST. Для production HTTPS
+    # SESSION_COOKIE_SECURE=True явно задаётся в .env/default.env.
+    SESSION_COOKIE_SECURE = env_bool("SESSION_COOKIE_SECURE", False)
     SESSION_COOKIE_SAMESITE = os.getenv("SESSION_COOKIE_SAMESITE", "Lax")
     PERMANENT_SESSION_LIFETIME_SECONDS = int(
         os.getenv("PERMANENT_SESSION_LIFETIME_SECONDS", "28800")
