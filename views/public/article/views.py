@@ -85,7 +85,11 @@ class ArticleDetail(MethodView):
             'slug': article.slug or ''
         })
 
-        recommendations = get_article_recommendations(article.id, top_n=5)
+        recommendations = get_article_recommendations(
+            db_session,
+            article.id,
+            top_n=5,
+        )
         
         category_tree = get_category_tree_with_session(db_session)
 

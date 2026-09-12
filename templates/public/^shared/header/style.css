@@ -23,7 +23,11 @@
   letter-spacing: 0.01em;
 }
 
-.header .sitename a,
+.header .sitename a {
+  color: #fff;
+  text-decoration: none;
+}
+
 .header .top-nav a,
 .header .top-nav button {
   color: inherit;

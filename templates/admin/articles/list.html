@@ -78,21 +78,40 @@
 		</div>
 		
 		<script>
-		function applySort() {
-			const url = new URL(window.location);
-			const sort = document.getElementById('sort-select').value;
-			const order = document.getElementById('order-select').value;
+document.addEventListener('DOMContentLoaded', () => {
+    const csrfToken = document.querySelector('meta[name="csrf-token"]').content;
 
-			// Обновляем параметры
-			url.searchParams.set('sort', sort);
-			url.searchParams.set('order', order);
-			// Сбрасываем на первую страницу при смене сортировки
-			url.searchParams.set('page', '1');
+    async function deleteItem(button, message) {
+        if (!confirm(message)) return;
+        button.disabled = true;
+        try {
+            const response = await fetch(button.dataset.url, {
+                method: 'POST',
+                headers: {'X-CSRFToken': csrfToken}
+            });
+            if (!response.ok) throw new Error('Request failed');
+            window.location.reload();
+        } catch (error) {
+            button.disabled = false;
+            alert('Не удалось выполнить удаление. Обновите страницу и повторите.');
+        }
+    }
 
-			// Переходим
-			window.location.href = url.toString();
-		}
-		</script>
+    document.querySelectorAll("[data-action='delete-category']").forEach(button => {
+        button.addEventListener('click', () => deleteItem(
+            button,
+            `Удалить категорию «${button.dataset.title}»? Непустую категорию удалить нельзя.`
+        ));
+    });
+
+    document.querySelectorAll('[data-action="article-delete"]').forEach(button => {
+        button.addEventListener('click', () => deleteItem(
+            button,
+            `Удалить статью «${button.dataset.title}»?`
+        ));
+    });
+});
+</script>
 
 		<!-- Список -->
 		<div class="catalog-list">
@@ -162,34 +181,4 @@
 {% endif %}
 </div>
 
-<script>
-document.addEventListener('DOMContentLoaded', () => {
-	const deleteCategoryBtnArray = document.querySelectorAll("[data-action='delete-category']");
-	
-	deleteCategoryBtnArray.forEach(el => {
-		el.addEventListener('click', (e) => {
-			e.preventDefault();
-			
-			if (confirm(`Вы уверены, что хотите удалить категорию '${e.target.dataset.title}'? Это действие необратимо`)) {
-				//console.log(e.target.dataset.url);
-				window.location.href = e.target.dataset.url;
-			}
-		});
-	});
-	
-
-	const deleteArticleBtnArray = document.querySelectorAll('[data-action="article-delete"]');
-	deleteArticleBtnArray.forEach(deleteArticleBtn => {
-		deleteArticleBtn.addEventListener('click', (e) => {
-			e.preventDefault();
-			
-			if (confirm(`Удалить статью '${e.target.dataset.title}'?`)) {
-				window.location.href = e.target.dataset.url;
-			}
-		});
-	});
-		
-	
-});
-</script>
 {% endblock %}

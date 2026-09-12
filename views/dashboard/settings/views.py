@@ -1,17 +1,19 @@
-import os
-import shutil
-from threading import Thread
+from threading import Lock, Thread
 
 from flask import jsonify, render_template
 from flask.views import MethodView
 
-from components.decorators.auth import login_required
+from components.decorators.auth import admin_required
 from components.decorators.db import get_session
 from components.models.article import Article
 
-from utils.search import INDEX_DIR, bulk_index_articles
+from utils.search import rebuild_index
 
 from database import engine, SessionFactory
+
+# Состояние отображается в текущем web-процессе. Блокировка не позволяет
+# запустить две перестройки одновременно в одном процессе.
+reindex_guard = Lock()
 
 # Глобальная переменная для отслеживания прогресса
 reindex_progress = {
@@ -22,7 +24,7 @@ reindex_progress = {
 }
 
 class ReindexView(MethodView):
-    @login_required
+    @admin_required
     def get(self, current_user):
         return render_template(
             'admin/settings/reindex.html',
@@ -30,11 +32,14 @@ class ReindexView(MethodView):
             progress=reindex_progress
         )
     
-    @login_required
+    @admin_required
     @get_session
     def post(self, current_user, db_session):
         global reindex_progress
-        
+
+        if not reindex_guard.acquire(blocking=False):
+            return jsonify({"status": "already_running"}), 409
+
         reindex_progress = {
             'total': 0,
             'current': 0,
@@ -42,13 +47,16 @@ class ReindexView(MethodView):
             'log': ['Запущена переиндексация...']
         }
 
-        thread = Thread(target=self.reindex_task, kwargs={'db_session': db_session})
-        thread.daemon = True
-        thread.start()
+        try:
+            thread = Thread(target=self.reindex_task, daemon=True)
+            thread.start()
+        except Exception:
+            reindex_guard.release()
+            raise
 
         return jsonify({'status': 'started'})
     
-    def reindex_task(self, *args, **kwargs):
+    def reindex_task(self):
         # Создаём новую сессию, независимую от Flask
         db_session = SessionFactory()
         try:
@@ -58,13 +66,8 @@ class ReindexView(MethodView):
             reindex_progress['total'] = len(articles)
             reindex_progress['log'].append(f'Найдено статей: {len(articles)}')
 
-            # Удаляем старый индекс
-            if os.path.exists(INDEX_DIR):
-                shutil.rmtree(INDEX_DIR)
-                reindex_progress['log'].append('Старый индекс удалён')
-
-            # Bulk-индексация (рекомендуется)
-            bulk_index_articles(articles)
+            reindex_progress['log'].append('Собирается новый индекс...')
+            rebuild_index(db_session, Article)
             reindex_progress['current'] = len(articles)
 
             reindex_progress['status'] = 'done'
@@ -75,15 +78,16 @@ class ReindexView(MethodView):
             reindex_progress['log'].append(f'Ошибка: {str(e)}')
         finally:
             db_session.close()
+            reindex_guard.release()
 
 # API для получения прогресса
 class ReindexProgressView(MethodView):
-    @login_required
+    @admin_required
     def get(self, current_user):
         return jsonify(reindex_progress)
     
 class DashboardDebugDB(MethodView):
-    @login_required
+    @admin_required
     @get_session
     def get(self, current_user, db_session):
         from sqlalchemy import inspect

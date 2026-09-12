@@ -1,10 +1,10 @@
 # services/recommendation_service.py
 import joblib
-import numpy as np
+from scipy.sparse import issparse
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.metrics.pairwise import cosine_similarity
-from sqlalchemy.orm import Session
 import os
+import tempfile
 from datetime import datetime, timedelta
 import logging
 
@@ -109,6 +109,10 @@ class ArticleRecommendationModel:
                     continue
                 
                 score = similarities[i]
+                # Нулевая схожесть не является рекомендацией: такие места
+                # заполняются контролируемым fallback из актуальной БД.
+                if score <= 0:
+                    continue
                 
                 # Бонус за статьи из той же категории
                 if (candidate_data['category_id'] == 
@@ -130,31 +134,70 @@ class ArticleRecommendationModel:
         if not self.is_trained:
             return False
             
-        os.makedirs(os.path.dirname(self.model_path), exist_ok=True)
-        joblib.dump({
+        model_dir = os.path.dirname(self.model_path)
+        os.makedirs(model_dir, exist_ok=True)
+
+        payload = {
             'vectorizer': self.vectorizer,
             'tfidf_matrix': self.tfidf_matrix,
             'article_ids': self.article_ids,
             'article_data': self.article_data,
             'last_updated': self.last_updated
-        }, self.model_path)
-        
+        }
+        temp_path = None
+        try:
+            with tempfile.NamedTemporaryFile(
+                dir=model_dir,
+                prefix=".recommendation-model-",
+                suffix=".joblib",
+                delete=False,
+            ) as temp_file:
+                temp_path = temp_file.name
+            joblib.dump(payload, temp_path)
+            os.replace(temp_path, self.model_path)
+        finally:
+            if temp_path and os.path.exists(temp_path):
+                os.unlink(temp_path)
+
         logger.info(f"Model saved to {self.model_path}")
         return True
     
     def load(self):
-        """Загрузить модель с диска"""
+        """Загрузить и проверить готовую модель, не изменяя её при ошибке."""
         try:
             if not os.path.exists(self.model_path):
                 logger.warning("Model file not found")
                 return False
                 
             data = joblib.load(self.model_path)
-            self.vectorizer = data['vectorizer']
-            self.tfidf_matrix = data['tfidf_matrix']
-            self.article_ids = data['article_ids']
-            self.article_data = data['article_data']
-            self.last_updated = data['last_updated']
+            vectorizer = data['vectorizer']
+            matrix = data['tfidf_matrix']
+            article_ids = data['article_ids']
+            article_data = data['article_data']
+            last_updated = data['last_updated']
+
+            if not isinstance(vectorizer, TfidfVectorizer) or not issparse(matrix):
+                raise ValueError("Invalid recommendation model components")
+            if (
+                not isinstance(article_ids, list)
+                or not article_ids
+                or len(set(article_ids)) != len(article_ids)
+                or matrix.shape != (len(article_ids), len(vectorizer.get_feature_names_out()))
+                or not isinstance(article_data, dict)
+                or any(
+                    not isinstance(article_data.get(item_id), dict)
+                    or not {'status', 'category_id'}.issubset(article_data[item_id])
+                    for item_id in article_ids
+                )
+                or not isinstance(last_updated, datetime)
+            ):
+                raise ValueError("Inconsistent recommendation model payload")
+
+            self.vectorizer = vectorizer
+            self.tfidf_matrix = matrix
+            self.article_ids = article_ids
+            self.article_data = article_data
+            self.last_updated = last_updated
             self.is_trained = True
             
             logger.info(f"Model loaded from {self.model_path}")

@@ -1,6 +1,8 @@
 import os
 import re
 import shutil
+import tempfile
+import uuid
 from threading import Lock
 
 from bs4 import BeautifulSoup
@@ -136,11 +138,13 @@ def rebuild_index(db_session, Article):
         .filter(Article.status == "published")
         .all()
     )
-    with _index_lock:
-        if os.path.exists(INDEX_DIR):
-            shutil.rmtree(INDEX_DIR)
-        os.makedirs(INDEX_DIR, exist_ok=True)
-        idx = create_in(INDEX_DIR, schema)
+    parent_dir = os.path.dirname(INDEX_DIR)
+    os.makedirs(parent_dir, exist_ok=True)
+    staging_dir = tempfile.mkdtemp(prefix=".index-build-", dir=parent_dir)
+    backup_dir = f"{INDEX_DIR}.backup-{uuid.uuid4().hex}"
+
+    try:
+        idx = create_in(staging_dir, schema)
         writer = idx.writer()
         try:
             for article in articles:
@@ -149,6 +153,25 @@ def rebuild_index(db_session, Article):
         except Exception:
             writer.cancel()
             raise
+
+        # Поиск продолжает работать со старым индексом, пока новый полностью
+        # не построен. Замена директорий выполняется под общим локом.
+        with _index_lock:
+            if os.path.exists(INDEX_DIR):
+                os.replace(INDEX_DIR, backup_dir)
+            try:
+                os.replace(staging_dir, INDEX_DIR)
+            except Exception:
+                if os.path.exists(backup_dir) and not os.path.exists(INDEX_DIR):
+                    os.replace(backup_dir, INDEX_DIR)
+                raise
+
+        if os.path.exists(backup_dir):
+            shutil.rmtree(backup_dir)
+    finally:
+        if os.path.exists(staging_dir):
+            shutil.rmtree(staging_dir)
+
     return len(articles)
 
 

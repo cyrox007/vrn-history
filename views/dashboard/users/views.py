@@ -1,21 +1,20 @@
 import os
-from flask import abort, flash, redirect, render_template, request, url_for
+from flask import abort, current_app, flash, redirect, render_template, request, url_for
 from flask.views import MethodView
-
-from werkzeug.utils import secure_filename
 
 from sqlalchemy.orm.attributes import flag_modified
 
-from components.decorators.auth import login_required
+from components.decorators.auth import admin_required
 from components.decorators.db import get_session
 from components.forms.login import CHURCH_RANK_MONK, CHURCH_RANK_NON_MONK
 from components.forms.profileEdit import PasswordForm, ProfileForm
 from components.models.user import User
 
 from setting import config
+from utils.image_processor import save_avatar_image
 
 class DashboardUserList(MethodView):
-    @login_required
+    @admin_required
     @get_session
     def get(self, current_user, db_session):
         page = request.args.get('page', default=1, type=int)
@@ -40,7 +39,7 @@ class DashboardUserList(MethodView):
     
 
 class DashboardUserEdit(MethodView):
-    @login_required
+    @admin_required
     @get_session
     def get(self, current_user, db_session, user_id):
         user = User.get_user(
@@ -52,8 +51,6 @@ class DashboardUserEdit(MethodView):
             abort(404)
 
         profile_form = ProfileForm()  # заполняем данными
-        print(f"Пользователь {user.user_data} найден")
-
         user_data = user.user_data or {}
 
         profile_form.firstname.data = user_data.get("firstname")
@@ -73,7 +70,7 @@ class DashboardUserEdit(MethodView):
             CHURCH_RANK_MONK=CHURCH_RANK_MONK
         )
     
-    @login_required
+    @admin_required
     @get_session
     def post(self, current_user, db_session, user_id):
         user = User.get_user(db_session=db_session, user_id=user_id)
@@ -107,11 +104,24 @@ class DashboardUserEdit(MethodView):
                 "church_rank": form.church_rank.data if form.church_rank.data else None,
             })
 
-            if form.avatar.data:
-                new_avatar = form.avatar.data
-                filename = secure_filename(new_avatar.filename)
-                new_avatar.save(os.path.join(config.FULL_AVATARS_PATH, filename))
+            if form.avatar.data and form.avatar.data.filename:
+                try:
+                    filename = save_avatar_image(form.avatar.data)
+                except ValueError as exc:
+                    flash(str(exc), "error")
+                    return redirect(url_for("admin.user_edit", user_id=user_id))
+
+                old_avatar = user_data.get("avatar")
                 user_data["avatar"] = config.AVATAR_DIR + filename
+
+                old_name = os.path.basename(old_avatar or "")
+                if old_avatar and old_name != "user_default.jpg":
+                    old_path = os.path.join(config.FULL_AVATARS_PATH, old_name)
+                    if os.path.isfile(old_path):
+                        try:
+                            os.remove(old_path)
+                        except OSError:
+                            pass
 
             # 5. Сохраняем в БД
             user.user_data = user_data
@@ -122,7 +132,7 @@ class DashboardUserEdit(MethodView):
                 db_session.commit()
             except Exception as ex:
                 db_session.rollback()
-                print(ex)
+                current_app.logger.exception('Ошибка сохранения пользователя')
                 flash('Ошибка при сохранении данных.', 'error')
 
         else:
@@ -134,7 +144,7 @@ class DashboardUserEdit(MethodView):
         return redirect(url_for('admin.user_edit', user_id=user_id))
 
 class DashboardUserChangePassword(MethodView):
-    @login_required
+    @admin_required
     @get_session
     def post(self, current_user, db_session, user_id):
         user = User.get_user(db_session=db_session, user_id=user_id)
@@ -157,7 +167,7 @@ class DashboardUserChangePassword(MethodView):
     
 
 class DashboardUserDelete(MethodView):
-    @login_required
+    @admin_required
     @get_session
     def post(self, current_user, db_session, user_id):
         # Проверяем, не пытается ли пользователь удалить сам себя

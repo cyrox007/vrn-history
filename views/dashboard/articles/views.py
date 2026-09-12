@@ -16,6 +16,7 @@ from components.decorators.auth import login_required
 from components.models.article import Article
 
 from utils.image_processor import save_preview_image
+from utils.html_sanitizer import sanitize_rich_html
 from utils.search import add_article_to_index, delete_article_from_index
 
 from setting import config
@@ -191,7 +192,7 @@ class ArticleCreateDashboardView(MethodView):
     def post(self, current_user, db_session):
         # === 1. Извлекаем данные из формы ===
         title = request.form.get('title', '').strip()
-        content = request.form.get('content', '').strip()
+        content = sanitize_rich_html(request.form.get('content', '').strip())
         slug = request.form.get('slug', '').strip()
         category_id = request.form.get('category_id')
         tags_str = request.form.get('tags', '')
@@ -200,7 +201,7 @@ class ArticleCreateDashboardView(MethodView):
 
 
         # === 2. Валидация обязательных полей ===
-        if not title or not is_empty_html(content) or not slug:
+        if not title or not slug or (status == "published" and is_empty_html(content)):
             if status == "published" and is_empty_html(content):
                 flash(
                     "Нельзя опубликовать статью без содержимого.",
@@ -212,13 +213,23 @@ class ArticleCreateDashboardView(MethodView):
                     'current_user': current_user,
                     'article': None
                 })
-                return render_template('admin/articles/form.html', **context)
-            
-        
+                return render_template('admin/articles/form.html', **context), 400
+
+            flash("Заголовок и слаг обязательны", "error")
+            context = get_form_context(db_session)
+            context.update({"current_user": current_user, "article": None})
+            return render_template('admin/articles/form.html', **context), 400
+
         # === 3. Обработка превью ===
         preview_url = None
         if 'preview' in request.files and request.files['preview'].filename:
-            preview_url = save_preview_image(request.files['preview'])
+            try:
+                preview_url = save_preview_image(request.files['preview'])
+            except ValueError as exc:
+                flash(str(exc), "error")
+                context = get_form_context(db_session)
+                context.update({"current_user": current_user, "article": None})
+                return render_template('admin/articles/form.html', **context), 400
 
         # === 4. Обработка новых полей месяцеслова ===
         commemoration_date = None
@@ -285,7 +296,7 @@ class ArticleEditDashboardView(MethodView):
 
         # === 1. Извлекаем данные ===
         title = request.form.get('title', '').strip()
-        content = request.form.get('content', '').strip()
+        content = sanitize_rich_html(request.form.get('content', '').strip())
         slug = request.form.get('slug', '').strip()
         category_id = request.form.get('category_id')
         tags_str = request.form.get('tags', '')
@@ -314,7 +325,13 @@ class ArticleEditDashboardView(MethodView):
             article.preview_image = None
 
         if 'preview' in request.files and request.files['preview'].filename:
-            preview_url = save_preview_image(request.files['preview'])
+            try:
+                preview_url = save_preview_image(request.files['preview'])
+            except ValueError as exc:
+                flash(str(exc), "error")
+                context = get_form_context(db_session, article=article)
+                context["current_user"] = current_user
+                return render_template('admin/articles/form.html', **context), 400
             article.preview_image = preview_url
 
         # === 5. Новые поля месяцеслова ===
@@ -357,7 +374,7 @@ class ArticleEditDashboardView(MethodView):
 class ArticleDeleteDashboardView(MethodView):
     @login_required
     @get_session
-    def post(self, db_session, article_id):
+    def post(self, current_user, db_session, article_id):
         article = Article.get_by_id(db_session, article_id)
         if not article:
             flash("Статья не найдена", "error")

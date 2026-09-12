@@ -77,5 +77,15 @@ class MetaDescriptionTemplateTests(unittest.TestCase):
             self.assertIn("block meta_description", source)
 
 
+class AlphabeticalNavigationTests(unittest.TestCase):
+    def test_alphabetical_view_passes_category_menu_to_public_header(self):
+        source = Path(
+            "views/public/alphabetical_list/views.py"
+        ).read_text(encoding="utf-8")
+
+        self.assertIn("get_category_tree_with_session", source)
+        self.assertIn("'nav_categories':", source)
+
+
 if __name__ == "__main__":
     unittest.main()
