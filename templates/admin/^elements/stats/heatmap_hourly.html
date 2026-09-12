@@ -1,88 +1,44 @@
-<h2>🌡️ Активность по часам суток</h2>
-<div class="heatmap-container" style="
-  max-width: 800px;
-  margin: 20px 0;
-  font-family: 'Segoe UI', sans-serif;
-">
-	<p style="color: #777; font-size: 13px; margin-bottom: 15px;">
-		Яркость блока соответствует количеству просмотров.
-	</p>
+<div class="stat-panel">
+    <div class="stat-panel__header">
+        <div>
+            <h3>Активность по часам</h3>
+            <p>Когда пользователи чаще всего открывают статьи сайта.</p>
+        </div>
+        <span class="stat-period">{{ analytics_summary.period_label }}</span>
+    </div>
 
-	<div style="
-    display: grid;
-    grid-template-columns: repeat(6, 1fr);
-    gap: 8px;
-    max-width: 700px;
-  ">
-		{% set max_val = heatmap_data | max %}
-		{% for hour in range(24) %}
-		{% set count = heatmap_data[hour] %}
-		{% set intensity = (count / (max_val or 1)) %}
-		{% set opacity = (intensity * 0.8 + 0.2) if count > 0 else 0.1 %}
-		{% set color = '#e95f2a' %} <!-- Оранжевый -->
-
-		<div class="hour-cell" style="
-          background-color: {{ color }};
-          opacity: {{ '%.3f'|format(opacity) }};
-          border-radius: 6px;
-          padding: 12px 0;
-          text-align: center;
-          font-weight: bold;
-          font-size: 12px;
-          color: {{ 'white' if opacity > 0.5 else '#555' }};
-          transition: all 0.2s ease;
-          box-shadow: 0 1px 3px rgba(0,0,0,0.1);
-        " title="{{ hour }}:00 — {{ count }} просмотр(-ов)">
-			{{ "%02d"|format(hour) }}:00<br />
-			<small style="font-weight: normal;">{{ count }}</small>
-		</div>
-		{% endfor %}
-	</div>
-
-	<!-- Легенда интенсивности -->
-	<div style="margin-top: 20px; display: flex; align-items: center; gap: 10px; font-size: 12px; color: #888;">
-		<span>Интенсивность:</span>
-		<span style="display: inline-block; width: 15px; height: 15px; background: {{ color }}; opacity: 0.2;"></span>
-		<span>низкая</span>
-		<span style="display: inline-block; width: 15px; height: 15px; background: {{ color }}; opacity: 0.5;"></span>
-		<span>средняя</span>
-		<span style="display: inline-block; width: 15px; height: 15px; background: {{ color }}; opacity: 0.9;"></span>
-		<span>высокая</span>
-	</div>
+    {% set max_val = heatmap_data|max %}
+    {% if max_val %}
+    <div class="stat-panel__body">
+        <div class="hourly-grid" aria-label="Активность по часам суток">
+            {% for hour in range(24) %}
+                {% set count = heatmap_data[hour] %}
+                {% set intensity = count / max_val %}
+                {% set opacity = 0.10 + (intensity * 0.72) if count else 0.05 %}
+                <div class="hour-cell" style="--heat-opacity: {{ '%.3f'|format(opacity) }};"
+                     title="{{ '%02d:00'|format(hour) }} — {{ count }} просмотров"
+                     aria-label="{{ '%02d:00'|format(hour) }}: {{ count }} просмотров">
+                    <strong>{{ "%02d:00"|format(hour) }}</strong>
+                    <span>{{ count }}</span>
+                </div>
+            {% endfor %}
+        </div>
+        <div class="heatmap-legend" aria-hidden="true">
+            <span>Меньше</span>
+            <span class="heatmap-legend__scale">
+                <span class="heatmap-legend__swatch" style="--heat-opacity: .12;"></span>
+                <span class="heatmap-legend__swatch" style="--heat-opacity: .3;"></span>
+                <span class="heatmap-legend__swatch" style="--heat-opacity: .5;"></span>
+                <span class="heatmap-legend__swatch" style="--heat-opacity: .72;"></span>
+            </span>
+            <span>Больше</span>
+        </div>
+    </div>
+    {% else %}
+    <div class="analytics-empty">
+        <i class="far fa-clock"></i>
+        <strong>Почасовой активности пока нет</strong>
+        <span>Данные появятся после новых просмотров за текущий период.</span>
+    </div>
+    {% endif %}
 </div>
-
-<!-- JavaScript для тултипа (опционально — можно оставить только title) -->
-<script>
-	// Можно заменить стандартный title на кастомный tooltip
-	document.querySelectorAll('.hour-cell').forEach(cell => {
-		cell.addEventListener('mouseenter', e => {
-			const title = e.target.getAttribute('title');
-			const tooltip = document.createElement('div');
-			tooltip.textContent = title;
-			tooltip.style.position = 'absolute';
-			tooltip.style.background = '#000';
-			tooltip.style.color = '#fff';
-			tooltip.style.padding = '4px 8px';
-			tooltip.style.borderRadius = '4px';
-			tooltip.style.fontSize = '12px';
-			tooltip.style.zIndex = '1000';
-			tooltip.style.left = (e.pageX + 10) + 'px';
-			tooltip.style.top = (e.pageY - 30) + 'px';
-			tooltip.id = 'custom-tooltip';
-			document.body.appendChild(tooltip);
-		});
-
-		cell.addEventListener('mousemove', e => {
-			const tooltip = document.getElementById('custom-tooltip');
-			if (tooltip) {
-				tooltip.style.left = (e.pageX + 10) + 'px';
-				tooltip.style.top = (e.pageY - 30) + 'px';
-			}
-		});
-
-		cell.addEventListener('mouseleave', () => {
-			const tooltip = document.getElementById('custom-tooltip');
-			if (tooltip) tooltip.remove();
-		});
-	});
-</script>
