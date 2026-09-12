@@ -33,6 +33,9 @@ class Config:
     PERMANENT_SESSION_LIFETIME_SECONDS = int(
         os.getenv("PERMANENT_SESSION_LIFETIME_SECONDS", "28800")
     )
+    # Flask-WTF передаёт это значение в itsdangerous как max_age,
+    # поэтому здесь обязательно число секунд, а не datetime.timedelta.
+    WTF_CSRF_TIME_LIMIT_SECONDS = int(os.getenv("WTF_CSRF_TIME_LIMIT_SECONDS", "7200"))
     MAX_CONTENT_LENGTH = int(os.getenv("MAX_CONTENT_LENGTH", str(8 * 1024 * 1024)))
 
     LOGIN_MAX_ATTEMPTS = int(os.getenv("LOGIN_MAX_ATTEMPTS", "8"))
