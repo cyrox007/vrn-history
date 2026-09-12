@@ -71,6 +71,7 @@ class ArticleDirectoryItemSchema(CacheSchema):
     created_at: datetime | None = None
     updated_at: datetime | None = None
     category_slug: str | None = None
+    category_name: str | None = None
 
 
 class ArticleDirectorySchema(CacheSchema):

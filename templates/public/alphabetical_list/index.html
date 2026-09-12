@@ -1,7 +1,7 @@
 {% extends "public/^core/base.html" %}
 
 {% set title = "Алфавитный указатель" %}
-{% set description = "Алфавитный указатель сайта генеалогия и церковь" %}
+{% set description = "Алфавитный указатель персоналий, храмов и материалов сайта «Церковная генеалогия»" %}
 {% block meta_description %}{{ description }}{% endblock %}
 
 {% block meta %}
@@ -10,7 +10,6 @@
 <meta property="og:type" content="website">
 <meta property="og:url" content="{{ request.base_url }}">
 <meta property="og:site_name" content="genealogiya-i-cerkov.ru">
-{# если есть переменная image – передаём её, иначе можно поставить дефолтное изображение #}
 <meta property="og:image" content="{{ image or url_for('static', filename='images/og-default.jpg') }}">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:image" content="{{ image or url_for('static', filename='images/og-default.jpg') }}">
@@ -22,12 +21,12 @@
 {
 	"@context": "https://schema.org",
 	"@type": "ItemList",
-	"name": "{{ title }}",
-	"description": "{{ description }}",
+	"name": {{ title|tojson }},
+	"description": {{ description|tojson }},
 	"url": {{ request.base_url|tojson }},
 	"numberOfItems": {{ articles|length }},
 	"itemListElement": [
-		{% for article in articles[:100] %} {# ограничим 100 первыми для экономии места, но можно убрать лимит #}
+		{% for article in articles[:100] %}
 		{
 			"@type": "ListItem",
 			"position": {{ loop.index }},
@@ -41,77 +40,191 @@
 {% endblock %}
 
 {% block content %}
+<main class="alphabetical-index container" id="alphabetical-index">
+	<header class="alphabetical-index__header">
+		<p class="alphabetical-index__eyebrow">Справочник материалов</p>
+		<h1>Алфавитный указатель</h1>
+		<p class="alphabetical-index__intro">
+			Персоналии и храмы распределены по первой значимой букве названия —
+			без учёта сана и слов «храм», «церковь» или «собор».
+		</p>
+		<p class="alphabetical-index__total">
+			Всего материалов: <strong>{{ articles_count }}</strong>
+		</p>
+	</header>
 
-<div class="alphabetical-index">
-    <h1>Алфавитный указатель</h1>
+	{% if groups %}
+	<section class="alphabetical-tools" aria-labelledby="alphabetical-filter-title">
+		<h2 class="visually-hidden" id="alphabetical-filter-title">Поиск по указателю</h2>
+		<div class="alphabetical-filter">
+			<label for="alphabetical-filter">Фильтр по названию</label>
+			<div class="alphabetical-filter__field">
+				<svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20">
+					<path d="m21 21-4.35-4.35m2.35-5.65a8 8 0 1 1-16 0 8 8 0 0 1 16 0Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+				</svg>
+				<input id="alphabetical-filter" type="search" autocomplete="off"
+					placeholder="Например: Алексий или Казанская"
+					aria-describedby="alphabetical-results">
+				<button id="alphabetical-filter-clear" type="button" aria-label="Очистить фильтр" hidden>×</button>
+			</div>
+			<p id="alphabetical-results" class="alphabetical-filter__result" aria-live="polite">
+				Показано материалов: {{ articles_count }}
+			</p>
+		</div>
+	</section>
 
-    {# Навигация по буквам (быстрый переход) #}
-    <div class="alphabet-nav">
-        {% set letters = articles|map(attribute='letter')|unique|sort %}
-        {% for letter in letters %}
-            {% if letter %}
-                <a href="#letter-{{ letter }}">{{ letter }}</a>
-            {% endif %}
-        {% endfor %}
-    </div>
+	<div class="alphabet-nav-wrap">
+		<nav class="alphabet-nav" aria-label="Быстрый переход к букве">
+			<ul>
+				{% for item in letter_navigation %}
+				<li data-nav-letter="{{ item.letter }}">
+					<a href="#letter-{{ item.anchor_id }}" data-letter-link="{{ item.letter }}"
+						aria-label="{{ item.label }} — {{ item.count }} материалов">
+						<span>{{ item.letter }}</span>
+						<small aria-hidden="true">{{ item.count }}</small>
+					</a>
+				</li>
+				{% endfor %}
+			</ul>
+		</nav>
+	</div>
 
-    {# Группировка статей по буквам #}
-    {% for letter, group in articles|sort(attribute='letter')|groupby('letter') %}
-        {% if letter %}
-            <h2 id="letter-{{ letter }}">{{ letter }}</h2>
-            <ul>
-                {% for article in group %}
-                    <li>
-                        {% if article.category_slug %}
-                            <a href="{{ url_for('public.article_detail_with_category', category_slug=article.category_slug, article_slug=article.slug) }}">{{ article.title }}</a>
-                        {% else %}
-                            <a href="{{ url_for('public.article_detail', article_slug=article.slug) }}">{{ article.title }}</a>
-                        {% endif %}
-                    </li>
-                {% endfor %}
-            </ul>
-        {% endif %}
-    {% else %}
-        <p>Нет статей для отображения.</p>
-    {% endfor %}
-</div>
+	<div class="alphabetical-groups" id="alphabetical-groups">
+		{% for group in groups %}
+		<section class="alphabetical-group" id="letter-{{ group.anchor_id }}"
+			data-letter-section="{{ group.letter }}" aria-labelledby="letter-{{ group.anchor_id }}-title">
+			<header class="alphabetical-group__header">
+				<h2 id="letter-{{ group.anchor_id }}-title">{{ group.label }}</h2>
+				<span class="alphabetical-group__count" data-group-count>{{ group.count }}</span>
+			</header>
+			<ul class="alphabetical-list">
+				{% for article in group.articles %}
+				<li class="alphabetical-list__item"
+					data-index-item data-search="{{ article.title }} {{ article.category_name or '' }}">
+					{% if article.category_slug %}
+					<a href="{{ url_for('public.article_detail_with_category', category_slug=article.category_slug, article_slug=article.slug) }}">
+					{% else %}
+					<a href="{{ url_for('public.article_detail', article_slug=article.slug) }}">
+					{% endif %}
+						<span class="alphabetical-list__title">{{ article.title }}</span>
+						{% if article.category_name %}
+						<span class="alphabetical-list__category">{{ article.category_name }}</span>
+						{% endif %}
+					</a>
+				</li>
+				{% endfor %}
+			</ul>
+		</section>
+		{% endfor %}
+	</div>
 
-<style>
-.alphabetical-index {
-    margin: 0 auto;
-    max-width: 1280px;
-    width: 100%;
-    padding: 0 10px;
-}
-.alphabetical-index .alphabet-nav {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.5rem;
-    margin-bottom: 2rem;
-}
-.alphabetical-index .alphabet-nav a {
-    display: inline-block;
-    padding: 0.3rem 0.8rem;
-    background: #f0f0f0;
-    border-radius: 4px;
-    text-decoration: none;
-    font-weight: bold;
-}
-.alphabetical-index .alphabet-nav a:hover {
-    background: #d0d0d0;
-}
-.alphabetical-index h2 {
-    margin-top: 1.5rem;
-    border-bottom: 2px solid #ccc;
-    padding-bottom: 0.2rem;
-}
-.alphabetical-index ul {
-    list-style: none;
-    padding-left: 0;
-}
-.alphabetical-index ul li {
-    padding: 0.2rem 0;
-}
-</style>
+	<div class="alphabetical-empty" id="alphabetical-empty" role="status" hidden>
+		<h2>Совпадений не найдено</h2>
+		<p>Попробуйте сократить запрос или проверить написание.</p>
+		<button type="button" id="alphabetical-empty-clear">Показать весь указатель</button>
+	</div>
+	{% else %}
+	<div class="alphabetical-empty">
+		<h2>Указатель пока пуст</h2>
+		<p>Опубликованные материалы появятся здесь автоматически.</p>
+	</div>
+	{% endif %}
+</main>
 
+{% if groups %}
+<script>
+	document.addEventListener('DOMContentLoaded', () => {
+		const input = document.getElementById('alphabetical-filter');
+		const clearButton = document.getElementById('alphabetical-filter-clear');
+		const emptyClearButton = document.getElementById('alphabetical-empty-clear');
+		const result = document.getElementById('alphabetical-results');
+		const empty = document.getElementById('alphabetical-empty');
+		const sections = [...document.querySelectorAll('[data-letter-section]')];
+		const sectionsByLetter = new Map(
+			sections.map((section) => [section.dataset.letterSection, section])
+		);
+		const navigationItems = [...document.querySelectorAll('[data-nav-letter]')];
+		const navigationLinks = [...document.querySelectorAll('[data-letter-link]')];
+
+		const normalize = (value) => value
+			.toLocaleLowerCase('ru-RU')
+			.replaceAll('ё', 'е')
+			.normalize('NFD')
+			.replace(/[\u0300-\u036f]/g, '')
+			.trim();
+
+		const materialNoun = (count) => {
+			const mod100 = count % 100;
+			const mod10 = count % 10;
+			return mod100 >= 11 && mod100 <= 14
+				? 'материалов'
+				: mod10 === 1 ? 'материал' : (mod10 >= 2 && mod10 <= 4 ? 'материала' : 'материалов');
+		};
+		const resultText = (count) => `Показано: ${count} ${materialNoun(count)}`;
+
+		const update = () => {
+			const query = normalize(input.value);
+			let visibleTotal = 0;
+
+			sections.forEach((section) => {
+				let visibleInGroup = 0;
+				section.querySelectorAll('[data-index-item]').forEach((item) => {
+					const visible = !query || normalize(item.dataset.search).includes(query);
+					item.hidden = !visible;
+					if (visible) visibleInGroup += 1;
+				});
+				section.hidden = visibleInGroup === 0;
+				section.querySelector('[data-group-count]').textContent = visibleInGroup;
+				visibleTotal += visibleInGroup;
+			});
+
+			navigationItems.forEach((item) => {
+				const section = sectionsByLetter.get(item.dataset.navLetter);
+				const visibleInGroup = section && !section.hidden
+					? Number(section.querySelector('[data-group-count]').textContent)
+					: 0;
+				item.querySelector('small').textContent = visibleInGroup;
+				item.querySelector('a').setAttribute(
+					'aria-label',
+					`${item.dataset.navLetter === '#' ? 'Прочее' : item.dataset.navLetter} — ${visibleInGroup} ${materialNoun(visibleInGroup)}`,
+				);
+				item.hidden = Boolean(query) && section?.hidden;
+			});
+			clearButton.hidden = input.value.length === 0;
+			empty.hidden = visibleTotal !== 0;
+			result.textContent = resultText(visibleTotal);
+		};
+
+		const clearFilter = () => {
+			input.value = '';
+			update();
+			input.focus();
+		};
+
+		input.addEventListener('input', update);
+		input.addEventListener('keydown', (event) => {
+			if (event.key === 'Escape' && input.value) clearFilter();
+		});
+		clearButton.addEventListener('click', clearFilter);
+		emptyClearButton.addEventListener('click', clearFilter);
+
+		if ('IntersectionObserver' in window) {
+			const observer = new IntersectionObserver((entries) => {
+				const current = entries.find((entry) => entry.isIntersecting);
+				if (!current) return;
+				navigationLinks.forEach((link) => {
+					if (link.dataset.letterLink === current.target.dataset.letterSection) {
+						link.setAttribute('aria-current', 'true');
+					} else {
+						link.removeAttribute('aria-current');
+					}
+				});
+			}, { rootMargin: '-150px 0px -65% 0px', threshold: 0 });
+
+			sections.forEach((section) => observer.observe(section));
+		}
+		update();
+	});
+</script>
+{% endif %}
 {% endblock %}
