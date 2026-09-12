@@ -87,7 +87,8 @@ class DashboardUserEdit(MethodView):
         is_monk = 'is_monk' in request.form
         choices = CHURCH_RANK_MONK if is_monk else CHURCH_RANK_NON_MONK
 
-        form = ProfileForm(request.form)
+        # FlaskForm без явного formdata подхватывает и request.form, и request.files.
+        form = ProfileForm()
         form.church_rank.choices = choices
 
         if form.validate_on_submit():
