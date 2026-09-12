@@ -22,11 +22,10 @@
 		<small>{{ help_text }}</small>
 	{% endif %}
 	{% if current_image_path %}
-		<img width="300" height="300" src="{{ current_image_path }}" alt="">
-	
-		<label style="font-size: 0.75rem; display: flex; align-items: center; gap: 0.25rem; margin: 0;">
-			<input type="checkbox" name="remove_preview" value="1" style="width: auto;">
-			Удалить
+		<img src="{{ current_image_path }}" alt="Текущее изображение">
+		<label class="image-input__remove">
+			<input type="checkbox" name="remove_preview" value="1">
+			Удалить текущее изображение
 		</label>
 	{% endif %}
 </div>
@@ -36,7 +35,7 @@
 {% macro select_input(name, label, options, selected_value='', help_text='', disabled=False) %}
 <div class="select-input">
 	<label for="{{ name }}">{{ label }}</label>
-	<select id="{{ name }}" name="{{ name }}" style="width: 100%;" {% if disabled %}disabled{% endif %}>
+	<select id="{{ name }}" name="{{ name }}" {% if disabled %}disabled{% endif %}>
 		{% for value, label in options %}
 			<option value="{{ value }}" {% if value|string == selected_value|string %}selected{% endif %}>
 				{{ label }}
