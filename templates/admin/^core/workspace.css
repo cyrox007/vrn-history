@@ -1,0 +1,438 @@
+/* Редакторы живут в пределах viewport: прокручивается текст Quill, а не вся страница. */
+body.admin-layout--workspace {
+	height: 100dvh;
+	overflow: hidden;
+}
+
+body.admin-layout--workspace .admin-container {
+	height: calc(100dvh - 64px);
+	min-height: 0;
+	overflow: hidden;
+}
+
+body.admin-layout--workspace .admin-sidebar {
+	top: 0;
+	height: 100%;
+}
+
+body.admin-layout--workspace .admin-content {
+	min-height: 0;
+	overflow: hidden;
+	padding: 10px clamp(10px, 1.4vw, 18px);
+}
+
+.article-editor-page,
+.category-page {
+	display: flex;
+	flex-direction: column;
+	height: 100%;
+	min-height: 0;
+}
+
+.article-editor-page .admin-page__header,
+.category-page .admin-page__header {
+	align-items: center;
+	margin-bottom: 8px;
+	flex: 0 0 auto;
+}
+
+.article-editor-page .admin-page__eyebrow,
+.category-page .admin-page__eyebrow {
+	margin-bottom: 2px;
+	font-size: .65rem;
+}
+
+.article-editor-page .admin-page__title,
+.category-page .admin-page__title {
+	font-size: clamp(1.15rem, 1.6vw, 1.5rem);
+}
+
+.article-editor-page .admin-page__description,
+.category-page .admin-page__description {
+	max-width: min(68vw, 760px);
+	margin-top: 3px;
+	overflow: hidden;
+	font-size: .8rem;
+	line-height: 1.3;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+/* Уплотнение полей действует только на редакторы. */
+.article-editor-page :is(.text-input, .image-input, .select-input),
+.category-page :is(.text-input, .image-input, .select-input) {
+	margin-bottom: 8px;
+}
+
+.article-editor-page :is(.text-input, .image-input, .select-input) > label,
+.category-page :is(.text-input, .image-input, .select-input) > label {
+	margin-bottom: 3px;
+	font-size: .74rem;
+}
+
+.article-editor-page :is(.text-input input, .image-input input[type="file"], .select-input select),
+.category-page :is(.text-input input, .image-input input[type="file"], .select-input select) {
+	min-height: 34px;
+	padding-top: 6px;
+	padding-bottom: 6px;
+	border-radius: 8px;
+	font-size: .82rem;
+}
+
+.article-editor-page :is(.text-input, .image-input, .select-input) small,
+.category-page :is(.text-input, .image-input, .select-input) small {
+	margin-top: 3px;
+	font-size: .68rem;
+	line-height: 1.25;
+}
+
+/* ===== Статья ===== */
+.article-editor-page .article-editor {
+	flex: 1 1 auto;
+	min-height: 0;
+	grid-template-columns: minmax(0, 1fr) minmax(380px, 430px);
+	gap: 10px;
+	align-items: stretch;
+	overflow: hidden;
+}
+
+.article-editor-page .article-content {
+	height: 100%;
+	min-height: 0;
+	padding: 10px;
+	overflow: hidden;
+}
+
+.article-editor-page .title-and-save {
+	align-items: end;
+	gap: 8px;
+	margin-bottom: 7px;
+	flex: 0 0 auto;
+}
+
+.article-editor-page .title-and-save .text-input {
+	margin-bottom: 0;
+}
+
+.article-editor-page .article-content .js-text-area {
+	display: flex;
+	flex: 1 1 auto;
+	flex-direction: column;
+	min-height: 0;
+	overflow: hidden;
+}
+
+.article-editor-page .article-content .js-text-area > label {
+	margin-bottom: 3px;
+	font-size: .72rem;
+}
+
+.article-editor-page .article-content .quill-editor-container,
+.article-editor-page .article-content .ql-container.ql-snow {
+	flex: 1 1 auto;
+	height: auto;
+	min-height: 0;
+	overflow: hidden;
+}
+
+.article-editor-page .article-content .ql-editor {
+	height: 100%;
+	overflow-y: auto;
+	padding: 10px 12px;
+}
+
+.article-editor-page .article-content .ql-toolbar.ql-snow {
+	display: flex;
+	align-items: center;
+	min-height: 38px;
+	padding: 3px 5px;
+	overflow-x: auto;
+	overflow-y: hidden;
+	flex: 0 0 auto;
+	flex-wrap: nowrap;
+	scrollbar-width: thin;
+}
+
+.article-editor-page .article-content .ql-toolbar .ql-formats {
+	display: inline-flex;
+	align-items: center;
+	margin-right: 5px;
+	flex: 0 0 auto;
+}
+
+.article-editor-page .article-sidebar {
+	position: static;
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: 7px;
+	height: 100%;
+	min-height: 0;
+	padding: 8px;
+	overflow: hidden;
+	align-content: start;
+}
+
+.article-editor-page .article-sidebar__section,
+.article-editor-page .article-sidebar__section + .article-sidebar__section {
+	min-width: 0;
+	margin: 0;
+	padding: 8px;
+	background: var(--admin-surface-subtle, #f8fafc);
+	border: 1px solid var(--admin-border, #e2e8f0);
+	border-radius: 10px;
+}
+
+.article-editor-page .article-sidebar__heading {
+	margin: 0 0 5px;
+	font-size: .66rem;
+	line-height: 1.2;
+}
+
+.article-editor-page .article-sidebar .image-input img {
+	width: 100%;
+	height: 68px;
+	margin-top: 5px;
+	aspect-ratio: auto;
+	border-radius: 8px;
+}
+
+.article-editor-page .article-sidebar .image-input__remove {
+	gap: 5px;
+	margin-top: 4px;
+	font-size: .68rem;
+	line-height: 1.2;
+}
+
+.article-editor-page .article-sidebar .image-input__remove input {
+	width: 14px;
+	height: 14px;
+}
+
+.article-editor-page .article-slug-feedback {
+	min-height: 13px;
+	margin: -4px 0 4px;
+	font-size: .66rem;
+	line-height: 1.2;
+}
+
+.article-editor-page .article-slug-suggestion {
+	min-height: 28px;
+	margin: 0;
+	padding: 4px 7px;
+	font-size: .68rem;
+	white-space: normal;
+}
+
+/* ===== Категория ===== */
+.category-page .form-category {
+	display: flex;
+	flex: 1 1 auto;
+	flex-direction: column;
+	min-height: 0;
+	overflow: hidden;
+}
+
+.category-page .admin-card__header {
+	padding: 10px 14px 0;
+	flex: 0 0 auto;
+}
+
+.category-page .admin-card__header .admin-card__description {
+	margin-top: 2px;
+	font-size: .72rem;
+}
+
+.category-page .admin-card__body {
+	display: flex;
+	flex: 1 1 auto;
+	min-height: 0;
+	padding: 9px 14px;
+	overflow: hidden;
+}
+
+.category-page .category-content,
+.category-page .category-form__grid {
+	width: 100%;
+	height: 100%;
+	min-height: 0;
+}
+
+.category-page .category-form__grid {
+	display: grid;
+	grid-template-columns: repeat(3, minmax(0, 1fr));
+	grid-template-rows: auto minmax(0, 1fr);
+	gap: 7px 10px;
+}
+
+.category-page .category-form__grid > :nth-child(3) {
+	grid-column: auto;
+}
+
+.category-page .category-form__description {
+	display: flex;
+	grid-column: 1 / -1;
+	flex-direction: column;
+	min-height: 0;
+	overflow: hidden;
+}
+
+.category-page .category-form__description .js-text-area {
+	display: flex;
+	flex: 1 1 auto;
+	flex-direction: column;
+	min-height: 0;
+	overflow: hidden;
+}
+
+.category-page .category-form__description .quill-editor-container,
+.category-page .category-form__description .ql-container.ql-snow {
+	flex: 1 1 auto;
+	height: auto;
+	min-height: 0;
+	overflow: hidden;
+}
+
+.category-page .category-form__description .ql-editor {
+	height: 100%;
+	overflow-y: auto;
+	padding: 9px 11px;
+}
+
+.category-page .category-form__description .ql-toolbar.ql-snow {
+	display: flex;
+	align-items: center;
+	min-height: 38px;
+	padding: 3px 5px;
+	overflow-x: auto;
+	overflow-y: hidden;
+	flex: 0 0 auto;
+	flex-wrap: nowrap;
+}
+
+.category-page .category-form__description .ql-toolbar .ql-formats {
+	display: inline-flex;
+	margin-right: 5px;
+	flex: 0 0 auto;
+}
+
+.category-page .category-form__description .admin-form-note {
+	margin-top: 5px;
+	padding: 6px 8px;
+	font-size: .68rem;
+	line-height: 1.25;
+	flex: 0 0 auto;
+}
+
+.category-page .admin-card__footer {
+	padding: 8px 14px;
+	flex: 0 0 auto;
+}
+
+/* Низкие экраны: сначала убираем пояснения, но не поля. */
+@media (max-height: 820px) {
+	.article-editor-page .admin-page__description,
+	.category-page .admin-page__description,
+	.article-editor-page .article-sidebar small,
+	.category-page :is(.text-input, .select-input) small,
+	.category-page .admin-card__header .admin-card__description {
+		display: none;
+	}
+
+	.article-editor-page .admin-page__header,
+	.category-page .admin-page__header {
+		margin-bottom: 5px;
+	}
+
+	.article-editor-page .article-sidebar .image-input img {
+		height: 50px;
+	}
+}
+
+@media (max-height: 680px) {
+	.article-editor-page .admin-page__eyebrow,
+	.category-page .admin-page__eyebrow,
+	.article-editor-page .article-sidebar__heading,
+	.category-page .admin-card__header,
+	.category-page .category-form__description .admin-form-note {
+		display: none;
+	}
+
+	.article-editor-page .admin-page__title,
+	.category-page .admin-page__title {
+		font-size: 1.05rem;
+	}
+
+	.article-editor-page .article-sidebar__section,
+	.article-editor-page .article-sidebar__section + .article-sidebar__section {
+		padding: 5px 6px;
+	}
+
+	.article-editor-page .article-sidebar .image-input img {
+		height: 36px;
+	}
+}
+
+/* Узкий экран: параметры переходят под редактор, страница всё равно не скроллится. */
+@media (max-width: 900px) {
+	.article-editor-page .article-editor {
+		grid-template-columns: 1fr;
+		grid-template-rows: minmax(190px, 1fr) auto;
+	}
+
+	.article-editor-page .article-sidebar {
+		grid-template-columns: repeat(4, minmax(0, 1fr));
+		height: auto;
+	}
+
+	.category-page .category-form__grid {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		grid-template-rows: auto auto minmax(0, 1fr);
+	}
+
+	.category-page .category-form__grid > :nth-child(3) {
+		grid-column: 1 / -1;
+	}
+}
+
+@media (max-width: 720px) {
+	body.admin-layout--workspace .admin-container {
+		height: calc(100dvh - 58px);
+	}
+
+	.article-editor-page .admin-page__actions .btn,
+	.category-page .admin-page__actions .btn {
+		min-height: 32px;
+		padding: 5px 8px;
+		font-size: .72rem;
+	}
+
+	.article-editor-page .article-sidebar {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
+}
+
+@media (max-width: 540px) {
+	.article-editor-page .admin-page__header,
+	.category-page .admin-page__header {
+		align-items: flex-start;
+	}
+
+	.article-editor-page .article-editor {
+		grid-template-rows: minmax(160px, 1fr) auto;
+	}
+
+	.article-editor-page .article-sidebar__section,
+	.article-editor-page .article-sidebar__section + .article-sidebar__section {
+		padding: 5px;
+	}
+
+	.category-page .category-form__grid {
+		grid-template-columns: 1fr;
+		grid-template-rows: auto auto auto minmax(0, 1fr);
+	}
+
+	.category-page .category-form__grid > :nth-child(3),
+	.category-page .category-form__description {
+		grid-column: auto;
+	}
+}
