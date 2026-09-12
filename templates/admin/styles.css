@@ -14,6 +14,7 @@
 {% include "admin/home/style.css" %}
 {% include 'admin/articles/style.css' %}
 {% include 'admin/users/style.css' %}
+{% include 'admin/settings/style.css' %}
 
 {# Общий слой должен идти последним: он нормализует старые разделы без каскадных конфликтов. #}
 {% include "admin/^core/ui.css" %}
