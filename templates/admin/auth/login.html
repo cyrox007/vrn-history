@@ -6,75 +6,41 @@
 {% block content %}
 <section class="auth-section">
 	<div class="auth-container">
-
 		<form method="POST" class="auth-form" novalidate>
-			<h1>{{ title or 'Вход' }}</h1>
-
-			<!-- CSRF token -->
 			{{ form.hidden_tag() if form }}
 
-			<!-- Логин или email -->
-			{#{% if form %}
-				{{ form.username_or_email.label }}
-				{{ form.username_or_email(placeholder='Логин или Email') }}
-				{% for error in form.username_or_email.errors %}
-					<span style="color: red;">{{ error }}</span>
-				{% endfor %}
-			{% else %}
-				<label for="username_or_email">Логин или Email</label>
-				<input type="text" name="username_or_email" id="username_or_email" placeholder="Логин или Email" required>
-			{% endif %}
-
-			<!-- Пароль -->
-			{% if form %}
-				{{ form.password.label }}
-				{{ form.password(placeholder='Пароль') }}
-				{% for error in form.password.errors %}
-					<span style="color: red;">{{ error }}</span>
-				{% endfor %}
-			{% else %}
-				<label for="password">Пароль</label>
-				<input type="password" name="password" id="password" placeholder="Введите пароль" required>
-			{% endif %}#}
+			<div class="auth-form__heading">
+				<span class="auth-form__icon" aria-hidden="true"><i class="fa-solid fa-lock"></i></span>
+				<div>
+					<h1>Вход в админ-панель</h1>
+					<p>Используйте логин или email вашей учетной записи.</p>
+				</div>
+			</div>
 
 			{{ text_input(
 				type='text',
 				name='username_or_email',
-				label='Логин или Email'
+				label='Логин или Email',
+				value=form.username_or_email.data or '' if form else '',
+				placeholder='name@example.ru'
 			) }}
-			
+			{% if form and form.username_or_email.errors %}
+				<span class="form__error auth-field-error">{{ form.username_or_email.errors[0] }}</span>
+			{% endif %}
+
 			{{ text_input(
 				type='password',
 				name='password',
-				label='Пароль'
+				label='Пароль',
+				placeholder='Введите пароль'
 			) }}
+			{% if form and form.password.errors %}
+				<span class="form__error auth-field-error">{{ form.password.errors[0] }}</span>
+			{% endif %}
 
-			<!-- Сообщения об ошибках -->
-			{% with messages = get_flashed_messages() %}
-				{% if messages %}
-					<div class="flash-messages">
-						{% for message in messages %}
-							<p class="error-message">{{ message }}</p>
-						{% endfor %}
-					</div>
-				{% endif %}
-			{% endwith %}
-
-			<!-- Кнопка отправки -->
-			{#{% if form %}
-				{{ form.submit(class="btn-login") }}
-			{% else %}
-				<input type="submit" value="Войти" class="btn-login">
-			{% endif %}#}
-
-			{{ button(
-				type='submit',
-				text='Войти',
-				btn_class='primary'
-			) }}
-
-			<!-- <p>Еще не зарегистрированы?</p>
-			<a href="{{ url_for('auth.register') }}" class="link-register">Зарегистрируйтесь</a> -->
+			<div class="auth-form__actions">
+				{{ button(type='submit', text='Войти', btn_class='primary') }}
+			</div>
 		</form>
 	</div>
 </section>
