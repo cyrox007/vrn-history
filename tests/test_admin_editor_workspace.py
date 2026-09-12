@@ -34,6 +34,26 @@ class AdminEditorWorkspaceTests(unittest.TestCase):
         self.assertIn("@media (max-height: 680px)", workspace)
         self.assertIn("@media (max-width: 720px)", workspace)
 
+    def test_article_fields_keep_single_wide_sidebar_column(self):
+        workspace = self._read("templates/admin/^core/workspace.css")
+        self.assertIn("grid-template-columns: minmax(0, 1fr) clamp(360px, 32vw, 520px)", workspace)
+        self.assertIn(".article-editor-page .article-sidebar", workspace)
+        self.assertIn("flex-direction: column", workspace)
+        self.assertIn("overflow-y: auto", workspace)
+        self.assertNotIn("grid-template-columns: repeat(2, minmax(0, 1fr));\n\tgap: 7px;\n\theight: 100%;", workspace)
+
+    def test_category_editor_uses_available_width(self):
+        workspace = self._read("templates/admin/^core/workspace.css")
+        self.assertIn(".category-page", workspace)
+        self.assertIn("max-width: none", workspace)
+        self.assertIn("grid-template-columns: repeat(3, minmax(0, 1fr))", workspace)
+
+    def test_low_height_mode_hides_only_nonessential_preview_and_help(self):
+        workspace = self._read("templates/admin/^core/workspace.css")
+        self.assertIn("скрывается только превью, поле загрузки остаётся", workspace)
+        self.assertNotIn(".article-editor-page .article-sidebar .text-input {\n\t\tdisplay: none", workspace)
+        self.assertNotIn(".article-editor-page .article-sidebar .select-input {\n\t\tdisplay: none", workspace)
+
 
 if __name__ == "__main__":
     unittest.main()
