@@ -34,7 +34,7 @@ def create_app() -> Flask:
         PERMANENT_SESSION_LIFETIME=timedelta(
             seconds=config.PERMANENT_SESSION_LIFETIME_SECONDS
         ),
-        WTF_CSRF_TIME_LIMIT=timedelta(hours=2),
+        WTF_CSRF_TIME_LIMIT=config.WTF_CSRF_TIME_LIMIT_SECONDS,
     )
 
     app.config["CACHE_TYPE"] = "RedisCache"
