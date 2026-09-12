@@ -24,12 +24,24 @@ class AdminSecurityRegressionTests(unittest.TestCase):
         category_form = (root / "categories" / "form.html").read_text(encoding="utf-8")
         reindex = (root / "settings" / "reindex.html").read_text(encoding="utf-8")
         header = (root / "^shared" / "header" / "index.html").read_text(encoding="utf-8")
+        login = (root / "auth" / "login.html").read_text(encoding="utf-8")
 
         self.assertIn('name="csrf_token"', article_form)
         self.assertIn("csrf_token()", category_form)
         self.assertIn("X-CSRFToken", reindex)
         self.assertIn('method="post"', header)
         self.assertIn("csrf_token()", header)
+        self.assertIn("form.hidden_tag()", login)
+
+    def test_session_cookie_secure_is_opt_in_for_http_compatibility(self):
+        settings = Path("setting.py").read_text(encoding="utf-8")
+        default_env = Path("default.env").read_text(encoding="utf-8")
+
+        self.assertIn(
+            'SESSION_COOKIE_SECURE = env_bool("SESSION_COOKIE_SECURE", False)',
+            settings,
+        )
+        self.assertIn("SESSION_COOKIE_SECURE=True", default_env)
 
     def test_deletions_are_post_only(self):
         category_router = Path(
