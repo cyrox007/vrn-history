@@ -5,12 +5,10 @@ from typing import Callable, TypeVar
 
 from flask import current_app, has_app_context
 from pydantic import BaseModel, ValidationError
-from sqlalchemy import select
 
 from components.models.cache_version import (
-    CACHE_TOKEN_FLAG,
-    ContentCacheVersion,
     DIRTY_FLAG,
+    get_public_cache_version,
 )
 from setting import config
 
@@ -44,16 +42,11 @@ def get_cached_schema(
     ):
         return loader()
 
-    token = db_session.info.get(CACHE_TOKEN_FLAG)
+    token = get_public_cache_version(db_session)
     if token is None:
-        token = db_session.execute(
-            select(ContentCacheVersion.token).where(
-                ContentCacheVersion.scope == "public"
-            )
-        ).scalar_one_or_none()
-        if token is not None:
-            db_session.info[CACHE_TOKEN_FLAG] = token
-    if token is None:
+        # The cache-generation table may be unavailable while a deployment is
+        # between code rollout and `alembic upgrade head`. Public reads must
+        # continue directly from the application tables instead of returning 500.
         return loader()
 
     cache_key = make_content_cache_key(token, key)
