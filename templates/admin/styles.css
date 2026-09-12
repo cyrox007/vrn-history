@@ -5,6 +5,7 @@
 
 {% include "admin/^elements/UI/Fields/style.css" %}
 {% include "admin/^elements/UI/QuillInput/style.css" %}
+{% include "admin/^elements/UI/Buttons/style.css" %}
 {% include 'admin/^elements/modals/style.css' %}
 {% include 'admin/^elements/category/style.css' %}
 {% include 'admin/^elements/article/style.css' %}
@@ -13,3 +14,6 @@
 {% include "admin/home/style.css" %}
 {% include 'admin/articles/style.css' %}
 {% include 'admin/users/style.css' %}
+
+{# Общий слой должен идти последним: он нормализует старые разделы без каскадных конфликтов. #}
+{% include "admin/^core/ui.css" %}
