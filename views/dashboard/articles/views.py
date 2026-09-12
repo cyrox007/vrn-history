@@ -7,7 +7,7 @@ import re
 
 from flask.views import MethodView
 from flask import jsonify, render_template, session, redirect, url_for, request, flash
-from sqlalchemy import func
+from sqlalchemy.orm import load_only
 
 from components.models.category import Category
 from components.models.tags import Tag
@@ -38,29 +38,9 @@ def generate_unique_slug(db_session, base_slug, counter=1):
         counter += 1
 
 def process_tags_from_string(db_session, tags_str: str):
-    """
-    Принимает строку тегов через запятую, возвращает список объектов Tag.
-    Создаёт новые теги при необходимости.
-    """
-    from utils.slug import generate_slug
+    """Use the same batched tag resolver for article creation and editing."""
+    return Tag.resolve_many(db_session, tags_str)
 
-    selected_tags = []
-    if tags_str:
-        tag_names = [t.strip() for t in tags_str.split(',') if t.strip()]
-        for name in tag_names:
-            tag = db_session.query(Tag).filter(func.lower(Tag.name) == func.lower(name)).first()
-            if not tag:
-                slug = generate_slug(name)
-                counter = 1
-                original_slug = slug
-                while db_session.query(Tag).filter(Tag.slug == slug).first():
-                    slug = f"{original_slug}-{counter}"
-                    counter += 1
-                tag = Tag(name=name, slug=slug)
-                db_session.add(tag)
-                db_session.flush()
-            selected_tags.append(tag)
-    return selected_tags
 
 def get_form_context(db_session, article=None) -> dict:
     """Возвращает контекст для рендеринга формы статьи."""
@@ -88,11 +68,12 @@ class ArticlesListDashboardView(MethodView):
     @login_required
     @get_session
     def get(self, current_user, db_session):
-        page = request.args.get('page', default=1, type=int)
-        per_page = request.args.get('per_page', default=10, type=int)
+        page = max(1, request.args.get('page', default=1, type=int))
+        per_page = min(100, max(1, request.args.get('per_page', default=10, type=int)))
         sort = request.args.get('sort', default='title')
         order = request.args.get('order', default='asc')
-        category_id = request.args.get('category_id', default=None)
+        order = order if order in ('asc', 'desc') else 'asc'
+        category_id = request.args.get('category_id', default=None, type=int)
         status_filter = request.args.get('status', default='all')
         
         status_for_query = None if status_filter == 'all' else status_filter
@@ -107,7 +88,7 @@ class ArticlesListDashboardView(MethodView):
                 Category.parent_id.is_(None)
             ).order_by(Category.name.asc()).all()
 
-        # === 2. Получаем ВСЕ статьи текущей категории (без пагинации!) ===
+        # Статьи выбираются с LIMIT/OFFSET после учёта категорий в общей странице.
         articles_query = db_session.query(Article)
         if current_category:
             # Внутри категории — статьи с category_id = current_category.id
@@ -118,48 +99,42 @@ class ArticlesListDashboardView(MethodView):
         if status_for_query:
             articles_query = articles_query.filter(Article.status == status_for_query)
 
-        # Применяем сортировку
-        if sort == 'title':
-            articles_query = articles_query.order_by(
-                Article.title if order == 'asc' else Article.title.desc()
+        sort_column = {
+            'title': Article.title,
+            'created_at': Article.created_at,
+            'status': Article.status,
+            'id': Article.id,
+        }.get(sort, Article.id)
+        sort = sort if sort in ('title', 'created_at', 'status', 'id') else 'id'
+        order_columns = [
+            sort_column.desc() if order == 'desc' else sort_column.asc()
+        ]
+        if sort_column is not Article.id:
+            order_columns.append(
+                Article.id.desc() if order == 'desc' else Article.id.asc()
             )
-        elif sort == 'created_at':
-            articles_query = articles_query.order_by(
-                Article.created_at if order == 'asc' else Article.created_at.desc()
-            )
-        elif sort == 'status':
-            articles_query = articles_query.order_by(
-                Article.status if order == 'asc' else Article.status.desc()
-            )
-        else:
-            articles_query = articles_query.order_by(Article.id)
+        articles_query = articles_query.order_by(*order_columns)
 
-        all_articles = articles_query.all()
-
-        # === 3. Объединяем в единый список ===
-        combined_items = []
-
-        # Сначала категории
-        for cat in subcategories:
-            combined_items.append({
-                'type': 'category',
-                'data': cat
-            })
-
-        # Затем статьи
-        for art in all_articles:
-            combined_items.append({
-                'type': 'article',
-                'data': art
-            })
-
-        # === 4. Ручная пагинация ===
-        total_items = len(combined_items)
+        article_count = articles_query.order_by(None).count()
+        category_count = len(subcategories)
+        total_items = category_count + article_count
         total_pages = ceil(total_items / per_page)
         start = (page - 1) * per_page
-        end = start + per_page
-        paginated_items = combined_items[start:end]
-        
+        paginated_items = [
+            {'type': 'category', 'data': category}
+            for category in subcategories[start:start + per_page]
+        ]
+        remaining = per_page - len(paginated_items)
+        if remaining:
+            articles = (
+                articles_query.options(load_only(
+                    Article.id, Article.title, Article.slug, Article.created_at,
+                    Article.status, Article.category_id,
+                ))
+                .offset(max(0, start - category_count)).limit(remaining).all()
+            )
+            paginated_items.extend({'type': 'article', 'data': article} for article in articles)
+
         category_tree = Category.get_all_with_tree(db_session)
         
         return render_template(
@@ -347,10 +322,7 @@ class ArticleEditDashboardView(MethodView):
         article.commemoration_type = request.form.get('commemoration_type') or None
 
         # === 6. Обновляем теги ===
-        article.tags.clear()
-        db_session.flush()
-        new_tags = process_tags_from_string(db_session, tags_str)
-        article.tags.extend(new_tags)
+        article.tags = process_tags_from_string(db_session, tags_str)
 
         # === 7. Сохраняем ===
         try:

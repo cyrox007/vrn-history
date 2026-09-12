@@ -1,8 +1,8 @@
 from datetime import datetime, timedelta
 from typing import List, Dict, Any
 
-from sqlalchemy import Column, Date, Integer, String, Text, DateTime, ForeignKey, extract, func, or_
-from sqlalchemy.orm import relationship, Session, joinedload
+from sqlalchemy import Column, Date, Integer, String, Text, DateTime, ForeignKey, Index, extract, func, or_
+from sqlalchemy.orm import relationship, Session, joinedload, selectinload
 
 from database import Base
 
@@ -10,10 +10,16 @@ from components.models.associations import article_tags
 from components.models.category import Category
 from components.models.tags import Tag
 
-from utils.slug import generate_slug
-
 class Article(Base):
     __tablename__ = 'articles'
+    __table_args__ = (
+        Index('ix_articles_status_created_id', 'status', 'created_at', 'id'),
+        Index('ix_articles_status_title_id', 'status', 'title', 'id'),
+        Index('ix_articles_category_status_id', 'category_id', 'status', 'id'),
+        Index('ix_articles_category_status_updated', 'category_id', 'status', 'updated_at', 'created_at', 'id'),
+        Index('ix_articles_category_title_id', 'category_id', 'title', 'id'),
+        Index('ix_articles_author_id', 'author_id'),
+    )
 
     id = Column(Integer, primary_key=True)
     title = Column(String(255), nullable=False)
@@ -54,7 +60,7 @@ class Article(Base):
     @classmethod
     def get_by_id(cls, db_session: Session, article_id: int):
         """ Получаем статью по ее ID """
-        return db_session.query(cls).get(article_id)
+        return db_session.get(cls, article_id)
     
     @classmethod
     def get_articles(
@@ -63,39 +69,31 @@ class Article(Base):
         sort: str = 'id' , order: str = 'asc', status_filter: str|list = None
     ):
         """ Метод для получения списка статей с пагинецией и фильтрацией """
-        offset = (page - 1) * per_page
-
-        # Инициализируем запрос
-        articles_query = db_session.query(cls)
-
-        if category_id:
-            articles_query = articles_query.filter(cls.category_id == category_id)
-
-        # Фильтр по статусу (новая функциональность)
+        page = max(1, int(page))
+        per_page = min(100, max(1, int(per_page)))
+        query = db_session.query(cls)
+        if category_id is not None:
+            query = query.filter(cls.category_id == category_id)
         if status_filter is not None:
-            if isinstance(status_filter, list):
-                # Если передан список статусов
-                articles_query = articles_query.filter(cls.status.in_(status_filter))
-            else:
-                # Если передан одиночный статус
-                articles_query = articles_query.filter(cls.status == status_filter)
-        # Если status_filter не указан - фильтрации по статусу нет (обратная совместимость)
-
-        # Простая сортировка
-        if sort == 'id':
-            articles_query = articles_query.order_by(Article.id if order == 'asc' else Article.id.desc())
-        elif sort == 'title':
-            articles_query = articles_query.order_by(Article.title if order == 'asc' else Article.title.desc())
-        elif sort == 'created_at':
-            articles_query = articles_query.order_by(Article.created_at if order == 'asc' else Article.created_at.desc())
-
-        # Выполняем запрос и пагинацию
-        articles = articles_query.limit(per_page).offset(offset).all()
-
-        total = articles_query.count()
-        pages = (total // per_page) + (1 if total % per_page > 0 else 0)
-
-        return articles, pages
+            query = query.filter(
+                cls.status.in_(status_filter) if isinstance(status_filter, (list, tuple))
+                else cls.status == status_filter
+            )
+        column = {
+            'id': cls.id, 'title': cls.title,
+            'created_at': cls.created_at, 'status': cls.status,
+        }.get(sort, cls.id)
+        ordering = column.desc() if order == 'desc' else column.asc()
+        order_columns = [ordering]
+        if column is not cls.id:
+            order_columns.append(cls.id.desc() if order == 'desc' else cls.id.asc())
+        total = query.order_by(None).count()
+        articles = (
+            query.options(joinedload(cls.category), selectinload(cls.tags))
+            .order_by(*order_columns)
+            .offset((page - 1) * per_page).limit(per_page).all()
+        )
+        return articles, (total + per_page - 1) // per_page
     
     @classmethod
     def check_slug(cls, db_session: Session, slug):
@@ -103,10 +101,10 @@ class Article(Base):
         return db_session.query(cls).filter_by(slug=slug).first()
     
     @classmethod
-    def get_today_commemorations(cls, db_session: Session):
+    def get_today_commemorations(cls, db_session: Session, today=None):
         """Возвращает статьи, у которых день и месяц commemoration_date совпадают с сегодняшними"""
         from datetime import datetime
-        today = datetime.utcnow()
+        today = today or datetime.utcnow().date()
         month, day = today.month, today.day
 
         return (
@@ -117,7 +115,8 @@ class Article(Base):
                 extract('month', cls.commemoration_date) == month,
                 extract('day', cls.commemoration_date) == day
             )
-            .options(joinedload(cls.category))
+            .options(joinedload(cls.category), selectinload(cls.tags))
+            .order_by(cls.title, cls.id)
             .all()
         )
     
@@ -138,33 +137,8 @@ class Article(Base):
         commemoration_type=None
     ):
         """ Метод создания статьи """
-        # 1. Обработка тегов
-        selected_tags = []
-        if tags_str:
-            tag_names = [t.strip() for t in tags_str.split(',') if t.strip()]
+        selected_tags = Tag.resolve_many(db_session, tags_str)
 
-            for name in tag_names:
-                # Поиск существующего тега по имени (регистронезависимо)
-                tag = db_session.query(Tag).filter(func.lower(Tag.name) == func.lower(name)).first()
-
-                if not tag:
-                    # Генерируем слаг
-                    slug = generate_slug(name)
-
-                    # Проверяем уникальность слага
-                    counter = 1
-                    original_slug = slug
-                    while db_session.query(Tag).filter(Tag.slug == slug).first():
-                        slug = f"{original_slug}-{counter}"
-                        counter += 1
-
-                    # Создаем новый тег
-                    tag = Tag(name=name, slug=slug)
-                    db_session.add(tag)
-                    db_session.flush()
-
-                selected_tags.append(tag)
-        
         # 3. Создание статьи
         article = cls(
             title=title,
@@ -196,7 +170,7 @@ class Article(Base):
         """
         return (
             db_session.query(cls)
-            .options(joinedload(cls.category))
+            .options(joinedload(cls.category), joinedload(cls.author), selectinload(cls.tags))
             .filter(
                 cls.slug == article_slug,
                 cls.status == 'published'
@@ -205,7 +179,7 @@ class Article(Base):
         )
     
     @classmethod
-    def delete_article(db_session: Session, article):
+    def delete_article(cls, db_session: Session, article):
         """ Полное удаление статьи из БД """
         try:
             db_session.delete(article)
@@ -214,8 +188,11 @@ class Article(Base):
             db_session.rollback()
 
     @classmethod
-    def articles_count(cls, session: Session) -> int:
-        return session.query(cls).count()
+    def articles_count(cls, session: Session, status=None) -> int:
+        query = session.query(cls.id)
+        if status is not None:
+            query = query.filter(cls.status == status)
+        return query.count()
     
     @classmethod
     def content_quality_stats(cls, session: Session) -> dict:
@@ -291,6 +268,7 @@ class Article(Base):
 
 class ArticleView(Base):
     __tablename__ = 'article_views'
+    __table_args__ = (Index('ix_article_views_viewed_at', 'viewed_at'),)
 
     id = Column(Integer, primary_key=True)
     article_id = Column(Integer, ForeignKey('articles.id'), nullable=False, index=True)
@@ -401,8 +379,8 @@ class ArticleView(Base):
         # Генерируем все дни
         start_date = since.date()
         labels = [(start_date + timedelta(days=i)) for i in range(days)]
-        date_map = {r.date: r.views for r in result}
-        views = [date_map.get(day, 0) for day in labels]
+        date_map = {str(r.date): r.views for r in result}
+        views = [date_map.get(day.isoformat(), 0) for day in labels]
         max_views = max(views) if views else 0
 
         # 📏 Рассчитываем "красивые" метки по оси Y

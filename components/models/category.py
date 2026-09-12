@@ -1,5 +1,5 @@
 import logging
-from sqlalchemy import Column, Integer, String, Text, ForeignKey
+from sqlalchemy import Column, Integer, String, Text, ForeignKey, Index
 from sqlalchemy.orm import Session, relationship
 
 from database import Base
@@ -8,6 +8,7 @@ logger = logging.getLogger(__name__)
 
 class Category(Base):
     __tablename__ = 'categories'
+    __table_args__ = (Index('ix_categories_parent_name_id', 'parent_id', 'name', 'id'),)
 
     id = Column(Integer, primary_key=True)
     name = Column(String(100), nullable=False)
@@ -46,7 +47,7 @@ class Category(Base):
 
     @classmethod
     def update_category(cls, db_session: Session, category_id: int, **kwargs):
-        category = db_session.query(cls).get(category_id)
+        category = db_session.get(cls, category_id)
         if not category:
             return None
         for key, value in kwargs.items():
@@ -62,7 +63,7 @@ class Category(Base):
 
     @classmethod
     def delete_category(cls, db_session: Session, category_id: int):
-        category = db_session.query(cls).get(category_id)
+        category = db_session.get(cls, category_id)
         if not category:
             return False
         if len(category.children) > 0:
@@ -80,22 +81,28 @@ class Category(Base):
     # --- Получение данных ---
     @classmethod
     def get_all(cls, db_session: Session):
-        return db_session.query(cls).order_by(cls.name.asc()).all()
+        return db_session.query(cls).order_by(cls.name.asc(), cls.id.asc()).all()
 
     # --- Дерево категорий ---
     @classmethod
     def build_tree(cls, categories, parent_id=None):
-        """Рекурсивное построение дерева"""
-        tree = []
+        """Build once by parent ID instead of scanning every category per node."""
+        by_parent = {}
         for category in categories:
-            if category.parent_id == parent_id:
-                node = {
-                    'category': category,
-                    'children': cls.build_tree(categories, category.id)
-                }
-                tree.append(node)
-        return tree
-    
+            by_parent.setdefault(category.parent_id, []).append(category)
+        visited = set()
+
+        def build(current_parent):
+            nodes = []
+            for category in by_parent.get(current_parent, []):
+                if category.id in visited:
+                    continue
+                visited.add(category.id)
+                nodes.append({'category': category, 'children': build(category.id)})
+            return nodes
+
+        return build(parent_id)
+
     @classmethod
     def get_all_with_tree(cls, db_session):
         categories = cls.get_all(db_session)
@@ -131,5 +138,5 @@ class Category(Base):
     
     @classmethod
     def get_subcategories(cls, db_session: Session, parent_id: int):
-        return db_session.query(cls).filter(cls.parent_id == parent_id).order_by(cls.name.asc()).all()
+        return db_session.query(cls).filter(cls.parent_id == parent_id).order_by(cls.name.asc(), cls.id.asc()).all()
     

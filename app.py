@@ -37,8 +37,13 @@ def create_app() -> Flask:
         WTF_CSRF_TIME_LIMIT=timedelta(hours=2),
     )
 
-    app.config["CACHE_TYPE"] = "RedisCache"
-    app.config["CACHE_REDIS_URL"] = config.REDIS_URL
+    app.config.update(
+        CACHE_TYPE=config.CACHE_TYPE,
+        CACHE_REDIS_HOST=config.redis,
+        CACHE_KEY_PREFIX=config.CACHE_KEY_PREFIX,
+        CONTENT_CACHE_ENABLED=config.CONTENT_CACHE_ENABLED,
+        CONTENT_CACHE_TIMEOUT=config.CONTENT_CACHE_TIMEOUT,
+    )
     cache.init_app(app)
     csrf.init_app(app)
 
@@ -97,3 +102,4 @@ def create_app() -> Flask:
         return render_template("public/errors/500.html"), 500
 
     return app
+

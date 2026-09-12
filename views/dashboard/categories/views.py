@@ -6,7 +6,6 @@ from components.decorators.auth import login_required
 from components.decorators.db import get_session
 from components.models.article import Article
 from components.models.category import Category
-from utils.category_cache import invalidate_category_tree
 from utils.html_sanitizer import sanitize_rich_html
 
 
@@ -83,7 +82,6 @@ class CategoriesCreateDashboardView(MethodView):
         db_session.add(category)
         try:
             db_session.commit()
-            invalidate_category_tree()
             flash("Категория создана", "success")
             return redirect(url_for("admin.categories_edit", category_id=category.id))
         except IntegrityError:
@@ -147,7 +145,6 @@ class CategoriesEditDashboardView(MethodView):
 
         try:
             db_session.commit()
-            invalidate_category_tree()
             flash("Категория обновлена", "success")
         except IntegrityError:
             db_session.rollback()
@@ -186,10 +183,10 @@ class CategoriesDeleteDashboardView(MethodView):
         try:
             db_session.delete(category)
             db_session.commit()
-            invalidate_category_tree()
             flash(f"Категория «{category.name}» удалена", "success")
         except Exception:
             db_session.rollback()
             flash("Не удалось удалить категорию", "error")
 
         return redirect(url_for("admin.articles_list"))
+

@@ -2,4 +2,5 @@
 from .user import User
 from .article import Article
 from .category import Category
+from .cache_version import ContentCacheVersion
 # ... все остальные модели
