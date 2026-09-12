@@ -1,122 +1,49 @@
-<h2>📱 Распределение по устройствам</h2>
-<div class="device-stats-container" style="
-  display: flex;
-  align-items: center;
-  gap: 40px;
-  max-width: 800px;
-  margin: 20px 0;
-  font-family: 'Segoe UI', sans-serif;
-">
-	<!-- SVG Круговая диаграмма -->
-	<svg class="chart" width="200" height="200" viewBox="0 0 50 50" style="flex-shrink: 0;">
-		{% set r = 15.915 %} <!-- r = 100 / (2π) ≈ длина окружности = 100 -->
-		{% for item in device_stats.data %}
-		<circle class="unit animated" r="{{ r }}" cx="25" cy="25" fill="none" stroke="{{ item.color }}" stroke-width="8"
-			stroke-dasharray="{{ '%.3f'|format(item.percent) }} {{ '%.3f'|format(100 - item.percent) }}"
-			stroke-dashoffset="-{{ '%.3f'|format(item.offset) }}" data-type="{{ item.type }}"
-			style="stroke-linecap: round;"></circle>
-		{% endfor %}
-	</svg>
+{% set device_names = {'desktop': 'Компьютер', 'mobile': 'Телефон', 'tablet': 'Планшет'} %}
+<div class="stat-panel">
+    <div class="stat-panel__header">
+        <div>
+            <h3>Устройства</h3>
+            <p>С каких типов устройств читают материалы сайта.</p>
+        </div>
+        <span class="stat-period">За всё время</span>
+    </div>
 
-	<!-- Легенда -->
-	<div class="legend" style="display: flex; flex-direction: column; gap: 12px; min-width: 200px;">
-		{% for item in device_stats.data %}
-		<div class="legend-item" data-type="{{ item.type }}" style="
-             display: flex;
-             align-items: center;
-             gap: 10px;
-             padding: 6px 0;
-             cursor: pointer;
-             transition: transform 0.2s, opacity 0.2s;
-           " onmouseenter="highlightDevice('{{ item.type }}', true)"
-			onmouseleave="highlightDevice('{{ item.type }}', false)">
-			<!-- Цветной квадрат -->
-			<div style="
-          width: 16px;
-          height: 16px;
-          background-color: {{ item.color }};
-          border-radius: 4px;
-          flex-shrink: 0;
-        "></div>
-			<!-- Текст -->
-			<div style="font-size: 14px; color: #333;">
-				<strong>{{ item.type|title }}</strong>
-				<span style="color: #888; margin-left: 6px;">({{ item.count }}, {{ '%.1f'|format(item.percent)
-					}}%)</span>
-			</div>
-		</div>
-		{% endfor %}
+    {% if device_stats.total %}
+    <div class="stat-panel__body">
+        <div class="device-layout">
+            <svg class="device-chart" viewBox="0 0 50 50" role="img" aria-label="Распределение просмотров по устройствам">
+                {% set r = 15.915 %}
+                {% for item in device_stats.data %}
+                <circle class="device-chart__unit" r="{{ r }}" cx="25" cy="25" fill="none"
+                        stroke-width="8"
+                        stroke-dasharray="{{ '%.3f'|format(item.percent) }} {{ '%.3f'|format(100 - item.percent) }}"
+                        stroke-dashoffset="-{{ '%.3f'|format(item.offset) }}"
+                        style="--device-color: {{ item.color }};"></circle>
+                {% endfor %}
+                <circle cx="25" cy="25" r="10.8" fill="#fff"></circle>
+                <text x="25" y="24" text-anchor="middle" font-size="5" font-weight="700" fill="#1e293b">{{ device_stats.total }}</text>
+                <text x="25" y="29" text-anchor="middle" font-size="2.5" fill="#64748b">просмотров</text>
+            </svg>
 
-		<!-- Общее количество -->
-		<div style="margin-top: 10px; font-size: 12px; color: #999; border-top: 1px solid #eee; padding-top: 8px;">
-			Всего просмотров: <strong>{{ device_stats.total }}</strong>
-		</div>
-	</div>
+            <div>
+                <div class="device-legend">
+                    {% for item in device_stats.data %}
+                    <div class="device-legend__item">
+                        <span class="device-legend__dot" style="--device-color: {{ item.color }};"></span>
+                        <span class="device-legend__name">{{ device_names.get(item.type, item.type) }}</span>
+                        <span class="device-legend__value"><strong>{{ item.count }}</strong> · {{ '%.1f'|format(item.percent) }}%</span>
+                    </div>
+                    {% endfor %}
+                </div>
+                <div class="device-total">Всего распознано: <strong>{{ device_stats.total }}</strong> просмотров.</div>
+            </div>
+        </div>
+    </div>
+    {% else %}
+    <div class="analytics-empty">
+        <i class="fas fa-mobile-screen-button"></i>
+        <strong>Нет данных об устройствах</strong>
+        <span>Распределение появится после накопления статистики просмотров.</span>
+    </div>
+    {% endif %}
 </div>
-
-<!-- Стили -->
-<style>
-	.unit {
-		transition: stroke-width 0.3s ease, opacity 0.3s ease;
-	}
-
-	.unit:hover,
-	.unit.highlighted {
-		stroke-width: 11 !important;
-		opacity: 1;
-	}
-
-	.animated {
-		animation-name: renderSlice;
-		animation-duration: 1.5s;
-		animation-timing-function: ease-out;
-		animation-fill-mode: forwards;
-	}
-
-	@keyframes renderSlice {
-		0% {
-			stroke-dasharray: 0 100;
-		}
-	}
-</style>
-
-<!-- JavaScript для взаимодействия -->
-<script>
-	function highlightDevice(type, active) {
-		// Найти все секторы
-		const units = document.querySelectorAll('.unit');
-		units.forEach(unit => {
-			const unitType = unit.getAttribute('data-type');
-			if (unitType === type) {
-				if (active) {
-					unit.classList.add('highlighted');
-				} else {
-					unit.classList.remove('highlighted');
-				}
-			}
-		});
-	}
-
-	// Дополнительно: подсветка при ховере на SVG
-	document.querySelectorAll('.unit').forEach(unit => {
-		unit.addEventListener('mouseenter', function () {
-			const type = this.getAttribute('data-type');
-			document.querySelectorAll('.legend-item').forEach(item => {
-				if (item.getAttribute('data-type') === type) {
-					item.style.opacity = '0.8';
-					item.style.transform = 'scale(1.02)';
-				}
-			});
-		});
-
-		unit.addEventListener('mouseleave', function () {
-			const type = this.getAttribute('data-type');
-			document.querySelectorAll('.legend-item').forEach(item => {
-				if (item.getAttribute('data-type') === type) {
-					item.style.opacity = '1';
-					item.style.transform = 'scale(1)';
-				}
-			});
-		});
-	});
-</script>
