@@ -15,13 +15,14 @@
 	</div>
 
 	{% if session and session['user_id'] %}
+		{% set header_user_data = current_user.user_data or {} %}
 		<details class="header-user">
 			<summary class="user-button">
 				<span class="user-button__avatar" aria-hidden="true">
 					<i class="fa-solid fa-user"></i>
 				</span>
 				<span class="user-button__copy">
-					<strong>{{ current_user.user_data.get('firstname') or current_user.username }}</strong>
+					<strong>{{ header_user_data.get('firstname') or current_user.username }}</strong>
 					<small>{{ 'Администратор' if current_user.is_admin else 'Редактор' }}</small>
 				</span>
 				<i class="fa-solid fa-chevron-down user-button__chevron" aria-hidden="true"></i>
