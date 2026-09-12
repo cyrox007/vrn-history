@@ -5,6 +5,7 @@ from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.metrics.pairwise import cosine_similarity
 from sqlalchemy.orm import Session
 import os
+import tempfile
 from datetime import datetime, timedelta
 import logging
 
@@ -109,6 +110,10 @@ class ArticleRecommendationModel:
                     continue
                 
                 score = similarities[i]
+                # Нулевая схожесть не является рекомендацией: такие места
+                # заполняются контролируемым fallback из актуальной БД.
+                if score <= 0:
+                    continue
                 
                 # Бонус за статьи из той же категории
                 if (candidate_data['category_id'] == 
@@ -130,15 +135,31 @@ class ArticleRecommendationModel:
         if not self.is_trained:
             return False
             
-        os.makedirs(os.path.dirname(self.model_path), exist_ok=True)
-        joblib.dump({
+        model_dir = os.path.dirname(self.model_path)
+        os.makedirs(model_dir, exist_ok=True)
+
+        payload = {
             'vectorizer': self.vectorizer,
             'tfidf_matrix': self.tfidf_matrix,
             'article_ids': self.article_ids,
             'article_data': self.article_data,
             'last_updated': self.last_updated
-        }, self.model_path)
-        
+        }
+        temp_path = None
+        try:
+            with tempfile.NamedTemporaryFile(
+                dir=model_dir,
+                prefix=".recommendation-model-",
+                suffix=".joblib",
+                delete=False,
+            ) as temp_file:
+                temp_path = temp_file.name
+            joblib.dump(payload, temp_path)
+            os.replace(temp_path, self.model_path)
+        finally:
+            if temp_path and os.path.exists(temp_path):
+                os.unlink(temp_path)
+
         logger.info(f"Model saved to {self.model_path}")
         return True
     
