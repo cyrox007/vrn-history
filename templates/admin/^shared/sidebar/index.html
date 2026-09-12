@@ -1,40 +1,46 @@
 {% if session and session['user_id'] %}
-<aside class="admin-sidebar">
+{% set content_active = request.endpoint in [
+	'admin.articles_list', 'admin.articles_create', 'admin.articles_edit',
+	'admin.categories_create', 'admin.categories_edit'
+] %}
+{% set users_active = request.endpoint in ['admin.users_list', 'admin.user_edit'] %}
+<aside class="admin-sidebar" aria-label="Навигация админ-панели">
 	<nav>
+		<div class="sidebar-section-label">Управление</div>
 		<ul>
 			<li class="{{ 'active' if request.endpoint == 'admin.dashboard' }}">
-				<a href="{{ url_for('admin.dashboard') }}">
-					<i class="fa-solid fa-gauge-high" style="width: 20px; margin-right: 12px;"></i>
-					Главная
+				<a href="{{ url_for('admin.dashboard') }}" {% if request.endpoint == 'admin.dashboard' %}aria-current="page"{% endif %}>
+					<i class="fa-solid fa-gauge-high sidebar-icon" aria-hidden="true"></i>
+					<span>Главная</span>
 				</a>
 			</li>
 
-			<li class="{{ 'active' if request.endpoint in ['admin.articles_list', 'admin.articles_create'] }}">
-				<a href="{{ url_for('admin.articles_list') }}">
-					<i class="fa-solid fa-newspaper" style="width: 20px; margin-right: 12px;"></i>
-					Статьи
+			<li class="{{ 'active' if content_active }}">
+				<a href="{{ url_for('admin.articles_list') }}" {% if content_active %}aria-current="page"{% endif %}>
+					<i class="fa-solid fa-newspaper sidebar-icon" aria-hidden="true"></i>
+					<span>Статьи и разделы</span>
 				</a>
-				<a class="link-add" href="{{ url_for('admin.articles_create') }}" title="Добавить статью">
-					<i class="fa-solid fa-plus"></i>
+				<a class="link-add" href="{{ url_for('admin.articles_create') }}" title="Добавить статью" aria-label="Добавить статью">
+					<i class="fa-solid fa-plus" aria-hidden="true"></i>
 				</a>
 			</li>
 
-			<li class="{{ 'active' if request.endpoint == 'admin.users_list' }}">
-				<a href="{{ url_for('admin.users_list') }}">
-					<i class="fa-solid fa-users" style="width: 20px; margin-right: 12px;"></i>
-					Пользователи
+			{% if current_user and current_user.is_admin %}
+			<li class="{{ 'active' if users_active }}">
+				<a href="{{ url_for('admin.users_list') }}" {% if users_active %}aria-current="page"{% endif %}>
+					<i class="fa-solid fa-users sidebar-icon" aria-hidden="true"></i>
+					<span>Пользователи</span>
 				</a>
 			</li>
 
 			<li class="{{ 'active' if request.endpoint == 'admin.reindex' }}">
-				<a href="{{ url_for('admin.reindex') }}">
-					<i class="fa-solid fa-arrows-rotate" style="width: 20px; margin-right: 12px;"></i>
-					Переиндексация
+				<a href="{{ url_for('admin.reindex') }}" {% if request.endpoint == 'admin.reindex' %}aria-current="page"{% endif %}>
+					<i class="fa-solid fa-magnifying-glass-chart sidebar-icon" aria-hidden="true"></i>
+					<span>Поисковый индекс</span>
 				</a>
 			</li>
+			{% endif %}
 		</ul>
-		<!-- Можно добавить футер сайдбара -->
-		<!-- <div class="sidebar-footer"> ... </div> -->
 	</nav>
 </aside>
 {% endif %}

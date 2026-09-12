@@ -1,14 +1,18 @@
 {% macro modal(id, title, size="", footer="") %}
-<div class="modal {% if size %}modal--{{ size }}{% endif %}" id="{{ id }}">
+<div class="modal {% if size %}modal--{{ size }}{% endif %}"
+     id="{{ id }}"
+     role="dialog"
+     aria-modal="true"
+     aria-labelledby="{{ id }}-title"
+     aria-hidden="true">
 
     <div class="modal__overlay" data-modal-close></div>
 
-    <div class="modal__window">
-
+    <div class="modal__window" tabindex="-1">
         <header class="modal__header">
-            <h2>{{ title }}</h2>
-            <button class="modal__close" data-modal-close>
-                ×
+            <h2 id="{{ id }}-title">{{ title }}</h2>
+            <button type="button" class="modal__close" data-modal-close aria-label="Закрыть окно">
+                <span aria-hidden="true">×</span>
             </button>
         </header>
 
@@ -21,30 +25,45 @@
             {{ footer }}
         </footer>
         {% endif %}
-
     </div>
-
 </div>
 
 <script>
-    function openModal(id) {
-        document.getElementById(id)?.classList.add("is-open");
-    }
+(function () {
+    if (window.__adminModalUiInstalled) return;
+    window.__adminModalUiInstalled = true;
 
-    function closeModal(modal) {
-        modal.classList.remove("is-open");
-    }
+    let modalTrigger = null;
 
-    document.addEventListener("click", (e) => {
-        const btn = e.target.closest("[data-modal-close]");
+    window.openModal = function (id) {
+        const modal = document.getElementById(id);
+        if (!modal) return;
+        modalTrigger = document.activeElement;
+        modal.classList.add('is-open');
+        modal.setAttribute('aria-hidden', 'false');
+        document.body.classList.add('modal-open');
+        window.requestAnimationFrame(() => modal.querySelector('.modal__window')?.focus());
+    };
 
-        if (!btn) return;
+    window.closeModal = function (modal) {
+        if (!modal) return;
+        modal.classList.remove('is-open');
+        modal.setAttribute('aria-hidden', 'true');
+        if (!document.querySelector('.modal.is-open')) document.body.classList.remove('modal-open');
+        if (modalTrigger && document.contains(modalTrigger)) modalTrigger.focus();
+        modalTrigger = null;
+    };
 
-        const modal = btn.closest(".modal");
-
-        if (modal) {
-            closeModal(modal);
-        }
+    document.addEventListener('click', (event) => {
+        const closeControl = event.target.closest('[data-modal-close]');
+        if (closeControl) window.closeModal(closeControl.closest('.modal'));
     });
+
+    document.addEventListener('keydown', (event) => {
+        if (event.key !== 'Escape') return;
+        const modal = document.querySelector('.modal.is-open');
+        if (modal) window.closeModal(modal);
+    });
+})();
 </script>
 {% endmacro %}

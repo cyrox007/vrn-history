@@ -1,87 +1,201 @@
 {% extends "admin/^core/base.html" %}
-{% block title %}Переиндексация поиска | Церковная генеалогия Админ-панель{% endblock %}
+{% block title %}Поисковый индекс | Церковная генеалогия Админ-панель{% endblock %}
 
 {% block content %}
-<main class="container">
-	<h2>Переиндексация поиска</h2>
-	<p>Используется для обновления поискового индекса. Рекомендуется запускать после массовых изменений контента.</p>
-
-	<button id="start-reindex" class="btn btn-primary">Запустить переиндексацию</button>
-	<button id="stop-reindex" class="btn btn-danger" style="display: none;">Остановить</button>
-
-	<div id="progress-container" style="margin-top: 20px; display: none;">
-		<div class="progress">
-			<div id="progress-bar" class="progress-bar" role="progressbar" style="width: 0%"></div>
+<div class="admin-page admin-page--narrow reindex-page">
+	<header class="admin-page__header">
+		<div class="admin-page__heading">
+			<span class="admin-page__eyebrow">Система</span>
+			<h1 class="admin-page__title">Поисковый индекс</h1>
+			<p class="admin-page__description">
+				Перестройка локального поискового индекса по опубликованным статьям. Обычно поиск обновляется автоматически, ручной запуск нужен после массовых изменений или восстановления данных.
+			</p>
 		</div>
-		<p id="progress-text">0 из 0</p>
+	</header>
+
+	<div class="admin-callout admin-callout--warning reindex-page__notice">
+		<strong>Во время перестройки сайт продолжает работать.</strong>
+		Новый индекс подменяет старый только после успешного завершения сборки. Повторный запуск, пока задача выполняется, не требуется.
 	</div>
 
-	<div id="log-container" style="margin-top: 20px; max-height: 400px; overflow-y: auto; border: 1px solid #ddd; padding: 10px; font-family: monospace; display: none;">
-		<h4>Лог процесса:</h4>
-		<pre id="log-output"></pre>
-	</div>
-</main>
+	<section class="admin-card reindex-card">
+		<div class="admin-card__header">
+			<div>
+				<h2 class="admin-card__title">Состояние индекса</h2>
+				<p class="admin-card__description">Прогресс относится к текущему процессу приложения.</p>
+			</div>
+			<span id="reindex-status" class="status-badge">Ожидание</span>
+		</div>
+
+		<div class="admin-card__body">
+			<div class="reindex-metrics">
+				<div class="admin-metric">
+					<span id="reindex-current" class="admin-metric__value">{{ progress.current or 0 }}</span>
+					<span class="admin-metric__label">обработано</span>
+				</div>
+				<div class="admin-metric">
+					<span id="reindex-total" class="admin-metric__value">{{ progress.total or 0 }}</span>
+					<span class="admin-metric__label">всего статей</span>
+				</div>
+			</div>
+
+			<div class="reindex-progress-block">
+				<div id="progress-bar-shell" class="admin-progress" role="progressbar" aria-label="Переиндексация поиска" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+					<div id="progress-bar" class="admin-progress__bar"></div>
+				</div>
+				<div id="progress-text" class="reindex-progress-text" aria-live="polite">Готово к запуску</div>
+			</div>
+
+			<div id="reindex-message" class="reindex-message" role="status" aria-live="polite"></div>
+		</div>
+
+		<div class="admin-card__footer">
+			<button id="start-reindex" type="button" class="btn btn-primary">
+				<i class="fa-solid fa-arrows-rotate" aria-hidden="true"></i>
+				<span>Перестроить индекс</span>
+			</button>
+		</div>
+	</section>
+
+	<section id="log-container" class="admin-card reindex-log-card" hidden>
+		<div class="admin-card__header">
+			<div>
+				<h2 class="admin-card__title">Журнал выполнения</h2>
+				<p class="admin-card__description">Технические сообщения текущей перестройки.</p>
+			</div>
+		</div>
+		<div class="admin-card__body">
+			<pre id="log-output" class="admin-log" aria-live="polite"></pre>
+		</div>
+	</section>
+</div>
+
 <script>
+const initialProgress = {{ progress | tojson }};
+const startButton = document.getElementById('start-reindex');
+const statusBadge = document.getElementById('reindex-status');
+const currentValue = document.getElementById('reindex-current');
+const totalValue = document.getElementById('reindex-total');
+const progressShell = document.getElementById('progress-bar-shell');
+const progressBar = document.getElementById('progress-bar');
+const progressText = document.getElementById('progress-text');
+const statusMessage = document.getElementById('reindex-message');
+const logContainer = document.getElementById('log-container');
+const logOutput = document.getElementById('log-output');
 let polling = null;
 
-document.getElementById('start-reindex').onclick = function () {
-  	this.disabled = true;
-  	fetch('{{url_for("admin.reindex")}}', {
-    method: 'POST',
-    headers: {
-        'X-CSRFToken': document.querySelector('meta[name="csrf-token"]').content
-    }
-})
-	.then(() => {
-		document.getElementById('progress-container').style.display = 'block';
-		document.getElementById('log-container').style.display = 'block';
-		document.getElementById('stop-reindex').style.display = 'inline-block';
-		startPolling();
-	});
+const statusLabels = {
+	idle: 'Ожидание',
+	running: 'Выполняется',
+	done: 'Готово',
+	error: 'Ошибка'
 };
 
-document.getElementById('stop-reindex').onclick = function () {
-  	alert('Остановка не поддерживается. Перезагрузите страницу.');
-};
+function renderProgress(data) {
+	const total = Number(data.total || 0);
+	const current = Number(data.current || 0);
+	const percent = total > 0 ? Math.min(100, Math.round((current / total) * 100)) : (data.status === 'done' ? 100 : 0);
+
+	currentValue.textContent = current;
+	totalValue.textContent = total;
+	progressBar.style.width = `${percent}%`;
+	progressShell.setAttribute('aria-valuenow', String(percent));
+	progressText.textContent = data.status === 'running'
+		? `${current} из ${total || '—'} · ${percent}%`
+		: data.status === 'done'
+			? `Завершено · ${current} из ${total}`
+			: data.status === 'error'
+				? 'Перестройка завершилась с ошибкой'
+				: 'Готово к запуску';
+
+	statusBadge.textContent = statusLabels[data.status] || 'Неизвестно';
+	statusBadge.className = 'status-badge';
+	if (data.status === 'running') statusBadge.classList.add('status-badge--info');
+	if (data.status === 'done') statusBadge.classList.add('status-badge--success');
+	if (data.status === 'error') statusBadge.classList.add('status-badge--danger');
+
+	startButton.disabled = data.status === 'running';
+	startButton.classList.toggle('is-loading', data.status === 'running');
+	startButton.querySelector('span').textContent = data.status === 'running' ? 'Идёт перестройка…' : 'Перестроить индекс';
+
+	const lines = Array.isArray(data.log) ? data.log : [];
+	logContainer.hidden = lines.length === 0;
+	logOutput.textContent = lines.join('\n');
+	if (lines.length) logOutput.scrollTop = logOutput.scrollHeight;
+
+	if (data.status === 'done') {
+		statusMessage.textContent = 'Поисковый индекс успешно обновлён.';
+		statusMessage.className = 'reindex-message reindex-message--success';
+	} else if (data.status === 'error') {
+		statusMessage.textContent = 'Не удалось перестроить индекс. Подробности находятся в журнале ниже.';
+		statusMessage.className = 'reindex-message reindex-message--error';
+	} else if (data.status === 'running') {
+		statusMessage.textContent = 'Можно оставить эту страницу открытой — прогресс обновляется автоматически.';
+		statusMessage.className = 'reindex-message';
+	} else {
+		statusMessage.textContent = '';
+		statusMessage.className = 'reindex-message';
+	}
+}
+
+async function pollProgress() {
+	try {
+		const response = await fetch('{{ url_for("admin.reindex_progress") }}', {headers: {'Accept': 'application/json'}});
+		if (!response.ok) throw new Error(`HTTP ${response.status}`);
+		const data = await response.json();
+		renderProgress(data);
+		if (data.status === 'done' || data.status === 'error' || data.status === 'idle') stopPolling();
+	} catch (error) {
+		stopPolling();
+		startButton.disabled = false;
+		statusMessage.textContent = 'Не удалось получить состояние переиндексации. Обновите страницу и проверьте журнал приложения.';
+		statusMessage.className = 'reindex-message reindex-message--error';
+	}
+}
 
 function startPolling() {
-  polling = setInterval(() => {
-    fetch('{{url_for("admin.reindex_progress")}}')
-      .then(r => r.json())
-      .then(data => {
-        const bar = document.getElementById('progress-bar');
-        const text = document.getElementById('progress-text');
-        const log = document.getElementById('log-output');
-
-        const percent = data.total ? (data.current / data.total) * 100 : 0;
-        bar.style.width = `${percent}%`;
-        text.textContent = `${data.current} из ${data.total}`;
-
-        // Добавляем новые логи
-        if (data.log.length > log.children.length) {
-          const newLines = data.log.slice(log.children.length);
-          newLines.forEach(line => {
-            const p = document.createElement('p');
-            p.textContent = line;
-            log.appendChild(p);
-          });
-          log.scrollTop = log.scrollHeight;
-        }
-
-        if (data.status === 'done') {
-          clearInterval(polling);
-          alert('Переиндексация завершена!');
-        } else if (data.status === 'error') {
-          clearInterval(polling);
-          alert('Ошибка при переиндексации. См. лог.');
-        }
-      });
-  }, 500);
+	if (polling) return;
+	pollProgress();
+	polling = window.setInterval(pollProgress, 800);
 }
-</script>
 
-<style>
-.progress { height: 20px; background: #f0f0f0; border-radius: 4px; overflow: hidden; }
-.progress-bar { height: 100%; background: #007bff; transition: width 0.2s; }
-</style>
+function stopPolling() {
+	if (!polling) return;
+	window.clearInterval(polling);
+	polling = null;
+}
+
+startButton.addEventListener('click', async () => {
+	startButton.disabled = true;
+	statusMessage.textContent = 'Запускаем перестройку…';
+	statusMessage.className = 'reindex-message';
+
+	try {
+		const response = await fetch('{{ url_for("admin.reindex") }}', {
+			method: 'POST',
+			headers: {
+				'X-CSRFToken': document.querySelector('meta[name="csrf-token"]').content,
+				'Accept': 'application/json'
+			}
+		});
+
+		if (response.status === 409) {
+			statusMessage.textContent = 'Переиндексация уже выполняется. Подключаемся к текущему прогрессу.';
+			startPolling();
+			return;
+		}
+		if (!response.ok) throw new Error(`HTTP ${response.status}`);
+
+		renderProgress({total: 0, current: 0, status: 'running', log: ['Запущена переиндексация...']});
+		startPolling();
+	} catch (error) {
+		startButton.disabled = false;
+		statusMessage.textContent = 'Не удалось запустить переиндексацию. Повторите попытку или проверьте журнал приложения.';
+		statusMessage.className = 'reindex-message reindex-message--error';
+	}
+});
+
+renderProgress(initialProgress);
+if (initialProgress.status === 'running') startPolling();
+</script>
 {% endblock %}

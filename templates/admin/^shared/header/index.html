@@ -1,35 +1,46 @@
 <header class="admin-header">
 	<div class="header-left">
-		<a class="logo" href="{{ url_for('admin.dashboard') }}">
-			<span class="logo-title">Церковная генеалогия</span>
-			<span class="logo-subtitle">Админ-панель</span>
+		<a class="logo" href="{{ url_for('admin.dashboard') }}" aria-label="Админ-панель — главная">
+			<span class="logo-mark" aria-hidden="true"><i class="fa-solid fa-landmark"></i></span>
+			<span class="logo-copy">
+				<span class="logo-title">Церковная генеалогия</span>
+				<span class="logo-subtitle">Админ-панель</span>
+			</span>
 		</a>
 
 		<a class="site-link" href="{{ url_for('public.home') }}" target="_blank" rel="noopener noreferrer">
-			<i class="fa-solid fa-arrow-up-right-from-square"></i>
-			На сайт
+			<i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i>
+			<span>Открыть сайт</span>
 		</a>
 	</div>
 
 	{% if session and session['user_id'] %}
-		<div class="header-user">
-
-			<button class="user-button">
-				<i class="fa-solid fa-user"></i>
-				{{ current_user.user_data['firstname'] }}
-				<i class="fa-solid fa-chevron-down"></i>
-			</button>
+		{% set header_user_data = current_user.user_data or {} %}
+		<details class="header-user">
+			<summary class="user-button">
+				<span class="user-button__avatar" aria-hidden="true">
+					<i class="fa-solid fa-user"></i>
+				</span>
+				<span class="user-button__copy">
+					<strong>{{ header_user_data.get('firstname') or current_user.username }}</strong>
+					<small>{{ 'Администратор' if current_user.is_admin else 'Редактор' }}</small>
+				</span>
+				<i class="fa-solid fa-chevron-down user-button__chevron" aria-hidden="true"></i>
+			</summary>
 
 			<div class="user-dropdown">
+				<div class="user-dropdown__meta">
+					<strong>{{ current_user.username }}</strong>
+					<span>{{ current_user.email }}</span>
+				</div>
 				<form method="post" action="{{ url_for('auth.logout') }}">
 					<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
 					<button type="submit">
-						<i class="fa-solid fa-right-from-bracket"></i>
-						Выход
+						<i class="fa-solid fa-right-from-bracket" aria-hidden="true"></i>
+						Выйти из панели
 					</button>
 				</form>
 			</div>
-
-		</div>
+		</details>
 	{% endif %}
 </header>

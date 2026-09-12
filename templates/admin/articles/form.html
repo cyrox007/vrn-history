@@ -1,251 +1,270 @@
 {% extends "admin/^core/base.html" %}
 {% import 'admin/^elements/UI/QuillInput/index.html' as quillInput_macro %}
-
 {% from "admin/^elements/UI/Fields/index.html" import text_input, image_input, select_input %}
 {% from "admin/^elements/UI/Buttons/index.html" import button %}
 
 {% block title %}{{ 'Редактировать статью ' + article.title + ' | Церковная генеалогия Админ-панель' if article else 'Новая статья | Церковная генеалогия Админ-панель' }}{% endblock %}
+
 {% block content %}
-<link href="https://cdn.jsdelivr.net/npm/quill@2.0.3/dist/quill.snow.css" rel="stylesheet" />
+<link href="https://cdn.jsdelivr.net/npm/quill@2.0.3/dist/quill.snow.css" rel="stylesheet">
 <link href="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/css/select2.min.css" rel="stylesheet">
 
-<form method="post" class="article-editor" enctype="multipart/form-data">
-	<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-	<div class="article-content">
-		<div class="title-and-save">
-			{{ text_input(
-				name='title',
-				label='Заголовок',
-				value=article.title if article else '',
-				help_text=''
-			) }}
-			<div class="save-button-wrapper">
-				{{ button("Сохранить", type="submit", btn_class="primary", id="save-btn") }}
-			</div>
+<div class="admin-page article-editor-page">
+	<header class="admin-page__header">
+		<div class="admin-page__heading">
+			<span class="admin-page__eyebrow">Статьи</span>
+			<h1 class="admin-page__title">{{ 'Редактирование статьи' if article else 'Новая статья' }}</h1>
+			<p class="admin-page__description">
+				{{ article.title if article else 'Заполните текст, публикационные параметры и адрес новой статьи.' }}
+			</p>
 		</div>
-		
-		{{ quillInput_macro.QuillInput(
-			fieldName='content',
-			fieldId='article-content',
-			labelText='Описание',
-			value=article.content if article else ''
-		) }}
-	</div>
-	<div class="article-sidebar">
-		{% if article %}
-			<a href="{{ url_for('public.article_detail_with_category', article_slug=article.slug, category_slug=article.category.slug) }}" 
-			target="_blank" 
-			class="btn btn-sm btn-secondary"
-			style="font-size: 0.875rem; padding: 0.25rem 0.5rem;">
-				Посмотреть
+		<div class="admin-page__actions">
+			<a href="{{ url_for('admin.articles_list', category_id=article.category_id if article else request.args.get('category_id')) }}" class="btn btn-outline">
+				<i class="fa-solid fa-arrow-left" aria-hidden="true"></i>
+				К списку
 			</a>
-		{% endif %}
-        {# Превью изображения #}
-		{{ image_input(
-			name='preview',
-			label='Превью статьи',
-			current_image_path=('/static/uploads/previews/' + article.preview_image) if article and article.preview_image else '',
-			help_text='Изображение будет преобразовано в формат WebP для экономии места.'
-		) }}
-		
-        {# Категория #}
-		{{ select_input(
-			name='category_id',
-			label='Категория',
-			options=categories,
-			selected_value=article.category_id if article else request.args.get('category_id') or '',
-			help_text=''
-		) }}
+			{% if article %}
+				{% if article.category %}
+					{% set public_url = url_for('public.article_detail_with_category', article_slug=article.slug, category_slug=article.category.slug) %}
+				{% else %}
+					{% set public_url = url_for('public.article_detail', article_slug=article.slug) %}
+				{% endif %}
+				<a href="{{ public_url }}" target="_blank" rel="noopener noreferrer" class="btn btn-secondary">
+					<i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i>
+					Открыть на сайте
+				</a>
+			{% endif %}
+		</div>
+	</header>
 
-		{# Теги #}
-		{{ text_input(
-			name='tags',
-			label='Теги',
-			value=article.tags|map(attribute='name')|join(', ') if article and article.tags else '',
-			help_text='Введите теги через запятую (например: жизнеописание, канон, анафора).'
-		) }}
+	<form method="post" class="article-editor" id="article-editor-form" enctype="multipart/form-data">
+		<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
 
-		{# Слаг #}
-		{{ text_input(
-			name='slug',
-			label='Слаг (URL)',
-			value=article.slug if article else '',
-			help_text='Слаг должен быть уникальным.'
-		) }}
+		<section class="article-content" aria-label="Текст статьи">
+			<div class="title-and-save">
+				{{ text_input(
+					name='title',
+					label='Заголовок',
+					value=article.title if article else '',
+					placeholder='Название статьи'
+				) }}
+				<div class="save-button-wrapper">
+					{{ button('Сохранить', type='submit', btn_class='primary', id='save-btn') }}
+				</div>
+			</div>
 
-		{# Статус публикации #}
-		{{ select_input(
-			name='status',
-			label='Статус публикации',
-			options=[('published', 'Опубликован'), ('draft', 'Черновик'), ('deleted', 'Удален')],
-			selected_value=article.status if article else 'published'
-		) }}
+			{{ quillInput_macro.QuillInput(
+				fieldName='content',
+				fieldId='article-content',
+				labelText='Текст статьи',
+				value=article.content if article else ''
+			) }}
+		</section>
 
-		<!-- === НОВЫЕ ПОЛЯ: МЕСЯЦЕСЛОВ === -->
-		{{ text_input(
-			name='commemoration_date',
-			label='Дата поминовения / праздника',
-			type='date',
-			value=article.commemoration_date.strftime('%Y-%m-%d') if article and article.commemoration_date else '',
-			help_text='Формат: ГГГГ-ММ-ДД. Например: 1937-10-22'
-		) }}
+		<aside class="article-sidebar" aria-label="Параметры статьи">
+			<div class="article-sidebar__section">
+				<h2 class="article-sidebar__heading">Публикация</h2>
+				{{ select_input(
+					name='category_id',
+					label='Категория',
+					options=categories,
+					selected_value=article.category_id if article else request.args.get('category_id') or '',
+					help_text='Определяет раздел и канонический адрес статьи.'
+				) }}
 
-		{{ select_input(
-			name='commemoration_type',
-			label='Тип поминовения',
-			options=[
-				('', '— Не указан —'),
-				('clergy_death', 'Поминовение клирика'),
-				('temple_feast', 'Престольный праздник храма'),
-				('saint_feast', 'День памяти святого')
-			],
-			selected_value=article.commemoration_type if article else ''
-		) }}
-    </div>
-</form>
+				{{ select_input(
+					name='status',
+					label='Статус',
+					options=[('published', 'Опубликована'), ('draft', 'Черновик'), ('deleted', 'Удалена')],
+					selected_value=article.status if article else 'published'
+				) }}
+			</div>
+
+			<div class="article-sidebar__section">
+				<h2 class="article-sidebar__heading">Изображение</h2>
+				{{ image_input(
+					name='preview',
+					label='Превью статьи',
+					current_image_path=('/static/uploads/previews/' + article.preview_image) if article and article.preview_image else '',
+					help_text='Файл будет проверен и преобразован в WebP.'
+				) }}
+			</div>
+
+			<div class="article-sidebar__section">
+				<h2 class="article-sidebar__heading">Адрес и теги</h2>
+				{{ text_input(
+					name='tags',
+					label='Теги',
+					value=article.tags|map(attribute='name')|join(', ') if article and article.tags else '',
+					help_text='Через запятую: жизнеописание, канон, анафора.'
+				) }}
+
+				{{ text_input(
+					name='slug',
+					label='Slug (URL)',
+					value=article.slug if article else '',
+					help_text='Для новой статьи формируется из заголовка. У опубликованной статьи URL не меняется автоматически.'
+				) }}
+				<div id="slug-feedback" class="article-slug-feedback" aria-live="polite"></div>
+				<button type="button" id="use-suggested-slug" class="btn btn-sm btn-outline article-slug-suggestion" hidden>
+					Использовать предложенный slug
+				</button>
+			</div>
+
+			<div class="article-sidebar__section">
+				<h2 class="article-sidebar__heading">Месяцеслов</h2>
+				{{ text_input(
+					name='commemoration_date',
+					label='Дата поминовения / праздника',
+					type='date',
+					value=article.commemoration_date.strftime('%Y-%m-%d') if article and article.commemoration_date else '',
+					help_text='Необязательно. Например: 1937-10-22.'
+				) }}
+
+				{{ select_input(
+					name='commemoration_type',
+					label='Тип поминовения',
+					options=[
+						('', '— Не указан —'),
+						('clergy_death', 'Поминовение клирика'),
+						('temple_feast', 'Престольный праздник храма'),
+						('saint_feast', 'День памяти святого')
+					],
+					selected_value=article.commemoration_type if article else ''
+				) }}
+			</div>
+		</aside>
+	</form>
+</div>
+
 <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/quill@2.0.3/dist/quill.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/js/select2.min.js"></script>
 
 <script>
-    document.addEventListener("DOMContentLoaded", function () {
-		// При загрузке страницы — убрать состояние loading, если есть ошибки
-		if (document.querySelectorAll('.alert-danger').length > 0) {
-			const saveBtn = document.getElementById('save-btn');
-			saveBtn.classList.remove('loading');
-			saveBtn.textContent = 'Сохранить';
-		}
-		// Добавляем обработчик отправки формы
-		document.querySelector('form').addEventListener('submit', function(e) {
-			const saveBtn = document.getElementById('save-btn');
+document.addEventListener('DOMContentLoaded', () => {
+    const editorForm = document.getElementById('article-editor-form');
+    const saveBtn = document.getElementById('save-btn');
+    const titleInput = document.getElementById('title');
+    const slugInput = document.getElementById('slug');
+    const slugFeedback = document.getElementById('slug-feedback');
+    const suggestionButton = document.getElementById('use-suggested-slug');
+    const originalSlug = {{ (article.slug if article else '') | tojson }};
+    let suggestedSlug = '';
+    let slugTimer = null;
 
-			saveBtn.style.width = saveBtn.offsetWidth + 'px';
-    		saveBtn.style.height = saveBtn.offsetHeight + 'px';
-
-			saveBtn.classList.add('loading'); // Показываем спиннер
-			saveBtn.textContent = ''; // Убираем текст, чтобы спиннер был по центру
-		});
-
-        // Инициализируем все Quill-редакторы на странице
-		document.querySelectorAll('.quill-editor-container').forEach(function(container) {
-			const fieldId = container.id.replace('-editor', '');
-			const input = document.getElementById(fieldId + '-input');
-			const quill = new Quill('#' + container.id, {
-				theme: 'snow',
-				modules: {
-					toolbar: [
-						['bold', 'italic', 'underline', 'strike'],
-						['blockquote', 'code-block'],
-						[{ 'header': 1 }, { 'header': 2 }],
-						[{ 'list': 'ordered' }, { 'list': 'bullet' }],
-						[{ 'script': 'sub' }, { 'script': 'super' }],
-						[{ 'indent': '-1' }, { 'indent': '+1' }],
-						[{ 'size': ['small', false, 'large', 'huge'] }],
-						[{ 'header': [1, 2, 3, 4, 5, 6, false] }],
-						[{ 'color': [] }, { 'background': [] }],
-						[{ 'font': [] }],
-						[{ 'align': [] }],
-						['clean'],
-						['link', 'image', 'video']
-					]
-				}
-			});
-
-			// Загрузка существующего контента
-			if (input.value) {
-				quill.root.innerHTML = input.value;
-			}
-
-			// Синхронизация при изменении
-			quill.on('text-change', function() {
-				input.value = quill.root.innerHTML;
-			});
-		});
-
-		// При отправке формы — дополнительно обновляем (на всякий случай)
-		document.querySelector('form').addEventListener('submit', function() {
-			document.querySelectorAll('.quill-editor-container').forEach(function(container) {
-				const fieldId = container.id.replace('-editor', '');
-				const input = document.getElementById(fieldId + '-input');
-				const quill = Quill.find(container);
-				if (quill) {
-					input.value = quill.root.innerHTML;
-				}
-			});
-		});
-
-        // Таблица транслитерации кириллица -> латиница
-        const ruToEnMap = {
-            'а': 'a', 'б': 'b', 'в': 'v', 'г': 'g', 'д': 'd',
-            'е': 'e', 'ё': 'e', 'ж': 'zh', 'з': 'z', 'и': 'i',
-            'й': 'y', 'к': 'k', 'л': 'l', 'м': 'm', 'н': 'n',
-            'о': 'o', 'п': 'p', 'р': 'r', 'с': 's', 'т': 't',
-            'у': 'u', 'ф': 'f', 'х': 'kh', 'ц': 'ts', 'ч': 'ch',
-            'ш': 'sh', 'щ': 'shch', 'ъ': '', 'ы': 'y', 'ь': '',
-            'э': 'e', 'ю': 'yu', 'я': 'ya'
-        };
-
-        function transliterate(text) {
-            return text.split('').map(char => {
-                const lower = char.toLowerCase();
-                return ruToEnMap[lower] || char;
-            }).join('');
-        }
-
-        document.getElementById('title').addEventListener('input', function () {
-            let title = this.value.trim();
-
-            // Шаги транслитерации и очистки
-            title = transliterate(title);
-            title = title.toLowerCase();
-            title = title.replace(/[\s\u00A0]+/g, '-');
-            title = title.replace(/[^a-z0-9\-]/g, '');
-            title = title.replace(/-+/g, '-');
-            title = title.replace(/^-+|-+$/g, '');
-
-            const slugInput = document.getElementById('slug');
-            slugInput.value = title || 'default-slug';
-
-            // 🚀 Вызываем проверку уникальности после автогенерации
-            checkSlug(slugInput.value);
+    editorForm.addEventListener('submit', () => {
+        saveBtn.classList.add('loading');
+        saveBtn.disabled = true;
+        document.querySelectorAll('.quill-editor-container').forEach(container => {
+            const input = document.getElementById(container.id.replace('-editor', '') + '-input');
+            const quill = Quill.find(container);
+            if (quill && input) input.value = quill.root.innerHTML;
         });
-
-        // Проверка уникальности слага через AJAX
-        async function checkSlug(slug) {
-            if (!slug) return;
-            try {
-                const response = await fetch(`{{ url_for('admin.articles_check-slug') }}?slug=${encodeURIComponent(slug)}`);
-                const data = await response.json()
-                if (!data.unique) {
-                    // Сервер предлагает уникальный слаг
-                    const suggestedSlug = data.suggested_slug;
-                    const slugInput = document.getElementById('slug');
-
-                    // Запрашиваем подтверждение у пользователя
-                    const shouldAutoReplace = confirm(`Слаг "${slug}" уже используется.\nПредложить уникальный вариант "${suggestedSlug}"?`);
-
-                    if (shouldAutoReplace) {
-                        slugInput.value = suggestedSlug;
-                        await checkSlug(suggestedSlug); // Рекурсивно проверяем новый слаг
-                    }
-                } else {
-                    console.log("✅ Слаг уникален");
-                }
-            } catch (error) {
-
-            }
-        }
-
-        // Прослушиваем ручной ввод в поле slug
-        document.getElementById('slug').addEventListener('input', function () {
-            checkSlug(this.value);
-        });
-
-        // Инициализируем Select2
-        /*$('#category').select2({
-            placeholder: 'Выберите категорию',
-            allowClear: true
-        });*/
     });
+
+    document.querySelectorAll('.quill-editor-container').forEach(container => {
+        const fieldId = container.id.replace('-editor', '');
+        const input = document.getElementById(fieldId + '-input');
+        const quill = new Quill('#' + container.id, {
+            theme: 'snow',
+            modules: {
+                toolbar: [
+                    ['bold', 'italic', 'underline', 'strike'],
+                    ['blockquote', 'code-block'],
+                    [{ 'header': 1 }, { 'header': 2 }],
+                    [{ 'list': 'ordered' }, { 'list': 'bullet' }],
+                    [{ 'script': 'sub' }, { 'script': 'super' }],
+                    [{ 'indent': '-1' }, { 'indent': '+1' }],
+                    [{ 'size': ['small', false, 'large', 'huge'] }],
+                    [{ 'header': [1, 2, 3, 4, 5, 6, false] }],
+                    [{ 'color': [] }, { 'background': [] }],
+                    [{ 'align': [] }],
+                    ['link', 'image', 'video'],
+                    ['clean']
+                ]
+            }
+        });
+        if (input?.value) quill.root.innerHTML = input.value;
+        quill.on('text-change', () => { if (input) input.value = quill.root.innerHTML; });
+    });
+
+    const ruToEnMap = {
+        'а': 'a', 'б': 'b', 'в': 'v', 'г': 'g', 'д': 'd', 'е': 'e', 'ё': 'e',
+        'ж': 'zh', 'з': 'z', 'и': 'i', 'й': 'y', 'к': 'k', 'л': 'l', 'м': 'm',
+        'н': 'n', 'о': 'o', 'п': 'p', 'р': 'r', 'с': 's', 'т': 't', 'у': 'u',
+        'ф': 'f', 'х': 'kh', 'ц': 'ts', 'ч': 'ch', 'ш': 'sh', 'щ': 'shch',
+        'ъ': '', 'ы': 'y', 'ь': '', 'э': 'e', 'ю': 'yu', 'я': 'ya'
+    };
+
+    const transliterate = text => text.split('').map(char => ruToEnMap[char.toLowerCase()] ?? char).join('');
+    const makeSlug = text => transliterate(text.trim())
+        .toLowerCase()
+        .replace(/[\s\u00A0]+/g, '-')
+        .replace(/[^a-z0-9\-]/g, '')
+        .replace(/-+/g, '-')
+        .replace(/^-+|-+$/g, '');
+
+    if (originalSlug) slugInput.dataset.locked = 'true';
+
+    function setSlugFeedback(message = '', state = '') {
+        slugFeedback.textContent = message;
+        slugFeedback.className = 'article-slug-feedback' + (state ? ` is-${state}` : '');
+        suggestionButton.hidden = state !== 'warning';
+    }
+
+    async function checkSlug(slug) {
+        if (!slug || slug === originalSlug) {
+            suggestedSlug = '';
+            setSlugFeedback(originalSlug && slug === originalSlug ? 'Текущий адрес статьи сохранён.' : '');
+            return;
+        }
+
+        setSlugFeedback('Проверяем адрес…', 'checking');
+        try {
+            const response = await fetch(`{{ url_for('admin.articles_check-slug') }}?slug=${encodeURIComponent(slug)}`);
+            if (!response.ok) throw new Error(`HTTP ${response.status}`);
+            const data = await response.json();
+            if (slugInput.value !== slug) return;
+
+            if (data.unique) {
+                suggestedSlug = '';
+                setSlugFeedback('Адрес свободен.', 'success');
+            } else {
+                suggestedSlug = data.suggested_slug || '';
+                setSlugFeedback(
+                    suggestedSlug ? `Адрес занят. Доступен вариант: ${suggestedSlug}` : 'Адрес уже используется.',
+                    'warning'
+                );
+            }
+        } catch (error) {
+            setSlugFeedback('Не удалось проверить адрес. Сохранение всё равно выполнит серверную проверку.', 'error');
+        }
+    }
+
+    function scheduleSlugCheck() {
+        window.clearTimeout(slugTimer);
+        slugTimer = window.setTimeout(() => checkSlug(slugInput.value.trim()), 350);
+    }
+
+    titleInput.addEventListener('input', function () {
+        if (slugInput.dataset.locked) return;
+        slugInput.value = makeSlug(this.value);
+        scheduleSlugCheck();
+    });
+
+    slugInput.addEventListener('input', function () {
+        this.dataset.locked = 'true';
+        scheduleSlugCheck();
+    });
+
+    suggestionButton.addEventListener('click', () => {
+        if (!suggestedSlug) return;
+        slugInput.value = suggestedSlug;
+        slugInput.dataset.locked = 'true';
+        checkSlug(suggestedSlug);
+        slugInput.focus();
+    });
+});
 </script>
 {% endblock %}

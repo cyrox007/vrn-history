@@ -9,196 +9,159 @@
 <link href="https://cdn.jsdelivr.net/npm/quill@2.0.3/dist/quill.snow.css" rel="stylesheet">
 <link href="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/css/select2.min.css" rel="stylesheet">
 
-<h2>{% if category %}Редактирование категории{% else %}Создание категории{% endif %}</h2>
-<form method="post" class="form-category" id="category-form">
-    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-    <div class="category-content">
-        <div class="title-and-save">
-            {{ text_input(
-                name='name',
-                label='Название',
-                value=category.name if category else '',
-                help_text=''
-            ) }}
-            <div class="save-button-wrapper">
-                {{ button(
-                    text="Сохранить" if category else "Создать",
-                    type="submit",
-                    btn_class="primary",
-                    id="save-btn"
-                ) }}
+{% set return_category_id = category.parent_id if category else request.args.get('parent_id') %}
+<div class="admin-page admin-page--narrow category-page">
+    <header class="admin-page__header">
+        <div class="admin-page__heading">
+            <span class="admin-page__eyebrow">Статьи и разделы</span>
+            <h1 class="admin-page__title">{{ 'Редактирование категории' if category else 'Новая категория' }}</h1>
+            <p class="admin-page__description">
+                {{ 'Измените название, URL и описание раздела.' if category else 'Создайте раздел каталога и при необходимости вложите его в существующую категорию.' }}
+            </p>
+        </div>
+        <div class="admin-page__actions">
+            <a href="{{ url_for('admin.articles_list', category_id=return_category_id or None) }}" class="btn btn-outline">
+                <i class="fa-solid fa-arrow-left" aria-hidden="true"></i>
+                К разделам
+            </a>
+        </div>
+    </header>
+
+    <form method="post" class="admin-card form-category" id="category-form">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+        <div class="admin-card__header">
+            <div>
+                <h2 class="admin-card__title">Основные данные</h2>
+                <p class="admin-card__description">Название видно пользователю, slug используется в адресе страницы.</p>
             </div>
         </div>
-        {{ text_input(
-            name='slug',
-            label='Slug',
-            value=category.slug if category else '',
-            help_text=''
-        ) }}
 
-        {{ select_input(
-            name='parent_id',
-            label='Родительская категория',
-            options=choices,
-            selected_value=category.parent_id if category else request.args.get('parent_id') if request.args.get('parent_id') else '',
-            help_text=''
-        ) }}
+        <div class="admin-card__body category-content">
+            <div class="admin-form-grid category-form__grid">
+                <div>
+                    {{ text_input(
+                        name='name',
+                        label='Название',
+                        value=category.name if category else '',
+                        help_text='Короткое и понятное название раздела.'
+                    ) }}
+                </div>
 
-        {{ quillInput_macro.QuillInput(
-			fieldName='description',
-			fieldId='category-description',
-			labelText='Описание',
-			value=category.description if category else ''
-		) }}
-    </div>
-    <!-- <div class="form-group">
-        <label for="name">Название</label>
-        <input
-            type="text"
-            id="name"
-            name="name"
-            class="form-control"
-            value="{{ category.name if category else '' }}"
-            required
-        >
-    </div>
+                <div>
+                    {{ text_input(
+                        name='slug',
+                        label='Slug (URL)',
+                        value=category.slug if category else '',
+                        help_text='Для новой категории формируется из названия. При редактировании существующий URL сохраняется.'
+                    ) }}
+                </div>
 
-    <div class="form-group">
-        <label for="slug">Slug</label>
-        <input
-            type="text"
-            id="slug"
-            name="slug"
-            class="form-control"
-            value="{{ category.slug if category else '' }}"
-            required
-        >
-    </div>
+                <div class="admin-form-grid__wide">
+                    {{ select_input(
+                        name='parent_id',
+                        label='Родительская категория',
+                        options=choices,
+                        selected_value=category.parent_id if category else request.args.get('parent_id') if request.args.get('parent_id') else '',
+                        help_text='Оставьте без родителя, чтобы создать корневой раздел.'
+                    ) }}
+                </div>
 
-    <div class="form-group">
-        <label for="parent_id">Родительская категория</label>
-        <select name="parent_id" id="parent_id" class="form-select">
-            <option value="">Без родителя</option>
-            {% for value, label in choices %}
-                <option value="{{ value }}" {% if category and category.parent_id == value|int %}selected{% endif %}>
-                    {{ label }}
-                </option>
-            {% endfor %}
-        </select>
-    </div>
+                <div class="admin-form-grid__wide category-form__description">
+                    {{ quillInput_macro.QuillInput(
+                        fieldName='description',
+                        fieldId='category-description',
+                        labelText='Описание',
+                        value=category.description if category else ''
+                    ) }}
+                    <p class="admin-form-note">Описание используется как содержимое страницы категории. Необязательное поле.</p>
+                </div>
+            </div>
+        </div>
 
-    <div class="form-group">
-        <label for="description">Описание</label>
-        <div id="quill-editor" style="min-height: 300px;"></div>
-        <textarea id="description-input" name="description" style="display: none;">{{ category.description if category else '' }}</textarea>
-    </div>
+        <div class="admin-card__footer">
+            <a href="{{ url_for('admin.articles_list', category_id=return_category_id or None) }}" class="btn btn-outline">Отмена</a>
+            {{ button(
+                text="Сохранить изменения" if category else "Создать категорию",
+                type="submit",
+                btn_class="primary",
+                id="save-btn"
+            ) }}
+        </div>
+    </form>
+</div>
 
-    <div class="form-actions">
-        <button type="submit" class="btn btn-primary">
-            {% if category %}Сохранить{% else %}Создать{% endif %}
-        </button>
-        <a href="{{ url_for('admin.articles_list') }}" class="btn btn-secondary">Отмена</a>
-    </div> -->
-</form>
-
-<!-- Подключаем скрипты -->
 <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/js/select2.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/quill@2.0.3/dist/quill.min.js"></script>
 
 <script>
-    // Инициализация Select2
-    $(document).ready(function () {
-		const $select = $('#parent_id');
-
-		// Явно устанавливаем значение до инициализации
-		const currentValue = $select.val();
-        $('#parent_id').select2({
-            placeholder: "Выберите родительскую категорию",
-            allowClear: true,
-            width: '100%'
-        });
-
-		// Принудительно обновляем Select2
-    	$select.val(currentValue).trigger('change');
+$(document).ready(function () {
+    const $select = $('#parent_id');
+    const currentValue = $select.val();
+    $select.select2({
+        placeholder: 'Без родительской категории',
+        allowClear: true,
+        width: '100%'
     });
+    $select.val(currentValue).trigger('change');
+});
 
-    // Инициализация Quill для описания
-	const editorId = 'category-description'; // должно совпадать с fieldId в макросе
-	const editorContainer = document.getElementById(editorId + '-editor');
-	const input = document.getElementById(editorId + '-input');
+const editorId = 'category-description';
+const editorContainer = document.getElementById(editorId + '-editor');
+const input = document.getElementById(editorId + '-input');
 
-	if (editorContainer && input) {
-		const quill = new Quill('#' + editorId + '-editor', {
-			theme: 'snow',
-			modules: {
-				toolbar: [
-					['bold', 'italic', 'underline', 'strike'],
-					[{ 'size': ['small', false, 'large', 'huge'] }],
-					[{ 'header': [1, 2, 3, 4, 5, 6, false] }],
-					[{ 'color': [] }, { 'background': [] }],
-					[{ 'font': [] }],
-					[{ 'align': [] }],
-					['clean']
-				]
-			}
-		});
-
-		// Загружаем существующий контент
-		if (input.value) {
-			quill.root.innerHTML = input.value;
-		}
-
-		// Синхронизируем при изменении
-		quill.on('text-change', function() {
-			input.value = quill.root.innerHTML;
-		});
-
-		// Синхронизируем при отправке (на всякий случай)
-		document.getElementById('category-form')?.addEventListener('submit', function() {
-			input.value = quill.root.innerHTML;
-		});
-	}
-
-    // Таблица транслитерации
-    const ruToEnMap = {
-        'а': 'a', 'б': 'b', 'в': 'v', 'г': 'g', 'д': 'd',
-        'е': 'e', 'ё': 'e', 'ж': 'zh', 'з': 'z', 'и': 'i',
-        'й': 'y', 'к': 'k', 'л': 'l', 'м': 'm', 'н': 'n',
-        'о': 'o', 'п': 'p', 'р': 'r', 'с': 's', 'т': 't',
-        'у': 'u', 'ф': 'f', 'х': 'kh', 'ц': 'ts', 'ч': 'ch',
-        'ш': 'sh', 'щ': 'shch', 'ъ': '', 'ы': 'y', 'ь': '',
-        'э': 'e', 'ю': 'yu', 'я': 'ya'
-    };
-
-    function transliterate(text) {
-        return text.split('').map(char => {
-            const lower = char.toLowerCase();
-            return ruToEnMap[lower] || char;
-        }).join('');
-    }
-
-    // Автогенерация slug при вводе в поле "name"
-    document.querySelector('#name').addEventListener('input', function () {
-        let title = this.value.trim();
-
-        title = transliterate(title);
-        title = title.toLowerCase();
-        title = title.replace(/[\s\u00A0]+/g, '-');
-        title = title.replace(/[^a-z0-9\-]/g, '');
-        title = title.replace(/-+/g, '-');
-        title = title.replace(/^-+|-+$/g, '');
-
-        const slugInput = document.getElementById('slug');
-        if (!slugInput.dataset.locked) {
-            slugInput.value = title || 'category';
+if (editorContainer && input) {
+    const quill = new Quill('#' + editorId + '-editor', {
+        theme: 'snow',
+        modules: {
+            toolbar: [
+                ['bold', 'italic', 'underline', 'strike'],
+                [{ 'header': [2, 3, 4, false] }],
+                [{ 'list': 'ordered' }, { 'list': 'bullet' }],
+                ['link'],
+                ['clean']
+            ]
         }
     });
 
-    // 🔒 Защита от перезаписи при редактировании
-    // Если slug уже был вручную изменён — не перезатираем
-    document.getElementById('slug').addEventListener('focus', function () {
-        this.dataset.locked = 'true';
+    if (input.value) quill.root.innerHTML = input.value;
+    quill.on('text-change', () => { input.value = quill.root.innerHTML; });
+    document.getElementById('category-form')?.addEventListener('submit', () => {
+        input.value = quill.root.innerHTML;
     });
+}
+
+const ruToEnMap = {
+    'а': 'a', 'б': 'b', 'в': 'v', 'г': 'g', 'д': 'd', 'е': 'e', 'ё': 'e',
+    'ж': 'zh', 'з': 'z', 'и': 'i', 'й': 'y', 'к': 'k', 'л': 'l', 'м': 'm',
+    'н': 'n', 'о': 'o', 'п': 'p', 'р': 'r', 'с': 's', 'т': 't', 'у': 'u',
+    'ф': 'f', 'х': 'kh', 'ц': 'ts', 'ч': 'ch', 'ш': 'sh', 'щ': 'shch',
+    'ъ': '', 'ы': 'y', 'ь': '', 'э': 'e', 'ю': 'yu', 'я': 'ya'
+};
+
+function transliterate(text) {
+    return text.split('').map(char => ruToEnMap[char.toLowerCase()] ?? char).join('');
+}
+
+const nameInput = document.getElementById('name');
+const slugInput = document.getElementById('slug');
+const editingExistingCategory = {{ 'true' if category else 'false' }};
+
+if (editingExistingCategory) slugInput.dataset.locked = 'true';
+
+nameInput?.addEventListener('input', function () {
+    if (slugInput.dataset.locked) return;
+
+    let value = transliterate(this.value.trim()).toLowerCase();
+    value = value.replace(/[\s\u00A0]+/g, '-');
+    value = value.replace(/[^a-z0-9\-]/g, '');
+    value = value.replace(/-+/g, '-').replace(/^-+|-+$/g, '');
+    slugInput.value = value;
+});
+
+slugInput?.addEventListener('input', function () {
+    this.dataset.locked = 'true';
+});
 </script>
 {% endblock %}

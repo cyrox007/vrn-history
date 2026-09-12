@@ -1,58 +1,45 @@
+body.modal-open {
+    overflow: hidden;
+}
+
 .modal {
     position: fixed;
     inset: 0;
-
+    z-index: 1000;
     display: flex;
-    justify-content: center;
     align-items: center;
-
-    padding: 30px;
-
+    justify-content: center;
+    padding: 24px;
     opacity: 0;
     visibility: hidden;
     pointer-events: none;
-
-    transition:
-        opacity .25s ease,
-        visibility .25s ease;
-
-    z-index: 1000;
+    transition: opacity .2s ease, visibility .2s ease;
 }
+
 .modal__overlay {
     position: absolute;
     inset: 0;
-
-    background: rgba(44, 62, 80, .45);
-
+    background: rgba(15, 23, 42, .52);
     opacity: 0;
-
-    transition: opacity .25s ease;
+    backdrop-filter: blur(2px);
+    transition: opacity .2s ease;
 }
 
 .modal__window {
     position: relative;
     z-index: 2;
-
-    width: min(650px, 100%);
-    max-height: calc(100vh - 80px);
-
     display: flex;
     flex-direction: column;
-
-    background: var(--bg-primary);
-
-    border-radius: 12px;
-
-    box-shadow:
-        0 20px 60px rgba(0,0,0,.18);
-
-    transform: translateY(20px) scale(.97);
-
+    width: min(650px, 100%);
+    max-height: min(82vh, 760px);
+    overflow: hidden;
+    background: var(--admin-surface, #fff);
+    border: 1px solid var(--admin-border, #e2e8f0);
+    border-radius: 16px;
+    box-shadow: 0 24px 70px rgba(15, 23, 42, .2);
     opacity: 0;
-
-    transition:
-        transform .25s ease,
-        opacity .25s ease;
+    transform: translateY(14px) scale(.985);
+    transition: transform .2s ease, opacity .2s ease;
 }
 
 .modal.is-open {
@@ -61,26 +48,34 @@
     pointer-events: auto;
 }
 
-.modal.is-open .modal__overlay {
+.modal.is-open .modal__overlay,
+.modal.is-open .modal__window {
     opacity: 1;
 }
 
 .modal.is-open .modal__window {
-    opacity: 1;
     transform: translateY(0) scale(1);
 }
 
 .modal__header {
     display: flex;
-    justify-content: space-between;
     align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 17px 20px;
+    background: #fff;
+    border-bottom: 1px solid var(--admin-border, #e2e8f0);
+}
 
-    padding: 18px 22px;
-
-    border-bottom: 1px solid var(--border-color);
+.modal__header h2 {
+    margin: 0;
+    color: var(--admin-text, #1f2937);
+    font-size: 1.05rem;
+    line-height: 1.35;
 }
 
 .modal__content {
+    min-height: 0;
     padding: 20px;
     overflow-y: auto;
 }
@@ -89,42 +84,58 @@
     display: flex;
     justify-content: flex-end;
     gap: 10px;
-
-    padding: 18px 22px;
-
-    border-top: 1px solid var(--border-color);
+    padding: 14px 20px;
+    background: var(--admin-surface-subtle, #f8fafc);
+    border-top: 1px solid var(--admin-border, #e2e8f0);
 }
 
 .modal__close {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
     width: 34px;
     height: 34px;
-
-    border: none;
-    border-radius: 50%;
-
+    flex: 0 0 34px;
+    color: #64748b;
     background: transparent;
-
+    border: 0;
+    border-radius: 9px;
+    font-size: 1.35rem;
+    line-height: 1;
     cursor: pointer;
-
-    transition: .15s;
+    transition: color .15s ease, background-color .15s ease;
 }
 
 .modal__close:hover {
-    background: var(--hover-bg);
+    color: var(--color-primary);
+    background: var(--admin-primary-soft, #fff1f4);
 }
 
-.modal--sm .modal__window{
-    width:420px;
-}
+.modal--sm .modal__window { width: min(420px, 100%); }
+.modal--md .modal__window { width: min(640px, 100%); }
+.modal--lg .modal__window { width: min(900px, 100%); }
+.modal--xl .modal__window { width: min(1200px, 96vw); }
 
-.modal--md .modal__window{
-    width:640px;
-}
+@media (max-width: 640px) {
+    .modal {
+        align-items: flex-end;
+        padding: 10px;
+    }
 
-.modal--lg .modal__window{
-    width:900px;
-}
+    .modal__window,
+    .modal--sm .modal__window,
+    .modal--md .modal__window,
+    .modal--lg .modal__window,
+    .modal--xl .modal__window {
+        width: 100%;
+        max-height: 88vh;
+        border-radius: 16px;
+    }
 
-.modal--xl .modal__window{
-    width:min(1200px,95vw);
+    .modal__header,
+    .modal__content,
+    .modal__footer {
+        padding-left: 16px;
+        padding-right: 16px;
+    }
 }
