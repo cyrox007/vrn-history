@@ -63,14 +63,14 @@ def _build_analytics_summary(daily_views, heatmap_data):
 
     best_day_label = "—"
     best_day_views = 0
-    if views and dates:
+    if total_views > 0 and views and dates:
         best_index = max(range(len(views)), key=views.__getitem__)
         best_day_label = dates[best_index].strftime("%d.%m")
         best_day_views = views[best_index]
 
     peak_hour = None
     peak_hour_views = 0
-    if heatmap_data:
+    if heatmap_data and max(heatmap_data, default=0) > 0:
         peak_hour = max(range(len(heatmap_data)), key=heatmap_data.__getitem__)
         peak_hour_views = heatmap_data[peak_hour]
 
