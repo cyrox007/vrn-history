@@ -16,7 +16,12 @@ def retrain_recommendation_model(self):
     
     session = SessionFactory()  # ← обычная сессия, безопасна в фоне
     try:
-        articles = session.query(Article).all()
+        articles = (
+            session.query(Article)
+            .filter(Article.status == 'published')
+            .order_by(Article.id)
+            .all()
+        )
         logger.info(f"[Task {task_id}] Fetched {len(articles)} articles from DB")
 
         model = ArticleRecommendationModel()
@@ -35,7 +40,7 @@ def retrain_recommendation_model(self):
             extra={
                 'task_id': task_id,
                 'task_name': self.name,
-                'module': __name__,
+                'task_module': __name__,
             }
         )
         session.rollback()

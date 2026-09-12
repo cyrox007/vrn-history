@@ -100,7 +100,7 @@ document.addEventListener('DOMContentLoaded', () => {
     document.querySelectorAll("[data-action='delete-category']").forEach(button => {
         button.addEventListener('click', () => deleteItem(
             button,
-            `Удалить категорию «${button.dataset.title}»? Статьи будут перенесены в удалённые.`
+            `Удалить категорию «${button.dataset.title}»? Непустую категорию удалить нельзя.`
         ));
     });
 
@@ -181,34 +181,4 @@ document.addEventListener('DOMContentLoaded', () => {
 {% endif %}
 </div>
 
-<script>
-document.addEventListener('DOMContentLoaded', () => {
-	const deleteCategoryBtnArray = document.querySelectorAll("[data-action='delete-category']");
-	
-	deleteCategoryBtnArray.forEach(el => {
-		el.addEventListener('click', (e) => {
-			e.preventDefault();
-			
-			if (confirm(`Вы уверены, что хотите удалить категорию '${e.target.dataset.title}'? Это действие необратимо`)) {
-				//console.log(e.target.dataset.url);
-				window.location.href = e.target.dataset.url;
-			}
-		});
-	});
-	
-
-	const deleteArticleBtnArray = document.querySelectorAll('[data-action="article-delete"]');
-	deleteArticleBtnArray.forEach(deleteArticleBtn => {
-		deleteArticleBtn.addEventListener('click', (e) => {
-			e.preventDefault();
-			
-			if (confirm(`Удалить статью '${e.target.dataset.title}'?`)) {
-				window.location.href = e.target.dataset.url;
-			}
-		});
-	});
-		
-	
-});
-</script>
 {% endblock %}

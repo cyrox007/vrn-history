@@ -1,45 +1,50 @@
 import logging
+import os
 from threading import Lock
 
 from sqlalchemy.orm import joinedload
 
 from components.models.article import Article
-from services.recommendation_service import recommendation_model
+from services.recommendation_service import ArticleRecommendationModel, recommendation_model
 
 
 logger = logging.getLogger(__name__)
 _model_lock = Lock()
+_model_file_signature = None
 
 
-def _ensure_model(db_session, article_id):
-    """Load the model or rebuild it from the current published corpus."""
+def _ensure_model():
+    """Return a snapshot of the worker's model; never train or save in Flask."""
+    global recommendation_model, _model_file_signature
+
     with _model_lock:
-        if not recommendation_model.is_trained:
-            recommendation_model.load()
-
-        model_is_stale = (
-            not recommendation_model.is_trained
-            or article_id not in recommendation_model.article_ids
-            or recommendation_model.needs_retraining()
-        )
-        if not model_is_stale:
-            return True
-
-        articles = (
-            db_session.query(Article)
-            .filter(Article.status == "published")
-            .order_by(Article.id)
-            .all()
-        )
-        if not recommendation_model.fit(articles):
-            return False
-
         try:
-            recommendation_model.save()
-        except Exception:
-            # The in-memory model is still usable for the current request.
-            logger.exception("Не удалось сохранить обновлённую модель рекомендаций")
-        return True
+            stat = os.stat(recommendation_model.model_path)
+        except FileNotFoundError:
+            _model_file_signature = None
+            return None
+        except OSError:
+            _model_file_signature = None
+            logger.exception("Не удалось проверить файл модели рекомендаций")
+            return None
+
+        # Celery atomically replaces the file. Include the inode as well as
+        # timestamps so a replacement with an identical mtime is noticed too.
+        signature = (
+            stat.st_dev, stat.st_ino, stat.st_size,
+            stat.st_mtime_ns, stat.st_ctime_ns,
+        )
+        if signature != _model_file_signature:
+            candidate = ArticleRecommendationModel(recommendation_model.model_path)
+            candidate.load()
+            # Remember failed versions too: a corrupt file should not be
+            # deserialized on every request. A new version triggers another try.
+            _model_file_signature = signature
+            recommendation_model = candidate
+
+        # Swap whole instances, so concurrent requests keep a consistent matrix
+        # and article ID list while a newer snapshot is being loaded.
+        return recommendation_model if recommendation_model.is_trained else None
 
 
 def _load_ranked_articles(db_session, article_id, article_ids):
@@ -124,8 +129,9 @@ def get_article_recommendations(db_session, article_id, top_n=5):
 
     ranked = []
     try:
-        if _ensure_model(db_session, article_id):
-            similar_ids = recommendation_model.get_similar_articles(
+        model = _ensure_model()
+        if model is not None:
+            similar_ids = model.get_similar_articles(
                 article_id,
                 top_n=max(top_n * 3, top_n),
             )
