@@ -13,18 +13,21 @@ from components.models.user import User
 from setting import config
 from utils.image_processor import save_avatar_image
 
+
 class DashboardUserList(MethodView):
     @admin_required
     @get_session
     def get(self, current_user, db_session):
-        page = request.args.get('page', default=1, type=int)
-        per_page = request.args.get('per_page', default=10, type=int)
+        page = max(1, request.args.get('page', default=1, type=int))
+        per_page = min(100, max(1, request.args.get('per_page', default=10, type=int)))
         sort = request.args.get('sort', default='id')
+        sort = sort if sort in ('id', 'username') else 'id'
         order = request.args.get('order', default='asc')
+        order = order if order in ('asc', 'desc') else 'asc'
 
         users, total_page = User.get_users(
-            db_session=db_session, 
-            page=page, 
+            db_session=db_session,
+            page=page,
             per_page=per_page,
             sort=sort,
             order=order
@@ -34,23 +37,27 @@ class DashboardUserList(MethodView):
             'admin/users/index.html',
             current_user=current_user,
             users=users,
-            pages=total_page
+            pages=total_page,
+            page=page,
+            per_page=per_page,
+            sort=sort,
+            order=order,
         )
-    
+
 
 class DashboardUserEdit(MethodView):
     @admin_required
     @get_session
     def get(self, current_user, db_session, user_id):
         user = User.get_user(
-            db_session=db_session, 
+            db_session=db_session,
             user_id=user_id
         )
 
         if not user:
             abort(404)
 
-        profile_form = ProfileForm()  # заполняем данными
+        profile_form = ProfileForm()
         user_data = user.user_data or {}
 
         profile_form.firstname.data = user_data.get("firstname")
@@ -69,7 +76,7 @@ class DashboardUserEdit(MethodView):
             CHURCH_RANK_NON_MONK=CHURCH_RANK_NON_MONK,
             CHURCH_RANK_MONK=CHURCH_RANK_MONK
         )
-    
+
     @admin_required
     @get_session
     def post(self, current_user, db_session, user_id):
@@ -77,25 +84,14 @@ class DashboardUserEdit(MethodView):
         if not user:
             abort(404)
 
-        # Получаем данные формы
-        is_monk = 'is_monk' in request.form  # Проверяем, был ли чекбокс отправлен
+        is_monk = 'is_monk' in request.form
+        choices = CHURCH_RANK_MONK if is_monk else CHURCH_RANK_NON_MONK
 
-        # Динамически устанавливаем choices
-        if is_monk:
-            choices = CHURCH_RANK_MONK
-        else:
-            choices = CHURCH_RANK_NON_MONK
-
-        # Инициализируем формы
         form = ProfileForm(request.form)
         form.church_rank.choices = choices
 
-        # --- ОБРАБОТКА ОСНОВНОЙ ФОРМЫ ---
         if form.validate_on_submit():
-            # 2. Подготовка user_data
             user_data = user.user_data or {}
-
-            # 3. Обновляем поля профиля
             user_data.update({
                 "firstname": form.firstname.data.strip(),
                 "middlename": form.middlename.data.strip() if form.middlename.data else None,
@@ -123,25 +119,24 @@ class DashboardUserEdit(MethodView):
                         except OSError:
                             pass
 
-            # 5. Сохраняем в БД
             user.user_data = user_data
             flag_modified(user, "user_data")
-            
+
             try:
                 db_session.add(user)
                 db_session.commit()
-            except Exception as ex:
+                flash('Данные пользователя сохранены.', 'success')
+            except Exception:
                 db_session.rollback()
                 current_app.logger.exception('Ошибка сохранения пользователя')
                 flash('Ошибка при сохранении данных.', 'error')
-
         else:
             for field, errors in form.errors.items():
-                for e in errors:
-                    flash(f'{field}: {e}', 'error')
+                for error in errors:
+                    flash(f'{field}: {error}', 'error')
 
-        # --- ПЕРЕНАПРАВЛЕНИЕ ---
         return redirect(url_for('admin.user_edit', user_id=user_id))
+
 
 class DashboardUserChangePassword(MethodView):
     @admin_required
@@ -153,10 +148,8 @@ class DashboardUserChangePassword(MethodView):
 
         form = PasswordForm()
         if form.validate_on_submit():
-            # Устанавливаем новый пароль
             user.set_password(form.password.data)
             db_session.commit()
-
             flash('Пароль успешно изменён.', 'success')
         else:
             for field, errors in form.errors.items():
@@ -164,31 +157,26 @@ class DashboardUserChangePassword(MethodView):
                     flash(f'{field}: {error}', 'error')
 
         return redirect(url_for('admin.user_edit', user_id=user_id))
-    
+
 
 class DashboardUserDelete(MethodView):
     @admin_required
     @get_session
     def post(self, current_user, db_session, user_id):
-        # Проверяем, не пытается ли пользователь удалить сам себя
         if current_user.id == user_id:
             flash('Нельзя удалить свой собственный аккаунт.', 'error')
             return redirect(url_for('admin.users_list'))
 
-        # Находим пользователя
         user = User.get_user(db_session=db_session, user_id=user_id)
         if not user:
             abort(404)
 
         try:
-            # Удаляем пользователя
             db_session.delete(user)
             db_session.commit()
             flash(f'Пользователь "{user.username}" успешно удалён.', 'success')
-        except Exception as e:
+        except Exception:
             db_session.rollback()
             flash('Ошибка при удалении пользователя.', 'error')
-            # Логируй ошибку: logger.error(e)
 
         return redirect(url_for('admin.users_list'))
-    
