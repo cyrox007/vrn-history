@@ -40,6 +40,7 @@ class ContentCacheRegressionTests(unittest.TestCase):
             CONTENT_CACHE_ENABLED=True,
             CONTENT_CACHE_TIMEOUT=300,
         )
+
     def setUp(self):
         self.redis = MemoryRedis()
         self.redis_patch = patch("utils.content_cache.redis_client", self.redis)
@@ -84,6 +85,9 @@ class ContentCacheRegressionTests(unittest.TestCase):
         ).scalar_one()
         raw = self.redis.get(make_content_cache_key(token, logical_key))
         return json.loads(raw) if raw is not None else None
+
+    def _drop_cache_version_table(self):
+        ContentCacheVersion.__table__.drop(self.engine)
 
     def test_article_cache_contains_json_data_and_returns_a_schema(self):
         with self.app.app_context():
@@ -140,6 +144,24 @@ class ContentCacheRegressionTests(unittest.TestCase):
         self.assertEqual(nodes[0].category.name, "Храмы")
         self.assertEqual(nodes[0].children[0].category.name, "Соборы")
         self.assertEqual(validated.nodes, nodes)
+
+    def test_missing_cache_version_table_falls_back_to_database_reads(self):
+        self._drop_cache_version_table()
+
+        with self.app.app_context():
+            article = get_public_article(self.session, self.article.slug)
+
+        self.assertIsInstance(article, ArticleSchema)
+        self.assertEqual(article.title, "Первоначальный заголовок")
+        self.assertEqual(self.redis.data, {})
+
+    def test_missing_cache_version_table_does_not_break_content_writes(self):
+        self._drop_cache_version_table()
+        self.article.title = "Изменение до применения миграции"
+
+        self.session.commit()
+
+        self.assertEqual(self.article.title, "Изменение до применения миграции")
 
     def test_new_tag_does_not_overwrite_article_slug(self):
         article = Article.create_with_tags_and_preview(
