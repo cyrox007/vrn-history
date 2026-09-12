@@ -20,9 +20,10 @@ class AdminEditorWorkspaceTests(unittest.TestCase):
     def test_workspace_is_loaded_after_shared_ui(self):
         styles = self._read("templates/admin/styles.css")
         self.assertIn('admin/^core/workspace.css', styles)
+        self.assertIn('admin/^core/article-workspace-fix.css', styles)
         self.assertGreater(
-            styles.rfind('admin/^core/workspace.css'),
-            styles.rfind('admin/^core/ui.css'),
+            styles.rfind('admin/^core/article-workspace-fix.css'),
+            styles.rfind('admin/^core/workspace-responsive.css'),
         )
 
     def test_page_scroll_is_locked_but_quill_body_scrolls(self):
@@ -40,7 +41,31 @@ class AdminEditorWorkspaceTests(unittest.TestCase):
         self.assertIn(".article-editor-page .article-sidebar", workspace)
         self.assertIn("flex-direction: column", workspace)
         self.assertIn("overflow-y: auto", workspace)
-        self.assertNotIn("grid-template-columns: repeat(2, minmax(0, 1fr));\n\tgap: 7px;\n\theight: 100%;", workspace)
+
+    def test_critical_article_fields_are_rendered_before_secondary_fields(self):
+        form = self._read("templates/admin/articles/form.html")
+        category_pos = form.index("name='category_id'")
+        status_pos = form.index("name='status'")
+        date_pos = form.index("name='commemoration_date'")
+        type_pos = form.index("name='commemoration_type'")
+        tags_pos = form.index("name='tags'")
+        preview_pos = form.index("name='preview'")
+
+        self.assertLess(category_pos, status_pos)
+        self.assertLess(status_pos, date_pos)
+        self.assertLess(date_pos, type_pos)
+        self.assertLess(type_pos, tags_pos)
+        self.assertLess(tags_pos, preview_pos)
+        self.assertIn("Статус публикации", form)
+        self.assertIn("Публикация и поминовение", form)
+
+    def test_article_workspace_saves_height_without_narrowing_editor(self):
+        fix = self._read("templates/admin/^core/article-workspace-fix.css")
+        self.assertIn(".article-editor-page .admin-page__heading", fix)
+        self.assertIn("display: none", fix)
+        self.assertIn(".article-editor-page .article-sidebar__row", fix)
+        self.assertIn("grid-template-columns: minmax(0, 1fr) minmax(0, 1fr)", fix)
+        self.assertIn("@media (max-height: 820px)", fix)
 
     def test_category_editor_uses_available_width(self):
         workspace = self._read("templates/admin/^core/workspace.css")

@@ -1,0 +1,125 @@
+/*
+ * Точечная коррекция workspace статьи.
+ * Критические публикационные поля всегда находятся в верхней видимой части,
+ * а экономия пространства идёт по высоте, не за счёт ширины редактора.
+ */
+.article-editor-page .admin-page__heading {
+	display: none;
+}
+
+.article-editor-page .admin-page__header {
+	min-height: 32px;
+	justify-content: flex-end;
+	margin-bottom: 4px;
+}
+
+.article-editor-page .admin-page__actions {
+	gap: 6px;
+}
+
+.article-editor-page .admin-page__actions .btn {
+	min-height: 30px;
+	padding: 5px 9px;
+	font-size: .74rem;
+}
+
+.article-editor-page .article-sidebar {
+	padding-top: 4px;
+	padding-bottom: 4px;
+}
+
+.article-editor-page .article-sidebar__section,
+.article-editor-page .article-sidebar__section + .article-sidebar__section {
+	padding-top: 4px;
+	padding-bottom: 4px;
+}
+
+.article-editor-page .article-sidebar__heading {
+	margin-bottom: 3px;
+}
+
+/* Категория + статус и дата + тип идут парами только внутри широкой правой панели. */
+.article-editor-page .article-sidebar__row {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+	gap: 7px;
+	align-items: end;
+}
+
+.article-editor-page .article-sidebar__row > :is(.text-input, .select-input) {
+	min-width: 0;
+	margin-bottom: 4px;
+}
+
+.article-editor-page .article-sidebar__section--publication {
+	padding-top: 2px;
+}
+
+.article-editor-page .article-sidebar__section--image .image-input {
+	margin-bottom: 0;
+}
+
+.article-editor-page .article-sidebar__section--image .image-input input[type="file"] {
+	min-height: 30px;
+	padding: 3px 5px;
+}
+
+.article-editor-page .article-sidebar__section--image .image-input input[type="file"]::file-selector-button {
+	margin-right: 6px;
+	padding: 4px 7px;
+	font-size: .72rem;
+}
+
+.article-editor-page .article-sidebar__section--image .image-input img {
+	width: 92px;
+	height: 42px;
+}
+
+@media (max-height: 820px) {
+	.article-editor-page .article-sidebar__heading {
+		font-size: .62rem;
+	}
+
+	.article-editor-page .article-sidebar__section--image .image-input img {
+		display: none;
+	}
+
+	.article-editor-page .article-sidebar__section--image .image-input__remove {
+		margin-top: 2px;
+	}
+}
+
+@media (max-height: 740px) {
+	.article-editor-page .admin-page__header {
+		min-height: 28px;
+		margin-bottom: 2px;
+	}
+
+	.article-editor-page .article-sidebar__heading {
+		display: none;
+	}
+
+	.article-editor-page .article-sidebar__section,
+	.article-editor-page .article-sidebar__section + .article-sidebar__section {
+		padding-top: 2px;
+		padding-bottom: 2px;
+	}
+
+	.article-editor-page :is(.text-input, .image-input, .select-input) {
+		margin-bottom: 3px;
+	}
+
+	.article-editor-page :is(.text-input input, .image-input input[type="file"], .select-input select) {
+		min-height: 30px;
+		padding-top: 3px;
+		padding-bottom: 3px;
+	}
+}
+
+/* На очень узкой правой колонке пары безопасно возвращаются в одну колонку. */
+@media (max-width: 760px) {
+	.article-editor-page .article-sidebar__row {
+		grid-template-columns: 1fr;
+		gap: 0;
+	}
+}

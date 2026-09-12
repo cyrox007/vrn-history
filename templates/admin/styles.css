@@ -22,3 +22,5 @@
 {# Редакторы поверх UI-слоя получают отдельный viewport-workspace без прокрутки страницы. #}
 {% include "admin/^core/workspace.css" %}
 {% include "admin/^core/workspace-responsive.css" %}
+{# Финальная коррекция статьи: ключевые поля должны оставаться в видимой области. #}
+{% include "admin/^core/article-workspace-fix.css" %}
