@@ -1,125 +1,158 @@
 {% extends "admin/^core/base.html" %}
-{% block title %}Редактирование пользователя | Церковная генеалогия Админ-панель{% endblock %}
+{% block title %}{{ user.username }} — пользователь | Церковная генеалогия Админ-панель{% endblock %}
 
 {% block content %}
-<main class="user-edit">
+{% set user_data = user.user_data or {} %}
+{% set full_name = [user_data.get('surname'), user_data.get('firstname'), user_data.get('middlename')] | select | join(' ') %}
 
-	<h1 class="user-edit__title">Редактирование пользователя</h1>
+<div class="admin-page admin-page--narrow user-edit">
+	<header class="admin-page__header">
+		<div class="admin-page__heading">
+			<span class="admin-page__eyebrow">Пользователи / {{ user.username }}</span>
+			<h1 class="admin-page__title">Редактирование пользователя</h1>
+			<p class="admin-page__description">
+				Профиль, публичное имя и параметры входа для учетной записи.
+			</p>
+		</div>
+		<div class="admin-page__actions">
+			<a href="{{ url_for('admin.users_list') }}" class="btn btn-outline">
+				<i class="fa-solid fa-arrow-left" aria-hidden="true"></i>
+				К пользователям
+			</a>
+		</div>
+	</header>
 
-  	<!-- Форма редактирования профиля -->
-  	<section class="user-edit__section user-edit__profile">
-    	<h2 class="user-edit__subtitle">Основные данные</h2>
-		<form method="POST" action="{{ url_for('admin.user_edit', user_id=user.id) }}" class="form user-edit__form" enctype="multipart/form-data">
-			{{ form.hidden_tag() }}
-
-			<div class="form__group">
-				<label for="{{ form.firstname.id }}" class="form__label">{{ form.firstname.label.text }}</label>
-				{{ form.firstname(class="form__input") }}
-				{% if form.firstname.errors %}
-					<span class="form__error">{{ form.firstname.errors[0] }}</span>
+	<section class="admin-card user-edit__identity" aria-label="Учетная запись">
+		<div class="admin-card__body">
+			<div class="admin-user-summary">
+				{% if user_data.get('avatar') %}
+					<img class="admin-avatar" src="{{ user_data.get('avatar') }}" alt="Аватар {{ full_name or user.username }}">
+				{% else %}
+					<div class="admin-avatar user-edit__avatar-placeholder" aria-hidden="true"><i class="fa-solid fa-user"></i></div>
 				{% endif %}
+				<div class="admin-user-summary__meta">
+					<div class="admin-user-summary__name">{{ full_name or user.username }}</div>
+					<div class="admin-user-summary__email">{{ user.username }} · {{ user.email }}</div>
+					<div class="user-edit__role">
+						<span class="status-badge status-badge--{{ user.role }}">
+							<i class="fa-solid {{ 'fa-shield-halved' if user.is_admin else 'fa-pen-to-square' }}" aria-hidden="true"></i>
+							{{ 'Администратор' if user.is_admin else 'Редактор' }}
+						</span>
+						{% if current_user.id == user.id %}<span class="status-badge">Ваш аккаунт</span>{% endif %}
+					</div>
+				</div>
 			</div>
+		</div>
+	</section>
 
-			<div class="form__group">
-				<label for="{{ form.middlename.id }}" class="form__label">{{ form.middlename.label.text }}</label>
-				{{ form.middlename(class="form__input") }}
+	<section class="admin-card">
+		<div class="admin-card__header">
+			<div>
+				<h2 class="admin-card__title">Основные данные</h2>
+				<p class="admin-card__description">Имя и сан используются в административном интерфейсе и в публичных данных автора.</p>
 			</div>
+		</div>
+		<div class="admin-card__body">
+			<form method="POST" action="{{ url_for('admin.user_edit', user_id=user.id) }}" class="user-edit__form" enctype="multipart/form-data">
+				{{ form.hidden_tag() }}
 
-			<div class="form__group">
-				<label for="{{ form.surname.id }}" class="form__label">{{ form.surname.label.text }}</label>
-				{{ form.surname(class="form__input") }}
-				{% if form.surname.errors %}
-					<span class="form__error">{{ form.surname.errors[0] }}</span>
-				{% endif %}
+				<div class="admin-form-grid">
+					<div class="form__group">
+						<label for="{{ form.surname.id }}" class="form__label">{{ form.surname.label.text }}</label>
+						{{ form.surname(class="form__input", autocomplete="family-name") }}
+						{% if form.surname.errors %}<span class="form__error">{{ form.surname.errors[0] }}</span>{% endif %}
+					</div>
+
+					<div class="form__group">
+						<label for="{{ form.firstname.id }}" class="form__label">{{ form.firstname.label.text }}</label>
+						{{ form.firstname(class="form__input", autocomplete="given-name") }}
+						{% if form.firstname.errors %}<span class="form__error">{{ form.firstname.errors[0] }}</span>{% endif %}
+					</div>
+
+					<div class="form__group">
+						<label for="{{ form.middlename.id }}" class="form__label">{{ form.middlename.label.text }}</label>
+						{{ form.middlename(class="form__input", autocomplete="additional-name") }}
+					</div>
+
+					<div class="form__group">
+						<label for="{{ form.church_rank.id }}" class="form__label">{{ form.church_rank.label.text }}</label>
+						<select id="{{ form.church_rank.id }}" name="church_rank" class="form__select"></select>
+					</div>
+
+					<div class="form__group admin-form-grid__wide">
+						<label class="user-edit__checkbox-card" for="{{ form.is_monk.id }}">
+							{{ form.is_monk() }}
+							<span>
+								<strong>{{ form.is_monk.label.text }}</strong>
+								<small>Меняет набор доступных церковных санов.</small>
+							</span>
+						</label>
+					</div>
+
+					<div class="form__group admin-form-grid__wide">
+						<label for="{{ form.avatar.id }}" class="form__label">{{ form.avatar.label.text }}</label>
+						{{ form.avatar(class="form__file", accept="image/*") }}
+						{% if form.avatar.errors %}<span class="form__error">{{ form.avatar.errors[0] }}</span>{% endif %}
+						<span class="user-edit__help">Новое изображение заменит текущий аватар после сохранения.</span>
+					</div>
+				</div>
+
+				<div class="admin-form-actions">
+					<a href="{{ url_for('admin.users_list') }}" class="btn btn-outline">Отмена</a>
+					{{ form.submit(class="btn btn-primary") }}
+				</div>
+			</form>
+		</div>
+	</section>
+
+	<section class="admin-card">
+		<div class="admin-card__header">
+			<div>
+				<h2 class="admin-card__title">Безопасность</h2>
+				<p class="admin-card__description">Установите новый пароль. Текущий пароль при административном сбросе не требуется.</p>
 			</div>
-
-			<div class="form__group form__group--checkbox">
-				{{ form.is_monk() }}
-				{{ form.is_monk.label(class="form__checkbox-label") }}
-			</div>
-
-			<div class="form__group">
-				<label for="{{ form.church_rank.id }}" class="form__label">{{ form.church_rank.label.text }}</label>
-				<select id="{{ form.church_rank.id }}" name="church_rank" class="form__select">
-					<!-- Опции будут добавлены JS -->
-				</select>
-			</div>
-
-			<div class="form__group">
-				<label for="{{ form.avatar.id }}" class="form__label">{{ form.avatar.label.text }}</label>
-				{{ form.avatar(class="form__file") }}
-				{% if form.avatar.errors %}
-					<span class="form__error">{{ form.avatar.errors[0] }}</span>
-				{% endif %}
-			</div>
-
-			{{ form.submit(class="btn btn-primary") }}
-		</form>
-  	</section>
-
-	<!-- Форма смены пароля -->
-	<!-- <section class="user-edit__section user-edit__password">
-		<h2 class="user-edit__subtitle">Смена пароля</h2>
-		<form method="POST" action="{{ url_for('admin.user_change_password', user_id=user.id) }}" class="form user-edit__form">
-			{{ password_form.hidden_tag() }}
-
-			<div class="form__group">
-				<label for="{{ password_form.password.id }}" class="form__label">{{ password_form.password.label.text }}</label>
-				{{ password_form.password(class="form__input") }}
-				{% if password_form.password.errors %}
-					<span class="form__error">{{ password_form.password.errors[0] }}</span>
-				{% endif %}
-			</div>
-
-			<div class="form__group">
-				<label for="{{ password_form.confirm_password.id }}" class="form__label">{{ password_form.confirm_password.label.text }}</label>
-				{{ password_form.confirm_password(class="form__input") }}
-				{% if password_form.confirm_password.errors %}
-					<span class="form__error">{{ password_form.confirm_password.errors[0] }}</span>
-				{% endif %}
-			</div>
-
-			<button type="submit" class="btn btn-secondary">Сменить пароль</button>
-		</form>
-	</section> -->
-
-	<!-- Ссылка назад -->
-	<p class="user-edit__back">
-		<a href="{{ url_for('admin.users_list') }}" class="link link--back">&larr; К списку пользователей</a>
-	</p>
-
-</main>
+		</div>
+		<div class="admin-card__body">
+			<form method="POST" action="{{ url_for('admin.user_change_password', user_id=user.id) }}" class="user-edit__form user-edit__password-form">
+				{{ password_form.hidden_tag() }}
+				<div class="admin-form-grid">
+					<div class="form__group">
+						<label for="{{ password_form.password.id }}" class="form__label">{{ password_form.password.label.text }}</label>
+						{{ password_form.password(class="form__input", autocomplete="new-password") }}
+						{% if password_form.password.errors %}<span class="form__error">{{ password_form.password.errors[0] }}</span>{% endif %}
+					</div>
+					<div class="form__group">
+						<label for="{{ password_form.confirm_password.id }}" class="form__label">{{ password_form.confirm_password.label.text }}</label>
+						{{ password_form.confirm_password(class="form__input", autocomplete="new-password") }}
+						{% if password_form.confirm_password.errors %}<span class="form__error">{{ password_form.confirm_password.errors[0] }}</span>{% endif %}
+					</div>
+				</div>
+				<div class="admin-form-actions">
+					{{ password_form.submit(class="btn btn-secondary") }}
+				</div>
+			</form>
+		</div>
+	</section>
+</div>
 
 <script>
-// Получаем данные из шаблона
 const CHURCH_RANK_NON_MONK = {{ CHURCH_RANK_NON_MONK | tojson }};
 const CHURCH_RANK_MONK = {{ CHURCH_RANK_MONK | tojson }};
-
 const isMonkCheckbox = document.getElementById('{{ form.is_monk.id }}');
 const churchRankSelect = document.getElementById('{{ form.church_rank.id }}');
+const savedChurchRank = {{ (form.church_rank.data or '') | tojson }};
 
-// Функция для обновления списка
 function updateChurchRankOptions() {
-    // Очищаем текущие опции
-    churchRankSelect.innerHTML = '';
-
-    // Выбираем нужный список
+    const previousValue = churchRankSelect.value || savedChurchRank;
+    churchRankSelect.replaceChildren();
     const options = isMonkCheckbox.checked ? CHURCH_RANK_MONK : CHURCH_RANK_NON_MONK;
 
-    // Добавляем опции
-    options.forEach(([value, label]) => {
-        const option = new Option(label, value);
-        churchRankSelect.add(option);
-    });
-
-    // Восстанавливаем значение, если оно было
-    const savedValue = "{{ form.church_rank.data or '' }}";
-    if (savedValue) {
-        churchRankSelect.value = savedValue;
+    options.forEach(([value, label]) => churchRankSelect.add(new Option(label, value)));
+    if (previousValue && [...churchRankSelect.options].some(option => option.value === previousValue)) {
+        churchRankSelect.value = previousValue;
     }
 }
 
-// Обновляем при загрузке и при изменении чекбокса
 document.addEventListener('DOMContentLoaded', updateChurchRankOptions);
 isMonkCheckbox.addEventListener('change', updateChurchRankOptions);
 </script>
