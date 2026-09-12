@@ -123,5 +123,22 @@ class AlphabeticalNavigationTests(unittest.TestCase):
         self.assertNotIn("<style>", template)
 
 
+class SearchFeedbackTests(unittest.TestCase):
+    def test_ajax_search_exposes_loading_empty_and_error_states(self):
+        template = Path("templates/public/^macros/search/index.html").read_text(
+            encoding="utf-8"
+        )
+        styles = Path("templates/public/^macros/search/style.css").read_text(
+            encoding="utf-8"
+        )
+
+        self.assertIn('aria-busy="false"', template)
+        self.assertIn("renderStatus('Ищем…', 'loading')", template)
+        self.assertIn("renderStatus('Ничего не найдено', 'empty')", template)
+        self.assertIn("Не удалось выполнить поиск. Попробуйте ещё раз.", template)
+        self.assertIn("search-status__spinner", styles)
+        self.assertIn("@keyframes search-spinner", styles)
+
+
 if __name__ == "__main__":
     unittest.main()

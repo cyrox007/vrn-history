@@ -11,7 +11,13 @@
             aria-controls="search-suggestions"
             aria-expanded="false"
         >
-        <div id="search-suggestions" class="search__suggestions" role="listbox" aria-live="polite"></div>
+        <div
+            id="search-suggestions"
+            class="search__suggestions"
+            role="listbox"
+            aria-live="polite"
+            aria-busy="false"
+        ></div>
     </form>
 </div>
 
@@ -28,11 +34,49 @@ document.addEventListener('DOMContentLoaded', () => {
     const closeSuggestions = () => {
         suggestionsBox.replaceChildren();
         suggestionsBox.style.display = 'none';
+        suggestionsBox.dataset.state = '';
+        suggestionsBox.setAttribute('aria-busy', 'false');
         searchInput.setAttribute('aria-expanded', 'false');
+        form.classList.remove('is-searching');
+    };
+
+    const cancelSearch = () => {
+        clearTimeout(searchTimeout);
+        requestController?.abort();
+        requestController = null;
+        closeSuggestions();
+    };
+
+    const renderStatus = (message, state = 'empty') => {
+        suggestionsBox.replaceChildren();
+        suggestionsBox.dataset.state = state;
+
+        const status = document.createElement('div');
+        status.className = `search-status search-status--${state}`;
+
+        if (state === 'loading') {
+            const spinner = document.createElement('span');
+            spinner.className = 'search-status__spinner';
+            spinner.setAttribute('aria-hidden', 'true');
+            status.appendChild(spinner);
+        }
+
+        const text = document.createElement('span');
+        text.textContent = message;
+        status.appendChild(text);
+
+        suggestionsBox.appendChild(status);
+        suggestionsBox.style.display = 'block';
+        suggestionsBox.setAttribute('aria-busy', state === 'loading' ? 'true' : 'false');
+        searchInput.setAttribute('aria-expanded', 'true');
+        form.classList.toggle('is-searching', state === 'loading');
     };
 
     const renderSuggestions = (results) => {
         suggestionsBox.replaceChildren();
+        suggestionsBox.dataset.state = 'results';
+        suggestionsBox.setAttribute('aria-busy', 'false');
+        form.classList.remove('is-searching');
 
         results.forEach((item) => {
             const suggestion = document.createElement('a');
@@ -64,24 +108,35 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const runSearch = async (query) => {
         requestController?.abort();
-        requestController = new AbortController();
+        const controller = new AbortController();
+        requestController = controller;
+        renderStatus('Ищем…', 'loading');
 
         try {
             const response = await fetch(`/search/suggest?q=${encodeURIComponent(query)}`, {
-                signal: requestController.signal
+                signal: controller.signal
             });
             if (!response.ok) throw new Error(`Search request failed: ${response.status}`);
 
             const results = await response.json();
-            if (searchInput.value.trim() !== query || !results?.length) {
-                closeSuggestions();
+            if (searchInput.value.trim() !== query) return;
+
+            if (!Array.isArray(results) || !results.length) {
+                renderStatus('Ничего не найдено', 'empty');
                 return;
             }
+
             renderSuggestions(results);
         } catch (error) {
-            if (error.name !== 'AbortError') {
+            if (error.name !== 'AbortError' && searchInput.value.trim() === query) {
                 console.error('Ошибка поиска:', error);
-                closeSuggestions();
+                renderStatus('Не удалось выполнить поиск. Попробуйте ещё раз.', 'error');
+            }
+        } finally {
+            if (requestController === controller) {
+                suggestionsBox.setAttribute('aria-busy', 'false');
+                form.classList.remove('is-searching');
+                requestController = null;
             }
         }
     };
@@ -89,13 +144,16 @@ document.addEventListener('DOMContentLoaded', () => {
     searchInput.addEventListener('input', () => {
         const query = searchInput.value.trim();
         clearTimeout(searchTimeout);
+        requestController?.abort();
+        requestController = null;
 
         if (query.length < 2) {
-            requestController?.abort();
             closeSuggestions();
             return;
         }
 
+        // Показываем обратную связь сразу, ещё во время debounce перед AJAX-запросом.
+        renderStatus('Ищем…', 'loading');
         searchTimeout = setTimeout(() => runSearch(query), 280);
     });
 
@@ -105,7 +163,7 @@ document.addEventListener('DOMContentLoaded', () => {
             event.preventDefault();
             options[0].focus();
         } else if (event.key === 'Escape') {
-            closeSuggestions();
+            cancelSearch();
         }
     });
 
@@ -120,7 +178,7 @@ document.addEventListener('DOMContentLoaded', () => {
             if (index > 0) options[index - 1].focus();
             else searchInput.focus();
         } else if (event.key === 'Escape') {
-            closeSuggestions();
+            cancelSearch();
             searchInput.focus();
         }
     });
@@ -132,7 +190,7 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 
     document.addEventListener('click', (event) => {
-        if (!form.contains(event.target)) closeSuggestions();
+        if (!form.contains(event.target)) cancelSearch();
     });
 });
 </script>
