@@ -1,6 +1,7 @@
 import unittest
 from pathlib import Path
 
+from setting import config
 from utils.html_sanitizer import sanitize_rich_html
 
 
@@ -42,6 +43,19 @@ class AdminSecurityRegressionTests(unittest.TestCase):
             settings,
         )
         self.assertIn("SESSION_COOKIE_SECURE=True", default_env)
+
+    def test_csrf_time_limit_is_integer_seconds(self):
+        app_source = Path("app.py").read_text(encoding="utf-8")
+        default_env = Path("default.env").read_text(encoding="utf-8")
+
+        self.assertIsInstance(config.WTF_CSRF_TIME_LIMIT_SECONDS, int)
+        self.assertGreater(config.WTF_CSRF_TIME_LIMIT_SECONDS, 0)
+        self.assertIn(
+            "WTF_CSRF_TIME_LIMIT=config.WTF_CSRF_TIME_LIMIT_SECONDS",
+            app_source,
+        )
+        self.assertNotIn("WTF_CSRF_TIME_LIMIT=timedelta", app_source)
+        self.assertIn("WTF_CSRF_TIME_LIMIT_SECONDS=7200", default_env)
 
     def test_deletions_are_post_only(self):
         category_router = Path(
