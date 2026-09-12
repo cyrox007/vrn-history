@@ -164,6 +164,7 @@ def get_public_article_directory(db_session) -> ArticleDirectorySchema:
             db_session.query(
                 Article.title, Article.slug, Article.created_at, Article.updated_at,
                 Category.slug.label("category_slug"),
+                Category.name.label("category_name"),
             )
             .outerjoin(Category, Article.category_id == Category.id)
             .filter(Article.status == "published")

@@ -6,7 +6,12 @@ from unittest.mock import MagicMock
 from flask import Flask
 
 from components.models.article import Article
+from schemas.content import ArticleDirectoryItemSchema
 from views.public.article.views import ArticleDetail
+from views.public.alphabetical_list.views import (
+    build_alphabetical_groups,
+    get_alphabetical_key,
+)
 
 
 class ArticleCanonicalUrlTests(unittest.TestCase):
@@ -84,7 +89,38 @@ class AlphabeticalNavigationTests(unittest.TestCase):
         ).read_text(encoding="utf-8")
 
         self.assertIn("get_public_category_tree", source)
-        self.assertIn("'nav_categories':", source)
+        self.assertIn("nav_categories=get_public_category_tree", source)
+
+    def test_service_prefixes_do_not_define_the_index_letter(self):
+        self.assertEqual(get_alphabetical_key("Митрополит Сергий"), "С")
+        self.assertEqual(get_alphabetical_key("Храм в честь Казанской иконы"), "К")
+        self.assertEqual(get_alphabetical_key("Собор во имя св. ап. Петра"), "П")
+        self.assertEqual(get_alphabetical_key("Храма святого Николая"), "Н")
+        self.assertEqual(get_alphabetical_key("Протоиерея Александра Иванова"), "А")
+        self.assertEqual(get_alphabetical_key("123"), "#")
+
+    def test_groups_use_russian_alphabet_order_and_keep_other_titles(self):
+        articles = [
+            ArticleDirectoryItemSchema(title="Ёлкин", slug="yo"),
+            ArticleDirectoryItemSchema(title="123", slug="other"),
+            ArticleDirectoryItemSchema(title="Евгений", slug="e"),
+        ]
+
+        groups = build_alphabetical_groups(articles)
+
+        self.assertEqual([group["letter"] for group in groups], ["Е", "Ё", "#"])
+        self.assertEqual(groups[-1]["label"], "Прочее")
+
+    def test_alphabetical_template_has_local_filter_and_external_styles(self):
+        template = Path("templates/public/alphabetical_list/index.html").read_text(
+            encoding="utf-8"
+        )
+        styles = Path("templates/public/styles.css").read_text(encoding="utf-8")
+
+        self.assertIn('id="alphabetical-filter"', template)
+        self.assertIn('aria-live="polite"', template)
+        self.assertIn("public/alphabetical_list/style.css", styles)
+        self.assertNotIn("<style>", template)
 
 
 if __name__ == "__main__":
