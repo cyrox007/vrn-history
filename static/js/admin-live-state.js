@@ -57,27 +57,66 @@
 
     function describe(item) {
         if (item.resource_type === 'article') return `Редактирует: ${item.resource_title || `статья #${item.resource_id}`}`;
-        if (item.resource_type === 'article-new') return 'Создаёт новую статью';
-        return `Работает: ${item.resource_title || 'админ-панель'}`;
+        if (item.resource_type === 'article-new') return `Создаёт: ${item.resource_title || 'новую статью'}`;
+        return `Открыто: ${item.resource_title || 'админ-панель'}`;
+    }
+
+    function groupByUser(items) {
+        const users = new Map();
+        items.forEach(item => {
+            const id = Number(item.user_id);
+            if (!users.has(id)) users.set(id, {profile: item, resources: []});
+            const user = users.get(id);
+            const resourceKey = `${item.resource_type || ''}:${item.resource_id || ''}:${item.resource_title || item.path || ''}`;
+            if (!user.resources.some(resource => resource.key === resourceKey)) {
+                user.resources.push({key: resourceKey, item});
+            }
+        });
+        return users;
     }
 
     function renderHeader(items, currentUserId) {
         const widget = ensureWidget();
-        const unique = new Map();
-        items.forEach(item => {
-            if (!unique.has(item.user_id)) unique.set(item.user_id, item);
-        });
+        const users = groupByUser(items);
         const summary = widget.querySelector('[data-live-summary]');
-        summary.textContent = `${unique.size || 1} ${unique.size === 1 ? 'работает' : 'работают'} сейчас`;
+        const count = users.size;
+        summary.textContent = count
+            ? `${count} ${count === 1 ? 'работает' : 'работают'} сейчас`
+            : 'Нет активных пользователей';
+
         const list = widget.querySelector('[data-live-list]');
         list.replaceChildren();
-        [...unique.values()].forEach(item => {
+        users.forEach(({profile, resources}, userId) => {
             const row = document.createElement('div');
             row.className = 'admin-live-user';
-            const name = item.user_id === currentUserId ? `${item.display_name || item.username} (вы)` : (item.display_name || item.username);
-            row.innerHTML = `<span class="admin-live-user__dot" aria-hidden="true"></span><span><strong></strong><small></small></span>`;
-            row.querySelector('strong').textContent = name;
-            row.querySelector('small').textContent = describe(item);
+
+            const dot = document.createElement('span');
+            dot.className = 'admin-live-user__dot';
+            dot.setAttribute('aria-hidden', 'true');
+
+            const copy = document.createElement('span');
+            copy.className = 'admin-live-user__copy';
+            const name = document.createElement('strong');
+            name.textContent = userId === Number(currentUserId)
+                ? `${profile.display_name || profile.username} (вы)`
+                : (profile.display_name || profile.username);
+            copy.appendChild(name);
+
+            const resourceList = document.createElement('span');
+            resourceList.className = 'admin-live-user__resources';
+            resources.slice(0, 4).forEach(({item}) => {
+                const resource = document.createElement('small');
+                resource.textContent = describe(item);
+                resourceList.appendChild(resource);
+            });
+            if (resources.length > 4) {
+                const more = document.createElement('small');
+                more.className = 'admin-live-user__more';
+                more.textContent = `Ещё открыто: ${resources.length - 4}`;
+                resourceList.appendChild(more);
+            }
+            copy.appendChild(resourceList);
+            row.append(dot, copy);
             list.appendChild(row);
         });
     }
@@ -85,7 +124,7 @@
     function renderArticleWarning(items, currentUserId) {
         if (!editMatch) return;
         const articleId = Number(editMatch[1]);
-        const others = items.filter(item => item.resource_type === 'article' && Number(item.resource_id) === articleId && item.user_id !== currentUserId);
+        const others = items.filter(item => item.resource_type === 'article' && Number(item.resource_id) === articleId && Number(item.user_id) !== Number(currentUserId));
         let banner = document.getElementById('article-live-warning');
         if (!others.length) {
             banner?.remove();
