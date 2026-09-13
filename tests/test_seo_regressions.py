@@ -7,6 +7,12 @@ from flask import Flask
 
 from components.models.article import Article
 from schemas.content import ArticleDirectoryItemSchema
+from utils.seo import (
+    article_public_path,
+    canonical_redirect_target,
+    canonical_request_url,
+    public_url_for,
+)
 from views.public.article.views import ArticleDetail
 from views.public.alphabetical_list.views import (
     build_alphabetical_groups,
@@ -17,6 +23,15 @@ from views.public.alphabetical_list.views import (
 class ArticleCanonicalUrlTests(unittest.TestCase):
     def setUp(self):
         self.app = Flask(__name__)
+        self.app.config.update(
+            PUBLIC_BASE_URL="https://genealogiya-i-cerkov.ru",
+            CANONICAL_HOST_REDIRECT_ENABLED=True,
+        )
+        self.app.add_url_rule(
+            "/",
+            endpoint="public.home",
+            view_func=lambda: "",
+        )
         self.app.add_url_rule(
             "/<category_slug>/<article_slug>",
             endpoint="public.article_detail_with_category",
@@ -62,6 +77,47 @@ class ArticleCanonicalUrlTests(unittest.TestCase):
         self.assertIs(result, expected)
         query.join.assert_not_called()
 
+    def test_absolute_public_urls_ignore_request_host_and_scheme(self):
+        with self.app.test_request_context(
+            "/?utm_source=test", base_url="http://www.genealogiya-i-cerkov.ru/"
+        ):
+            self.assertEqual(
+                public_url_for("public.home"),
+                "https://genealogiya-i-cerkov.ru/",
+            )
+            self.assertEqual(
+                canonical_request_url(),
+                "https://genealogiya-i-cerkov.ru/",
+            )
+
+    def test_www_redirect_preserves_path_and_query(self):
+        with self.app.test_request_context(
+            "/old/path?utm_source=test",
+            base_url="https://www.genealogiya-i-cerkov.ru/",
+        ):
+            self.assertEqual(
+                canonical_redirect_target(),
+                "https://genealogiya-i-cerkov.ru/old/path?utm_source=test",
+            )
+
+    def test_forwarded_http_redirects_to_https(self):
+        with self.app.test_request_context(
+            "/", base_url="http://genealogiya-i-cerkov.ru/",
+            headers={"X-Forwarded-Proto": "http"},
+        ):
+            self.assertEqual(
+                canonical_redirect_target(),
+                "https://genealogiya-i-cerkov.ru/",
+            )
+
+    def test_article_helper_uses_category_when_present(self):
+        article = SimpleNamespace(
+            slug="ivan-ivanov",
+            category=SimpleNamespace(slug="protoierei"),
+        )
+        with self.app.test_request_context():
+            self.assertEqual(article_public_path(article), "/protoierei/ivan-ivanov")
+
 
 class MetaDescriptionTemplateTests(unittest.TestCase):
     def test_public_templates_have_one_global_description_tag(self):
@@ -80,6 +136,62 @@ class MetaDescriptionTemplateTests(unittest.TestCase):
             source = template.read_text(encoding="utf-8")
             self.assertNotIn('<meta name="description"', source)
             self.assertIn("block meta_description", source)
+
+
+class SeoSurfaceTests(unittest.TestCase):
+    def test_templates_do_not_derive_canonical_from_request_host(self):
+        templates = (
+            Path("templates/public/^core/base.html"),
+            Path("templates/public/articles/detail.html"),
+            Path("templates/public/articles/list.html"),
+            Path("templates/public/alphabetical_list/index.html"),
+        )
+        for template in templates:
+            source = template.read_text(encoding="utf-8")
+            self.assertNotIn("request.base_url", source)
+            self.assertNotIn("_external=True", source)
+
+    def test_article_sharing_uses_canonical_url(self):
+        detail = Path("templates/public/articles/detail.html").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn("article_public_url(article)", detail)
+        self.assertNotIn("request.url | urlencode", detail)
+        self.assertNotIn("static/images/cover.jpg", detail)
+        self.assertNotIn("static/images/logo.png", detail)
+
+    def test_home_renders_real_article_count_without_js_placeholder(self):
+        home = Path("templates/public/home/index.html").read_text(encoding="utf-8")
+        self.assertIn(
+            '<span id="article-count">{{ articles_count }}</span>',
+            home,
+        )
+        self.assertNotIn('<span id="article-count">0</span>', home)
+
+    def test_empty_leaf_categories_are_noindex_and_not_invited_by_sitemap(self):
+        category = Path("templates/public/articles/list.html").read_text(
+            encoding="utf-8"
+        )
+        sitemap_view = Path("views/public/SEO/views.py").read_text(encoding="utf-8")
+        self.assertIn("noindex, follow", category)
+        self.assertIn("not published_count", sitemap_view)
+        self.assertIn("category.id not in parent_ids", sitemap_view)
+        self.assertIn("not has_description", sitemap_view)
+
+    def test_sitemap_uses_canonical_helpers_and_real_lastmod(self):
+        sitemap_view = Path("views/public/SEO/views.py").read_text(encoding="utf-8")
+        sitemap = Path("templates/public/sitemap.xml").read_text(encoding="utf-8")
+        self.assertIn("public_url_for", sitemap_view)
+        self.assertIn("article_public_url", sitemap_view)
+        self.assertNotIn("datetime.now", sitemap_view)
+        self.assertNotIn("changefreq", sitemap)
+        self.assertNotIn("priority", sitemap)
+
+    def test_error_pages_are_explicitly_noindex(self):
+        not_found = Path("templates/public/errors/404.html").read_text(encoding="utf-8")
+        server_error = Path("templates/public/errors/500.html").read_text(encoding="utf-8")
+        self.assertIn("noindex, follow", not_found)
+        self.assertIn("noindex, nofollow", server_error)
 
 
 class AlphabeticalNavigationTests(unittest.TestCase):
