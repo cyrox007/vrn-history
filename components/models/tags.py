@@ -29,7 +29,16 @@ class Tag(Base):
                 names.setdefault(name.lower(), name)
         if not names:
             return []
-        existing = db_session.query(cls).filter(func.lower(cls.name).in_(names)).all()
+
+        # PostgreSQL handles Unicode case folding in lower() correctly. SQLite's
+        # built-in lower() is ASCII-only, so include exact display-name matches as
+        # a portable fast path for tests and lightweight local deployments.
+        existing = db_session.query(cls).filter(
+            or_(
+                func.lower(cls.name).in_(tuple(names)),
+                cls.name.in_(tuple(names.values())),
+            )
+        ).all()
         by_name = {tag.name.lower(): tag for tag in existing}
         missing = {key: name for key, name in names.items() if key not in by_name}
         if missing:
