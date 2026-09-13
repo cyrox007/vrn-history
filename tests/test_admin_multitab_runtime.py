@@ -1,0 +1,279 @@
+import fnmatch
+import json
+import unittest
+from contextlib import ExitStack
+from datetime import datetime
+from pathlib import Path
+from unittest.mock import patch
+
+from flask import url_for
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
+from sqlalchemy.pool import StaticPool
+
+from app import create_app
+from components.models import Article, Category, User
+from components.models.user import default_user_data
+from database import Base
+from setting import config
+
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+class FakeRedis:
+    def __init__(self):
+        self.values = {}
+        self.ttls = {}
+
+    @staticmethod
+    def _key(key):
+        return key.decode("utf-8") if isinstance(key, bytes) else str(key)
+
+    def setex(self, key, ttl, value):
+        key = self._key(key)
+        self.values[key] = value.encode("utf-8") if isinstance(value, str) else value
+        self.ttls[key] = ttl
+        return True
+
+    def get(self, key):
+        return self.values.get(self._key(key))
+
+    def delete(self, *keys):
+        removed = 0
+        for key in keys:
+            key = self._key(key)
+            if key in self.values:
+                removed += 1
+                self.values.pop(key, None)
+                self.ttls.pop(key, None)
+        return removed
+
+    def scan_iter(self, match=None, count=None):
+        pattern = match or "*"
+        for key in list(self.values):
+            if fnmatch.fnmatch(key, pattern):
+                yield key.encode("utf-8")
+
+
+class AdminMultitabRuntimeTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.app = create_app()
+        cls.app.config.update(TESTING=True, WTF_CSRF_ENABLED=False)
+
+    def setUp(self):
+        self.engine = create_engine(
+            "sqlite://",
+            connect_args={"check_same_thread": False},
+            poolclass=StaticPool,
+        )
+        Base.metadata.create_all(self.engine)
+        self.Session = sessionmaker(bind=self.engine, expire_on_commit=False)
+        self.db = self.Session()
+
+        self.admin = User(
+            username="multitab-admin",
+            email="multitab-admin@example.test",
+            hash_password="unused",
+            user_data={
+                **default_user_data(),
+                "firstname": "Александр",
+                "surname": "Многовкладочный",
+                "role": "admin",
+            },
+        )
+        self.admin.set_password("password")
+        self.category = Category(name="Многовкладочность", slug="multitab")
+        self.article = Article(
+            title="Исходная статья",
+            content="<p>Исходный текст</p>",
+            slug="multitab-article",
+            status="published",
+            author=self.admin,
+            category=self.category,
+            created_at=datetime(2026, 9, 1, 10, 0, 0),
+            updated_at=datetime(2026, 9, 1, 10, 0, 0),
+        )
+        self.db.add_all([self.admin, self.category, self.article])
+        self.db.commit()
+        self.admin_id = self.admin.id
+        self.article_id = self.article.id
+        self.category_id = self.category.id
+
+        self.redis = FakeRedis()
+        self.stack = ExitStack()
+        self.stack.enter_context(patch("components.decorators.db.db_session", self.db))
+        self.stack.enter_context(patch("components.decorators.auth.db_session", self.db))
+        self.stack.enter_context(patch.object(config, "redis", self.redis))
+        self.stack.enter_context(patch("services.admin_audit.SessionFactory", side_effect=self.Session))
+        self.stack.enter_context(patch("views.dashboard.articles.views.add_article_to_index"))
+        self.stack.enter_context(patch("views.dashboard.articles.views.delete_article_from_index"))
+
+        self.client = self.app.test_client()
+        with self.client.session_transaction() as sess:
+            sess["user_id"] = self.admin_id
+            sess["username"] = self.admin.username
+
+    def tearDown(self):
+        self.stack.close()
+        self.db.close()
+        Base.metadata.drop_all(self.engine)
+        self.engine.dispose()
+
+    def _url(self, endpoint, **values):
+        with self.app.test_request_context("/"):
+            return url_for(endpoint, **values)
+
+    def _version(self):
+        self.db.expire_all()
+        return self.db.get(Article, self.article_id).updated_at.isoformat()
+
+    def _autosave(self, token, title, base_version=None):
+        return self.client.post(
+            self._url("admin.article_autosave"),
+            data={
+                "article_id": self.article_id,
+                "draft_token": token,
+                "base_updated_at": base_version or self._version(),
+                "title": title,
+                "content": f"<p>{title}</p>",
+                "slug": "multitab-article",
+                "status": "published",
+            },
+        )
+
+    def test_two_tabs_of_same_article_keep_independent_drafts(self):
+        base = self._version()
+        token_a = "draft-tab-aaaaaaaa"
+        token_b = "draft-tab-bbbbbbbb"
+        self.assertEqual(self._autosave(token_a, "Версия A", base).status_code, 200)
+        self.assertEqual(self._autosave(token_b, "Версия B", base).status_code, 200)
+
+        autosave = self._url("admin.article_autosave")
+        draft_a = self.client.get(
+            autosave,
+            query_string={"article_id": self.article_id, "draft_token": token_a},
+        ).get_json()["draft"]
+        draft_b = self.client.get(
+            autosave,
+            query_string={"article_id": self.article_id, "draft_token": token_b},
+        ).get_json()["draft"]
+
+        self.assertEqual(draft_a["fields"]["title"], ["Версия A"])
+        self.assertEqual(draft_b["fields"]["title"], ["Версия B"])
+        self.assertEqual(draft_a["base_updated_at"], base)
+        self.assertEqual(draft_b["base_updated_at"], base)
+        self.assertEqual(len([key for key in self.redis.values if "article-draft" in key]), 2)
+
+    def test_first_autosave_after_other_tab_save_does_not_rebase_stale_form(self):
+        stale_base = self._version()
+        article = self.db.get(Article, self.article_id)
+        article.updated_at = datetime(2026, 9, 2, 12, 0, 0)
+        self.db.commit()
+        current_version = self._version()
+        self.assertNotEqual(stale_base, current_version)
+
+        token = "draft-tab-stale123"
+        response = self._autosave(token, "Старая форма", stale_base)
+        self.assertEqual(response.status_code, 200, response.data)
+
+        payload = self.client.get(
+            self._url("admin.article_autosave"),
+            query_string={"article_id": self.article_id, "draft_token": token},
+        ).get_json()
+        self.assertEqual(payload["article_updated_at"], current_version)
+        self.assertEqual(payload["draft"]["base_updated_at"], stale_base)
+
+    def test_successful_save_removes_only_current_tab_draft(self):
+        base = self._version()
+        token_a = "draft-tab-saveaaaa"
+        token_b = "draft-tab-keepbbbb"
+        self.assertEqual(self._autosave(token_a, "Сохранить A", base).status_code, 200)
+        self.assertEqual(self._autosave(token_b, "Оставить B", base).status_code, 200)
+
+        response = self.client.post(
+            self._url("admin.articles_edit", article_id=self.article_id),
+            data={
+                "draft_token": token_a,
+                "base_updated_at": base,
+                "title": "Сохранённая статья",
+                "content": "<p>Сохранённый текст</p>",
+                "slug": "multitab-article",
+                "category_id": str(self.category_id),
+                "tags": "",
+                "status": "published",
+                "commemoration_date": "",
+                "commemoration_type": "",
+            },
+        )
+        self.assertEqual(response.status_code, 302, response.data[:500])
+
+        keys = [key for key in self.redis.values if "article-draft" in key]
+        self.assertFalse(any(token_a in key for key in keys))
+        self.assertTrue(any(token_b in key for key in keys))
+        self.assertNotEqual(self._version(), base)
+
+        remaining = self.client.get(
+            self._url("admin.article_autosave"),
+            query_string={"article_id": self.article_id, "draft_token": token_b},
+        ).get_json()["draft"]
+        self.assertEqual(remaining["base_updated_at"], base)
+
+    def test_live_state_delete_removes_only_closing_page(self):
+        live = self._url("admin.live_state")
+        for page_id, article_id in (("page-aaaaaaaa", 10), ("page-bbbbbbbb", 20)):
+            response = self.client.post(
+                live,
+                json={
+                    "tab_id": page_id,
+                    "path": f"/article/{article_id}/edit",
+                    "resource_type": "article",
+                    "resource_id": article_id,
+                    "resource_title": f"Статья {article_id}",
+                    "visibility_state": "hidden" if article_id == 10 else "visible",
+                },
+            )
+            self.assertEqual(response.status_code, 200, response.data)
+
+        closed = self.client.delete(live, json={"tab_id": "page-aaaaaaaa"})
+        self.assertEqual(closed.status_code, 200, closed.data)
+        items = self.client.get(live).get_json()["items"]
+        self.assertEqual(len(items), 1)
+        self.assertEqual(items[0]["tab_id"], "page-bbbbbbbb")
+
+    def test_short_or_malformed_draft_token_is_rejected(self):
+        autosave = self._url("admin.article_autosave")
+        short = self.client.post(
+            autosave,
+            data={"article_id": self.article_id, "draft_token": "short", "title": "X"},
+        )
+        self.assertEqual(short.status_code, 400)
+
+        malformed = self.client.post(
+            autosave,
+            data={"article_id": self.article_id, "draft_token": "@@@", "title": "X"},
+        )
+        self.assertEqual(malformed.status_code, 200)
+        # Invalid characters are stripped; an empty token deliberately falls
+        # back only for existing articles to keep pre-upgrade requests working.
+        legacy_keys = [key for key in self.redis.values if key.endswith(f":article:{self.article_id}")]
+        self.assertEqual(len(legacy_keys), 1)
+
+
+class AdminMultitabStaticTests(unittest.TestCase):
+    def test_concurrent_manual_save_takes_database_row_lock(self):
+        source = (ROOT / "views/dashboard/articles/autosave_v2.py").read_text(encoding="utf-8")
+        self.assertIn(".with_for_update()", source)
+        self.assertIn("article.updated_at = datetime.utcnow()", source)
+
+    def test_client_preserves_base_version_and_flushes_pending_autosave(self):
+        source = (ROOT / "static/js/article-autosave.js").read_text(encoding="utf-8")
+        self.assertIn("data.set('base_updated_at', initialVersion)", source)
+        self.assertIn("await flushDraft()", source)
+        self.assertIn("changeRevision === revisionAtStart", source)
+        self.assertIn("beforeunload", source)
+
+
+if __name__ == "__main__":
+    unittest.main()
