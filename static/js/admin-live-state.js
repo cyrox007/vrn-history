@@ -1,11 +1,13 @@
 (() => {
     const liveUrl = document.querySelector('meta[name="admin-live-state-url"]')?.content;
     const csrf = document.querySelector('meta[name="csrf-token"]')?.content || '';
+    const expectedUserId = document.querySelector('meta[name="admin-session-user-id"]')?.content || '';
     const header = document.querySelector('.admin-header');
-    if (!liveUrl || !header) return;
+    if (!liveUrl || !header || !expectedUserId) return;
 
     const randomId = () => crypto.randomUUID?.() || `${Date.now()}-${Math.random().toString(16).slice(2)}`;
     const presenceId = randomId();
+    let sessionChanged = false;
 
     const editMatch = location.pathname.match(/\/article\/(\d+)\/edit\/?$/);
     const createMatch = location.pathname.match(/\/article\/create\/?$/);
@@ -49,6 +51,20 @@
         if (user) header.insertBefore(widget, user);
         else header.appendChild(widget);
         return widget;
+    }
+
+    function renderSessionChanged() {
+        sessionChanged = true;
+        const widget = ensureWidget();
+        widget.open = true;
+        const summary = widget.querySelector('[data-live-summary]');
+        const list = widget.querySelector('[data-live-list]');
+        summary.textContent = 'Сессия изменилась';
+        list.replaceChildren();
+        const notice = document.createElement('div');
+        notice.className = 'admin-live-user';
+        notice.textContent = 'В другой вкладке выполнен выход или вход под другой учётной записью. Обновите эту страницу перед продолжением работы.';
+        list.appendChild(notice);
     }
 
     function describe(item) {
@@ -188,6 +204,7 @@
     }
 
     async function ping() {
+        if (sessionChanged) return;
         const context = pageContext();
         try {
             const response = await fetch(liveUrl, {
@@ -198,20 +215,31 @@
                 },
                 credentials: 'same-origin',
                 body: JSON.stringify({
+                    editor_user_id: expectedUserId,
                     tab_id: presenceId,
                     path: location.pathname + location.search,
                     visibility_state: document.visibilityState,
                     ...context,
                 }),
             });
-            if (!response.ok || response.redirected) return;
-            render(await response.json());
+            if (response.status === 409 || response.redirected) {
+                renderSessionChanged();
+                return;
+            }
+            if (!response.ok) return;
+            const data = await response.json();
+            if (Number(data.current_user_id) !== Number(expectedUserId)) {
+                renderSessionChanged();
+                return;
+            }
+            render(data);
         } catch (_) {
             // Presence is supplementary; editing must continue if Redis is unavailable.
         }
     }
 
     function leave() {
+        if (sessionChanged) return;
         try {
             fetch(liveUrl, {
                 method: 'DELETE',
@@ -221,7 +249,10 @@
                 },
                 credentials: 'same-origin',
                 keepalive: true,
-                body: JSON.stringify({tab_id: presenceId}),
+                body: JSON.stringify({
+                    editor_user_id: expectedUserId,
+                    tab_id: presenceId,
+                }),
             }).catch(() => {});
         } catch (_) {
             // TTL is the fallback when the closing request cannot be sent.
