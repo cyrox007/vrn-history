@@ -67,6 +67,13 @@
         data.delete('csrf_token');
         data.set('article_id', articleId);
         data.set('draft_token', draftToken);
+        form.querySelectorAll('input[type="checkbox"][name]').forEach(control => {
+            if (!control.checked && !data.has(control.name)) data.append(control.name, '');
+        });
+        form.querySelectorAll('select[name="relation_target_id"]').forEach(select => {
+            const option = select.selectedOptions?.[0];
+            data.append('relation_target_label', option && option.value ? option.textContent.trim() : '');
+        });
         return data;
     }
 
@@ -109,14 +116,23 @@
 
     function restoreDraft(draft) {
         const fields = draft?.fields || {};
+        const relationLabels = fields.relation_target_label || [];
         ensureRepeatedFields(fields);
         Object.entries(fields).forEach(([name, values]) => {
+            if (name === 'relation_target_label') return;
             const list = Array.isArray(values) ? values : [values];
             const controls = [...form.querySelectorAll(`[name="${CSS.escape(name)}"]`)];
             controls.forEach((control, index) => {
                 if (index >= list.length || control.type === 'file') return;
-                if (control.type === 'checkbox') control.checked = list.includes(control.value);
-                else control.value = list[index] ?? '';
+                const value = list[index] ?? '';
+                if (control.type === 'checkbox') {
+                    control.checked = list.includes(control.value);
+                } else {
+                    if (name === 'relation_target_id' && value && control.tagName === 'SELECT' && ![...control.options].some(option => option.value === value)) {
+                        control.add(new Option(relationLabels[index] || `Статья #${value}`, value, true, true));
+                    }
+                    control.value = value;
+                }
                 control.dispatchEvent(new Event('change', {bubbles: true}));
             });
         });
