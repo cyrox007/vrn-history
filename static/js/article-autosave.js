@@ -5,6 +5,7 @@
     const csrf = document.querySelector('meta[name="csrf-token"]')?.content || '';
     const editMatch = location.pathname.match(/\/article\/(\d+)\/edit\/?$/);
     const articleId = editMatch ? editMatch[1] : '';
+    const renderedVersion = articleId ? new URLSearchParams(location.search).get('edit_version') : null;
     const randomId = () => crypto.randomUUID?.() || `${Date.now()}-${Math.random().toString(16).slice(2)}`;
     const ownerId = randomId();
     const tokenKey = articleId ? `admin:article-draft-token:${articleId}` : 'admin:new-article-draft-token';
@@ -35,6 +36,7 @@
     const draftTokenField = hiddenField('draft_token');
     draftTokenField.value = draftToken;
     const baseVersionField = articleId ? hiddenField('base_updated_at') : null;
+    if (baseVersionField && renderedVersion) baseVersionField.value = renderedVersion;
 
     function claimKey(token = draftToken) {
         return `${claimPrefix}${token}`;
@@ -104,7 +106,7 @@
     let saving = false;
     let savePromise = null;
     let changeRevision = 0;
-    let initialVersion = null;
+    let initialVersion = renderedVersion || null;
     let submitVerified = false;
     let isSubmitting = false;
     let unsavedFile = false;
@@ -288,7 +290,7 @@
             const response = await fetch(`${autosaveUrl}?${draftQuery()}`, {credentials: 'same-origin'});
             if (response.redirected || !response.ok) return;
             const data = await response.json();
-            setBaseVersion(data.article_updated_at || null);
+            if (!initialVersion) setBaseVersion(data.article_updated_at || null);
             recoveryBanner(data.draft, data.article_updated_at || null);
             if (data.autosave_available === false) setStatus('Автосохранение временно недоступно');
         } catch (_) {
