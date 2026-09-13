@@ -391,3 +391,22 @@
     line-height: 1.72;
   }
 }
+
+/* Archival facts remain readable on narrow screens and with long references. */
+.article-research {
+    margin-top: 1.5rem;
+    padding: 1rem;
+    border: 1px solid #ded8cf;
+    border-radius: 12px;
+    overflow-wrap: anywhere;
+}
+.article-research h2 { margin: 0 0 1rem; font-size: 1.3rem; }
+.article-research__facts { display: grid; gap: .75rem; margin: 0; }
+.article-research__facts > div { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: 1rem; }
+.article-research dt { font-weight: 600; }
+.article-research dd { margin: 0; }
+.article-research li + li { margin-top: .75rem; }
+.article-research p { margin: .35rem 0; }
+@media (max-width: 600px) {
+    .article-research__facts > div { grid-template-columns: 1fr; gap: .25rem; }
+}

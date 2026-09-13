@@ -1,0 +1,63 @@
+{% if article.profile %}
+{% set profile = article.profile %}
+{% set fields = [
+    ('Другие имена и названия', profile.alternate_names),
+    ('Дата рождения', profile.birth_date.strftime('%d.%m.%Y') if profile.kind == 'person' and profile.birth_date else none),
+    ('Дата смерти', profile.death_date.strftime('%d.%m.%Y') if profile.kind == 'person' and profile.death_date else none),
+    ('Церковный сан', profile.church_rank if profile.kind == 'person' else none),
+    ('Мирское имя', profile.secular_name if profile.kind == 'person' else none),
+    ('Местоположение', profile.location if profile.kind == 'temple' else none),
+    ('Год основания', profile.founded_year if profile.kind == 'temple' else none),
+    ('Год закрытия / утраты', profile.closed_year if profile.kind == 'temple' else none),
+    ('Современное состояние', profile.current_state if profile.kind == 'temple' else none)
+] %}
+{% set visible = namespace(any=false) %}
+{% for label, value in fields %}{% if value %}{% set visible.any = true %}{% endif %}{% endfor %}
+{% if visible.any %}
+<section class="article-research" aria-labelledby="passport-heading">
+    <h2 id="passport-heading">{{ 'Сведения о персоне' if profile.kind == 'person' else 'Сведения о храме' if profile.kind == 'temple' else 'Сведения о материале' }}</h2>
+    <dl class="article-research__facts">
+    {% for label, value in fields %}{% if value %}
+        <div><dt>{{ label }}</dt><dd>{{ value }}</dd></div>
+    {% endif %}{% endfor %}
+    </dl>
+</section>
+{% endif %}
+{% endif %}
+
+{% if article.sources %}
+<section class="article-research" aria-labelledby="sources-heading">
+    <h2 id="sources-heading">Источники</h2>
+    <ol>
+    {% for source in article.sources %}
+        <li>
+            <strong>{{ source.title }}</strong>
+            {% if source.publication %}<span> — {{ source.publication }}</span>{% endif %}
+            {% if source.publication_year %}<span>, {{ source.publication_year }}</span>{% endif %}
+            {% if source.issue %}<span>, выпуск {{ source.issue }}</span>{% endif %}
+            {% if source.pages %}<span>, с. {{ source.pages }}</span>{% endif %}
+            {% if source.archive_code %}<p>Архивный шифр: {{ source.archive_code }}</p>{% endif %}
+            {% if source.url and (source.url.startswith('https://') or source.url.startswith('http://')) %}
+                <p><a href="{{ source.url }}" target="_blank" rel="noopener noreferrer">Цифровая копия</a></p>
+            {% endif %}
+            {% if source.note %}<p>{{ source.note }}</p>{% endif %}
+        </li>
+    {% endfor %}
+    </ol>
+</section>
+{% endif %}
+
+{% if article.related_articles %}
+{% set labels = {'served_at': 'Служил в', 'associated_with': 'Связан с', 'relative': 'Родственник', 'mentioned_with': 'Упоминается вместе', 'dedicated_to': 'Посвящён', 'located_in': 'Находится в'} %}
+<section class="article-research" aria-labelledby="relations-heading">
+    <h2 id="relations-heading">Связанные материалы</h2>
+    <ul>
+    {% for related in article.related_articles %}
+        <li>{{ labels.get(related.relation_type, 'Связан с') }}:
+            <a href="{{ url_for('public.article_detail_with_category', category_slug=related.category_slug, article_slug=related.slug) if related.category_slug else url_for('public.article_detail', article_slug=related.slug) }}">{{ related.title }}</a>
+            {% if related.note %}<p>{{ related.note }}</p>{% endif %}
+        </li>
+    {% endfor %}
+    </ul>
+</section>
+{% endif %}

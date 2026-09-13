@@ -64,7 +64,9 @@ def _year(value, label):
 
 def _rows(form, fields, limit=50):
     columns = [form.getlist(field) for field in fields]
-    count = min(max((len(column) for column in columns), default=0), limit)
+    count = max((len(column) for column in columns), default=0)
+    if limit is not None and count > limit:
+        raise ValueError(f"Допускается не более {limit} источников или связей.")
     return [
         {
             field: columns[index][row] if row < len(columns[index]) else ""
@@ -192,8 +194,8 @@ def build_research_form_context(db_session, article=None, form=None):
                 for field in PROFILE_FIELDS if field != "kind"
             },
         }
-        sources = _rows(form, SOURCE_FIELDS) or [{}]
-        relations = _rows(form, RELATION_FIELDS) or [{}]
+        sources = _rows(form, SOURCE_FIELDS, limit=None) or [{}]
+        relations = _rows(form, RELATION_FIELDS, limit=None) or [{}]
     else:
         stored = article.profile if article else None
         profile = {
