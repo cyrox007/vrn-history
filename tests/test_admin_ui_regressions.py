@@ -92,6 +92,18 @@ class AdminUiRegressionTests(unittest.TestCase):
         self.assertIn('class="admin-empty catalog-empty"', source)
         self.assertIn("item.data.status != 'deleted'", source)
 
+    def test_catalog_titles_stay_inside_mobile_cards(self):
+        styles = self._read("templates/admin/articles/style.css")
+        mobile = styles.split("@media (max-width: 640px)", 1)[1]
+
+        self.assertIn(".catalog-item__name {", styles)
+        self.assertIn("display: block;", styles)
+        self.assertIn(".catalog-item__content {", mobile)
+        self.assertIn("width: 100%;", mobile)
+        self.assertIn(".catalog-item__name {", mobile)
+        self.assertIn("white-space: normal;", mobile)
+        self.assertIn("overflow-wrap: anywhere;", mobile)
+
     def test_catalog_distinguishes_article_and_section_actions(self):
         catalog = self._read("templates/admin/articles/list.html")
         section_form = self._read("templates/admin/categories/form.html")
