@@ -317,13 +317,18 @@ class ArticleAutosaveView(MethodView):
             return jsonify({"draft": None, "article_updated_at": version, "autosave_available": False})
         if not draft:
             return jsonify({"draft": None, "article_updated_at": version})
-        recoverable = bool(draft.get("fields"))
-        if article and article.updated_at and draft.get("saved_at"):
-            try:
-                recoverable = datetime.fromisoformat(draft["saved_at"]) > article.updated_at
-            except (TypeError, ValueError):
-                recoverable = False
-        draft["recoverable"] = recoverable
+
+        # A stale draft is still valuable: it may contain work from another
+        # tab that predates a successful save elsewhere. Never hide it merely
+        # because the database version is newer; surface it for comparison and
+        # rely on the version guard to prevent overwriting newer data.
+        draft["recoverable"] = bool(draft.get("fields"))
+        draft["stale"] = bool(
+            article
+            and draft.get("base_updated_at")
+            and version
+            and draft.get("base_updated_at") != version
+        )
         return jsonify({"draft": draft, "article_updated_at": version})
 
     @login_required
