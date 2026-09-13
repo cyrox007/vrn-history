@@ -1,8 +1,9 @@
 import json
 import logging
 from datetime import datetime
+from urllib.parse import urlencode
 
-from flask import jsonify, request, session
+from flask import jsonify, redirect, request, session
 from flask.views import MethodView
 
 from components.decorators.auth import login_required
@@ -19,10 +20,14 @@ MAX_VALUE_LENGTH = 2_000_000
 
 
 def _draft_token(value):
-    token = "".join(ch for ch in (value or "").strip() if ch.isalnum() or ch in "_-")[:80]
-    if token and len(token) < 8:
+    raw = (value or "").strip()
+    if not raw:
+        return ""
+    if len(raw) < 8 or len(raw) > 80:
         raise ValueError("Некорректный идентификатор черновика")
-    return token
+    if any(not (ch.isalnum() or ch in "_-") for ch in raw):
+        raise ValueError("Некорректный идентификатор черновика")
+    return raw
 
 
 def _draft_key(user_id, article_id=None, draft_token=None):
@@ -96,22 +101,51 @@ def _delete_draft(user_id, article_id=None, draft_token=None):
 
 def install_article_collaboration_hooks(app):
     @app.before_request
-    def reject_stale_article_submit():
-        if request.method != "POST" or request.endpoint != "admin.articles_edit":
+    def protect_article_editor_version():
+        if request.endpoint != "admin.articles_edit":
             return None
         if session.get("user_id") is None:
             return None
-        base_version = (request.form.get("base_updated_at") or "").strip()
+
         article_id = (request.view_args or {}).get("article_id")
-        if not base_version or not article_id:
+        if not article_id:
             return None
+
+        from components.decorators import db as db_decorator
+
+        db = db_decorator.db_session
+
+        if request.method == "GET":
+            # Bind the rendered HTML to the exact version loaded into this
+            # scoped SQLAlchemy session. If another tab saves later, the URL
+            # keeps the original version and the following POST is rejected.
+            article = db.get(Article, article_id)
+            if article is None:
+                return None
+            version = _article_version(article)
+            if version and request.args.get("edit_version") != version:
+                args = request.args.to_dict(flat=False)
+                args["edit_version"] = [version]
+                return redirect(f"{request.path}?{urlencode(args, doseq=True)}")
+            return None
+
+        if request.method != "POST":
+            return None
+
+        base_version = (
+            request.form.get("base_updated_at")
+            or request.args.get("edit_version")
+            or ""
+        ).strip()
+        if not base_version:
+            return jsonify({
+                "error": "Не удалось определить версию статьи. Обновите страницу перед сохранением.",
+                "conflict": True,
+            }), 409
 
         # Lock the row for the complete edit request. The view uses the same
         # scoped SQLAlchemy session, so a second simultaneous save waits here
         # and then sees the version committed by the first request.
-        from components.decorators import db as db_decorator
-
-        db = db_decorator.db_session
         article = (
             db.query(Article)
             .filter(Article.id == article_id)
@@ -121,7 +155,10 @@ def install_article_collaboration_hooks(app):
         if article is not None and _article_version(article) != base_version:
             db.rollback()
             db.close()
-            return jsonify({"error": "Статья уже изменена в другой вкладке или другим пользователем", "conflict": True}), 409
+            return jsonify({
+                "error": "Статья уже изменена в другой вкладке или другим пользователем",
+                "conflict": True,
+            }), 409
         if article is not None:
             # A save that changes only tags, sources or relations must still
             # advance the article version. Otherwise another open tab could
