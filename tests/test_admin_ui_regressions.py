@@ -25,7 +25,7 @@ class AdminUiRegressionTests(unittest.TestCase):
         )
         self.assertIn("--admin-page-bg: #e7e6e1", palette)
         self.assertIn("--admin-surface: #f4f2ed", palette)
-        self.assertIn("--color-primary: #d95770", palette)
+        self.assertIn("--color-primary: #c74761", palette)
         self.assertIn(".ql-toolbar.ql-snow", palette)
         self.assertIn(".ql-container.ql-snow", palette)
         self.assertNotIn("prefers-color-scheme", palette)
