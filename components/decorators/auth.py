@@ -27,8 +27,13 @@ def login_required(view):
             session.clear()
             return _login_redirect()
 
-        session.setdefault("username", current_user.username)
+        identity = {
+            "id": int(current_user.id),
+            "username": str(current_user.username),
+        }
+        session.setdefault("username", identity["username"])
         g.current_user = current_user
+        g.authenticated_user_identity = identity
         kwargs["current_user"] = current_user
         return view(*args, **kwargs)
 
