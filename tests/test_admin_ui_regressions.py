@@ -64,6 +64,25 @@ class AdminUiRegressionTests(unittest.TestCase):
         self.assertIn('class="admin-empty catalog-empty"', source)
         self.assertIn("item.data.status != 'deleted'", source)
 
+    def test_catalog_distinguishes_article_and_section_actions(self):
+        catalog = self._read("templates/admin/articles/list.html")
+        section_form = self._read("templates/admin/categories/form.html")
+        article_form = self._read("templates/admin/articles/form.html")
+        article_views = self._read("views/dashboard/articles/views.py")
+
+        self.assertIn("Настроить раздел", catalog)
+        self.assertIn("Редактировать статью", catalog)
+        self.assertIn("admin.categories_edit", catalog)
+        self.assertIn("admin.articles_edit", catalog)
+        self.assertNotIn("<span>Изменить</span>", catalog)
+
+        self.assertIn("Редактирование раздела", section_form)
+        self.assertNotIn("Редактирование категории", section_form)
+        self.assertIn("Сохранить статью", article_form)
+        self.assertIn("Создать статью", article_form)
+        self.assertIn("label='Раздел статьи'", article_form)
+        self.assertIn("Без раздела", article_views)
+
     def test_reindex_screen_has_no_fake_stop_button_or_alerts(self):
         source = self._read("templates/admin/settings/reindex.html")
         self.assertNotIn('id="stop-reindex"', source)

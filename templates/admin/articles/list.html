@@ -26,7 +26,7 @@
 			<h1 class="admin-page__title">{{ current_category.name if current_category else 'Статьи и разделы' }}</h1>
 			<p class="admin-page__description">
 				{% if current_category %}
-					Материалы и подразделы выбранной категории. Фильтры применяются только к статьям.
+					Вы находитесь внутри раздела. Ниже отдельно показаны его подразделы и статьи.
 				{% else %}
 					Управление структурой каталога, публикациями, черновиками и удалёнными материалами.
 				{% endif %}
@@ -34,17 +34,17 @@
 		</div>
 		<div class="admin-page__actions">
 			{% if current_category %}
-				<a href="{{ url_for('admin.categories_edit', category_id=current_category.id) }}" class="btn btn-outline">
+				<a href="{{ url_for('admin.categories_edit', category_id=current_category.id) }}" class="btn btn-outline" aria-label="Настроить текущий раздел {{ current_category.name }}">
 					<i class="fa-solid fa-pen" aria-hidden="true"></i>
-					Раздел
+					Настроить раздел
 				</a>
 				<a href="{{ url_for('admin.categories_create', parent_id=current_category.id) }}" class="btn btn-secondary">
 					<i class="fa-solid fa-folder-plus" aria-hidden="true"></i>
-					Подраздел
+					Создать подраздел
 				</a>
 				<a href="{{ url_for('admin.articles_create', category_id=current_category.id) }}" class="btn btn-primary">
 					<i class="fa-solid fa-file-circle-plus" aria-hidden="true"></i>
-					Статья
+					Создать статью
 				</a>
 			{% else %}
 				<a href="{{ url_for('admin.categories_create') }}" class="btn btn-secondary">
@@ -116,12 +116,12 @@
 								<span class="catalog-item__icon catalog-item__icon--category"><i class="fa-regular fa-folder" aria-hidden="true"></i></span>
 								<div class="catalog-item__text">
 									<a class="catalog-item__name" href="{{ url_for('admin.articles_list', category_id=item.data.id) }}">{{ item.data.name }}</a>
-									<span class="catalog-item__meta">Подраздел</span>
+									<span class="catalog-item__meta"><strong>Раздел</strong> · открывает вложенный уровень каталога</span>
 								</div>
 							</div>
 							<div class="catalog-item__actions">
-								<a href="{{ url_for('admin.categories_edit', category_id=item.data.id) }}" class="btn btn-sm btn-outline" aria-label="Редактировать раздел {{ item.data.name }}">
-									<i class="fa-solid fa-pen" aria-hidden="true"></i><span>Изменить</span>
+								<a href="{{ url_for('admin.categories_edit', category_id=item.data.id) }}" class="btn btn-sm btn-outline" aria-label="Настроить раздел {{ item.data.name }}">
+									<i class="fa-solid fa-pen" aria-hidden="true"></i><span>Настроить раздел</span>
 								</a>
 								<button type="button" data-action="delete-category" class="btn btn-sm btn-danger" data-url="{{ url_for('admin.categories_delete', category_id=item.data.id) }}" data-title="{{ item.data.name }}" aria-label="Удалить раздел {{ item.data.name }}">
 									<i class="fa-solid fa-trash" aria-hidden="true"></i>
@@ -135,13 +135,13 @@
 								<span class="catalog-item__icon catalog-item__icon--article"><i class="fa-regular fa-file-lines" aria-hidden="true"></i></span>
 								<div class="catalog-item__text">
 									<a class="catalog-item__name" href="{{ url_for('admin.articles_edit', article_id=item.data.id) }}">{{ item.data.title }}</a>
-									<span class="catalog-item__meta">Создано {{ item.data.created_at.strftime('%d.%m.%Y %H:%M') }}</span>
+									<span class="catalog-item__meta"><strong>Статья</strong> · создана {{ item.data.created_at.strftime('%d.%m.%Y %H:%M') }}</span>
 								</div>
 								<span class="status-badge status-badge--{{ item.data.status }}">{{ status_labels.get(item.data.status, item.data.status) }}</span>
 							</div>
 							<div class="catalog-item__actions">
 								<a href="{{ url_for('admin.articles_edit', article_id=item.data.id) }}" class="btn btn-sm btn-outline" aria-label="Редактировать статью {{ item.data.title }}">
-									<i class="fa-solid fa-pen" aria-hidden="true"></i><span>Изменить</span>
+									<i class="fa-solid fa-pen" aria-hidden="true"></i><span>Редактировать статью</span>
 								</a>
 								{% if item.data.status != 'deleted' %}
 								<button type="button" data-action="article-delete" class="btn btn-sm btn-danger" data-url="{{ url_for('admin.articles_delete', article_id=item.data.id) }}" data-title="{{ item.data.title }}" aria-label="Удалить статью {{ item.data.title }}">

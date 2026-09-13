@@ -1,5 +1,5 @@
 {% extends "admin/^core/base.html" %}
-{% block title %}{% if category %}Редактирование: {{ category.name }} | Церковная генеалогия Админ-панель{% else %}Создание категории | Церковная генеалогия Админ-панель{% endif %}{% endblock %}
+{% block title %}{% if category %}Редактирование: {{ category.name }} | Церковная генеалогия Админ-панель{% else %}Создание раздела | Церковная генеалогия Админ-панель{% endif %}{% endblock %}
 
 {% from "admin/^elements/UI/Fields/index.html" import text_input, select_input %}
 {% from "admin/^elements/UI/Buttons/index.html" import button %}
@@ -14,9 +14,9 @@
     <header class="admin-page__header">
         <div class="admin-page__heading">
             <span class="admin-page__eyebrow">Статьи и разделы</span>
-            <h1 class="admin-page__title">{{ 'Редактирование категории' if category else 'Новая категория' }}</h1>
+            <h1 class="admin-page__title">{{ 'Редактирование раздела' if category else 'Новый раздел' }}</h1>
             <p class="admin-page__description">
-                {{ 'Измените название, URL и описание раздела.' if category else 'Создайте раздел каталога и при необходимости вложите его в существующую категорию.' }}
+                {{ 'Измените название, URL и описание раздела.' if category else 'Создайте раздел каталога и при необходимости вложите его в существующий раздел.' }}
             </p>
         </div>
         <div class="admin-page__actions">
@@ -53,14 +53,14 @@
                         name='slug',
                         label='Slug (URL)',
                         value=category.slug if category else '',
-                        help_text='Для новой категории формируется из названия. При редактировании существующий URL сохраняется.'
+                        help_text='Для нового раздела формируется из названия. При редактировании существующий URL сохраняется.'
                     ) }}
                 </div>
 
                 <div class="admin-form-grid__wide">
                     {{ select_input(
                         name='parent_id',
-                        label='Родительская категория',
+                        label='Родительский раздел',
                         options=choices,
                         selected_value=category.parent_id if category else request.args.get('parent_id') if request.args.get('parent_id') else '',
                         help_text='Оставьте без родителя, чтобы создать корневой раздел.'
@@ -74,7 +74,7 @@
                         labelText='Описание',
                         value=category.description if category else ''
                     ) }}
-                    <p class="admin-form-note">Описание используется как содержимое страницы категории. Необязательное поле.</p>
+                    <p class="admin-form-note">Описание используется как содержимое страницы раздела. Необязательное поле.</p>
                 </div>
             </div>
         </div>
@@ -82,7 +82,7 @@
         <div class="admin-card__footer">
             <a href="{{ url_for('admin.articles_list', category_id=return_category_id or None) }}" class="btn btn-outline">Отмена</a>
             {{ button(
-                text="Сохранить изменения" if category else "Создать категорию",
+                text="Сохранить раздел" if category else "Создать раздел",
                 type="submit",
                 btn_class="primary",
                 id="save-btn"
@@ -100,7 +100,7 @@ $(document).ready(function () {
     const $select = $('#parent_id');
     const currentValue = $select.val();
     $select.select2({
-        placeholder: 'Без родительской категории',
+        placeholder: 'Без родительского раздела',
         allowClear: true,
         width: '100%'
     });
