@@ -11,6 +11,21 @@
         draftToken = crypto.randomUUID?.() || `${Date.now()}-${Math.random().toString(16).slice(2)}`;
         localStorage.setItem(tokenKey, draftToken);
     }
+
+    function hiddenField(name) {
+        let input = form.querySelector(`input[type="hidden"][name="${name}"]`);
+        if (!input) {
+            input = document.createElement('input');
+            input.type = 'hidden';
+            input.name = name;
+            form.prepend(input);
+        }
+        return input;
+    }
+
+    if (draftToken) hiddenField('draft_token').value = draftToken;
+    const baseVersionField = articleId ? hiddenField('base_updated_at') : null;
+
     const autosaveUrl = location.pathname.replace(/\/article\/(?:create|\d+\/edit)\/?$/, '/article/autosave');
     const status = document.createElement('span');
     status.className = 'article-autosave-status';
@@ -23,6 +38,11 @@
     let saving = false;
     let initialVersion = null;
     let submitVerified = false;
+
+    function setBaseVersion(value) {
+        initialVersion = value || null;
+        if (baseVersionField) baseVersionField.value = initialVersion || '';
+    }
 
     function syncQuill() {
         document.querySelectorAll('.quill-editor-container').forEach(container => {
@@ -63,6 +83,7 @@
             });
             if (!response.ok) throw new Error(`HTTP ${response.status}`);
             const result = await response.json();
+            if (!initialVersion && result.article_updated_at) setBaseVersion(result.article_updated_at);
             const time = result.saved_at ? new Date(result.saved_at).toLocaleTimeString('ru-RU', {hour: '2-digit', minute: '2-digit'}) : '';
             dirty = false;
             status.textContent = `Автосохранено${time ? ` · ${time}` : ''}`;
@@ -109,6 +130,7 @@
         }
         const tab = fields.active_tab?.[0];
         if (tab) document.querySelector(`[data-article-tab="${CSS.escape(tab)}"]`)?.click();
+        if (draft?.base_updated_at) setBaseVersion(draft.base_updated_at);
         dirty = true;
         status.textContent = 'Автосохранённый вариант восстановлен';
     }
@@ -120,12 +142,17 @@
         if (!articleId) localStorage.removeItem(tokenKey);
     }
 
-    function recoveryBanner(draft) {
+    function recoveryBanner(draft, currentVersion) {
         if (!draft?.recoverable) return;
         const banner = document.createElement('div');
         banner.className = 'article-draft-recovery';
         const saved = draft.saved_at ? new Date(draft.saved_at).toLocaleString('ru-RU') : '';
-        banner.innerHTML = `<div><strong>Найден автосохранённый вариант${saved ? ` от ${saved}` : ''}</strong><span>Можно восстановить его или продолжить с последней сохранённой версией.</span></div><div class="article-draft-recovery__actions"><button type="button" class="btn btn-sm btn-primary" data-draft-restore>Восстановить</button><button type="button" class="btn btn-sm btn-outline" data-draft-discard>Отбросить</button></div>`;
+        const stale = Boolean(articleId && draft.base_updated_at && currentVersion && draft.base_updated_at !== currentVersion);
+        const note = stale
+            ? 'После этого черновика статья уже менялась. Восстановите только для сравнения: сохранение старой версии будет заблокировано.'
+            : 'Можно восстановить его или продолжить с последней сохранённой версией.';
+        banner.innerHTML = `<div><strong>Найден автосохранённый вариант${saved ? ` от ${saved}` : ''}</strong><span></span></div><div class="article-draft-recovery__actions"><button type="button" class="btn btn-sm btn-primary" data-draft-restore>Восстановить</button><button type="button" class="btn btn-sm btn-outline" data-draft-discard>Отбросить</button></div>`;
+        banner.querySelector('span').textContent = note;
         form.before(banner);
         banner.querySelector('[data-draft-restore]').onclick = () => { restoreDraft(draft); banner.remove(); };
         banner.querySelector('[data-draft-discard]').onclick = async () => { await discardDraft(); banner.remove(); };
@@ -136,9 +163,12 @@
             const response = await fetch(`${autosaveUrl}?${draftQuery()}`, {credentials: 'same-origin'});
             if (!response.ok) return;
             const data = await response.json();
-            initialVersion = data.article_updated_at || data.draft?.base_updated_at || null;
-            recoveryBanner(data.draft);
-        } catch (_) {}
+            setBaseVersion(data.article_updated_at || null);
+            recoveryBanner(data.draft, data.article_updated_at || null);
+            if (data.autosave_available === false) status.textContent = 'Автосохранение временно недоступно';
+        } catch (_) {
+            status.textContent = 'Автосохранение временно недоступно';
+        }
     }
 
     form.addEventListener('input', event => {
@@ -159,7 +189,8 @@
         try {
             const response = await fetch(`${autosaveUrl}?${draftQuery()}&version_only=1`, {credentials: 'same-origin'});
             const data = response.ok ? await response.json() : {};
-            if (data.article_updated_at && data.article_updated_at !== initialVersion) {
+            if (!response.ok || !data.article_updated_at) throw new Error('version unavailable');
+            if (data.article_updated_at !== initialVersion) {
                 status.textContent = 'Статья уже изменена другим пользователем';
                 alert('Статья была сохранена другим пользователем после того, как вы её открыли. Скопируйте важные изменения и обновите страницу, чтобы не затереть чужую работу.');
                 return;
