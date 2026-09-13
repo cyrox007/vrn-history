@@ -53,6 +53,10 @@ def _redis_error(message):
     return jsonify({"error": "Автосохранение временно недоступно"}), 503
 
 
+def _article_version(article):
+    return article.updated_at.isoformat() if article and article.updated_at else None
+
+
 class ArticleAutosaveView(MethodView):
     @login_required
     @get_session
@@ -68,16 +72,17 @@ class ArticleAutosaveView(MethodView):
             return jsonify({"error": str(exc)}), 400
 
         saved_at = datetime.utcnow().isoformat()
+        version = _article_version(article)
         draft = {
             "fields": fields,
             "saved_at": saved_at,
-            "base_updated_at": article.updated_at.isoformat() if article and article.updated_at else None,
+            "base_updated_at": version,
         }
         try:
             config.redis.setex(key, DRAFT_TTL_SECONDS, json.dumps(draft, ensure_ascii=False))
         except Exception:
             return _redis_error("Не удалось сохранить черновик статьи в Redis")
-        return jsonify({"saved": True, "saved_at": saved_at})
+        return jsonify({"saved": True, "saved_at": saved_at, "article_updated_at": version})
 
     @login_required
     @get_session
@@ -86,16 +91,19 @@ class ArticleAutosaveView(MethodView):
         article = Article.get_by_id(db_session, article_id) if article_id else None
         if article_id and article is None:
             return jsonify({"error": "Статья не найдена"}), 404
+        version = _article_version(article)
+        if request.args.get("version_only") == "1":
+            return jsonify({"article_updated_at": version})
         try:
             key = _draft_key(current_user.id, article_id, request.args.get("draft_token"))
         except ValueError:
-            return jsonify({"draft": None})
+            return jsonify({"draft": None, "article_updated_at": version})
         try:
             raw = config.redis.get(key)
         except Exception:
             return _redis_error("Не удалось прочитать черновик статьи из Redis")
         if not raw:
-            return jsonify({"draft": None})
+            return jsonify({"draft": None, "article_updated_at": version})
         try:
             if isinstance(raw, bytes):
                 raw = raw.decode("utf-8")
@@ -106,7 +114,7 @@ class ArticleAutosaveView(MethodView):
                 config.redis.delete(key)
             except Exception:
                 pass
-            return jsonify({"draft": None})
+            return jsonify({"draft": None, "article_updated_at": version})
 
         recoverable = bool(draft.get("fields"))
         if article and article.updated_at and draft.get("saved_at"):
@@ -115,7 +123,7 @@ class ArticleAutosaveView(MethodView):
             except (TypeError, ValueError):
                 recoverable = False
         draft["recoverable"] = recoverable
-        return jsonify({"draft": draft})
+        return jsonify({"draft": draft, "article_updated_at": version})
 
     @login_required
     def delete(self, current_user):
