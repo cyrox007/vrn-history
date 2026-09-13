@@ -67,6 +67,10 @@
         list.appendChild(notice);
     }
 
+    function isSessionFailure(response) {
+        return response.redirected || [400, 401, 403, 409].includes(response.status);
+    }
+
     function describe(item) {
         if (item.resource_type === 'article') return `Редактирует: ${item.resource_title || `статья #${item.resource_id}`}`;
         if (item.resource_type === 'article-new') return `Создаёт: ${item.resource_title || 'новую статью'}`;
@@ -160,8 +164,8 @@
         if (ownTabs.length) {
             messages.push(
                 ownTabs.length === 1
-                    ? 'Эта статья также открыта у вас ещё в одной вкладке.'
-                    : `Эта статья также открыта у вас ещё в ${ownTabs.length} вкладках.`
+                    ? 'Эта статья также открыта у вас ещё в одной вкладке или окне.'
+                    : `Эта статья также открыта у вас ещё в ${ownTabs.length} вкладках или окнах.`
             );
         }
         if (otherUsers.length) {
@@ -222,7 +226,7 @@
                     ...context,
                 }),
             });
-            if (response.status === 409 || response.redirected) {
+            if (isSessionFailure(response)) {
                 renderSessionChanged();
                 return;
             }
