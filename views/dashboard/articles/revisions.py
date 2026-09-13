@@ -5,6 +5,7 @@ from datetime import datetime
 
 from flask import abort, flash, g, redirect, render_template, request, session, url_for
 from flask.views import MethodView
+from sqlalchemy.orm import sessionmaker
 
 from components.decorators.auth import login_required
 from components.decorators.db import get_session
@@ -45,18 +46,30 @@ def _request_article_id(endpoint):
     return None
 
 
+def _revision_session():
+    """Open an independent transaction on the same database as this request."""
+    bind = getattr(g, "article_revision_bind", None)
+    if bind is not None:
+        return sessionmaker(bind=bind, expire_on_commit=False)()
+    return SessionFactory()
+
+
 def install_article_revision_hooks(app):
     @app.before_request
     def capture_article_before_mutation():
         endpoint = request.endpoint or ""
         if request.method != "POST" or endpoint not in _TRACKED_MUTATIONS:
             return None
-        article_id = _request_article_id(endpoint)
-        if not article_id:
-            return None
         try:
             from components.decorators import db as db_decorator
 
+            # Store the bind before the view runs. @get_session closes its Session
+            # before Flask executes after_request, while the Engine itself remains
+            # valid and lets us persist the revision in an independent transaction.
+            g.article_revision_bind = db_decorator.db_session.get_bind()
+            article_id = _request_article_id(endpoint)
+            if not article_id:
+                return None
             article = db_decorator.db_session.get(Article, int(article_id))
             if article is not None:
                 g.article_revision_before = snapshot_article(article)
@@ -73,8 +86,9 @@ def install_article_revision_hooks(app):
         if not (300 <= response.status_code < 400):
             return response
 
-        db = SessionFactory()
+        db = None
         try:
+            db = _revision_session()
             article_id = _request_article_id(endpoint)
             if endpoint == "admin.articles_create":
                 slug = (request.form.get("slug") or "").strip()
@@ -115,12 +129,14 @@ def install_article_revision_hooks(app):
             )
             db.commit()
         except Exception:
-            db.rollback()
+            if db is not None:
+                db.rollback()
             # История не должна превращать успешное сохранение статьи в ошибку,
             # в том числе если миграция ещё не применена на сервере.
             logger.warning("Не удалось записать историю версии статьи", exc_info=True)
         finally:
-            db.close()
+            if db is not None:
+                db.close()
         return response
 
 
