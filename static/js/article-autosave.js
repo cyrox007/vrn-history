@@ -3,6 +3,7 @@
     if (!form) return;
 
     const csrf = document.querySelector('meta[name="csrf-token"]')?.content || '';
+    const expectedUserId = document.querySelector('meta[name="admin-session-user-id"]')?.content || '';
     const editMatch = location.pathname.match(/\/article\/(\d+)\/edit\/?$/);
     const articleId = editMatch ? editMatch[1] : '';
     const renderedVersion = articleId ? new URLSearchParams(location.search).get('edit_version') : null;
@@ -35,6 +36,8 @@
     sessionSet(tokenKey, draftToken);
     const draftTokenField = hiddenField('draft_token');
     draftTokenField.value = draftToken;
+    const editorUserField = hiddenField('editor_user_id');
+    editorUserField.value = expectedUserId;
     const baseVersionField = articleId ? hiddenField('base_updated_at') : null;
     if (baseVersionField && renderedVersion) baseVersionField.value = renderedVersion;
 
@@ -135,6 +138,7 @@
         const query = new URLSearchParams();
         if (articleId) query.set('article_id', articleId);
         query.set('draft_token', draftToken);
+        if (expectedUserId) query.set('editor_user_id', expectedUserId);
         return query;
     }
 
@@ -146,6 +150,7 @@
         data.delete('csrf_token');
         data.set('article_id', articleId);
         data.set('draft_token', draftToken);
+        if (expectedUserId) data.set('editor_user_id', expectedUserId);
         if (initialVersion) data.set('base_updated_at', initialVersion);
         form.querySelectorAll('input[type="checkbox"][name]').forEach(control => {
             if (!control.checked && !data.has(control.name)) data.append(control.name, '');
@@ -173,6 +178,7 @@
                     credentials: 'same-origin'
                 });
                 if (response.redirected) throw new Error('session-ended');
+                if (response.status === 409) throw new Error('session-changed');
                 if (!response.ok) throw new Error(`HTTP ${response.status}`);
                 const result = await response.json();
                 if (!initialVersion && result.article_updated_at) setBaseVersion(result.article_updated_at);
@@ -186,8 +192,8 @@
                 }
                 return true;
             } catch (error) {
-                if (error?.message === 'session-ended') {
-                    setStatus('Сессия завершена — войдите снова, форма оставлена открытой');
+                if (error?.message === 'session-ended' || error?.message === 'session-changed') {
+                    setStatus('Пользовательская сессия изменилась — эта вкладка больше не сохраняет данные');
                 } else {
                     setStatus('Автосохранение временно недоступно');
                 }
@@ -288,7 +294,7 @@
         claimDraftToken();
         try {
             const response = await fetch(`${autosaveUrl}?${draftQuery()}`, {credentials: 'same-origin'});
-            if (response.redirected || !response.ok) return;
+            if (response.redirected || response.status === 409 || !response.ok) return;
             const data = await response.json();
             if (!initialVersion) setBaseVersion(data.article_updated_at || null);
             recoveryBanner(data.draft, data.article_updated_at || null);
@@ -327,9 +333,6 @@
         const submitter = event.submitter;
         setStatus('Подготавливаем сохранение…');
 
-        // Finish any request that can write this tab's draft before the manual
-        // save. This prevents a late autosave response from recreating a draft
-        // after the successful POST has deleted it.
         await flushDraft();
 
         try {
@@ -337,8 +340,8 @@
             if (articleId) query.set('version_only', '1');
             const response = await fetch(`${autosaveUrl}?${query}`, {credentials: 'same-origin'});
             const contentType = response.headers.get('content-type') || '';
-            if (response.redirected || !contentType.includes('application/json')) {
-                setStatus('Сессия завершена — войдите снова в другой вкладке и повторите сохранение');
+            if (response.redirected || response.status === 409 || !contentType.includes('application/json')) {
+                setStatus('Сессия или пользователь изменились — сохранение этой вкладки остановлено');
                 return;
             }
             const data = response.ok ? await response.json() : {};
