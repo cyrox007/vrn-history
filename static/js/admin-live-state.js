@@ -229,7 +229,7 @@
     }
 
     ping();
-    window.setInterval(ping, 30000);
+    window.setInterval(ping, 20000);
     document.addEventListener('visibilitychange', ping);
     window.addEventListener('pageshow', ping);
     window.addEventListener('pagehide', leave);
