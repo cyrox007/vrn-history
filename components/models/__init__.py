@@ -2,6 +2,7 @@
 from .user import User
 from .article import Article
 from .category import Category
+from .tags import Tag
 from .cache_version import ContentCacheVersion
 from .research import ArticleProfile, ArticleRelation, ArticleSource
 from .user_activity import UserActivity
