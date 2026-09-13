@@ -122,21 +122,41 @@ def _delete_draft(user_id, article_id=None, draft_token=None):
         logger.warning("Не удалось очистить автосохранённый черновик", exc_info=True)
 
 
+def _editor_identity_from_request():
+    return request.form.get("editor_user_id") or request.args.get("editor_user_id")
+
+
+def _redirect_with_editor_identity(user_id, **extra_args):
+    args = request.args.to_dict(flat=False)
+    args["editor_user_id"] = [str(int(user_id))]
+    for key, value in extra_args.items():
+        if value is not None:
+            args[key] = [str(value)]
+    target = request.path
+    query = urlencode(args, doseq=True)
+    return redirect(f"{target}?{query}" if query else target)
+
+
 def install_article_collaboration_hooks(app):
     @app.before_request
     def protect_article_editor_version():
         endpoint = request.endpoint
         if endpoint not in {"admin.articles_create", "admin.articles_edit"}:
             return None
-        if session.get("user_id") is None:
+        session_user_id = session.get("user_id")
+        if session_user_id is None:
             return None
 
-        # A browser session is shared by all tabs. Bind every mutation to the
-        # user for whom the HTML form was rendered, so an old tab cannot start
-        # writing as another account after logout/login in a sibling tab.
+        # Browser cookies are shared by all tabs. Canonicalize every editor
+        # GET to the account for which that document is rendered. A no-JS form
+        # posts to the same URL, so the query parameter protects it too.
+        if request.method == "GET" and request.args.get("editor_user_id") != str(session_user_id):
+            if endpoint == "admin.articles_create":
+                return _redirect_with_editor_identity(session_user_id)
+
         if request.method == "POST":
             try:
-                if _editor_user_id(request.form.get("editor_user_id")) != int(session["user_id"]):
+                if _editor_user_id(_editor_identity_from_request()) != int(session_user_id):
                     return _session_changed_response()
             except (TypeError, ValueError):
                 return _session_changed_response()
@@ -156,19 +176,21 @@ def install_article_collaboration_hooks(app):
         db = db_decorator.db_session
 
         if request.method == "GET":
-            # Bind the rendered HTML to the exact version loaded into this
-            # scoped SQLAlchemy session. If another tab saves later, the URL
-            # keeps the original version and the following POST is rejected.
             article = db.get(Article, article_id)
             if article is None:
                 return None
             version = _article_version(article)
-            if version and request.args.get("edit_version") != version:
-                args = request.args.to_dict(flat=False)
-                args["edit_version"] = [version]
-                target = f"{request.path}?{urlencode(args, doseq=True)}"
+            expected_user = str(session_user_id)
+            if (
+                (version and request.args.get("edit_version") != version)
+                or request.args.get("editor_user_id") != expected_user
+            ):
+                target = _redirect_with_editor_identity(
+                    session_user_id,
+                    edit_version=version,
+                )
                 db.close()
-                return redirect(target)
+                return target
             return None
 
         if request.method != "POST":
@@ -202,10 +224,7 @@ def install_article_collaboration_hooks(app):
                 "conflict": True,
             }), 409
         if article is not None:
-            # A save that changes only tags, sources or relations must still
-            # advance the article version. Otherwise another open tab could
-            # miss that change because SQLAlchemy would not update the article
-            # row itself.
+            # Association-only edits must also advance the version marker.
             article.updated_at = datetime.utcnow()
         return None
 
@@ -220,9 +239,6 @@ def install_article_collaboration_hooks(app):
             return response
         draft_token = request.form.get("draft_token")
         if request.endpoint == "admin.articles_edit":
-            # Delete only the draft belonging to the tab that was saved. Drafts
-            # in other tabs are intentionally retained and become stale; their
-            # base_updated_at will prevent them from overwriting this save.
             _delete_draft(
                 user_id,
                 article_id=(request.view_args or {}).get("article_id"),
@@ -254,10 +270,6 @@ class ArticleAutosaveView(MethodView):
         version = _article_version(article)
         try:
             existing = _decode_draft(config.redis.get(key))
-            # Never silently "rebase" a stale tab onto a newer database
-            # version. The first version seen by this editor tab remains the
-            # base until the user refreshes or intentionally restores another
-            # draft.
             base_version = (
                 existing.get("base_updated_at")
                 if existing and existing.get("base_updated_at")
