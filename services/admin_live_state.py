@@ -42,7 +42,7 @@ def list_live_state():
     rows = []
     try:
         for key in config.redis.scan_iter(match=f"{LIVE_PREFIX}*", count=200):
-            raw = config.redis.get(key)
+            raw = config.redis.get(_decode(key))
             if not raw:
                 continue
             try:
