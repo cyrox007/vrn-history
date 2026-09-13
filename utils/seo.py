@@ -6,6 +6,7 @@ surfaces (canonical, Open Graph, JSON-LD and sitemap) go through this module.
 """
 from __future__ import annotations
 
+from collections.abc import Mapping
 from urllib.parse import urlsplit
 
 from flask import current_app, request, url_for
@@ -37,20 +38,32 @@ def canonical_request_url() -> str:
     return f"{public_base_url()}{request.path}"
 
 
+def _article_value(article, name: str, default=None):
+    """Read article fields from ORM/Pydantic objects or mapping view models."""
+    if isinstance(article, Mapping):
+        return article.get(name, default)
+    return getattr(article, name, default)
+
+
 def article_public_path(article) -> str:
     """Return the canonical relative path for an article-like object."""
-    category = getattr(article, "category", None)
-    category_slug = getattr(category, "slug", None) if category else None
-    if not category_slug:
-        category_slug = getattr(article, "category_slug", None)
+    category = _article_value(article, "category")
+    if isinstance(category, Mapping):
+        category_slug = category.get("slug")
+    else:
+        category_slug = getattr(category, "slug", None) if category else None
 
+    if not category_slug:
+        category_slug = _article_value(article, "category_slug")
+
+    article_slug = _article_value(article, "slug")
     if category_slug:
         return url_for(
             "public.article_detail_with_category",
             category_slug=category_slug,
-            article_slug=article.slug,
+            article_slug=article_slug,
         )
-    return url_for("public.article_detail", article_slug=article.slug)
+    return url_for("public.article_detail", article_slug=article_slug)
 
 
 def article_public_url(article) -> str:

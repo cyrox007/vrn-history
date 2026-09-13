@@ -12,6 +12,7 @@ from app import create_app
 from components.models import Article, Category, User
 from components.models.user import default_user_data
 from database import Base
+from setting import config
 
 
 class PublicRouteRuntimeTests(unittest.TestCase):
@@ -156,7 +157,8 @@ class PublicRouteRuntimeTests(unittest.TestCase):
         response = self._get(self._url("public.robots"))
         self.assertEqual(response.status_code, 200)
         body = response.get_data(as_text=True)
-        self.assertIn("Disallow: /admin/", body)
+        admin_prefix = config.ADMIN_ROUTE_PREFIX.rstrip("/") + "/"
+        self.assertIn(f"Disallow: {admin_prefix}", body)
         self.assertIn("Disallow: /search/suggest", body)
         self.assertIn("Disallow: /special/track-view", body)
         self.assertIn("Sitemap:", body)
