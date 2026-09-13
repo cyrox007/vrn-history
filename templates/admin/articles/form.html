@@ -39,8 +39,24 @@
 
 	<form method="post" class="article-editor" id="article-editor-form" enctype="multipart/form-data">
 		<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+		<input type="hidden" name="active_tab" id="active-article-tab" value="{{ request.form.get('active_tab', 'content') }}">
 
-		<section class="article-content" aria-label="Текст статьи">
+		<nav class="article-editor-tabs" role="tablist" aria-label="Разделы редактора статьи">
+			<button type="button" class="article-editor-tab" role="tab" data-article-tab="content" aria-controls="article-tab-content">
+				<i class="fa-solid fa-align-left" aria-hidden="true"></i> Текст
+			</button>
+			<button type="button" class="article-editor-tab" role="tab" data-article-tab="publication" aria-controls="article-tab-publication">
+				<i class="fa-solid fa-sliders" aria-hidden="true"></i> Публикация
+			</button>
+			<button type="button" class="article-editor-tab" role="tab" data-article-tab="research" aria-controls="article-tab-research">
+				<i class="fa-solid fa-book-open" aria-hidden="true"></i> Исторические данные
+			</button>
+			<button type="button" class="article-editor-tab" role="tab" data-article-tab="preview" aria-controls="article-tab-preview">
+				<i class="fa-solid fa-image" aria-hidden="true"></i> Превью
+			</button>
+		</nav>
+
+		<section class="article-content article-editor__panel" id="article-tab-content" role="tabpanel" data-article-panel="content" aria-label="Текст статьи">
 			<div class="title-and-save">
 				{{ text_input(
 					name='title',
@@ -61,7 +77,7 @@
 			) }}
 		</section>
 
-		<aside class="article-sidebar" aria-label="Параметры статьи">
+		<section class="article-editor__panel article-settings-panel" id="article-tab-publication" role="tabpanel" data-article-panel="publication" aria-label="Параметры публикации" hidden>
 			<div class="article-sidebar__section article-sidebar__section--publication">
 				<h2 class="article-sidebar__heading">Публикация и поминовение</h2>
 				<div class="article-sidebar__row">
@@ -124,8 +140,9 @@
 					Использовать предложенный slug
 				</button>
 			</div>
+		</section>
 
-			<div class="article-sidebar__section article-sidebar__section--research">
+		<section class="article-editor__panel article-sidebar__section article-sidebar__section--research" id="article-tab-research" role="tabpanel" data-article-panel="research" aria-label="Исторические данные" hidden>
 				<h2 class="article-sidebar__heading">Исторические данные</h2>
 
 				<details class="research-panel" open>
@@ -192,11 +209,11 @@
 								<div class="research-grid">
 									<label class="research-field research-field--wide">
 										<span>Материал</span>
-										<select name="relation_target_id">
+										<select name="relation_target_id" class="relation-article-select" data-placeholder="Начните вводить название статьи">
 											<option value="">— Выберите статью —</option>
-											{% for target_id, target_title in research.article_choices %}
-											<option value="{{ target_id }}" {% if relation.relation_target_id|default('')|string == target_id|string %}selected{% endif %}>{{ target_title }}</option>
-											{% endfor %}
+											{% if relation.relation_target_id|default('') and relation.relation_target_title|default('') %}
+											<option value="{{ relation.relation_target_id }}" selected>{{ relation.relation_target_title }}</option>
+											{% endif %}
 										</select>
 									</label>
 									<label class="research-field">
@@ -216,9 +233,9 @@
 						<button type="button" class="btn btn-sm btn-outline" data-add-row="relation">Добавить связь</button>
 					</div>
 				</details>
-			</div>
+		</section>
 
-			<div class="article-sidebar__section article-sidebar__section--image">
+		<section class="article-editor__panel article-sidebar__section article-sidebar__section--image" id="article-tab-preview" role="tabpanel" data-article-panel="preview" aria-label="Превью статьи" hidden>
 				<h2 class="article-sidebar__heading">Изображение</h2>
 				{{ image_input(
 					name='preview',
@@ -226,8 +243,15 @@
 					current_image_path=('/static/uploads/previews/' + article.preview_image) if article and article.preview_image else '',
 					help_text='Файл будет проверен и преобразован в WebP.'
 				) }}
-			</div>
-		</aside>
+			{% set auto_preview_checked = request.form.get('generate_preview') if request.method == 'POST' else not (article and article.preview_image) %}
+			<label class="article-auto-preview">
+				<input type="checkbox" name="generate_preview" value="1" {% if auto_preview_checked %}checked{% endif %}>
+				<span>
+					<strong>Создать превью автоматически</strong>
+					<small>Если файл не выбран, система сделает спокойную текстовую обложку из заголовка статьи.</small>
+				</span>
+			</label>
+		</section>
 
 		<div class="article-editor__secondary-actions">
 			<a href="{{ url_for('admin.articles_list', category_id=article.category_id if article else request.args.get('category_id')) }}" class="btn btn-outline">
@@ -245,18 +269,58 @@
 <script>
 document.addEventListener('DOMContentLoaded', () => {
     const editorForm = document.getElementById('article-editor-form');
-    const saveBtn = document.getElementById('save-btn');
     const titleInput = document.getElementById('title');
     const slugInput = document.getElementById('slug');
     const slugFeedback = document.getElementById('slug-feedback');
     const suggestionButton = document.getElementById('use-suggested-slug');
+    const activeTabInput = document.getElementById('active-article-tab');
+    const tabButtons = [...document.querySelectorAll('[data-article-tab]')];
+    const tabPanels = [...document.querySelectorAll('[data-article-panel]')];
+    const validTabs = new Set(tabButtons.map(button => button.dataset.articleTab));
+    const initialTab = validTabs.has(activeTabInput.value) ? activeTabInput.value : 'content';
     const originalSlug = {{ (article.slug if article else '') | tojson }};
+    const currentArticleId = {{ (article.id if article else none) | tojson }};
+    const relationSearchUrl = {{ url_for('admin.articles_relation_search') | tojson }};
     let suggestedSlug = '';
     let slugTimer = null;
 
+    function activateTab(name, focus = false) {
+        if (!validTabs.has(name)) return;
+        tabButtons.forEach(button => {
+            const active = button.dataset.articleTab === name;
+            button.classList.toggle('is-active', active);
+            button.setAttribute('aria-selected', active ? 'true' : 'false');
+            button.tabIndex = active ? 0 : -1;
+            if (active && focus) button.focus();
+        });
+        tabPanels.forEach(panel => { panel.hidden = panel.dataset.articlePanel !== name; });
+        activeTabInput.value = name;
+    }
+
+    tabButtons.forEach((button, index) => {
+        button.addEventListener('click', () => activateTab(button.dataset.articleTab));
+        button.addEventListener('keydown', event => {
+            let next = null;
+            if (event.key === 'ArrowRight') next = (index + 1) % tabButtons.length;
+            if (event.key === 'ArrowLeft') next = (index - 1 + tabButtons.length) % tabButtons.length;
+            if (event.key === 'Home') next = 0;
+            if (event.key === 'End') next = tabButtons.length - 1;
+            if (next === null) return;
+            event.preventDefault();
+            activateTab(tabButtons[next].dataset.articleTab, true);
+        });
+    });
+    editorForm.addEventListener('invalid', event => {
+        const panel = event.target.closest('[data-article-panel]');
+        if (panel) activateTab(panel.dataset.articlePanel);
+    }, true);
+    activateTab(initialTab);
+
     editorForm.addEventListener('submit', () => {
-        saveBtn.classList.add('loading');
-        saveBtn.disabled = true;
+        editorForm.querySelectorAll('button[type="submit"]').forEach(button => {
+            button.classList.add('loading');
+            button.disabled = true;
+        });
         document.querySelectorAll('.quill-editor-container').forEach(container => {
             const input = document.getElementById(container.id.replace('-editor', '') + '-input');
             const quill = Quill.find(container);
@@ -367,6 +431,41 @@ document.addEventListener('DOMContentLoaded', () => {
         slugInput.focus();
     });
 
+    const rowTemplates = {
+        source: document.getElementById('source-rows')?.firstElementChild?.cloneNode(true),
+        relation: document.getElementById('relation-rows')?.firstElementChild?.cloneNode(true)
+    };
+
+    function initRelationSelect(select) {
+        if (!select || select.dataset.select2Ready) return;
+        select.dataset.select2Ready = 'true';
+        window.jQuery(select).select2({
+            width: '100%',
+            placeholder: select.dataset.placeholder,
+            allowClear: true,
+            minimumInputLength: 1,
+            ajax: {
+                url: relationSearchUrl,
+                dataType: 'json',
+                delay: 250,
+                data: params => ({
+                    q: params.term || '',
+                    page: params.page || 1,
+                    article_id: currentArticleId
+                }),
+                processResults: data => data,
+                cache: true
+            },
+            language: {
+                inputTooShort: () => 'Введите хотя бы один символ',
+                searching: () => 'Ищем…',
+                noResults: () => 'Статьи не найдены',
+                errorLoading: () => 'Не удалось загрузить результаты'
+            }
+        });
+    }
+    document.querySelectorAll('.relation-article-select').forEach(initRelationSelect);
+
     const profileKind = document.getElementById('profile-kind');
     const updateProfileFields = () => {
         document.querySelectorAll('[data-research-kind]').forEach(group => {
@@ -388,10 +487,6 @@ document.addEventListener('DOMContentLoaded', () => {
     editorForm.addEventListener('change', updateResearchCounts);
     updateResearchCounts();
 
-    const rowTemplates = {
-        source: document.getElementById('source-rows')?.firstElementChild,
-        relation: document.getElementById('relation-rows')?.firstElementChild
-    };
     document.querySelectorAll('[data-add-row]').forEach(button => {
         button.addEventListener('click', () => {
             const kind = button.dataset.addRow;
@@ -407,6 +502,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 field.value = '';
             });
             container.appendChild(row);
+            if (kind === 'relation') initRelationSelect(row.querySelector('.relation-article-select'));
             updateResearchCounts();
         });
     });
@@ -419,6 +515,9 @@ document.addEventListener('DOMContentLoaded', () => {
         if (container.children.length === 1) {
             row.querySelectorAll('input, textarea, select').forEach(field => {
                 field.value = '';
+                if (field.matches('.relation-article-select')) {
+                    window.jQuery(field).val(null).trigger('change');
+                }
             });
         } else {
             row.remove();

@@ -179,13 +179,6 @@ def sync_article_research(db_session, article, payload):
 
 
 def build_research_form_context(db_session, article=None, form=None):
-    candidates = db_session.query(Article.id, Article.title).filter(
-        Article.status != "deleted"
-    )
-    if article is not None and article.id is not None:
-        candidates = candidates.filter(Article.id != article.id)
-    candidates = candidates.order_by(Article.title, Article.id).all()
-
     if form is not None:
         profile = {
             "kind": form.get("profile_kind", "article"),
@@ -235,6 +228,29 @@ def build_research_form_context(db_session, article=None, form=None):
             for relation in (article.outgoing_relations if article else ())
         ] or [{}]
 
+    # Select2 загружает варианты по запросу. В HTML нужны только уже выбранные
+    # статьи, чтобы форма не тащила в браузер весь каталог из тысяч записей.
+    selected_ids = set()
+    for relation in relations:
+        try:
+            selected_ids.add(int(relation.get("relation_target_id") or 0))
+        except (TypeError, ValueError):
+            continue
+    selected_ids.discard(0)
+    selected_titles = {}
+    if selected_ids:
+        selected_titles = dict(
+            db_session.query(Article.id, Article.title)
+            .filter(Article.id.in_(selected_ids), Article.status != "deleted")
+            .all()
+        )
+    for relation in relations:
+        try:
+            target_id = int(relation.get("relation_target_id") or 0)
+        except (TypeError, ValueError):
+            target_id = 0
+        relation["relation_target_title"] = selected_titles.get(target_id, "")
+
     return {
         "research": {
             "profile": profile,
@@ -242,6 +258,5 @@ def build_research_form_context(db_session, article=None, form=None):
             "relations": relations,
             "kind_choices": KIND_CHOICES,
             "relation_choices": RELATION_CHOICES,
-            "article_choices": candidates,
         }
     }

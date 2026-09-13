@@ -19,6 +19,11 @@ def install(app: Flask):
         f'{config.ADMIN_ROUTE_PREFIX}/article/check-slug',
         view_func=views.ArticleCheckSlugDashboardView.as_view('admin.articles_check-slug')
     )
+
+    app.add_url_rule(
+        f'{config.ADMIN_ROUTE_PREFIX}/article/relation-search',
+        view_func=views.ArticleRelationSearchDashboardView.as_view('admin.articles_relation_search')
+    )
     
     app.add_url_rule(
         f'{config.ADMIN_ROUTE_PREFIX}/article/<int:article_id>/edit',
