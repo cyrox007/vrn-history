@@ -1,0 +1,18 @@
+{% extends "public/^core/base.html" %}
+
+{% set title = "Временная ошибка — 500" %}
+{% block meta_description %}Временная техническая ошибка сайта «Церковная генеалогия».{% endblock %}
+{% block meta_robots %}noindex, nofollow{% endblock %}
+
+{% block meta %}{% endblock %}
+{% block microschema %}{% endblock %}
+
+{% block content %}
+<div class="container my-5" style="min-height: calc(100vh - 180px);">
+    <div class="text-center">
+        <h1>500 — Временная ошибка</h1>
+        <p class="text-muted">Не удалось обработать запрос. Попробуйте открыть страницу немного позже.</p>
+        <a href="{{ url_for('public.home') }}" class="btn btn-primary">На главную</a>
+    </div>
+</div>
+{% endblock %}
