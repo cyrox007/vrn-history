@@ -19,7 +19,7 @@
 	font-size: .74rem;
 }
 
-.article-editor-page .article-editor__mobile-actions {
+.article-editor-page .article-editor__secondary-actions {
 	display: none;
 	align-items: center;
 	justify-content: flex-end;
@@ -30,7 +30,7 @@
 	border-radius: 12px;
 }
 
-@media (min-width: 1101px) {
+@media (min-width: 1441px) {
 	.article-editor-page .admin-page__heading {
 		display: none;
 	}
