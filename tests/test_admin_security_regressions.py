@@ -1,6 +1,8 @@
 import unittest
 from pathlib import Path
 
+from jinja2 import Environment, FileSystemLoader
+
 from setting import config
 from utils.html_sanitizer import sanitize_rich_html
 
@@ -33,6 +35,27 @@ class AdminSecurityRegressionTests(unittest.TestCase):
         self.assertIn('method="post"', header)
         self.assertIn("csrf_token()", header)
         self.assertIn("form.hidden_tag()", login)
+
+    def test_anonymous_admin_shell_ignores_stale_session_user_id(self):
+        env = Environment(loader=FileSystemLoader("templates"), autoescape=True)
+        env.globals.update(
+            url_for=lambda endpoint, **values: f"/{endpoint}",
+            csrf_token=lambda: "test-token",
+        )
+        context = {
+            "session": {"user_id": 123},
+            "request": {"endpoint": "auth.login"},
+        }
+
+        header = env.get_template(
+            "admin/^shared/header/index.html"
+        ).render(**context)
+        sidebar = env.get_template(
+            "admin/^shared/sidebar/index.html"
+        ).render(**context)
+
+        self.assertNotIn('class="header-user"', header)
+        self.assertNotIn('class="admin-sidebar"', sidebar)
 
     def test_session_cookie_secure_is_opt_in_for_http_compatibility(self):
         settings = Path("setting.py").read_text(encoding="utf-8")
