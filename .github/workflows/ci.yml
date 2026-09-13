@@ -1,0 +1,58 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches:
+      - master
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    name: Python 3.12 tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      DEBUG: "true"
+      SECRET_KEY: ci-only-secret-key-not-for-production
+      CACHE_TYPE: SimpleCache
+      CONTENT_CACHE_ENABLED: "false"
+      REDIS_URL: redis://localhost:6379/0
+      DB_HOST: localhost
+      DB_PORT: "5432"
+      DB_NAME: vrn_history_ci
+      DB_USER: postgres
+      DB_PASSWORD: postgres
+      UPLOAD_FOLDER: /tmp/vrn-history-ci/previews
+      AVATARS_FOLDER: /tmp/vrn-history-ci/avatars
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip setuptools wheel
+          python -m pip install -r requirements.txt
+
+      - name: Compile Python sources
+        run: >-
+          python -m compileall -q
+          app.py celery_app.py database.py setting.py
+          components services tasks utils schemas views alembic tests
+
+      - name: Run test suite
+        run: python -m unittest discover -s tests -p 'test_*.py' -v
