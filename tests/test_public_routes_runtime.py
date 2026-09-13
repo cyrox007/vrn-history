@@ -156,7 +156,8 @@ class PublicRouteRuntimeTests(unittest.TestCase):
         response = self._get(self._url("public.robots"))
         self.assertEqual(response.status_code, 200)
         body = response.get_data(as_text=True)
-        self.assertIn("Disallow: /admin/", body)
+        admin_prefix = self.app.config["ADMIN_ROUTE_PREFIX"].rstrip("/") + "/"
+        self.assertIn(f"Disallow: {admin_prefix}", body)
         self.assertIn("Disallow: /search/suggest", body)
         self.assertIn("Disallow: /special/track-view", body)
         self.assertIn("Sitemap:", body)
