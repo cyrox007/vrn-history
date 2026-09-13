@@ -72,6 +72,8 @@ def install_article_collaboration_hooks(app):
     def reject_stale_article_submit():
         if request.method != "POST" or request.endpoint != "admin.articles_edit":
             return None
+        if session.get("user_id") is None:
+            return None
         base_version = (request.form.get("base_updated_at") or "").strip()
         article_id = (request.view_args or {}).get("article_id")
         if not base_version or not article_id:
@@ -94,7 +96,9 @@ def install_article_collaboration_hooks(app):
         if request.endpoint == "admin.articles_edit":
             _delete_draft(user_id, article_id=(request.view_args or {}).get("article_id"))
         else:
-            _delete_draft(user_id, draft_token=request.form.get("draft_token"))
+            draft_token = request.form.get("draft_token")
+            if draft_token:
+                _delete_draft(user_id, draft_token=draft_token)
         return response
 
 
