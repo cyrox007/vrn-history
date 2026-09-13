@@ -98,9 +98,15 @@ def install_article_revision_hooks(app):
             if article is None:
                 return response
 
-            user_id, username = _actor()
             before = getattr(g, "article_revision_before", None)
             before_version = getattr(g, "article_revision_before_version", None)
+            current_snapshot = snapshot_article(article)
+            # Some legacy handlers redirect even after a rolled-back failure. A
+            # redirect alone is therefore not proof of a successful mutation.
+            if before is not None and before == current_snapshot:
+                return response
+
+            user_id, username = _actor()
             has_history = (
                 db.query(ArticleRevision.id)
                 .filter(ArticleRevision.article_id == article.id)
@@ -125,6 +131,7 @@ def install_article_revision_hooks(app):
                 user_id=user_id,
                 username=username,
                 reason=_TRACKED_MUTATIONS[endpoint],
+                snapshot=current_snapshot,
                 skip_if_unchanged=True,
             )
             db.commit()
