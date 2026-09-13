@@ -420,18 +420,66 @@ body.admin-layout--workspace .admin-content {
 }
 
 /*
- * Узкие desktop/tablet: сохраняем две колонки статьи.
- * Сжимаем только служебную панель до разумного минимума, не переносим её под Quill.
+ * На планшетах и телефонах редактор становится последовательным:
+ * сначала заголовок и текст, затем публикационные параметры.
+ * Страница прокручивается целиком, а поля больше не зажимаются второй колонкой.
  */
 @media (max-width: 1100px) {
-	.article-editor-page .article-editor {
-		grid-template-columns: minmax(0, 1fr) clamp(330px, 35vw, 390px);
+	body.admin-layout--workspace {
+		height: auto;
+		min-height: 100dvh;
+		overflow-x: hidden;
+		overflow-y: auto;
 	}
-}
 
-@media (max-width: 820px) {
+	body.admin-layout--workspace .admin-container {
+		height: auto;
+		min-height: calc(100dvh - 64px);
+		overflow: visible;
+	}
+
+	body.admin-layout--workspace .admin-sidebar {
+		height: auto;
+	}
+
+	body.admin-layout--workspace .admin-content {
+		min-height: calc(100dvh - 64px);
+		overflow: visible;
+	}
+
+	.article-editor-page {
+		height: auto;
+	}
+
 	.article-editor-page .article-editor {
-		grid-template-columns: minmax(0, 1fr) minmax(285px, 40vw);
+		grid-template-columns: minmax(0, 1fr);
+		align-items: start;
+		overflow: visible;
+	}
+
+	.article-editor-page .article-content {
+		height: auto;
+		min-height: clamp(500px, 68dvh, 760px);
+	}
+
+	.article-editor-page .article-content .js-text-area {
+		min-height: clamp(400px, 58dvh, 650px);
+	}
+
+	.article-editor-page .article-sidebar {
+		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		gap: 8px 14px;
+		height: auto;
+		overflow: visible;
+	}
+
+	.article-editor-page .article-sidebar__section--publication {
+		grid-column: 1 / -1;
+	}
+
+	.article-editor-page .article-editor__mobile-actions {
+		display: flex;
 	}
 
 	.article-editor-page .admin-page__actions .btn,
@@ -453,21 +501,43 @@ body.admin-layout--workspace .admin-content {
 
 @media (max-width: 720px) {
 	body.admin-layout--workspace .admin-container {
-		height: calc(100dvh - 58px);
+		min-height: calc(100dvh - 58px);
 	}
 
 	body.admin-layout--workspace .admin-content {
+		min-height: calc(100dvh - 58px);
 		padding-left: 6px;
 		padding-right: 6px;
 	}
 
-	.article-editor-page .article-editor {
-		grid-template-columns: minmax(0, 1fr) minmax(260px, 42vw);
-		gap: 6px;
+	.article-editor-page .article-content {
+		min-height: clamp(440px, 62dvh, 620px);
+		padding: 10px;
 	}
-}
 
-@media (max-width: 540px) {
+	.article-editor-page .article-content .js-text-area {
+		min-height: clamp(340px, 52dvh, 520px);
+	}
+
+	.article-editor-page .title-and-save {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		align-items: stretch;
+	}
+
+	.article-editor-page .save-button-wrapper,
+	.article-editor-page .save-button-wrapper .btn {
+		width: 100%;
+	}
+
+	.article-editor-page .article-sidebar {
+		grid-template-columns: minmax(0, 1fr);
+	}
+
+	.article-editor-page .article-sidebar__section--publication {
+		grid-column: auto;
+	}
+
 	.category-page .category-form__grid {
 		grid-template-columns: 1fr;
 		grid-template-rows: auto auto auto minmax(0, 1fr);
@@ -476,10 +546,5 @@ body.admin-layout--workspace .admin-content {
 	.category-page .category-form__grid > :nth-child(3),
 	.category-page .category-form__description {
 		grid-column: auto;
-	}
-
-	/* На совсем узком экране поля статьи всё равно остаются в правой колонке. */
-	.article-editor-page .article-editor {
-		grid-template-columns: minmax(0, 1fr) minmax(235px, 45vw);
 	}
 }
