@@ -2,7 +2,7 @@ import json
 import logging
 from datetime import datetime
 
-from flask import jsonify, request
+from flask import jsonify, request, session
 from flask.views import MethodView
 
 from components.decorators.auth import login_required
@@ -32,7 +32,7 @@ def _serialize_form(form):
         raise ValueError("Слишком много полей в черновике")
     result = {}
     for name, values in form.lists():
-        if name in {"csrf_token", "article_id", "draft_token"}:
+        if name in {"csrf_token", "article_id", "draft_token", "base_updated_at"}:
             continue
         if len(name) > 120 or len(values) > MAX_VALUES_PER_FIELD:
             raise ValueError("Некорректный набор полей")
@@ -48,11 +48,6 @@ def _serialize_form(form):
     return result
 
 
-def _redis_error(message):
-    logger.warning(message, exc_info=True)
-    return jsonify({"error": "Автосохранение временно недоступно"}), 503
-
-
 def _article_version(article):
     return article.updated_at.isoformat() if article and article.updated_at else None
 
@@ -63,6 +58,44 @@ def _decode_draft(raw):
     if isinstance(raw, bytes):
         raw = raw.decode("utf-8")
     return json.loads(raw)
+
+
+def _delete_draft(user_id, article_id=None, draft_token=None):
+    try:
+        config.redis.delete(_draft_key(user_id, article_id, draft_token))
+    except Exception:
+        logger.warning("Не удалось очистить автосохранённый черновик", exc_info=True)
+
+
+def install_article_collaboration_hooks(app):
+    @app.before_request
+    def reject_stale_article_submit():
+        if request.method != "POST" or request.endpoint != "admin.articles_edit":
+            return None
+        base_version = (request.form.get("base_updated_at") or "").strip()
+        article_id = (request.view_args or {}).get("article_id")
+        if not base_version or not article_id:
+            return None
+        from components.decorators import db as db_decorator
+        article = db_decorator.db_session.get(Article, article_id)
+        if article is not None and _article_version(article) != base_version:
+            return jsonify({"error": "Статья уже изменена другим пользователем", "conflict": True}), 409
+        return None
+
+    @app.after_request
+    def discard_draft_after_successful_manual_save(response):
+        if request.method != "POST" or request.endpoint not in {"admin.articles_create", "admin.articles_edit"}:
+            return response
+        if not (300 <= response.status_code < 400):
+            return response
+        user_id = session.get("user_id")
+        if not user_id:
+            return response
+        if request.endpoint == "admin.articles_edit":
+            _delete_draft(user_id, article_id=(request.view_args or {}).get("article_id"))
+        else:
+            _delete_draft(user_id, draft_token=request.form.get("draft_token"))
+        return response
 
 
 class ArticleAutosaveView(MethodView):
@@ -78,7 +111,6 @@ class ArticleAutosaveView(MethodView):
             fields = _serialize_form(request.form)
         except ValueError as exc:
             return jsonify({"error": str(exc)}), 400
-
         version = _article_version(article)
         base_version = version
         try:
@@ -86,14 +118,10 @@ class ArticleAutosaveView(MethodView):
             if existing and existing.get("base_updated_at"):
                 base_version = existing["base_updated_at"]
             saved_at = datetime.utcnow().isoformat()
-            draft = {
-                "fields": fields,
-                "saved_at": saved_at,
-                "base_updated_at": base_version,
-            }
-            config.redis.setex(key, DRAFT_TTL_SECONDS, json.dumps(draft, ensure_ascii=False))
+            config.redis.setex(key, DRAFT_TTL_SECONDS, json.dumps({"fields": fields, "saved_at": saved_at, "base_updated_at": base_version}, ensure_ascii=False))
         except Exception:
-            return _redis_error("Не удалось сохранить черновик статьи в Redis")
+            logger.warning("Не удалось сохранить автосохранённый черновик", exc_info=True)
+            return jsonify({"error": "Автосохранение временно недоступно"}), 503
         return jsonify({"saved": True, "saved_at": saved_at, "article_updated_at": version})
 
     @login_required
@@ -113,10 +141,10 @@ class ArticleAutosaveView(MethodView):
         try:
             draft = _decode_draft(config.redis.get(key))
         except Exception:
-            return _redis_error("Не удалось прочитать черновик статьи из Redis")
+            logger.warning("Не удалось прочитать автосохранённый черновик", exc_info=True)
+            return jsonify({"draft": None, "article_updated_at": version, "autosave_available": False})
         if not draft:
             return jsonify({"draft": None, "article_updated_at": version})
-
         recoverable = bool(draft.get("fields"))
         if article and article.updated_at and draft.get("saved_at"):
             try:
@@ -136,5 +164,5 @@ class ArticleAutosaveView(MethodView):
         try:
             config.redis.delete(key)
         except Exception:
-            return _redis_error("Не удалось удалить автосохранённый черновик")
+            return jsonify({"error": "Автосохранение временно недоступно"}), 503
         return jsonify({"discarded": True})
