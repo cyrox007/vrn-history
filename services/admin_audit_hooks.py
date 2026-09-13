@@ -79,9 +79,11 @@ def install_admin_audit(app):
         if endpoint != "admin.reindex" and not (300 <= response.status_code < 400):
             return response
 
-        actor = getattr(g, "admin_audit_actor", None) or _actor_from_request()
+        actor = _actor_from_request() or getattr(g, "admin_audit_actor", None)
         if not actor:
             return response
+        if endpoint == "auth.login":
+            session["username"] = actor["username"]
 
         action, entity_type, id_arg, description = _ACTIONS[endpoint]
         entity_id = request.view_args.get(id_arg) if id_arg and request.view_args else None
