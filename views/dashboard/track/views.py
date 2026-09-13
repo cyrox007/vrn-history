@@ -1,7 +1,8 @@
 import json
+import logging
 import uuid
 
-from flask import request, Response, jsonify
+from flask import request, Response
 from flask.views import MethodView
 from user_agents import parse
 import geoip2.database
@@ -11,8 +12,12 @@ from components.models.article import ArticleView
 
 from setting import config
 
+
+logger = logging.getLogger(__name__)
+
 # Глобальный reader (инициализируется один раз)
 reader = geoip2.database.Reader(config.BASE_DIR + '/static/geo/GeoLite2-City.mmdb')
+
 
 class TrackView(MethodView):
     @get_session
@@ -22,8 +27,10 @@ class TrackView(MethodView):
         duration = data.get('duration', 0)
         scroll_depth = data.get('scroll_depth', 0)
 
-        # IP
-        ip = request.headers.get('X-Forwarded-For', request.remote_addr).split(',')[0].strip()
+        # IP. В тестовых/прокси-контекстах remote_addr может отсутствовать.
+        forwarded_for = request.headers.get('X-Forwarded-For')
+        raw_ip = forwarded_for or request.remote_addr or ''
+        ip = raw_ip.split(',')[0].strip()
 
         # User-Agent
         ua_string = request.headers.get('User-Agent', '')
@@ -37,11 +44,13 @@ class TrackView(MethodView):
 
         # GeoIP
         try:
+            if not ip:
+                raise ValueError('IP address is unavailable')
             geo = reader.city(ip)
-            country = geo.country.name
-            city = geo.city.name
-        except Exception as e:
-            print(f"[GeoIP] Ошибка для IP {ip}: {e}")
+            country = geo.country.name or 'Unknown'
+            city = geo.city.name or 'Unknown'
+        except Exception as exc:
+            logger.debug('GeoIP lookup failed for %s: %s', ip or '<unknown>', exc)
             country = city = "Unknown"
 
         # Session ID
@@ -69,12 +78,11 @@ class TrackView(MethodView):
                 browser=browser,
                 os=os
             )
-            print(view.__dict__)
             db_session.add(view)
             db_session.commit()
+        except Exception:
+            db_session.rollback()
+            logger.exception('Failed to persist article view for article_id=%s', article_id)
 
-        except Exception as e:
-            print(f"[TrackView] Ошибка: {e}")
-            pass
-
+        # Трекинг не должен ломать пользовательский запрос, даже если запись статистики не удалась.
         return Response(status=204)
