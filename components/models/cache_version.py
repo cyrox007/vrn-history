@@ -19,7 +19,7 @@ class ContentCacheVersion(Base):
     token = Column(String(32), nullable=False)
 
 
-CONTENT_TABLES = {"articles", "categories", "tags", "article_tags", "users"}
+CONTENT_TABLES = {"articles", "categories", "tags", "article_tags", "users", "article_profiles", "article_sources", "article_relations"}
 DIRTY_FLAG = "public_content_changed"
 CACHE_TOKEN_FLAG = "public_cache_token"
 CACHE_VERSION_UNAVAILABLE_FLAG = "public_cache_version_unavailable"
