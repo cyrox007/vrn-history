@@ -18,10 +18,24 @@ MAX_VALUES_PER_FIELD = 60
 MAX_VALUE_LENGTH = 2_000_000
 
 
+def _draft_token(value):
+    token = "".join(ch for ch in (value or "").strip() if ch.isalnum() or ch in "_-")[:80]
+    if token and len(token) < 8:
+        raise ValueError("Некорректный идентификатор черновика")
+    return token
+
+
 def _draft_key(user_id, article_id=None, draft_token=None):
+    """Return a draft key.
+
+    New clients always send a per-tab token, including for existing articles.
+    The token-less article key is intentionally kept as a legacy fallback for
+    requests created before multi-tab isolation was introduced.
+    """
+    token = _draft_token(draft_token)
     if article_id:
-        return f"{config.CACHE_KEY_PREFIX}article-draft:{int(user_id)}:article:{int(article_id)}"
-    token = (draft_token or "").strip()[:64]
+        suffix = f":{token}" if token else ""
+        return f"{config.CACHE_KEY_PREFIX}article-draft:{int(user_id)}:article:{int(article_id)}{suffix}"
     if not token:
         raise ValueError("Не указан идентификатор черновика")
     return f"{config.CACHE_KEY_PREFIX}article-draft:{int(user_id)}:new:{token}"
@@ -52,6 +66,19 @@ def _article_version(article):
     return article.updated_at.isoformat() if article and article.updated_at else None
 
 
+def _client_base_version(value):
+    value = (value or "").strip()
+    if not value:
+        return None
+    if len(value) > 80:
+        raise ValueError("Некорректная версия статьи")
+    try:
+        datetime.fromisoformat(value)
+    except (TypeError, ValueError) as exc:
+        raise ValueError("Некорректная версия статьи") from exc
+    return value
+
+
 def _decode_draft(raw):
     if not raw:
         return None
@@ -78,10 +105,23 @@ def install_article_collaboration_hooks(app):
         article_id = (request.view_args or {}).get("article_id")
         if not base_version or not article_id:
             return None
+
+        # Lock the row for the complete edit request. The view uses the same
+        # scoped SQLAlchemy session, so a second simultaneous save waits here
+        # and then sees the version committed by the first request.
         from components.decorators import db as db_decorator
-        article = db_decorator.db_session.get(Article, article_id)
+
+        db = db_decorator.db_session
+        article = (
+            db.query(Article)
+            .filter(Article.id == article_id)
+            .with_for_update()
+            .one_or_none()
+        )
         if article is not None and _article_version(article) != base_version:
-            return jsonify({"error": "Статья уже изменена другим пользователем", "conflict": True}), 409
+            db.rollback()
+            db.close()
+            return jsonify({"error": "Статья уже изменена в другой вкладке или другим пользователем", "conflict": True}), 409
         return None
 
     @app.after_request
@@ -93,12 +133,18 @@ def install_article_collaboration_hooks(app):
         user_id = session.get("user_id")
         if not user_id:
             return response
+        draft_token = request.form.get("draft_token")
         if request.endpoint == "admin.articles_edit":
-            _delete_draft(user_id, article_id=(request.view_args or {}).get("article_id"))
-        else:
-            draft_token = request.form.get("draft_token")
-            if draft_token:
-                _delete_draft(user_id, draft_token=draft_token)
+            # Delete only the draft belonging to the tab that was saved. Drafts
+            # in other tabs are intentionally retained and become stale; their
+            # base_updated_at will prevent them from overwriting this save.
+            _delete_draft(
+                user_id,
+                article_id=(request.view_args or {}).get("article_id"),
+                draft_token=draft_token,
+            )
+        elif draft_token:
+            _delete_draft(user_id, draft_token=draft_token)
         return response
 
 
@@ -113,16 +159,35 @@ class ArticleAutosaveView(MethodView):
         try:
             key = _draft_key(current_user.id, article_id, request.form.get("draft_token"))
             fields = _serialize_form(request.form)
+            submitted_base_version = _client_base_version(request.form.get("base_updated_at"))
         except ValueError as exc:
             return jsonify({"error": str(exc)}), 400
+
         version = _article_version(article)
-        base_version = version
         try:
             existing = _decode_draft(config.redis.get(key))
-            if existing and existing.get("base_updated_at"):
-                base_version = existing["base_updated_at"]
+            # Never silently "rebase" a stale tab onto a newer database
+            # version. The first version seen by this editor tab remains the
+            # base until the user refreshes or intentionally restores another
+            # draft.
+            base_version = (
+                existing.get("base_updated_at")
+                if existing and existing.get("base_updated_at")
+                else submitted_base_version or version
+            )
             saved_at = datetime.utcnow().isoformat()
-            config.redis.setex(key, DRAFT_TTL_SECONDS, json.dumps({"fields": fields, "saved_at": saved_at, "base_updated_at": base_version}, ensure_ascii=False))
+            config.redis.setex(
+                key,
+                DRAFT_TTL_SECONDS,
+                json.dumps(
+                    {
+                        "fields": fields,
+                        "saved_at": saved_at,
+                        "base_updated_at": base_version,
+                    },
+                    ensure_ascii=False,
+                ),
+            )
         except Exception:
             logger.warning("Не удалось сохранить автосохранённый черновик", exc_info=True)
             return jsonify({"error": "Автосохранение временно недоступно"}), 503
