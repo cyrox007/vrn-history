@@ -23,6 +23,15 @@ class Config:
     ADMIN_ROUTE_PREFIX = os.getenv("ADMIN_ROUTE_PREFIX", "/x321/dashboard")
     REGISTRATION_ENABLED = env_bool("REGISTRATION_ENABLED", False)
 
+    # Публичный canonical origin. SEO-URL нельзя собирать из request.host:
+    # иначе www/non-www и схема reverse proxy дают поисковику разные canonical.
+    PUBLIC_BASE_URL = os.getenv(
+        "PUBLIC_BASE_URL", "https://genealogiya-i-cerkov.ru"
+    ).rstrip("/")
+    CANONICAL_HOST_REDIRECT_ENABLED = env_bool(
+        "CANONICAL_HOST_REDIRECT_ENABLED", not DEBUG
+    )
+
     SESSION_COOKIE_HTTPONLY = True
     # Secure-cookie нельзя включать неявно для существующих HTTP-развёртываний:
     # браузер не вернёт такую session cookie по HTTP, и Flask-WTF потеряет
@@ -112,4 +121,3 @@ class Config:
 config = Config()
 cache = Cache()
 csrf = CSRFProtect()
-
