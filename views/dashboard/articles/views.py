@@ -45,7 +45,7 @@ def process_tags_from_string(db_session, tags_str: str):
 def get_form_context(db_session, article=None) -> dict:
     """Возвращает контекст для рендеринга формы статьи."""
     categories = db_session.query(Category).all()
-    category_choices = [('', 'Без категории')] + [(c.id, c.name) for c in categories]
+    category_choices = [('', 'Без раздела')] + [(c.id, c.name) for c in categories]
     tags = db_session.query(Tag).all()
     return {
         'categories': category_choices,
