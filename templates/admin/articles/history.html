@@ -1,0 +1,79 @@
+{% extends "admin/^core/base.html" %}
+{% block title %}История: {{ article.title }} | Церковная генеалогия Админ-панель{% endblock %}
+
+{% block content %}
+<div class="admin-page article-history-page">
+    <header class="admin-page__header">
+        <div class="admin-page__heading">
+            <span class="admin-page__eyebrow">Статьи · история версий</span>
+            <h1 class="admin-page__title">{{ article.title }}</h1>
+            <p class="admin-page__description">Каждое успешное сохранение создаёт неизменяемый снимок. Восстановление не удаляет историю: текущее состояние сначала сохраняется отдельной версией.</p>
+        </div>
+        <div class="admin-page__actions">
+            <a href="{{ url_for('admin.articles_edit', article_id=article.id) }}" class="btn btn-primary">
+                <i class="fa-solid fa-pen" aria-hidden="true"></i> К редактору
+            </a>
+            <a href="{{ url_for('admin.articles_list', category_id=article.category_id) }}" class="btn btn-outline">К списку</a>
+        </div>
+    </header>
+
+    <section class="article-history-summary admin-card">
+        <div><span>Версий</span><strong>{{ total }}</strong></div>
+        <div><span>Текущая версия</span><code>{{ current_version or '—' }}</code></div>
+        <div><span>Статус</span><strong>{{ article.status }}</strong></div>
+    </section>
+
+    <section class="admin-card article-history-card">
+        <div class="article-history-list">
+            {% for revision in revisions %}
+            <article class="article-revision-row">
+                <div class="article-revision-row__marker" aria-hidden="true"></div>
+                <div class="article-revision-row__main">
+                    <div class="article-revision-row__title">
+                        <strong>Версия #{{ revision.id }}</strong>
+                        <span class="article-revision-reason">{{ reason_label(revision.reason) }}</span>
+                    </div>
+                    <div class="article-revision-row__meta">
+                        <span data-revision-time="{{ revision.created_at.isoformat() if revision.created_at else '' }}">{{ revision.created_at.strftime('%d.%m.%Y %H:%M:%S') if revision.created_at else '—' }}</span>
+                        <span>{{ revision.username }}</span>
+                        {% if revision.article_version %}<code>{{ revision.article_version }}</code>{% endif %}
+                    </div>
+                </div>
+                <div class="article-revision-row__actions">
+                    <a class="btn btn-sm btn-outline" href="{{ url_for('admin.article_revision', article_id=article.id, revision_id=revision.id) }}">Сравнить с текущей</a>
+                    {% if not loop.last %}
+                        {% set older = revisions[loop.index] if loop.index < revisions|length else none %}
+                        {% if older %}
+                        <a class="btn btn-sm btn-outline" href="{{ url_for('admin.article_revision', article_id=article.id, revision_id=revision.id, compare=older.id) }}">С предыдущей</a>
+                        {% endif %}
+                    {% endif %}
+                </div>
+            </article>
+            {% else %}
+            <div class="admin-empty">
+                <div>
+                    <h2 class="admin-empty__title">История пока пуста</h2>
+                    <p class="admin-empty__text">Первая версия появится после следующего успешного сохранения статьи. Для существующей статьи перед этим сохранится исходное состояние.</p>
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+    </section>
+
+    {% if pages > 1 %}
+    <nav class="admin-pagination" aria-label="Страницы истории">
+        {% for p in range(1, pages + 1) %}
+        <a href="{{ url_for('admin.article_history', article_id=article.id, page=p) }}" class="{{ 'is-current' if p == page }}" {% if p == page %}aria-current="page"{% endif %}>{{ p }}</a>
+        {% endfor %}
+    </nav>
+    {% endif %}
+</div>
+<script>
+document.querySelectorAll('[data-revision-time]').forEach(node => {
+    const raw = node.dataset.revisionTime;
+    if (!raw) return;
+    const value = new Date(raw);
+    if (!Number.isNaN(value.getTime())) node.textContent = value.toLocaleString('ru-RU');
+});
+</script>
+{% endblock %}
