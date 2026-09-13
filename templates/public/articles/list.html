@@ -10,7 +10,7 @@
 {% if category and category.description %}
 	{% set base_description = category.description|striptags|truncate(160) %}
 {% else %}
-	{% set base_description = 'Список статей по категории ' + title %}
+	{% set base_description = 'Список статей по категории ' + category.name %}
 {% endif %}
 
 {% set description = base_description %}
@@ -18,11 +18,8 @@
 	{% set description = base_description + ' (страница ' + page|string + ')' %}
 {% endif %}
 
-{% if page and page > 1 %}
-	{% set canonical_url = url_for('public.articles_by_category', category_slug=category.slug, page=page, _external=True) %}
-{% else %}
-	{% set canonical_url = url_for('public.articles_by_category', category_slug=category.slug, _external=True) %}
-{% endif %}
+{% set canonical_url = public_url_for('public.articles_by_category', category_slug=category.slug, page=page) if page and page > 1 else public_url_for('public.articles_by_category', category_slug=category.slug) %}
+{% set default_image_url = public_url_for('static', filename='icons/android-chrome-512x512.png') %}
 
 {% block meta_description %}{{ description }}{% endblock %}
 
@@ -31,12 +28,18 @@
 <meta property="og:description" content="{{ description }}">
 <meta property="og:type" content="website">
 <meta property="og:url" content="{{ canonical_url }}">
-<meta property="og:site_name" content="genealogiya-i-cerkov.ru">
-<meta property="og:image" content="{{ image }}">
+<meta property="og:site_name" content="Церковная генеалогия">
+<meta property="og:locale" content="ru_RU">
+<meta property="og:image" content="{{ default_image_url }}">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:image" content="{{ image }}">
-
+<meta name="twitter:image" content="{{ default_image_url }}">
 <link rel="canonical" href="{{ canonical_url }}">
+{% if page and page > 1 %}
+	<link rel="prev" href="{{ public_url_for('public.articles_by_category', category_slug=category.slug, page=page-1) if page > 2 else public_url_for('public.articles_by_category', category_slug=category.slug) }}">
+{% endif %}
+{% if pages and page < pages %}
+	<link rel="next" href="{{ public_url_for('public.articles_by_category', category_slug=category.slug, page=page+1) }}">
+{% endif %}
 {% endblock %}
 
 {% block microschema %}
@@ -44,16 +47,16 @@
 {
 	"@context": "https://schema.org",
 	"@type": "ItemList",
-	"name": "{{ title }}",
-	"description": "{{ description }}",
+	"name": {{ title|tojson }},
+	"description": {{ description|tojson }},
 	"url": {{ canonical_url|tojson }},
 	"numberOfItems": {{ articles|length }},
 	"itemListElement": [
 		{% for article in articles %}
 		{
 			"@type": "ListItem",
-			"position": {{ loop.index }},
-			"url": {{ url_for('public.article_detail_with_category', category_slug=article.category.slug, article_slug=article.slug, _external=True)|tojson }},
+			"position": {{ ((page - 1) * 6) + loop.index }},
+			"url": {{ article_public_url(article)|tojson }},
 			"name": {{ article.title|tojson }}
 		}{% if not loop.last %},{% endif %}
 		{% endfor %}
@@ -66,7 +69,6 @@
 <main class="container articles">
 	{{ breadcrumbs_macro.render_breadcrumbs(breadcrumbs) }}
 
-	<!-- Заголовок категории и подкатегории -->
 	<section class="category-header">
 		<h1 class="section-title category-title">
 			{% if page and page > 1 %}
@@ -76,16 +78,14 @@
 			{% endif %}
 		</h1>
 		{% if category.description %}
-			<div class="category-description">{{ category.description|safe }}</div>
+			<div class="category-description">{{ category.description|safe_html }}</div>
 		{% endif %}
 
-		<!-- Блок подкатегорий -->
 		{% if subcategories and subcategories|length > 0 %}
 			<div class="subcategory-grid">
 				{% for subcat in subcategories %}
 					<div class="subcategory-card">
-						<a href="{{ url_for('public.articles_by_category', category_slug=subcat.slug) }}"
-							class="subcategory-card__link">
+						<a href="{{ url_for('public.articles_by_category', category_slug=subcat.slug) }}" class="subcategory-card__link">
 							<h2 class="subcategory-card__title">{{ subcat.name }}</h2>
 							{% if subcat.description %}
 								<div class="subcategory-card__description">{{ subcat.description|striptags|truncate(100) }}</div>
@@ -108,7 +108,6 @@
 		{% endif %}
 	</section>
 
-	<!-- Пагинация -->
 	{% if pages > 1 %}
 		<nav class="pagination" aria-label="Пагинация" style="margin-top: 1rem">
 			<ul class="pagination__list">
@@ -117,7 +116,7 @@
 						{% if p == page %}
 							<span class="pagination__link pagination__link--active" aria-current="page">{{ p }}</span>
 						{% else %}
-							<a href="?page={{ p }}" class="pagination__link">{{ p }}</a>
+							<a href="{{ url_for('public.articles_by_category', category_slug=category.slug, page=p) if p > 1 else url_for('public.articles_by_category', category_slug=category.slug) }}" class="pagination__link">{{ p }}</a>
 						{% endif %}
 					</li>
 				{% endfor %}
