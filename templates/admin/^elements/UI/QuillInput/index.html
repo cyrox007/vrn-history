@@ -1,7 +1,7 @@
 {% macro QuillInput(fieldName, fieldId, labelText, value='') %}
 <div class="js-text-area">
     <label for="{{ fieldId }}-editor">{{ labelText }}</label>
-    <textarea name="{{ fieldName }}" id="{{ fieldId }}-input" hidden>{{ value }}</textarea>
+    <textarea name="{{ fieldName }}" id="{{ fieldId }}-input" hidden>{{ value if value is not none else '' }}</textarea>
     <div id="{{ fieldId }}-editor" class="quill-editor-container" aria-label="{{ labelText }}"></div>
 </div>
 {% endmacro %}
