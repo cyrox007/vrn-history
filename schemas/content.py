@@ -34,6 +34,40 @@ class AuthorSchema(CacheSchema):
     user_data: dict[str, Any] = Field(default_factory=dict)
 
 
+class ArticleProfileSchema(CacheSchema):
+    kind: str = "article"
+    alternate_names: str | None = None
+    birth_date: date | None = None
+    death_date: date | None = None
+    church_rank: str | None = None
+    secular_name: str | None = None
+    location: str | None = None
+    founded_year: int | None = None
+    closed_year: int | None = None
+    current_state: str | None = None
+
+
+class ArticleSourceSchema(CacheSchema):
+    id: int
+    title: str
+    publication: str | None = None
+    publication_year: int | None = None
+    issue: str | None = None
+    pages: str | None = None
+    archive_code: str | None = None
+    url: str | None = None
+    note: str | None = None
+
+
+class RelatedArticleSchema(CacheSchema):
+    id: int
+    title: str
+    slug: str
+    category_slug: str | None = None
+    relation_type: str
+    note: str | None = None
+
+
 class ArticleSchema(CacheSchema):
     id: int
     title: str
@@ -49,6 +83,9 @@ class ArticleSchema(CacheSchema):
     category: CategorySchema | None = None
     tags: tuple[TagSchema, ...] = ()
     author: AuthorSchema | None = None
+    profile: ArticleProfileSchema | None = None
+    sources: tuple[ArticleSourceSchema, ...] = ()
+    related_articles: tuple[RelatedArticleSchema, ...] = ()
 
 
 class HomePageSchema(CacheSchema):
