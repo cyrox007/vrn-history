@@ -27,6 +27,7 @@ def login_required(view):
             session.clear()
             return _login_redirect()
 
+        session.setdefault("username", current_user.username)
         g.current_user = current_user
         kwargs["current_user"] = current_user
         return view(*args, **kwargs)
