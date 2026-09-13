@@ -57,6 +57,11 @@ class AdminRuntimeRouteTests(unittest.TestCase):
         self.db.add_all([self.admin, self.editor, self.category, self.article])
         self.db.commit()
 
+        self.admin_id = self.admin.id
+        self.editor_id = self.editor.id
+        self.category_id = self.category.id
+        self.article_id = self.article.id
+
         self.stack = ExitStack()
         self.stack.enter_context(patch("components.decorators.db.db_session", self.db))
         self.stack.enter_context(patch("components.decorators.auth.db_session", self.db))
@@ -64,7 +69,7 @@ class AdminRuntimeRouteTests(unittest.TestCase):
         self.stack.enter_context(patch("views.dashboard.articles.views.delete_article_from_index"))
 
         self.client = self.app.test_client()
-        self._login_as(self.admin.id)
+        self._login_as(self.admin_id)
 
     def tearDown(self):
         self.stack.close()
@@ -78,19 +83,20 @@ class AdminRuntimeRouteTests(unittest.TestCase):
 
     def _login_as(self, user_id):
         with self.client.session_transaction() as sess:
-            sess["user_id"] = str(user_id)
+            sess["user_id"] = user_id
 
-    def _refresh(self):
+    def _fresh(self, model, object_id):
         self.db.expire_all()
+        return self.db.get(model, object_id)
 
     def test_dashboard_and_major_admin_lists_render_with_sqlite_data(self):
         endpoints = (
             ("admin.dashboard", {}),
             ("admin.articles_list", {}),
             ("admin.users_list", {}),
-            ("admin.categories_edit", {"category_id": self.category.id}),
-            ("admin.articles_edit", {"article_id": self.article.id}),
-            ("admin.user_edit", {"user_id": self.editor.id}),
+            ("admin.categories_edit", {"category_id": self.category_id}),
+            ("admin.articles_edit", {"article_id": self.article_id}),
+            ("admin.user_edit", {"user_id": self.editor_id}),
         )
         for endpoint, values in endpoints:
             with self.subTest(endpoint=endpoint):
@@ -105,21 +111,22 @@ class AdminRuntimeRouteTests(unittest.TestCase):
         )
         self.assertEqual(response.status_code, 302)
         created = self.db.query(Category).filter_by(slug="new-section").one()
+        created_id = created.id
         self.assertNotIn("script", created.description)
 
         response = self.client.post(
-            self._url("admin.categories_edit", category_id=created.id),
+            self._url("admin.categories_edit", category_id=created_id),
             data={
                 "name": "Новый раздел 2",
                 "slug": "new-section-2",
-                "parent_id": str(self.category.id),
+                "parent_id": str(self.category_id),
                 "description": "<p>Обновлено</p>",
             },
         )
         self.assertEqual(response.status_code, 302)
-        self._refresh()
+        created = self._fresh(Category, created_id)
         self.assertEqual(created.name, "Новый раздел 2")
-        self.assertEqual(created.parent_id, self.category.id)
+        self.assertEqual(created.parent_id, self.category_id)
 
         response = self.client.post(
             create_url,
@@ -129,17 +136,18 @@ class AdminRuntimeRouteTests(unittest.TestCase):
         self.assertEqual(self.db.query(Category).filter_by(slug="new-section-2").count(), 1)
 
         blocked = self.client.post(
-            self._url("admin.categories_delete", category_id=self.category.id)
+            self._url("admin.categories_delete", category_id=self.category_id)
         )
         self.assertEqual(blocked.status_code, 302)
-        self.assertIsNotNone(self.db.get(Category, self.category.id))
+        self.assertIsNotNone(self._fresh(Category, self.category_id))
 
         leaf = Category(name="Пустой", slug="empty-leaf")
         self.db.add(leaf)
         self.db.commit()
-        deleted = self.client.post(self._url("admin.categories_delete", category_id=leaf.id))
+        leaf_id = leaf.id
+        deleted = self.client.post(self._url("admin.categories_delete", category_id=leaf_id))
         self.assertEqual(deleted.status_code, 302)
-        self.assertIsNone(self.db.get(Category, leaf.id))
+        self.assertIsNone(self._fresh(Category, leaf_id))
 
     def test_category_validation_rejects_missing_fields_bad_parent_and_cycle(self):
         create_url = self._url("admin.categories_create")
@@ -153,16 +161,16 @@ class AdminRuntimeRouteTests(unittest.TestCase):
             302,
         )
 
-        child = Category(name="Child", slug="child", parent=self.category)
+        parent = self._fresh(Category, self.category_id)
+        child = Category(name="Child", slug="child", parent=parent)
         self.db.add(child)
         self.db.commit()
         response = self.client.post(
-            self._url("admin.categories_edit", category_id=self.category.id),
-            data={"name": self.category.name, "slug": self.category.slug, "parent_id": str(child.id)},
+            self._url("admin.categories_edit", category_id=self.category_id),
+            data={"name": parent.name, "slug": parent.slug, "parent_id": str(child.id)},
         )
         self.assertEqual(response.status_code, 302)
-        self._refresh()
-        self.assertIsNone(self.category.parent_id)
+        self.assertIsNone(self._fresh(Category, self.category_id).parent_id)
 
     def test_article_create_edit_unpublish_and_soft_delete(self):
         response = self.client.post(
@@ -171,7 +179,7 @@ class AdminRuntimeRouteTests(unittest.TestCase):
                 "title": "Новая статья",
                 "content": "<p>Полный текст</p><script>bad()</script>",
                 "slug": "new-article",
-                "category_id": str(self.category.id),
+                "category_id": str(self.category_id),
                 "tags": "История, Архив",
                 "status": "published",
                 "commemoration_date": "1901-09-13",
@@ -180,12 +188,13 @@ class AdminRuntimeRouteTests(unittest.TestCase):
         )
         self.assertEqual(response.status_code, 302, response.data[:500])
         created = self.db.query(Article).filter_by(slug="new-article").one()
+        created_id = created.id
         self.assertNotIn("script", created.content)
         self.assertEqual(created.commemoration_date.isoformat(), "1901-09-13")
         self.assertEqual({tag.name for tag in created.tags}, {"История", "Архив"})
 
         response = self.client.post(
-            self._url("admin.articles_edit", article_id=created.id),
+            self._url("admin.articles_edit", article_id=created_id),
             data={
                 "title": "Изменённая статья",
                 "content": "<p>Изменённый текст</p>",
@@ -198,17 +207,16 @@ class AdminRuntimeRouteTests(unittest.TestCase):
             },
         )
         self.assertEqual(response.status_code, 302)
-        self._refresh()
+        created = self._fresh(Article, created_id)
         self.assertEqual(created.title, "Изменённая статья")
         self.assertEqual(created.status, "draft")
         self.assertIsNone(created.category_id)
         self.assertIsNone(created.commemoration_type)
         self.assertEqual([tag.name for tag in created.tags], ["Архив"])
 
-        response = self.client.post(self._url("admin.articles_delete", article_id=created.id))
+        response = self.client.post(self._url("admin.articles_delete", article_id=created_id))
         self.assertEqual(response.status_code, 302)
-        self._refresh()
-        self.assertEqual(created.status, "deleted")
+        self.assertEqual(self._fresh(Article, created_id).status, "deleted")
 
     def test_article_validation_and_missing_entities_have_safe_responses(self):
         response = self.client.post(
@@ -234,7 +242,7 @@ class AdminRuntimeRouteTests(unittest.TestCase):
         )
 
     def test_user_profile_password_self_delete_guard_and_other_delete(self):
-        edit_url = self._url("admin.user_edit", user_id=self.editor.id)
+        edit_url = self._url("admin.user_edit", user_id=self.editor_id)
         response = self.client.post(
             edit_url,
             data={
@@ -245,39 +253,38 @@ class AdminRuntimeRouteTests(unittest.TestCase):
             },
         )
         self.assertEqual(response.status_code, 302)
-        self._refresh()
-        self.assertEqual(self.editor.user_data["firstname"], "Пётр")
-        self.assertEqual(self.editor.user_data["church_rank"], "priest")
+        editor = self._fresh(User, self.editor_id)
+        self.assertEqual(editor.user_data["firstname"], "Пётр")
+        self.assertEqual(editor.user_data["church_rank"], "priest")
 
         response = self.client.post(
-            self._url("admin.user_change_password", user_id=self.editor.id),
+            self._url("admin.user_change_password", user_id=self.editor_id),
             data={"password": "new-password", "confirm_password": "new-password"},
         )
         self.assertEqual(response.status_code, 302)
-        self._refresh()
-        self.assertTrue(self.editor.check_password("new-password"))
+        self.assertTrue(self._fresh(User, self.editor_id).check_password("new-password"))
 
-        own_delete = self.client.post(self._url("admin.user_delete", user_id=self.admin.id))
+        own_delete = self.client.post(self._url("admin.user_delete", user_id=self.admin_id))
         self.assertEqual(own_delete.status_code, 302)
-        self.assertIsNotNone(self.db.get(User, self.admin.id))
+        self.assertIsNotNone(self._fresh(User, self.admin_id))
 
-        other_delete = self.client.post(self._url("admin.user_delete", user_id=self.editor.id))
+        other_delete = self.client.post(self._url("admin.user_delete", user_id=self.editor_id))
         self.assertEqual(other_delete.status_code, 302)
-        self.assertIsNone(self.db.get(User, self.editor.id))
+        self.assertIsNone(self._fresh(User, self.editor_id))
 
     def test_user_invalid_profile_password_and_missing_user(self):
         response = self.client.post(
-            self._url("admin.user_edit", user_id=self.editor.id),
+            self._url("admin.user_edit", user_id=self.editor_id),
             data={"firstname": "", "surname": ""},
         )
         self.assertEqual(response.status_code, 302)
 
         response = self.client.post(
-            self._url("admin.user_change_password", user_id=self.editor.id),
+            self._url("admin.user_change_password", user_id=self.editor_id),
             data={"password": "short", "confirm_password": "different"},
         )
         self.assertEqual(response.status_code, 302)
-        self.assertFalse(self.editor.check_password("short"))
+        self.assertFalse(self._fresh(User, self.editor_id).check_password("short"))
 
         self.assertEqual(self.client.get(self._url("admin.user_edit", user_id=999999)).status_code, 404)
         self.assertEqual(self.client.post(self._url("admin.user_delete", user_id=999999)).status_code, 404)
@@ -299,7 +306,7 @@ class AdminRuntimeRouteTests(unittest.TestCase):
         )
         self.assertEqual(success.status_code, 302)
         with self.client.session_transaction() as sess:
-            self.assertEqual(sess.get("user_id"), str(self.admin.id))
+            self.assertEqual(sess.get("user_id"), self.admin_id)
 
         logout = self.client.post(self._url("auth.logout"))
         self.assertEqual(logout.status_code, 302)
