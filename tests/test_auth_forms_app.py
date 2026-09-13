@@ -2,7 +2,7 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
-from flask import Flask, session
+from flask import Flask
 from werkzeug.datastructures import MultiDict
 from werkzeug.exceptions import InternalServerError
 
@@ -34,15 +34,15 @@ class FormValidationTests(unittest.TestCase):
         self.assertEqual(coerce_empty_string_to_none("17"), 17)
 
         form = CategoryForm(formdata=MultiDict({"name": "", "parent_id": ""}))
-        form.parent_id.choices = [(None, "Нет"), (1, "Корень")]
+        form.parent_id.choices = [("", "Нет"), ("1", "Корень")]
         self.assertFalse(form.validate())
         self.assertIn("Поле обязательно для заполнения", form.name.errors)
 
         form = CategoryForm(
             formdata=MultiDict({"name": "Храмы", "slug": "", "parent_id": ""})
         )
-        form.parent_id.choices = [(None, "Нет")]
-        self.assertTrue(form.validate())
+        form.parent_id.choices = [("", "Нет")]
+        self.assertTrue(form.validate(), form.errors)
         self.assertIsNone(form.parent_id.data)
 
     def test_login_form_requires_both_credentials(self):
@@ -76,7 +76,7 @@ class FormValidationTests(unittest.TestCase):
             formdata=MultiDict(
                 {
                     "username": "ivanpetrov",
-                    "email": "ivan@example.test",
+                    "email": "ivan@example.com",
                     "password": "long-password",
                     "confirm_password": "long-password",
                     "firstname": "Иван",
@@ -251,16 +251,18 @@ class AppFactoryTests(unittest.TestCase):
             "public.articles_by_category",
             "public.search_suggest",
             "admin.dashboard",
-            "admin.articles",
+            "admin.articles_list",
             "admin.categories_create",
-            "admin.users",
+            "admin.users_list",
             "auth.login",
             "auth.logout",
         }
         self.assertTrue(expected.issubset(endpoints), expected - endpoints)
 
     def test_security_headers_and_error_page_are_applied(self):
-        response = self.client.get("/__definitely_missing__", base_url="https://genealogiya-i-cerkov.ru")
+        response = self.client.get(
+            "/__definitely_missing__", base_url="https://genealogiya-i-cerkov.ru"
+        )
         self.assertEqual(response.status_code, 404)
         self.assertEqual(response.headers["X-Content-Type-Options"], "nosniff")
         self.assertEqual(response.headers["X-Frame-Options"], "DENY")
