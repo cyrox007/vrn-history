@@ -18,6 +18,9 @@ from components.models.article import Article
 from utils.image_processor import save_preview_image
 from utils.html_sanitizer import sanitize_rich_html
 from utils.search import add_article_to_index, delete_article_from_index
+from services.research_data import (
+    build_research_form_context, parse_research_form, sync_article_research,
+)
 
 from setting import config
 
@@ -47,11 +50,14 @@ def get_form_context(db_session, article=None) -> dict:
     categories = db_session.query(Category).all()
     category_choices = [('', 'Без раздела')] + [(c.id, c.name) for c in categories]
     tags = db_session.query(Tag).all()
-    return {
+    context = {
         'categories': category_choices,
         'tags': tags,
-        'article': article
+        'article': article,
     }
+    form = request.form if request.method == "POST" else None
+    context.update(build_research_form_context(db_session, article, form))
+    return context
 
 def is_empty_html(html: str) -> bool:
     if not html:
@@ -174,6 +180,13 @@ class ArticleCreateDashboardView(MethodView):
         status = request.form.get('status', 'published')
         remove_preview = bool(request.form.get('remove_preview'))
 
+        try:
+            research_payload = parse_research_form(request.form)
+        except ValueError as exc:
+            flash(str(exc), "error")
+            context = get_form_context(db_session)
+            context.update({"current_user": current_user, "article": None})
+            return render_template('admin/articles/form.html', **context), 400
 
         # === 2. Валидация обязательных полей ===
         if not title or not slug or (status == "published" and is_empty_html(content)):
@@ -229,8 +242,11 @@ class ArticleCreateDashboardView(MethodView):
                 preview_url=preview_url,
                 status=status,
                 commemoration_date=commemoration_date,
-                commemoration_type=commemoration_type
+                commemoration_type=commemoration_type,
+                commit=False,
             )
+            sync_article_research(db_session, new_article, research_payload)
+            db_session.commit()
             add_article_to_index(new_article)
             logger.info(f"Article created: ID={new_article.id}, title='{new_article.title}' by user_id={session['user_id']}")
             flash("Статья успешно создана", "success")
@@ -277,6 +293,14 @@ class ArticleEditDashboardView(MethodView):
         tags_str = request.form.get('tags', '')
         status = request.form.get('status', 'published')
         remove_preview = bool(request.form.get('remove_preview'))
+
+        try:
+            research_payload = parse_research_form(request.form)
+        except ValueError as exc:
+            flash(str(exc), "error")
+            context = get_form_context(db_session, article=article)
+            context['current_user'] = current_user
+            return render_template('admin/articles/form.html', **context), 400
 
         # === 2. Валидация ===
         if not title or not content or not slug:
@@ -326,6 +350,7 @@ class ArticleEditDashboardView(MethodView):
 
         # === 7. Сохраняем ===
         try:
+            sync_article_research(db_session, article, research_payload)
             db_session.commit()
             if article.status == 'published':
                 add_article_to_index(article)

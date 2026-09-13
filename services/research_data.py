@@ -1,0 +1,247 @@
+"""Validation and persistence for structured article research data."""
+from datetime import datetime
+from urllib.parse import urlparse
+
+from components.models.article import Article
+from components.models.research import (
+    ARTICLE_KINDS, RELATION_TYPES, ArticleProfile, ArticleRelation, ArticleSource,
+)
+
+
+KIND_CHOICES = (
+    ("article", "Обычная статья"),
+    ("person", "Персона"),
+    ("temple", "Храм"),
+)
+RELATION_CHOICES = (
+    ("served_at", "Служил в"),
+    ("associated_with", "Связан с"),
+    ("relative", "Родственник"),
+    ("mentioned_with", "Упоминается вместе"),
+    ("dedicated_to", "Посвящён"),
+    ("located_in", "Находится в"),
+)
+PROFILE_FIELDS = (
+    "kind", "alternate_names", "birth_date", "death_date", "church_rank",
+    "secular_name", "location", "founded_year", "closed_year", "current_state",
+)
+SOURCE_FIELDS = (
+    "source_title", "source_publication", "source_year", "source_issue",
+    "source_pages", "source_archive_code", "source_url", "source_note",
+)
+RELATION_FIELDS = ("relation_target_id", "relation_type", "relation_note")
+
+
+def _clean(value, max_length=None):
+    value = (value or "").strip()
+    if max_length and len(value) > max_length:
+        raise ValueError(f"Значение не должно превышать {max_length} символов.")
+    return value or None
+
+
+def _date(value, label):
+    value = _clean(value)
+    if not value:
+        return None
+    try:
+        return datetime.strptime(value, "%Y-%m-%d").date()
+    except ValueError as exc:
+        raise ValueError(f"{label}: используйте формат ГГГГ-ММ-ДД.") from exc
+
+
+def _year(value, label):
+    value = _clean(value)
+    if not value:
+        return None
+    try:
+        year = int(value)
+    except ValueError as exc:
+        raise ValueError(f"{label}: укажите год числом.") from exc
+    if year < 1 or year > 2100:
+        raise ValueError(f"{label}: год должен быть от 1 до 2100.")
+    return year
+
+
+def _rows(form, fields, limit=50):
+    columns = [form.getlist(field) for field in fields]
+    count = max((len(column) for column in columns), default=0)
+    if limit is not None and count > limit:
+        raise ValueError(f"Допускается не более {limit} источников или связей.")
+    return [
+        {
+            field: columns[index][row] if row < len(columns[index]) else ""
+            for index, field in enumerate(fields)
+        }
+        for row in range(count)
+    ]
+
+
+def parse_research_form(form):
+    kind = _clean(form.get("profile_kind"), 24) or "article"
+    if kind not in ARTICLE_KINDS:
+        raise ValueError("Неизвестный тип паспорта.")
+
+    profile = {
+        "kind": kind,
+        "alternate_names": _clean(form.get("alternate_names")),
+        "birth_date": _date(form.get("birth_date"), "Дата рождения"),
+        "death_date": _date(form.get("death_date"), "Дата смерти"),
+        "church_rank": _clean(form.get("church_rank"), 120),
+        "secular_name": _clean(form.get("secular_name"), 255),
+        "location": _clean(form.get("location"), 255),
+        "founded_year": _year(form.get("founded_year"), "Год основания"),
+        "closed_year": _year(form.get("closed_year"), "Год закрытия"),
+        "current_state": _clean(form.get("current_state"), 120),
+    }
+    if profile["birth_date"] and profile["death_date"] and profile["death_date"] < profile["birth_date"]:
+        raise ValueError("Дата смерти не может быть раньше даты рождения.")
+    if profile["founded_year"] and profile["closed_year"] and profile["closed_year"] < profile["founded_year"]:
+        raise ValueError("Год закрытия не может быть раньше года основания.")
+
+    sources = []
+    for row in _rows(form, SOURCE_FIELDS):
+        if not any(_clean(value) for value in row.values()):
+            continue
+        url = _clean(row["source_url"], 500)
+        parsed_url = urlparse(url) if url else None
+        if parsed_url and (parsed_url.scheme not in {"http", "https"} or not parsed_url.netloc):
+            raise ValueError("Ссылка источника должна начинаться с http:// или https://.")
+        sources.append({
+            "title": (
+                _clean(row["source_title"], 255)
+                or _clean(row["source_publication"], 255)
+                or _clean(row["source_archive_code"], 160)
+                or "Источник"
+            ),
+            "publication": _clean(row["source_publication"], 255),
+            "publication_year": _year(row["source_year"], "Год публикации"),
+            "issue": _clean(row["source_issue"], 80),
+            "pages": _clean(row["source_pages"], 80),
+            "archive_code": _clean(row["source_archive_code"], 160),
+            "url": url,
+            "note": _clean(row["source_note"]),
+        })
+
+    relations = []
+    seen = set()
+    for row in _rows(form, RELATION_FIELDS):
+        target = _clean(row["relation_target_id"])
+        relation_type = _clean(row["relation_type"], 40)
+        if not target and not relation_type and not _clean(row["relation_note"]):
+            continue
+        try:
+            target_id = int(target)
+        except (TypeError, ValueError) as exc:
+            raise ValueError("Для связи выберите существующую статью.") from exc
+        if relation_type not in RELATION_TYPES:
+            raise ValueError("Для связи выберите корректный тип.")
+        key = (target_id, relation_type)
+        if key in seen:
+            continue
+        seen.add(key)
+        relations.append({
+            "related_article_id": target_id,
+            "relation_type": relation_type,
+            "note": _clean(row["relation_note"], 255),
+        })
+    return {"profile": profile, "sources": sources, "relations": relations}
+
+
+def sync_article_research(db_session, article, payload):
+    if article.profile is None:
+        article.profile = ArticleProfile()
+    for field, value in payload["profile"].items():
+        setattr(article.profile, field, value)
+
+    article.sources.clear()
+    article.sources.extend(
+        ArticleSource(position=position, **source)
+        for position, source in enumerate(payload["sources"])
+    )
+
+    article.outgoing_relations.clear()
+    target_ids = {row["related_article_id"] for row in payload["relations"]}
+    valid_ids = set()
+    if target_ids:
+        valid_ids = {
+            article_id
+            for (article_id,) in db_session.query(Article.id).filter(
+                Article.id.in_(target_ids), Article.status != "deleted"
+            ).all()
+        }
+    for relation in payload["relations"]:
+        target_id = relation["related_article_id"]
+        if target_id == article.id:
+            raise ValueError("Статья не может быть связана сама с собой.")
+        if target_id not in valid_ids:
+            raise ValueError("Одна из связанных статей не найдена.")
+        article.outgoing_relations.append(ArticleRelation(**relation))
+
+
+def build_research_form_context(db_session, article=None, form=None):
+    candidates = db_session.query(Article.id, Article.title).filter(
+        Article.status != "deleted"
+    )
+    if article is not None and article.id is not None:
+        candidates = candidates.filter(Article.id != article.id)
+    candidates = candidates.order_by(Article.title, Article.id).all()
+
+    if form is not None:
+        profile = {
+            "kind": form.get("profile_kind", "article"),
+            **{
+                field: form.get(field, "")
+                for field in PROFILE_FIELDS if field != "kind"
+            },
+        }
+        sources = _rows(form, SOURCE_FIELDS, limit=None) or [{}]
+        relations = _rows(form, RELATION_FIELDS, limit=None) or [{}]
+    else:
+        stored = article.profile if article else None
+        profile = {
+            "kind": stored.kind if stored else "article",
+            **{
+                field: (
+                    getattr(stored, field).isoformat()
+                    if (
+                        stored
+                        and field in {"birth_date", "death_date"}
+                        and getattr(stored, field)
+                    )
+                    else getattr(stored, field, "") or ""
+                )
+                for field in PROFILE_FIELDS if field != "kind"
+            },
+        }
+        sources = [
+            {
+                "source_title": source.title or "",
+                "source_publication": source.publication or "",
+                "source_year": source.publication_year or "",
+                "source_issue": source.issue or "",
+                "source_pages": source.pages or "",
+                "source_archive_code": source.archive_code or "",
+                "source_url": source.url or "",
+                "source_note": source.note or "",
+            }
+            for source in (article.sources if article else ())
+        ] or [{}]
+        relations = [
+            {
+                "relation_target_id": relation.related_article_id,
+                "relation_type": relation.relation_type,
+                "relation_note": relation.note or "",
+            }
+            for relation in (article.outgoing_relations if article else ())
+        ] or [{}]
+
+    return {
+        "research": {
+            "profile": profile,
+            "sources": sources,
+            "relations": relations,
+            "kind_choices": KIND_CHOICES,
+            "relation_choices": RELATION_CHOICES,
+            "article_choices": candidates,
+        }
+    }

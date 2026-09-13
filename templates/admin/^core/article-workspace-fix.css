@@ -66,7 +66,8 @@
 	display: grid;
 	grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
 	gap: 7px;
-	align-items: end;
+	/* Подсказки под одним полем не должны сдвигать соседнее поле вниз. */
+	align-items: start;
 }
 
 .article-editor-page .article-sidebar__row > :is(.text-input, .select-input) {

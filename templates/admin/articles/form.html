@@ -45,7 +45,7 @@
 				{{ text_input(
 					name='title',
 					label='Заголовок',
-					value=article.title if article else '',
+					value=request.form.get('title', '') if request.method == 'POST' else article.title if article else '',
 					placeholder='Название статьи'
 				) }}
 				<div class="save-button-wrapper">
@@ -57,7 +57,7 @@
 				fieldName='content',
 				fieldId='article-content',
 				labelText='Текст статьи',
-				value=article.content if article else ''
+				value=request.form.get('content', '') if request.method == 'POST' else article.content if article else ''
 			) }}
 		</section>
 
@@ -69,7 +69,7 @@
 						name='category_id',
 						label='Раздел статьи',
 						options=categories,
-						selected_value=article.category_id if article else request.args.get('category_id') or '',
+						selected_value=request.form.get('category_id', '') if request.method == 'POST' else article.category_id if article else request.args.get('category_id') or '',
 						help_text='Определяет раздел и канонический адрес статьи.'
 					) }}
 
@@ -77,7 +77,7 @@
 						name='status',
 						label='Статус публикации',
 						options=[('published', 'Опубликована'), ('draft', 'Черновик'), ('deleted', 'Удалена')],
-						selected_value=article.status if article else 'published'
+						selected_value=request.form.get('status', 'published') if request.method == 'POST' else article.status if article else 'published'
 					) }}
 				</div>
 
@@ -86,7 +86,7 @@
 						name='commemoration_date',
 						label='Дата поминовения / праздника',
 						type='date',
-						value=article.commemoration_date.strftime('%Y-%m-%d') if article and article.commemoration_date else '',
+						value=request.form.get('commemoration_date', '') if request.method == 'POST' else article.commemoration_date.strftime('%Y-%m-%d') if article and article.commemoration_date else '',
 						help_text='Необязательно. Например: 1937-10-22.'
 					) }}
 
@@ -99,7 +99,7 @@
 							('temple_feast', 'Престольный праздник храма'),
 							('saint_feast', 'День памяти святого')
 						],
-						selected_value=article.commemoration_type if article else ''
+						selected_value=request.form.get('commemoration_type', '') if request.method == 'POST' else article.commemoration_type if article else ''
 					) }}
 				</div>
 			</div>
@@ -109,20 +109,113 @@
 				{{ text_input(
 					name='tags',
 					label='Теги',
-					value=article.tags|map(attribute='name')|join(', ') if article and article.tags else '',
+					value=request.form.get('tags', '') if request.method == 'POST' else article.tags|map(attribute='name')|join(', ') if article and article.tags else '',
 					help_text='Через запятую: жизнеописание, канон, анафора.'
 				) }}
 
 				{{ text_input(
 					name='slug',
 					label='Slug (URL)',
-					value=article.slug if article else '',
+					value=request.form.get('slug', '') if request.method == 'POST' else article.slug if article else '',
 					help_text='Для новой статьи формируется из заголовка. У опубликованной статьи URL не меняется автоматически.'
 				) }}
 				<div id="slug-feedback" class="article-slug-feedback" aria-live="polite"></div>
 				<button type="button" id="use-suggested-slug" class="btn btn-sm btn-outline article-slug-suggestion" hidden>
 					Использовать предложенный slug
 				</button>
+			</div>
+
+			<div class="article-sidebar__section article-sidebar__section--research">
+				<h2 class="article-sidebar__heading">Исторические данные</h2>
+
+				<details class="research-panel" open>
+					<summary>Паспорт материала</summary>
+					<div class="research-panel__body">
+						<label class="research-field">
+							<span>Тип материала</span>
+							<select name="profile_kind" id="profile-kind">
+								{% for value, label in research.kind_choices %}
+								<option value="{{ value }}" {% if research.profile.kind == value %}selected{% endif %}>{{ label }}</option>
+								{% endfor %}
+							</select>
+						</label>
+						<label class="research-field">
+							<span>Другие названия и варианты имени</span>
+							<textarea name="alternate_names" rows="2" placeholder="Через запятую или с новой строки">{{ research.profile.alternate_names }}</textarea>
+						</label>
+						<div class="research-kind-fields" data-research-kind="person">
+							<label class="research-field"><span>Дата рождения</span><input type="date" name="birth_date" value="{{ research.profile.birth_date }}"></label>
+							<label class="research-field"><span>Дата смерти</span><input type="date" name="death_date" value="{{ research.profile.death_date }}"></label>
+							<label class="research-field"><span>Церковный сан</span><input type="text" name="church_rank" maxlength="120" value="{{ research.profile.church_rank }}"></label>
+							<label class="research-field"><span>Мирское имя</span><input type="text" name="secular_name" maxlength="255" value="{{ research.profile.secular_name }}"></label>
+						</div>
+						<div class="research-kind-fields" data-research-kind="temple">
+							<label class="research-field research-field--wide"><span>Местоположение</span><input type="text" name="location" maxlength="255" value="{{ research.profile.location }}"></label>
+							<label class="research-field"><span>Год основания</span><input type="number" name="founded_year" min="1" max="2100" value="{{ research.profile.founded_year }}"></label>
+							<label class="research-field"><span>Год закрытия / утраты</span><input type="number" name="closed_year" min="1" max="2100" value="{{ research.profile.closed_year }}"></label>
+							<label class="research-field research-field--wide"><span>Современное состояние</span><input type="text" name="current_state" maxlength="120" value="{{ research.profile.current_state }}" placeholder="Действует, утрачен, восстановлен…"></label>
+						</div>
+					</div>
+				</details>
+
+				<details class="research-panel">
+					<summary>Источники <span class="research-count">0</span></summary>
+					<div class="research-panel__body">
+						<div class="research-rows" id="source-rows">
+							{% for source in research.sources %}
+							<div class="research-row research-source-row">
+								<div class="research-row__header"><strong>Источник</strong><button type="button" class="research-row__remove" data-remove-row aria-label="Удалить источник">×</button></div>
+								<div class="research-grid">
+									<label class="research-field research-field--wide"><span>Название источника</span><input type="text" name="source_title" maxlength="255" value="{{ source.source_title|default('') }}"></label>
+									<label class="research-field"><span>Издание</span><input type="text" name="source_publication" maxlength="255" value="{{ source.source_publication|default('') }}" placeholder="Воронежские епархиальные ведомости"></label>
+									<label class="research-field"><span>Год</span><input type="number" name="source_year" min="1" max="2100" value="{{ source.source_year|default('') }}"></label>
+									<label class="research-field"><span>Выпуск</span><input type="text" name="source_issue" maxlength="80" value="{{ source.source_issue|default('') }}"></label>
+									<label class="research-field"><span>Страницы</span><input type="text" name="source_pages" maxlength="80" value="{{ source.source_pages|default('') }}"></label>
+									<label class="research-field research-field--wide"><span>Архивный шифр</span><input type="text" name="source_archive_code" maxlength="160" value="{{ source.source_archive_code|default('') }}"></label>
+									<label class="research-field research-field--wide"><span>Ссылка на цифровую копию</span><input type="url" name="source_url" maxlength="500" value="{{ source.source_url|default('') }}"></label>
+									<label class="research-field research-field--wide"><span>Примечание</span><textarea name="source_note" rows="2">{{ source.source_note|default('') }}</textarea></label>
+								</div>
+							</div>
+							{% endfor %}
+						</div>
+						<button type="button" class="btn btn-sm btn-outline" data-add-row="source">Добавить источник</button>
+					</div>
+				</details>
+
+				<details class="research-panel">
+					<summary>Связанные материалы <span class="research-count">0</span></summary>
+					<div class="research-panel__body">
+						<div class="research-rows" id="relation-rows">
+							{% for relation in research.relations %}
+							<div class="research-row research-relation-row">
+								<div class="research-row__header"><strong>Связь</strong><button type="button" class="research-row__remove" data-remove-row aria-label="Удалить связь">×</button></div>
+								<div class="research-grid">
+									<label class="research-field research-field--wide">
+										<span>Материал</span>
+										<select name="relation_target_id">
+											<option value="">— Выберите статью —</option>
+											{% for target_id, target_title in research.article_choices %}
+											<option value="{{ target_id }}" {% if relation.relation_target_id|default('')|string == target_id|string %}selected{% endif %}>{{ target_title }}</option>
+											{% endfor %}
+										</select>
+									</label>
+									<label class="research-field">
+										<span>Тип связи</span>
+										<select name="relation_type">
+											<option value="">— Не указан —</option>
+											{% for value, label in research.relation_choices %}
+											<option value="{{ value }}" {% if relation.relation_type|default('') == value %}selected{% endif %}>{{ label }}</option>
+											{% endfor %}
+										</select>
+									</label>
+									<label class="research-field"><span>Пояснение</span><input type="text" name="relation_note" maxlength="255" value="{{ relation.relation_note|default('') }}"></label>
+								</div>
+							</div>
+							{% endfor %}
+						</div>
+						<button type="button" class="btn btn-sm btn-outline" data-add-row="relation">Добавить связь</button>
+					</div>
+				</details>
 			</div>
 
 			<div class="article-sidebar__section article-sidebar__section--image">
@@ -272,6 +365,65 @@ document.addEventListener('DOMContentLoaded', () => {
         slugInput.dataset.locked = 'true';
         checkSlug(suggestedSlug);
         slugInput.focus();
+    });
+
+    const profileKind = document.getElementById('profile-kind');
+    const updateProfileFields = () => {
+        document.querySelectorAll('[data-research-kind]').forEach(group => {
+            group.hidden = group.dataset.researchKind !== profileKind.value;
+        });
+    };
+    profileKind.addEventListener('change', updateProfileFields);
+    updateProfileFields();
+
+    function updateResearchCounts() {
+        document.querySelectorAll('.research-rows').forEach(container => {
+            const count = [...container.children].filter(row =>
+                [...row.querySelectorAll('input, textarea, select')].some(field => field.value.trim())
+            ).length;
+            container.closest('.research-panel').querySelector('.research-count').textContent = count;
+        });
+    }
+    editorForm.addEventListener('input', updateResearchCounts);
+    editorForm.addEventListener('change', updateResearchCounts);
+    updateResearchCounts();
+
+    const rowTemplates = {
+        source: document.getElementById('source-rows')?.firstElementChild,
+        relation: document.getElementById('relation-rows')?.firstElementChild
+    };
+    document.querySelectorAll('[data-add-row]').forEach(button => {
+        button.addEventListener('click', () => {
+            const kind = button.dataset.addRow;
+            const template = rowTemplates[kind];
+            const container = document.getElementById(kind + '-rows');
+            if (!template || !container) return;
+            if (container.children.length >= 50) {
+                window.alert('Допускается не более 50 источников или связей.');
+                return;
+            }
+            const row = template.cloneNode(true);
+            row.querySelectorAll('input, textarea, select').forEach(field => {
+                field.value = '';
+            });
+            container.appendChild(row);
+            updateResearchCounts();
+        });
+    });
+    editorForm.addEventListener('click', event => {
+        const removeButton = event.target.closest('[data-remove-row]');
+        if (!removeButton) return;
+        const row = removeButton.closest('.research-row');
+        const container = row?.parentElement;
+        if (!row || !container) return;
+        if (container.children.length === 1) {
+            row.querySelectorAll('input, textarea, select').forEach(field => {
+                field.value = '';
+            });
+        } else {
+            row.remove();
+        }
+        updateResearchCounts();
     });
 });
 </script>
