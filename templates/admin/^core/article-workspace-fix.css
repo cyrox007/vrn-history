@@ -3,13 +3,8 @@
  * Create и edit используют одну геометрию: существующее превью не должно
  * увеличивать высоту формы и выталкивать публикационные поля из viewport.
  */
-.article-editor-page .admin-page__heading {
-	display: none;
-}
-
 .article-editor-page .admin-page__header {
 	min-height: 32px;
-	justify-content: flex-end;
 	margin-bottom: 4px;
 }
 
@@ -22,6 +17,33 @@
 	min-height: 30px;
 	padding: 5px 9px;
 	font-size: .74rem;
+}
+
+.article-editor-page .article-editor__secondary-actions {
+	display: none;
+	align-items: center;
+	justify-content: flex-end;
+	gap: 8px;
+	padding: 10px;
+	background: var(--admin-surface, #fff);
+	border: 1px solid var(--admin-border, #e2e8f0);
+	border-radius: 12px;
+}
+
+@media (max-width: 1440px) {
+	.article-editor-page .article-editor__secondary-actions {
+		display: flex;
+	}
+}
+
+@media (min-width: 1441px) {
+	.article-editor-page .admin-page__heading {
+		display: none;
+	}
+
+	.article-editor-page .admin-page__header {
+		justify-content: flex-end;
+	}
 }
 
 .article-editor-page .article-sidebar {

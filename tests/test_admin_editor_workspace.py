@@ -33,7 +33,7 @@ class AdminEditorWorkspaceTests(unittest.TestCase):
             styles.rfind('admin/^core/workspace-responsive.css'),
         )
 
-    def test_page_scroll_is_locked_but_quill_body_scrolls(self):
+    def test_desktop_workspace_is_locked_but_quill_body_scrolls(self):
         workspace = self._read("templates/admin/^core/workspace.css")
         self.assertIn("height: 100dvh", workspace)
         self.assertIn("body.admin-layout--workspace", workspace)
@@ -83,6 +83,29 @@ class AdminEditorWorkspaceTests(unittest.TestCase):
         self.assertIn(".article-editor-page .article-sidebar__row", fix)
         self.assertIn("grid-template-columns: minmax(0, 1fr) minmax(0, 1fr)", fix)
         self.assertIn("@media (max-height: 820px)", fix)
+
+    def test_article_editor_stacks_on_laptops_and_mobile(self):
+        workspace = self._read("templates/admin/^core/workspace.css")
+        fix = self._read("templates/admin/^core/article-workspace-fix.css")
+        form = self._read("templates/admin/articles/form.html")
+
+        self.assertIn("@media (max-width: 1440px)", workspace)
+        self.assertIn("На ноутбуках, планшетах и телефонах", workspace)
+        self.assertIn("overflow-y: auto", workspace)
+        self.assertIn(
+            ".article-editor-page .article-editor__secondary-actions",
+            workspace,
+        )
+        self.assertIn("@media (min-width: 1441px)", fix)
+        self.assertIn('class="article-editor__secondary-actions"', form)
+        self.assertNotIn(
+            "grid-template-columns: minmax(0, 1fr) minmax(235px, 45vw)",
+            workspace,
+        )
+        self.assertNotIn(
+            "grid-template-columns: minmax(0, 1fr) minmax(260px, 42vw)",
+            workspace,
+        )
 
     def test_category_editor_uses_available_width(self):
         workspace = self._read("templates/admin/^core/workspace.css")
