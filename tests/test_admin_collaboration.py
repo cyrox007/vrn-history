@@ -153,11 +153,15 @@ class AdminCollaborationRuntimeTests(unittest.TestCase):
         article = self.db.get(Article, self.article_id)
         return article.updated_at.isoformat()
 
+    def _identity(self):
+        return str(self.admin_id)
+
     def test_existing_article_autosave_roundtrip_sanitizes_and_discards(self):
         autosave = self._url("admin.article_autosave")
         response = self.client.post(
             autosave,
             data={
+                "editor_user_id": self._identity(),
                 "article_id": str(self.article_id),
                 "title": "Рабочая версия",
                 "content": "<p>Безопасный текст</p><script>bad()</script>",
@@ -171,7 +175,8 @@ class AdminCollaborationRuntimeTests(unittest.TestCase):
         self.assertTrue(result["saved"])
         self.assertEqual(result["article_updated_at"], "2026-09-01T10:00:00")
 
-        loaded = self.client.get(autosave, query_string={"article_id": self.article_id})
+        query = {"article_id": self.article_id, "editor_user_id": self._identity()}
+        loaded = self.client.get(autosave, query_string=query)
         self.assertEqual(loaded.status_code, 200)
         draft = loaded.get_json()["draft"]
         self.assertEqual(draft["fields"]["title"], ["Рабочая версия"])
@@ -179,21 +184,23 @@ class AdminCollaborationRuntimeTests(unittest.TestCase):
         self.assertEqual(draft["base_updated_at"], "2026-09-01T10:00:00")
         self.assertTrue(draft["recoverable"])
 
-        discarded = self.client.delete(autosave, query_string={"article_id": self.article_id})
+        discarded = self.client.delete(autosave, query_string=query)
         self.assertEqual(discarded.status_code, 200)
         self.assertTrue(discarded.get_json()["discarded"])
-        self.assertIsNone(
-            self.client.get(autosave, query_string={"article_id": self.article_id}).get_json()["draft"]
-        )
+        self.assertIsNone(self.client.get(autosave, query_string=query).get_json()["draft"])
 
     def test_new_article_autosave_requires_draft_token(self):
         autosave = self._url("admin.article_autosave")
-        missing = self.client.post(autosave, data={"title": "Без токена"})
+        missing = self.client.post(
+            autosave,
+            data={"editor_user_id": self._identity(), "title": "Без токена"},
+        )
         self.assertEqual(missing.status_code, 400)
 
         saved = self.client.post(
             autosave,
             data={
+                "editor_user_id": self._identity(),
                 "draft_token": "new-article-tab-123456",
                 "title": "Новая статья",
                 "content": "<p>Черновик</p>",
@@ -203,7 +210,10 @@ class AdminCollaborationRuntimeTests(unittest.TestCase):
         self.assertEqual(saved.status_code, 200)
         loaded = self.client.get(
             autosave,
-            query_string={"draft_token": "new-article-tab-123456"},
+            query_string={
+                "editor_user_id": self._identity(),
+                "draft_token": "new-article-tab-123456",
+            },
         ).get_json()["draft"]
         self.assertEqual(loaded["fields"]["title"], ["Новая статья"])
 
@@ -212,11 +222,21 @@ class AdminCollaborationRuntimeTests(unittest.TestCase):
         autosave = self._url("admin.article_autosave")
         failed_save = self.client.post(
             autosave,
-            data={"article_id": self.article_id, "title": "X"},
+            data={
+                "editor_user_id": self._identity(),
+                "article_id": self.article_id,
+                "title": "X",
+            },
         )
         self.assertEqual(failed_save.status_code, 503)
 
-        read = self.client.get(autosave, query_string={"article_id": self.article_id})
+        read = self.client.get(
+            autosave,
+            query_string={
+                "editor_user_id": self._identity(),
+                "article_id": self.article_id,
+            },
+        )
         self.assertEqual(read.status_code, 200)
         payload = read.get_json()
         self.assertFalse(payload["autosave_available"])
@@ -226,6 +246,7 @@ class AdminCollaborationRuntimeTests(unittest.TestCase):
         response = self.client.post(
             self._url("admin.articles_edit", article_id=self.article_id),
             data={
+                "editor_user_id": self._identity(),
                 "base_updated_at": "2026-08-31T23:59:59",
                 "title": "Нельзя перезаписать",
                 "content": "<p>Чужая версия</p>",
@@ -244,6 +265,7 @@ class AdminCollaborationRuntimeTests(unittest.TestCase):
             self.client.post(
                 autosave,
                 data={
+                    "editor_user_id": self._identity(),
                     "article_id": self.article_id,
                     "title": "Рабочая версия",
                     "content": "<p>Рабочая версия</p>",
@@ -256,6 +278,7 @@ class AdminCollaborationRuntimeTests(unittest.TestCase):
         response = self.client.post(
             self._url("admin.articles_edit", article_id=self.article_id),
             data={
+                "editor_user_id": self._identity(),
                 "base_updated_at": self._article_version(),
                 "title": "Сохранённая версия",
                 "content": "<p>Итоговый текст</p>",
@@ -282,6 +305,7 @@ class AdminCollaborationRuntimeTests(unittest.TestCase):
         first = self.client.post(
             live,
             json={
+                "editor_user_id": self.admin_id,
                 "tab_id": "tab-12345678",
                 "path": "/article/1/edit",
                 "resource_type": "article",
@@ -298,6 +322,7 @@ class AdminCollaborationRuntimeTests(unittest.TestCase):
         overwritten = self.client.post(
             live,
             json={
+                "editor_user_id": self.admin_id,
                 "tab_id": "tab-12345678",
                 "path": "/articles",
                 "resource_type": "admin-page",
@@ -310,6 +335,7 @@ class AdminCollaborationRuntimeTests(unittest.TestCase):
         second_tab = self.client.post(
             live,
             json={
+                "editor_user_id": self.admin_id,
                 "tab_id": "tab-abcdefgh",
                 "path": "/article/1/edit",
                 "resource_type": "article",
@@ -319,14 +345,21 @@ class AdminCollaborationRuntimeTests(unittest.TestCase):
         )
         self.assertEqual(len(second_tab.get_json()["items"]), 2)
 
-        invalid = self.client.post(live, json={"tab_id": "bad", "path": "/"})
+        invalid = self.client.post(
+            live,
+            json={"editor_user_id": self.admin_id, "tab_id": "bad", "path": "/"},
+        )
         self.assertEqual(invalid.status_code, 400)
 
     def test_live_state_redis_failure_is_non_fatal(self):
         self.redis.fail = True
         response = self.client.post(
             self._url("admin.live_state"),
-            json={"tab_id": "tab-12345678", "path": "/"},
+            json={
+                "editor_user_id": self.admin_id,
+                "tab_id": "tab-12345678",
+                "path": "/",
+            },
         )
         self.assertEqual(response.status_code, 503)
 
@@ -380,10 +413,12 @@ class AdminCollaborationStaticTests(unittest.TestCase):
         live = (ROOT / "static/js/admin-live-state.js").read_text(encoding="utf-8")
 
         self.assertIn("admin-live-state-url", base)
+        self.assertIn("admin-session-user-id", base)
         self.assertIn("article-autosave.js", base)
         self.assertIn("admin-live-state.js", base)
         self.assertIn("admin.activity_list", sidebar)
         self.assertIn("base_updated_at", autosave)
+        self.assertIn("editor_user_id", autosave)
         self.assertIn("15000", autosave)
         self.assertIn("article-draft-recovery", autosave)
         self.assertIn("20000", live)

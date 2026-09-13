@@ -22,7 +22,7 @@ def install(app: Flask):
     app.add_url_rule(
         f'{config.ADMIN_ROUTE_PREFIX}/settings/live-state',
         view_func=live_state.AdminLiveStateView.as_view('admin.live_state'),
-        methods=['GET', 'POST']
+        methods=['GET', 'POST', 'DELETE']
     )
     app.add_url_rule(
         f'{config.ADMIN_ROUTE_PREFIX}/settings/debug/db',

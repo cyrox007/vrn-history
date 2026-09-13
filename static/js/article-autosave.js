@@ -3,14 +3,15 @@
     if (!form) return;
 
     const csrf = document.querySelector('meta[name="csrf-token"]')?.content || '';
+    const expectedUserId = document.querySelector('meta[name="admin-session-user-id"]')?.content || '';
     const editMatch = location.pathname.match(/\/article\/(\d+)\/edit\/?$/);
     const articleId = editMatch ? editMatch[1] : '';
-    const tokenKey = 'admin:new-article-draft-token';
-    let draftToken = articleId ? '' : sessionStorage.getItem(tokenKey);
-    if (!articleId && !draftToken) {
-        draftToken = crypto.randomUUID?.() || `${Date.now()}-${Math.random().toString(16).slice(2)}`;
-        sessionStorage.setItem(tokenKey, draftToken);
-    }
+    const renderedVersion = articleId ? new URLSearchParams(location.search).get('edit_version') : null;
+    const randomId = () => crypto.randomUUID?.() || `${Date.now()}-${Math.random().toString(16).slice(2)}`;
+    const ownerId = randomId();
+    const tokenKey = articleId ? `admin:article-draft-token:${articleId}` : 'admin:new-article-draft-token';
+    const claimPrefix = 'admin:article-draft-claim:';
+    const claimTtlMs = 45000;
 
     function hiddenField(name) {
         let input = form.querySelector(`input[type="hidden"][name="${name}"]`);
@@ -23,8 +24,75 @@
         return input;
     }
 
-    if (draftToken) hiddenField('draft_token').value = draftToken;
+    function sessionGet(key) {
+        try { return sessionStorage.getItem(key); } catch (_) { return null; }
+    }
+
+    function sessionSet(key, value) {
+        try { sessionStorage.setItem(key, value); return true; } catch (_) { return false; }
+    }
+
+    let draftToken = sessionGet(tokenKey) || randomId();
+    sessionSet(tokenKey, draftToken);
+    const draftTokenField = hiddenField('draft_token');
+    draftTokenField.value = draftToken;
+    const editorUserField = hiddenField('editor_user_id');
+    editorUserField.value = expectedUserId;
     const baseVersionField = articleId ? hiddenField('base_updated_at') : null;
+    if (baseVersionField && renderedVersion) baseVersionField.value = renderedVersion;
+
+    function claimKey(token = draftToken) {
+        return `${claimPrefix}${token}`;
+    }
+
+    function readClaim(token = draftToken) {
+        try {
+            const raw = localStorage.getItem(claimKey(token));
+            return raw ? JSON.parse(raw) : null;
+        } catch (_) {
+            return null;
+        }
+    }
+
+    function releaseClaim(token = draftToken) {
+        try {
+            const claim = readClaim(token);
+            if (claim?.owner === ownerId) localStorage.removeItem(claimKey(token));
+        } catch (_) {
+            // The database version guard remains authoritative if shared
+            // browser storage is unavailable.
+        }
+    }
+
+    function rotateDraftToken() {
+        const previous = draftToken;
+        draftToken = randomId();
+        sessionSet(tokenKey, draftToken);
+        draftTokenField.value = draftToken;
+        releaseClaim(previous);
+    }
+
+    function claimDraftToken(attempt = 0) {
+        try {
+            const now = Date.now();
+            const existing = readClaim();
+            if (existing?.owner && existing.owner !== ownerId && now - Number(existing.seen || 0) < claimTtlMs) {
+                rotateDraftToken();
+                return attempt < 2 ? claimDraftToken(attempt + 1) : false;
+            }
+            localStorage.setItem(claimKey(), JSON.stringify({owner: ownerId, seen: now}));
+            const confirmed = readClaim();
+            if (confirmed?.owner !== ownerId) {
+                rotateDraftToken();
+                return attempt < 2 ? claimDraftToken(attempt + 1) : false;
+            }
+            return true;
+        } catch (_) {
+            return false;
+        }
+    }
+
+    claimDraftToken();
 
     const autosaveUrl = location.pathname.replace(/\/article\/(?:create|\d+\/edit)\/?$/, '/article/autosave');
     const status = document.createElement('span');
@@ -36,8 +104,34 @@
 
     let dirty = false;
     let saving = false;
-    let initialVersion = null;
+    let savePromise = null;
+    let changeRevision = 0;
+    let initialVersion = renderedVersion || null;
     let submitVerified = false;
+    let submitPending = false;
+    let isSubmitting = false;
+    let sessionChanged = false;
+    let unsavedFile = false;
+
+    function setStatus(text) {
+        status.textContent = unsavedFile
+            ? `${text} · изображение сохранится только при ручном сохранении`
+            : text;
+    }
+
+    function markSessionChanged() {
+        sessionChanged = true;
+        setStatus('Пользовательская сессия изменилась — эта вкладка больше не сохраняет данные. Обновите страницу.');
+    }
+
+    function looksLikeSessionFailure(response) {
+        const contentType = response.headers.get('content-type') || '';
+        return response.redirected
+            || response.status === 401
+            || response.status === 403
+            || response.status === 409
+            || (response.status === 400 && !contentType.includes('application/json'));
+    }
 
     function setBaseVersion(value) {
         initialVersion = value || null;
@@ -56,17 +150,21 @@
     function draftQuery() {
         const query = new URLSearchParams();
         if (articleId) query.set('article_id', articleId);
-        if (draftToken) query.set('draft_token', draftToken);
+        query.set('draft_token', draftToken);
+        if (expectedUserId) query.set('editor_user_id', expectedUserId);
         return query;
     }
 
     function buildDraftBody() {
         syncQuill();
+        claimDraftToken();
         const data = new FormData(form);
         data.delete('preview');
         data.delete('csrf_token');
         data.set('article_id', articleId);
         data.set('draft_token', draftToken);
+        if (expectedUserId) data.set('editor_user_id', expectedUserId);
+        if (initialVersion) data.set('base_updated_at', initialVersion);
         form.querySelectorAll('input[type="checkbox"][name]').forEach(control => {
             if (!control.checked && !data.has(control.name)) data.append(control.name, '');
         });
@@ -78,27 +176,55 @@
     }
 
     async function saveDraft() {
-        if (!dirty || saving) return;
+        if (sessionChanged || isSubmitting || !dirty) return !sessionChanged;
+        if (savePromise) return savePromise;
+
+        const revisionAtStart = changeRevision;
         saving = true;
-        status.textContent = 'Автосохранение…';
+        setStatus('Автосохранение…');
+        savePromise = (async () => {
+            try {
+                const response = await fetch(autosaveUrl, {
+                    method: 'POST',
+                    body: buildDraftBody(),
+                    headers: {'X-CSRFToken': csrf},
+                    credentials: 'same-origin'
+                });
+                if (looksLikeSessionFailure(response)) {
+                    markSessionChanged();
+                    return false;
+                }
+                if (!response.ok) throw new Error(`HTTP ${response.status}`);
+                const result = await response.json();
+                if (!initialVersion && result.article_updated_at) setBaseVersion(result.article_updated_at);
+                const time = result.saved_at ? new Date(result.saved_at).toLocaleTimeString('ru-RU', {hour: '2-digit', minute: '2-digit'}) : '';
+                if (changeRevision === revisionAtStart) {
+                    dirty = false;
+                    setStatus(`Автосохранено${time ? ` · ${time}` : ''}`);
+                } else {
+                    dirty = true;
+                    setStatus('Есть более новые несохранённые изменения');
+                }
+                return true;
+            } catch (_) {
+                setStatus('Автосохранение временно недоступно');
+                return false;
+            } finally {
+                saving = false;
+            }
+        })();
+
         try {
-            const response = await fetch(autosaveUrl, {
-                method: 'POST',
-                body: buildDraftBody(),
-                headers: {'X-CSRFToken': csrf},
-                credentials: 'same-origin'
-            });
-            if (!response.ok) throw new Error(`HTTP ${response.status}`);
-            const result = await response.json();
-            if (!initialVersion && result.article_updated_at) setBaseVersion(result.article_updated_at);
-            const time = result.saved_at ? new Date(result.saved_at).toLocaleTimeString('ru-RU', {hour: '2-digit', minute: '2-digit'}) : '';
-            dirty = false;
-            status.textContent = `Автосохранено${time ? ` · ${time}` : ''}`;
-        } catch (_) {
-            status.textContent = 'Автосохранение временно недоступно';
+            return await savePromise;
         } finally {
-            saving = false;
+            savePromise = null;
         }
+    }
+
+    async function flushDraft() {
+        if (savePromise) await savePromise;
+        if (dirty && !sessionChanged) await saveDraft();
+        if (savePromise) await savePromise;
     }
 
     function ensureRepeatedFields(fields) {
@@ -147,15 +273,17 @@
         const tab = fields.active_tab?.[0];
         if (tab) document.querySelector(`[data-article-tab="${CSS.escape(tab)}"]`)?.click();
         if (draft?.base_updated_at) setBaseVersion(draft.base_updated_at);
+        changeRevision += 1;
         dirty = true;
-        status.textContent = 'Автосохранённый вариант восстановлен';
+        setStatus('Автосохранённый вариант восстановлен');
     }
 
     async function discardDraft() {
-        await fetch(`${autosaveUrl}?${draftQuery()}`, {
+        if (savePromise) await savePromise;
+        const response = await fetch(`${autosaveUrl}?${draftQuery()}`, {
             method: 'DELETE', headers: {'X-CSRFToken': csrf}, credentials: 'same-origin'
         });
-        if (!articleId) sessionStorage.removeItem(tokenKey);
+        if (looksLikeSessionFailure(response)) markSessionChanged();
     }
 
     function recoveryBanner(draft, currentVersion) {
@@ -163,9 +291,9 @@
         const banner = document.createElement('div');
         banner.className = 'article-draft-recovery';
         const saved = draft.saved_at ? new Date(draft.saved_at).toLocaleString('ru-RU') : '';
-        const stale = Boolean(articleId && draft.base_updated_at && currentVersion && draft.base_updated_at !== currentVersion);
+        const stale = Boolean(draft.stale || (articleId && draft.base_updated_at && currentVersion && draft.base_updated_at !== currentVersion));
         const note = stale
-            ? 'После этого черновика статья уже менялась. Восстановите только для сравнения: сохранение старой версии будет заблокировано.'
+            ? 'После этого черновика статья уже менялась. Восстановите его для сравнения: сохранение поверх новой версии будет заблокировано.'
             : 'Можно восстановить его или продолжить с последней сохранённой версией.';
         banner.innerHTML = `<div><strong>Найден автосохранённый вариант${saved ? ` от ${saved}` : ''}</strong><span></span></div><div class="article-draft-recovery__actions"><button type="button" class="btn btn-sm btn-primary" data-draft-restore>Восстановить</button><button type="button" class="btn btn-sm btn-outline" data-draft-discard>Отбросить</button></div>`;
         banner.querySelector('span').textContent = note;
@@ -175,51 +303,120 @@
     }
 
     async function loadDraft() {
+        claimDraftToken();
         try {
             const response = await fetch(`${autosaveUrl}?${draftQuery()}`, {credentials: 'same-origin'});
+            if (looksLikeSessionFailure(response)) {
+                markSessionChanged();
+                return;
+            }
             if (!response.ok) return;
             const data = await response.json();
-            setBaseVersion(data.article_updated_at || null);
+            if (!initialVersion) setBaseVersion(data.article_updated_at || null);
             recoveryBanner(data.draft, data.article_updated_at || null);
-            if (data.autosave_available === false) status.textContent = 'Автосохранение временно недоступно';
+            if (data.autosave_available === false) setStatus('Автосохранение временно недоступно');
         } catch (_) {
-            status.textContent = 'Автосохранение временно недоступно';
+            setStatus('Автосохранение временно недоступно');
         }
+    }
+
+    function markDirty() {
+        changeRevision += 1;
+        dirty = true;
+        setStatus('Есть несохранённые изменения');
     }
 
     form.addEventListener('input', event => {
         if (event.target?.type === 'file') return;
-        dirty = true;
-        status.textContent = 'Есть несохранённые изменения';
+        markDirty();
     });
     form.addEventListener('change', event => {
-        if (event.target?.type === 'file') return;
-        dirty = true;
+        if (event.target?.type === 'file') {
+            unsavedFile = Boolean(event.target.files?.length);
+            setStatus(unsavedFile ? 'Выбрано новое изображение' : (dirty ? 'Есть несохранённые изменения' : 'Автосохранение включено'));
+            return;
+        }
+        markDirty();
     });
 
     form.addEventListener('submit', async event => {
-        if (submitVerified || !articleId || !initialVersion) return;
-        event.preventDefault();
-        event.stopImmediatePropagation();
-        status.textContent = 'Проверяем изменения других редакторов…';
-        try {
-            const response = await fetch(`${autosaveUrl}?${draftQuery()}&version_only=1`, {credentials: 'same-origin'});
-            const data = response.ok ? await response.json() : {};
-            if (!response.ok || !data.article_updated_at) throw new Error('version unavailable');
-            if (data.article_updated_at !== initialVersion) {
-                status.textContent = 'Статья уже изменена другим пользователем';
-                alert('Статья была сохранена другим пользователем после того, как вы её открыли. Скопируйте важные изменения и обновите страницу, чтобы не затереть чужую работу.');
-                return;
-            }
-        } catch (_) {
-            status.textContent = 'Не удалось проверить конфликт. Сохранение остановлено.';
+        if (submitVerified) {
+            isSubmitting = true;
             return;
         }
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        if (submitPending || sessionChanged) {
+            if (sessionChanged) markSessionChanged();
+            return;
+        }
+        submitPending = true;
+        const submitter = event.submitter;
+        setStatus('Подготавливаем сохранение…');
+
+        await flushDraft();
+        if (sessionChanged) {
+            submitPending = false;
+            return;
+        }
+
+        try {
+            const query = draftQuery();
+            if (articleId) query.set('version_only', '1');
+            const response = await fetch(`${autosaveUrl}?${query}`, {credentials: 'same-origin'});
+            if (looksLikeSessionFailure(response)) {
+                markSessionChanged();
+                submitPending = false;
+                return;
+            }
+            const contentType = response.headers.get('content-type') || '';
+            if (!contentType.includes('application/json')) {
+                setStatus('Не удалось проверить состояние перед сохранением. Форма оставлена открытой.');
+                submitPending = false;
+                return;
+            }
+            const data = response.ok ? await response.json() : {};
+            if (!response.ok) throw new Error(`HTTP ${response.status}`);
+            if (articleId) {
+                if (!initialVersion && data.article_updated_at) setBaseVersion(data.article_updated_at);
+                if (!data.article_updated_at || data.article_updated_at !== initialVersion) {
+                    setStatus('Статья уже изменена в другой вкладке или другим пользователем');
+                    alert('Статья была сохранена после открытия этой вкладки. Ваш автосохранённый вариант сохранён отдельно. Обновите страницу, чтобы не затереть более новую версию.');
+                    submitPending = false;
+                    return;
+                }
+            }
+        } catch (_) {
+            setStatus('Не удалось проверить состояние перед сохранением. Форма оставлена открытой.');
+            submitPending = false;
+            return;
+        }
+
         submitVerified = true;
-        form.requestSubmit(event.submitter || undefined);
+        isSubmitting = true;
+        releaseClaim();
+        form.requestSubmit(submitter || undefined);
     }, true);
 
-    window.setInterval(saveDraft, 15000);
-    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') saveDraft(); });
+    window.addEventListener('beforeunload', event => {
+        if (isSubmitting || (!dirty && !saving && !unsavedFile)) return;
+        event.preventDefault();
+        event.returnValue = '';
+    });
+
+    window.setInterval(() => {
+        if (sessionChanged) return;
+        claimDraftToken();
+        saveDraft();
+    }, 15000);
+    document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'hidden') saveDraft();
+    });
+    window.addEventListener('pageshow', () => {
+        if (sessionChanged) return;
+        claimDraftToken();
+        if (dirty) saveDraft();
+    });
+    window.addEventListener('pagehide', () => releaseClaim());
     loadDraft();
 })();

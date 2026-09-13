@@ -81,6 +81,11 @@ class AdminRuntimeRouteTests(unittest.TestCase):
         with self.app.test_request_context("/"):
             return url_for(endpoint, **values)
 
+    def _editor_url(self, endpoint, **values):
+        url = self._url(endpoint, **values)
+        separator = "&" if "?" in url else "?"
+        return f"{url}{separator}editor_user_id={self.admin_id}"
+
     def _login_as(self, user_id):
         with self.client.session_transaction() as sess:
             sess["user_id"] = user_id
@@ -100,7 +105,10 @@ class AdminRuntimeRouteTests(unittest.TestCase):
         )
         for endpoint, values in endpoints:
             with self.subTest(endpoint=endpoint):
-                response = self.client.get(self._url(endpoint, **values))
+                response = self.client.get(
+                    self._url(endpoint, **values),
+                    follow_redirects=(endpoint == "admin.articles_edit"),
+                )
                 self.assertEqual(response.status_code, 200, response.data[:500])
 
     def test_category_create_edit_duplicate_and_delete_guards(self):
@@ -174,7 +182,7 @@ class AdminRuntimeRouteTests(unittest.TestCase):
 
     def test_article_create_edit_unpublish_and_soft_delete(self):
         response = self.client.post(
-            self._url("admin.articles_create"),
+            self._editor_url("admin.articles_create"),
             data={
                 "title": "Новая статья",
                 "content": "<p>Полный текст</p><script>bad()</script>",
@@ -193,9 +201,11 @@ class AdminRuntimeRouteTests(unittest.TestCase):
         self.assertEqual(created.commemoration_date.isoformat(), "1901-09-13")
         self.assertEqual({tag.name for tag in created.tags}, {"История", "Архив"})
 
+        current_version = created.updated_at.isoformat()
         response = self.client.post(
-            self._url("admin.articles_edit", article_id=created_id),
+            self._editor_url("admin.articles_edit", article_id=created_id),
             data={
+                "base_updated_at": current_version,
                 "title": "Изменённая статья",
                 "content": "<p>Изменённый текст</p>",
                 "slug": "new-article",
@@ -220,14 +230,14 @@ class AdminRuntimeRouteTests(unittest.TestCase):
 
     def test_article_validation_and_missing_entities_have_safe_responses(self):
         response = self.client.post(
-            self._url("admin.articles_create"),
+            self._editor_url("admin.articles_create"),
             data={"title": "Без текста", "content": "<p><br></p>", "slug": "empty", "status": "published"},
         )
         self.assertEqual(response.status_code, 400)
         self.assertIsNone(self.db.query(Article).filter_by(slug="empty").first())
 
         response = self.client.post(
-            self._url("admin.articles_create"),
+            self._editor_url("admin.articles_create"),
             data={"title": "", "content": "text", "slug": "", "status": "draft"},
         )
         self.assertEqual(response.status_code, 400)

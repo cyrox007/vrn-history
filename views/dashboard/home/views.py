@@ -54,6 +54,18 @@ def _register_failed_login(key: str) -> None:
         logger.warning("Не удалось обновить счётчик попыток входа", exc_info=True)
 
 
+def _clear_live_presence(user_id) -> None:
+    """Best-effort presence cleanup; drafts must survive logout/account switch."""
+    if not user_id:
+        return
+    try:
+        from services.admin_live_state import delete_user_live_state
+
+        delete_user_live_state(user_id)
+    except Exception:
+        logger.warning("Не удалось очистить live-state пользователя %s", user_id, exc_info=True)
+
+
 def _build_analytics_summary(daily_views, heatmap_data):
     """Build small, comparable KPIs for the same seven-day period."""
     views = daily_views.get("views", [])
@@ -142,6 +154,8 @@ class LoginPage(MethodView):
                     logger.warning("Не удалось сбросить счётчик входа", exc_info=True)
 
                 next_page = _safe_next_url(request.args.get("next"))
+                previous_user_id = session.get("user_id")
+                _clear_live_presence(previous_user_id)
                 session.clear()
                 session["user_id"] = user.id
                 session["username"] = user.username
@@ -224,5 +238,6 @@ class RegisterPage(MethodView):
 class LogoutPage(MethodView):
     @get_session
     def post(self, db_session):
+        _clear_live_presence(session.get("user_id"))
         session.clear()
         return redirect(url_for("auth.login"))

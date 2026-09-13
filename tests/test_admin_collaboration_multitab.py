@@ -4,7 +4,12 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from services.admin_live_state import list_live_state, save_live_state
+from services.admin_live_state import (
+    LIVE_TTL_SECONDS,
+    delete_live_state,
+    list_live_state,
+    save_live_state,
+)
 from setting import config
 from views.dashboard.articles.autosave_v2 import _draft_key
 
@@ -14,17 +19,30 @@ ROOT = Path(__file__).resolve().parents[1]
 class FakeRedis:
     def __init__(self):
         self.values = {}
+        self.ttls = {}
 
     @staticmethod
     def _key(key):
         return key.decode("utf-8") if isinstance(key, bytes) else str(key)
 
     def setex(self, key, ttl, value):
-        self.values[self._key(key)] = value.encode("utf-8") if isinstance(value, str) else value
+        key = self._key(key)
+        self.values[key] = value.encode("utf-8") if isinstance(value, str) else value
+        self.ttls[key] = ttl
         return True
 
     def get(self, key):
         return self.values.get(self._key(key))
+
+    def delete(self, *keys):
+        removed = 0
+        for key in keys:
+            key = self._key(key)
+            if key in self.values:
+                removed += 1
+                self.values.pop(key, None)
+                self.ttls.pop(key, None)
+        return removed
 
     def scan_iter(self, match=None, count=None):
         pattern = match or "*"
@@ -41,13 +59,18 @@ class AdminCollaborationMultitabRuntimeTests(unittest.TestCase):
         self.assertTrue(first.endswith(":17:new:tab-draft-aaaaaaaa"))
         self.assertTrue(second.endswith(":17:new:tab-draft-bbbbbbbb"))
 
-    def test_existing_article_draft_remains_shared_per_user_and_article(self):
-        first = _draft_key(17, article_id=91, draft_token="ignored-one")
-        second = _draft_key(17, article_id=91, draft_token="ignored-two")
-        self.assertEqual(first, second)
-        self.assertTrue(first.endswith(":17:article:91"))
+    def test_existing_article_drafts_are_isolated_by_tab_token(self):
+        first = _draft_key(17, article_id=91, draft_token="tab-draft-aaaaaaaa")
+        second = _draft_key(17, article_id=91, draft_token="tab-draft-bbbbbbbb")
+        self.assertNotEqual(first, second)
+        self.assertTrue(first.endswith(":17:article:91:tab-draft-aaaaaaaa"))
+        self.assertTrue(second.endswith(":17:article:91:tab-draft-bbbbbbbb"))
 
-    def test_live_state_keeps_multiple_tabs_for_one_user(self):
+    def test_legacy_existing_article_key_remains_compatible(self):
+        key = _draft_key(17, article_id=91)
+        self.assertTrue(key.endswith(":17:article:91"))
+
+    def test_live_state_keeps_and_removes_individual_pages(self):
         redis = FakeRedis()
         user = SimpleNamespace(
             id=17,
@@ -57,44 +80,70 @@ class AdminCollaborationMultitabRuntimeTests(unittest.TestCase):
         with patch.object(config, "redis", redis):
             save_live_state(
                 user,
-                "tab-aaaaaaaa",
+                "page-aaaaaaaa",
                 "/article/10/edit",
                 resource_type="article",
                 resource_id=10,
                 resource_title="Статья 10",
+                visibility_state="hidden",
             )
             save_live_state(
                 user,
-                "tab-bbbbbbbb",
+                "page-bbbbbbbb",
                 "/article/20/edit",
                 resource_type="article",
                 resource_id=20,
                 resource_title="Статья 20",
+                visibility_state="visible",
             )
             items = list_live_state()
-        self.assertEqual(len(items), 2)
-        self.assertEqual({item["tab_id"] for item in items}, {"tab-aaaaaaaa", "tab-bbbbbbbb"})
-        self.assertEqual({item["resource_id"] for item in items}, {10, 20})
-        self.assertEqual({item["user_id"] for item in items}, {17})
+            self.assertEqual(len(items), 2)
+            self.assertEqual({item["tab_id"] for item in items}, {"page-aaaaaaaa", "page-bbbbbbbb"})
+            self.assertEqual({item["resource_id"] for item in items}, {10, 20})
+            self.assertEqual({item["user_id"] for item in items}, {17})
+            self.assertEqual({item["visibility_state"] for item in items}, {"hidden", "visible"})
+            self.assertTrue(all(ttl == LIVE_TTL_SECONDS == 180 for ttl in redis.ttls.values()))
+
+            self.assertTrue(delete_live_state(17, "page-aaaaaaaa"))
+            remaining = list_live_state()
+
+        self.assertEqual(len(remaining), 1)
+        self.assertEqual(remaining[0]["tab_id"], "page-bbbbbbbb")
 
 
 class AdminCollaborationMultitabStaticTests(unittest.TestCase):
-    def test_new_article_token_is_scoped_to_browser_tab(self):
+    def test_article_draft_token_is_used_for_existing_and_new_articles(self):
         autosave = (ROOT / "static/js/article-autosave.js").read_text(encoding="utf-8")
-        self.assertIn("sessionStorage.getItem(tokenKey)", autosave)
-        self.assertIn("sessionStorage.setItem(tokenKey, draftToken)", autosave)
-        self.assertIn("sessionStorage.removeItem(tokenKey)", autosave)
-        self.assertNotIn("localStorage.getItem(tokenKey)", autosave)
-        self.assertNotIn("localStorage.setItem(tokenKey, draftToken)", autosave)
+        self.assertIn("admin:article-draft-token:${articleId}", autosave)
+        self.assertIn("data.set('draft_token', draftToken)", autosave)
+        self.assertIn("query.set('draft_token', draftToken)", autosave)
+        self.assertIn("claimDraftToken", autosave)
+        self.assertIn("article-draft-claim", autosave)
 
-    def test_live_widget_groups_tabs_under_each_user(self):
+    def test_autosave_serializes_pending_write_before_manual_submit(self):
+        autosave = (ROOT / "static/js/article-autosave.js").read_text(encoding="utf-8")
+        self.assertIn("changeRevision === revisionAtStart", autosave)
+        self.assertIn("await flushDraft()", autosave)
+        self.assertIn("isSubmitting", autosave)
+        self.assertIn("beforeunload", autosave)
+        self.assertIn("unsavedFile", autosave)
+
+    def test_live_presence_uses_unique_page_identity_and_cleanup(self):
         live = (ROOT / "static/js/admin-live-state.js").read_text(encoding="utf-8")
+        self.assertIn("const presenceId = randomId()", live)
+        self.assertNotIn("sessionStorage.getItem(tabKey)", live)
+        self.assertIn("method: 'DELETE'", live)
+        self.assertIn("keepalive: true", live)
+        self.assertIn("window.addEventListener('pagehide', leave)", live)
+        self.assertIn("visibility_state: document.visibilityState", live)
+
+    def test_live_widget_distinguishes_own_other_tabs_from_other_users(self):
+        live = (ROOT / "static/js/admin-live-state.js").read_text(encoding="utf-8")
+        self.assertIn("const ownTabs = sameArticle.filter", live)
+        self.assertIn("const otherUsers = sameArticle.filter", live)
+        self.assertIn("Эта статья также открыта у вас ещё в одной вкладке", live)
         self.assertIn("function groupByUser(items)", live)
-        self.assertIn("const users = new Map()", live)
-        self.assertIn("user.resources.some", live)
         self.assertIn("resources.slice(0, 4)", live)
-        self.assertIn("users.forEach", live)
-        self.assertIn("admin-live-user__resources", live)
 
 
 if __name__ == "__main__":
