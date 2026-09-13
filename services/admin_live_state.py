@@ -60,6 +60,17 @@ def delete_live_state(user_id, tab_id):
     return bool(config.redis.delete(_live_key(user_id, tab_id)))
 
 
+def delete_user_live_state(user_id):
+    """Remove every open-page heartbeat for a user without touching drafts."""
+    keys = [
+        _decode(key)
+        for key in config.redis.scan_iter(match=f"{LIVE_PREFIX}{int(user_id)}:*", count=200)
+    ]
+    if not keys:
+        return 0
+    return int(config.redis.delete(*keys) or 0)
+
+
 def list_live_state():
     rows = []
     try:
