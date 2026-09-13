@@ -24,6 +24,7 @@
 {% include "admin/^core/workspace-responsive.css" %}
 {# Финальная коррекция статьи: ключевые поля должны оставаться в видимой области. #}
 {% include "admin/^core/article-workspace-fix.css" %}
+{% include "admin/^core/research.css" %}
 
 {# Финальный цветовой слой: снижает яркостный контраст для длительной работы. #}
 {% include "admin/^core/comfort-palette.css" %}
