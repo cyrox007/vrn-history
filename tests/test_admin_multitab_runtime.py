@@ -1,9 +1,9 @@
 import fnmatch
-import json
 import unittest
 from contextlib import ExitStack
 from datetime import datetime
 from pathlib import Path
+from urllib.parse import parse_qs, urlparse
 from unittest.mock import patch
 
 from flask import url_for
@@ -143,6 +143,21 @@ class AdminMultitabRuntimeTests(unittest.TestCase):
             },
         )
 
+    def _valid_edit_payload(self, **overrides):
+        payload = {
+            "draft_token": "draft-tab-manual12",
+            "title": "Сохранённая статья",
+            "content": "<p>Сохранённый текст</p>",
+            "slug": "multitab-article",
+            "category_id": str(self.category_id),
+            "tags": "",
+            "status": "published",
+            "commemoration_date": "",
+            "commemoration_type": "",
+        }
+        payload.update(overrides)
+        return payload
+
     def test_two_tabs_of_same_article_keep_independent_drafts(self):
         base = self._version()
         token_a = "draft-tab-aaaaaaaa"
@@ -194,18 +209,7 @@ class AdminMultitabRuntimeTests(unittest.TestCase):
 
         response = self.client.post(
             self._url("admin.articles_edit", article_id=self.article_id),
-            data={
-                "draft_token": token_a,
-                "base_updated_at": base,
-                "title": "Сохранённая статья",
-                "content": "<p>Сохранённый текст</p>",
-                "slug": "multitab-article",
-                "category_id": str(self.category_id),
-                "tags": "",
-                "status": "published",
-                "commemoration_date": "",
-                "commemoration_type": "",
-            },
+            data=self._valid_edit_payload(draft_token=token_a, base_updated_at=base),
         )
         self.assertEqual(response.status_code, 302, response.data[:500])
 
@@ -219,6 +223,49 @@ class AdminMultitabRuntimeTests(unittest.TestCase):
             query_string={"article_id": self.article_id, "draft_token": token_b},
         ).get_json()["draft"]
         self.assertEqual(remaining["base_updated_at"], base)
+
+    def test_editor_get_is_bound_to_exact_rendered_version(self):
+        edit_url = self._url("admin.articles_edit", article_id=self.article_id)
+        first = self.client.get(edit_url)
+        self.assertEqual(first.status_code, 302)
+        location = first.headers["Location"]
+        query = parse_qs(urlparse(location).query)
+        self.assertEqual(query["edit_version"], [self._version()])
+
+        rendered = self.client.get(location)
+        self.assertEqual(rendered.status_code, 200, rendered.data[:500])
+
+        old_location = location
+        article = self.db.get(Article, self.article_id)
+        article.updated_at = datetime(2026, 9, 3, 9, 30, 0)
+        self.db.commit()
+        current_version = self._version()
+
+        refreshed = self.client.get(old_location)
+        self.assertEqual(refreshed.status_code, 302)
+        refreshed_query = parse_qs(urlparse(refreshed.headers["Location"]).query)
+        self.assertEqual(refreshed_query["edit_version"], [current_version])
+
+    def test_query_version_protects_manual_submit_without_javascript(self):
+        edit_url = self._url("admin.articles_edit", article_id=self.article_id)
+        version = self._version()
+
+        missing = self.client.post(edit_url, data=self._valid_edit_payload())
+        self.assertEqual(missing.status_code, 409)
+        self.assertTrue(missing.get_json()["conflict"])
+
+        stale_url = f"{edit_url}?edit_version={version}"
+        article = self.db.get(Article, self.article_id)
+        article.updated_at = datetime(2026, 9, 4, 11, 0, 0)
+        self.db.commit()
+
+        stale = self.client.post(stale_url, data=self._valid_edit_payload())
+        self.assertEqual(stale.status_code, 409)
+        self.assertTrue(stale.get_json()["conflict"])
+
+        current_url = f"{edit_url}?edit_version={self._version()}"
+        current = self.client.post(current_url, data=self._valid_edit_payload())
+        self.assertEqual(current.status_code, 302, current.data[:500])
 
     def test_live_state_delete_removes_only_closing_page(self):
         live = self._url("admin.live_state")
@@ -252,13 +299,10 @@ class AdminMultitabRuntimeTests(unittest.TestCase):
 
         malformed = self.client.post(
             autosave,
-            data={"article_id": self.article_id, "draft_token": "@@@", "title": "X"},
+            data={"article_id": self.article_id, "draft_token": "bad@@@token", "title": "X"},
         )
-        self.assertEqual(malformed.status_code, 200)
-        # Invalid characters are stripped; an empty token deliberately falls
-        # back only for existing articles to keep pre-upgrade requests working.
-        legacy_keys = [key for key in self.redis.values if key.endswith(f":article:{self.article_id}")]
-        self.assertEqual(len(legacy_keys), 1)
+        self.assertEqual(malformed.status_code, 400)
+        self.assertFalse(any("bad" in key for key in self.redis.values))
 
 
 class AdminMultitabStaticTests(unittest.TestCase):
@@ -266,9 +310,13 @@ class AdminMultitabStaticTests(unittest.TestCase):
         source = (ROOT / "views/dashboard/articles/autosave_v2.py").read_text(encoding="utf-8")
         self.assertIn(".with_for_update()", source)
         self.assertIn("article.updated_at = datetime.utcnow()", source)
+        self.assertIn('request.args.get("edit_version")', source)
 
-    def test_client_preserves_base_version_and_flushes_pending_autosave(self):
+    def test_client_preserves_rendered_version_and_flushes_pending_autosave(self):
         source = (ROOT / "static/js/article-autosave.js").read_text(encoding="utf-8")
+        self.assertIn("get('edit_version')", source)
+        self.assertIn("let initialVersion = renderedVersion || null", source)
+        self.assertIn("if (!initialVersion) setBaseVersion(data.article_updated_at || null)", source)
         self.assertIn("data.set('base_updated_at', initialVersion)", source)
         self.assertIn("await flushDraft()", source)
         self.assertIn("changeRevision === revisionAtStart", source)
