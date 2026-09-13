@@ -30,6 +30,12 @@
 	border-radius: 12px;
 }
 
+@media (max-width: 1440px) {
+	.article-editor-page .article-editor__secondary-actions {
+		display: flex;
+	}
+}
+
 @media (min-width: 1441px) {
 	.article-editor-page .admin-page__heading {
 		display: none;
