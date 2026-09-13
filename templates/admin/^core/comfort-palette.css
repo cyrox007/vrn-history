@@ -1,0 +1,204 @@
+/*
+ * Спокойная светлая палитра для длительной редакторской работы.
+ * Алый остаётся фирменным акцентом, но основные поверхности не используют
+ * чистый белый и не создают резкого перепада яркости.
+ */
+:root {
+	color-scheme: light;
+
+	--color-primary: #d95770;
+	--color-danger: #d95770;
+	--hover-primary: #c74761;
+	--color-secondary: #389d96;
+	--hover-secondary: #2f8983;
+
+	--color-white: #f7f5f0;
+	--color-light-bg: #e9e8e3;
+	--color-silver: #cdcdc7;
+	--color-charcoal: #333b47;
+
+	--bg-primary: #f4f2ed;
+	--bg-secondary: #ebeae5;
+	--text-primary: #333b47;
+	--text-muted: #6f7681;
+	--border-color: #d2d1cb;
+	--divider-color: #d2d1cb;
+	--color-border: #d2d1cb;
+	--color-table-header: #e5e4df;
+	--hover-bg: #e6e5e0;
+	--active-bg: #f1dfe3;
+
+	--btn-primary-bg: #d95770;
+	--btn-primary-text: #fffaf7;
+	--btn-primary-hover: #c74761;
+	--btn-secondary-bg: #389d96;
+	--btn-secondary-text: #fffaf7;
+	--btn-secondary-hover: #2f8983;
+	--btn-danger-bg: #d95770;
+	--btn-danger-text: #fffaf7;
+	--btn-danger-hover: #c74761;
+
+	--admin-surface: #f4f2ed;
+	--admin-surface-subtle: #ecebe6;
+	--admin-page-bg: #e7e6e1;
+	--admin-border: #d2d1cb;
+	--admin-border-strong: #bebfba;
+	--admin-text: #333b47;
+	--admin-muted: #6f7681;
+	--admin-primary-soft: rgba(217, 87, 112, 0.1);
+	--admin-secondary-soft: rgba(56, 157, 150, 0.11);
+	--admin-danger-soft: #f5e5e7;
+	--admin-warning-soft: #f3edd9;
+	--admin-success-soft: #e2eee7;
+	--admin-shadow-sm: 0 1px 2px rgba(42, 47, 56, 0.035);
+	--admin-shadow-md: 0 10px 28px rgba(42, 47, 56, 0.055);
+}
+
+body.admin-layout,
+body.admin-layout .admin-content {
+	background: var(--admin-page-bg);
+	color: var(--admin-text);
+}
+
+.admin-header {
+	background: rgba(244, 242, 237, 0.97);
+	border-bottom-color: var(--admin-border);
+	box-shadow: 0 1px 8px rgba(42, 47, 56, 0.025);
+}
+
+.admin-sidebar {
+	background: #222b3a;
+	border-color: rgba(255, 255, 255, 0.045);
+}
+
+.article-content,
+.article-sidebar,
+.admin-card,
+.admin-toolbar,
+.catalog-item,
+.user-dropdown {
+	background: var(--admin-surface);
+	border-color: var(--admin-border);
+	box-shadow: var(--admin-shadow-sm);
+}
+
+:is(.text-input, .select-input) :is(input, select),
+.image-input input[type="file"],
+textarea {
+	color: var(--admin-text);
+	background-color: #faf9f6;
+	border-color: var(--admin-border-strong);
+	box-shadow: 0 1px 2px rgba(42, 47, 56, 0.018);
+}
+
+:is(.text-input, .select-input) :is(input, select):hover,
+.image-input input[type="file"]:hover,
+textarea:hover {
+	border-color: #aaaDa9;
+}
+
+:is(.text-input, .select-input) :is(input, select):focus,
+.image-input input[type="file"]:focus,
+textarea:focus {
+	background-color: #fffdfa;
+	border-color: var(--color-secondary);
+	box-shadow: 0 0 0 3px rgba(56, 157, 150, 0.12);
+}
+
+:is(input, textarea)::placeholder,
+.ql-editor.ql-blank::before {
+	color: #9297a0;
+	opacity: 1;
+}
+
+.image-input input[type="file"]::file-selector-button {
+	color: #47505c;
+	background: #e8e7e2;
+	border-color: var(--admin-border);
+}
+
+.ql-toolbar.ql-snow {
+	background: #ecebe6;
+	border-color: var(--admin-border-strong);
+}
+
+.ql-container.ql-snow,
+.ql-editor {
+	color: var(--admin-text);
+	background: #faf9f6;
+	border-color: var(--admin-border-strong);
+}
+
+.ql-toolbar .ql-picker-options {
+	background: #f7f5f0;
+	border-color: var(--admin-border);
+	box-shadow: var(--admin-shadow-md);
+}
+
+.ql-snow .ql-stroke {
+	stroke: #59616d;
+}
+
+.ql-snow .ql-fill,
+.ql-snow .ql-stroke.ql-fill {
+	fill: #59616d;
+}
+
+.ql-snow .ql-picker {
+	color: #59616d;
+}
+
+.select2-container--default .select2-selection--single,
+.select2-container--default .select2-selection--multiple,
+.select2-dropdown,
+.select2-search--dropdown .select2-search__field {
+	color: var(--admin-text);
+	background: #faf9f6;
+	border-color: var(--admin-border-strong);
+}
+
+.select2-container--default .select2-results__option--highlighted[aria-selected] {
+	color: var(--admin-text);
+	background: var(--admin-secondary-soft);
+}
+
+.table,
+.table th,
+.table td {
+	border-color: var(--admin-border);
+}
+
+.table th {
+	background: #e5e4df;
+}
+
+.admin-form-note,
+.admin-callout,
+.catalog-controls {
+	color: #59616d;
+	background: var(--admin-surface-subtle);
+	border-color: var(--admin-border);
+}
+
+.flash-success {
+	color: #315e46;
+	background: #e2eee7;
+	border-color: #9fc3ad;
+}
+
+.flash-error,
+.flash-danger {
+	color: #8f3549;
+	background: #f5e5e7;
+	border-color: #ddaeb8;
+}
+
+.flash-warning {
+	color: #735f28;
+	background: #f3edd9;
+	border-color: #d8c68e;
+}
+
+:where(a, button, input, select, textarea, summary):focus-visible {
+	outline-color: rgba(56, 157, 150, 0.34);
+}
