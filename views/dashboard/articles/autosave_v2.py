@@ -126,7 +126,9 @@ def install_article_collaboration_hooks(app):
             if version and request.args.get("edit_version") != version:
                 args = request.args.to_dict(flat=False)
                 args["edit_version"] = [version]
-                return redirect(f"{request.path}?{urlencode(args, doseq=True)}")
+                target = f"{request.path}?{urlencode(args, doseq=True)}"
+                db.close()
+                return redirect(target)
             return None
 
         if request.method != "POST":
