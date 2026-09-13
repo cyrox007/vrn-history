@@ -49,7 +49,7 @@
 					placeholder='Название статьи'
 				) }}
 				<div class="save-button-wrapper">
-					{{ button('Сохранить', type='submit', btn_class='primary', id='save-btn') }}
+					{{ button('Сохранить статью' if article else 'Создать статью', type='submit', btn_class='primary', id='save-btn') }}
 				</div>
 			</div>
 
@@ -67,7 +67,7 @@
 				<div class="article-sidebar__row">
 					{{ select_input(
 						name='category_id',
-						label='Категория',
+						label='Раздел статьи',
 						options=categories,
 						selected_value=article.category_id if article else request.args.get('category_id') or '',
 						help_text='Определяет раздел и канонический адрес статьи.'
