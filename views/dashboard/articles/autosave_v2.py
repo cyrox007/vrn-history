@@ -57,6 +57,14 @@ def _article_version(article):
     return article.updated_at.isoformat() if article and article.updated_at else None
 
 
+def _decode_draft(raw):
+    if not raw:
+        return None
+    if isinstance(raw, bytes):
+        raw = raw.decode("utf-8")
+    return json.loads(raw)
+
+
 class ArticleAutosaveView(MethodView):
     @login_required
     @get_session
@@ -71,14 +79,18 @@ class ArticleAutosaveView(MethodView):
         except ValueError as exc:
             return jsonify({"error": str(exc)}), 400
 
-        saved_at = datetime.utcnow().isoformat()
         version = _article_version(article)
-        draft = {
-            "fields": fields,
-            "saved_at": saved_at,
-            "base_updated_at": version,
-        }
+        base_version = version
         try:
+            existing = _decode_draft(config.redis.get(key))
+            if existing and existing.get("base_updated_at"):
+                base_version = existing["base_updated_at"]
+            saved_at = datetime.utcnow().isoformat()
+            draft = {
+                "fields": fields,
+                "saved_at": saved_at,
+                "base_updated_at": base_version,
+            }
             config.redis.setex(key, DRAFT_TTL_SECONDS, json.dumps(draft, ensure_ascii=False))
         except Exception:
             return _redis_error("Не удалось сохранить черновик статьи в Redis")
@@ -99,21 +111,10 @@ class ArticleAutosaveView(MethodView):
         except ValueError:
             return jsonify({"draft": None, "article_updated_at": version})
         try:
-            raw = config.redis.get(key)
+            draft = _decode_draft(config.redis.get(key))
         except Exception:
             return _redis_error("Не удалось прочитать черновик статьи из Redis")
-        if not raw:
-            return jsonify({"draft": None, "article_updated_at": version})
-        try:
-            if isinstance(raw, bytes):
-                raw = raw.decode("utf-8")
-            draft = json.loads(raw)
-        except (UnicodeDecodeError, TypeError, ValueError, json.JSONDecodeError):
-            logger.warning("Повреждённый автосохранённый черновик удалён")
-            try:
-                config.redis.delete(key)
-            except Exception:
-                pass
+        if not draft:
             return jsonify({"draft": None, "article_updated_at": version})
 
         recoverable = bool(draft.get("fields"))
