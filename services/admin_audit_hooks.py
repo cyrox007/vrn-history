@@ -43,9 +43,16 @@ def _changes_for(endpoint):
 
 
 def _actor_from_request():
+    identity = getattr(g, "authenticated_user_identity", None)
+    if identity:
+        return {"id": int(identity["id"]), "username": str(identity["username"])}
+
     current_user = getattr(g, "current_user", None)
     if current_user is not None:
-        return {"id": current_user.id, "username": current_user.username}
+        try:
+            return {"id": int(current_user.id), "username": str(current_user.username)}
+        except Exception:
+            pass
 
     user_id = session.get("user_id")
     if user_id is None:
