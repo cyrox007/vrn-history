@@ -6,10 +6,10 @@
     const editMatch = location.pathname.match(/\/article\/(\d+)\/edit\/?$/);
     const articleId = editMatch ? editMatch[1] : '';
     const tokenKey = 'admin:new-article-draft-token';
-    let draftToken = articleId ? '' : localStorage.getItem(tokenKey);
+    let draftToken = articleId ? '' : sessionStorage.getItem(tokenKey);
     if (!articleId && !draftToken) {
         draftToken = crypto.randomUUID?.() || `${Date.now()}-${Math.random().toString(16).slice(2)}`;
-        localStorage.setItem(tokenKey, draftToken);
+        sessionStorage.setItem(tokenKey, draftToken);
     }
 
     function hiddenField(name) {
@@ -155,7 +155,7 @@
         await fetch(`${autosaveUrl}?${draftQuery()}`, {
             method: 'DELETE', headers: {'X-CSRFToken': csrf}, credentials: 'same-origin'
         });
-        if (!articleId) localStorage.removeItem(tokenKey);
+        if (!articleId) sessionStorage.removeItem(tokenKey);
     }
 
     function recoveryBanner(draft, currentVersion) {
