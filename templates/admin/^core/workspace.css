@@ -420,11 +420,11 @@ body.admin-layout--workspace .admin-content {
 }
 
 /*
- * На планшетах и телефонах редактор становится последовательным:
+ * На ноутбуках, планшетах и телефонах редактор становится последовательным:
  * сначала заголовок и текст, затем публикационные параметры.
  * Страница прокручивается целиком, а поля больше не зажимаются второй колонкой.
  */
-@media (max-width: 1100px) {
+@media (max-width: 1440px) {
 	body.admin-layout--workspace {
 		height: auto;
 		min-height: 100dvh;
@@ -459,11 +459,11 @@ body.admin-layout--workspace .admin-content {
 
 	.article-editor-page .article-content {
 		height: auto;
-		min-height: clamp(500px, 68dvh, 760px);
+		min-height: clamp(420px, 56dvh, 620px);
 	}
 
 	.article-editor-page .article-content .js-text-area {
-		min-height: clamp(400px, 58dvh, 650px);
+		min-height: clamp(320px, 46dvh, 520px);
 	}
 
 	.article-editor-page .article-sidebar {
@@ -478,7 +478,7 @@ body.admin-layout--workspace .admin-content {
 		grid-column: 1 / -1;
 	}
 
-	.article-editor-page .article-editor__mobile-actions {
+	.article-editor-page .article-editor__secondary-actions {
 		display: flex;
 	}
 
