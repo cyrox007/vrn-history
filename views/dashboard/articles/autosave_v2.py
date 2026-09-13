@@ -122,6 +122,12 @@ def install_article_collaboration_hooks(app):
             db.rollback()
             db.close()
             return jsonify({"error": "Статья уже изменена в другой вкладке или другим пользователем", "conflict": True}), 409
+        if article is not None:
+            # A save that changes only tags, sources or relations must still
+            # advance the article version. Otherwise another open tab could
+            # miss that change because SQLAlchemy would not update the article
+            # row itself.
+            article.updated_at = datetime.utcnow()
         return None
 
     @app.after_request
