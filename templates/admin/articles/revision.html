@@ -1,0 +1,86 @@
+{% extends "admin/^core/base.html" %}
+{% block title %}Версия #{{ revision.id }}: {{ article.title }} | Админ-панель{% endblock %}
+
+{% block content %}
+<div class="admin-page article-revision-page">
+    <header class="admin-page__header">
+        <div class="admin-page__heading">
+            <span class="admin-page__eyebrow">История · версия #{{ revision.id }}</span>
+            <h1 class="admin-page__title">{{ article.title }}</h1>
+            <p class="admin-page__description">
+                {{ reason_label(revision.reason) }} · {{ revision.username }} ·
+                <span data-revision-time="{{ revision.created_at.isoformat() if revision.created_at else '' }}">{{ revision.created_at.strftime('%d.%m.%Y %H:%M:%S') if revision.created_at else '—' }}</span>
+            </p>
+        </div>
+        <div class="admin-page__actions">
+            <a href="{{ url_for('admin.article_history', article_id=article.id) }}" class="btn btn-outline">Вся история</a>
+            <a href="{{ url_for('admin.articles_edit', article_id=article.id) }}" class="btn btn-primary">К редактору</a>
+        </div>
+    </header>
+
+    <section class="article-revision-compare-bar admin-card">
+        <div>
+            <span>Сравнение</span>
+            <strong>Версия #{{ revision.id }} → {{ compare_label }}</strong>
+        </div>
+        {% if compare_revision %}
+        <a href="{{ url_for('admin.article_revision', article_id=article.id, revision_id=revision.id, compare='current') }}" class="btn btn-sm btn-outline">Сравнить с текущей</a>
+        {% endif %}
+    </section>
+
+    {% if diff.changes %}
+    <section class="admin-card article-revision-changes">
+        <h2>Изменённые поля</h2>
+        <div class="admin-table-wrap">
+            <table class="admin-table revision-diff-table">
+                <thead><tr><th>Поле</th><th>Версия #{{ revision.id }}</th><th>{{ compare_label }}</th></tr></thead>
+                <tbody>
+                    {% for change in diff.changes %}
+                    <tr>
+                        <th>{{ change.label }}</th>
+                        <td><pre>{{ change.before }}</pre></td>
+                        <td><pre>{{ change.after }}</pre></td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </section>
+    {% endif %}
+
+    <section class="admin-card article-revision-content-diff">
+        <h2>Текст статьи</h2>
+        {% if diff.content_changed %}
+            <p class="article-revision-hint"><code>-</code> строки выбранной версии, <code>+</code> строки сравниваемой версии.</p>
+            <pre class="article-revision-diff">{{ diff.content_diff }}</pre>
+            {% if diff.content_diff_truncated %}<p class="article-revision-hint">Большое сравнение сокращено до первых 600 строк.</p>{% endif %}
+        {% else %}
+            <div class="article-revision-no-change">Текст статьи между этими состояниями не изменялся.</div>
+        {% endif %}
+    </section>
+
+    {% if not diff.changes and not diff.content_changed %}
+    <div class="article-revision-no-change article-revision-no-change--all">Выбранная версия совпадает с текущим состоянием по сохраняемым данным.</div>
+    {% endif %}
+
+    <section class="admin-card article-revision-restore">
+        <div>
+            <h2>Восстановить версию #{{ revision.id }}</h2>
+            <p>Операция не удаляет более новые версии. Перед откатом текущее состояние будет сохранено в истории, а само восстановление станет новой версией.</p>
+        </div>
+        <form method="post" action="{{ url_for('admin.article_revision_restore', article_id=article.id, revision_id=revision.id) }}" onsubmit="return confirm('Восстановить версию #{{ revision.id }}? Текущее состояние останется в истории.');">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="current_version" value="{{ current_version or '' }}">
+            <button type="submit" class="btn btn-primary"><i class="fa-solid fa-clock-rotate-left" aria-hidden="true"></i> Восстановить эту версию</button>
+        </form>
+    </section>
+</div>
+<script>
+document.querySelectorAll('[data-revision-time]').forEach(node => {
+    const raw = node.dataset.revisionTime;
+    if (!raw) return;
+    const value = new Date(raw);
+    if (!Number.isNaN(value.getTime())) node.textContent = value.toLocaleString('ru-RU');
+});
+</script>
+{% endblock %}
