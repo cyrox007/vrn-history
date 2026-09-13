@@ -1,4 +1,4 @@
-{% if session and session['user_id'] %}
+{% if current_user is defined and current_user %}
 {% set content_active = request.endpoint in [
 	'admin.articles_list', 'admin.articles_create', 'admin.articles_edit',
 	'admin.categories_create', 'admin.categories_edit'
@@ -25,7 +25,7 @@
 				</a>
 			</li>
 
-			{% if current_user and current_user.is_admin %}
+			{% if current_user.is_admin %}
 			<li class="{{ 'active' if users_active }}">
 				<a href="{{ url_for('admin.users_list') }}" {% if users_active %}aria-current="page"{% endif %}>
 					<i class="fa-solid fa-users sidebar-icon" aria-hidden="true"></i>
