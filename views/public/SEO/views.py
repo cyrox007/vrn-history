@@ -33,8 +33,9 @@ class Sitemap(MethodView):
             },
         ]
 
-        # Empty leaf categories add crawl volume without useful indexable content.
-        # Parent categories remain in the sitemap because they are navigation hubs.
+        # Truly empty leaf categories add crawl volume without useful indexable
+        # content. Parents and categories with a description remain valid landing
+        # pages even when articles live only in descendants.
         parent_ids = {
             parent_id
             for (parent_id,) in db_session.query(Category.parent_id)
@@ -60,7 +61,12 @@ class Sitemap(MethodView):
             .all()
         )
         for category, published_count, last_update in categories:
-            if not published_count and category.id not in parent_ids:
+            has_description = bool((category.description or "").strip())
+            if (
+                not published_count
+                and category.id not in parent_ids
+                and not has_description
+            ):
                 continue
             pages.append(
                 {
