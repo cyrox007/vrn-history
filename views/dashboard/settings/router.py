@@ -1,9 +1,11 @@
 from flask import Flask
-from views.dashboard.settings import views, activity
-
+from views.dashboard.settings import views, activity_redis as activity
+from services.admin_audit_hooks import install_admin_audit
 from setting import config
 
+
 def install(app: Flask):
+    install_admin_audit(app)
     app.add_url_rule(
         f'{config.ADMIN_ROUTE_PREFIX}/settings/reindex',
         view_func=views.ReindexView.as_view('admin.reindex'),
