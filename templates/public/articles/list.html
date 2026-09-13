@@ -22,6 +22,7 @@
 {% set default_image_url = public_url_for('static', filename='icons/android-chrome-512x512.png') %}
 
 {% block meta_description %}{{ description }}{% endblock %}
+{% block meta_robots %}{% if articles|length == 0 and subcategories|length == 0 and not category.description %}noindex, follow{% else %}index, follow, max-image-preview:large{% endif %}{% endblock %}
 
 {% block meta %}
 <meta property="og:title" content="{{ title }}">
@@ -55,7 +56,7 @@
 		{% for article in articles %}
 		{
 			"@type": "ListItem",
-			"position": {{ ((page - 1) * 6) + loop.index }},
+			"position": {{ loop.index }},
 			"url": {{ article_public_url(article)|tojson }},
 			"name": {{ article.title|tojson }}
 		}{% if not loop.last %},{% endif %}
