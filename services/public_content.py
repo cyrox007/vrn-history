@@ -7,6 +7,9 @@ from schemas.content import (
     ArticleDirectoryItemSchema,
     ArticleDirectorySchema,
     ArticleSchema,
+    ArticleProfileSchema,
+    ArticleSourceSchema,
+    RelatedArticleSchema,
     AuthorSchema,
     CategoryPageSchema,
     CategorySchema,
@@ -67,6 +70,50 @@ def _article_schema(article, *, detail=False):
                 field: public_profile.get(field) for field in PUBLIC_AUTHOR_FIELDS
             })
             if detail and article.author else None
+        ),
+        profile=(
+            ArticleProfileSchema(
+                kind=article.profile.kind,
+                alternate_names=article.profile.alternate_names,
+                birth_date=article.profile.birth_date,
+                death_date=article.profile.death_date,
+                church_rank=article.profile.church_rank,
+                secular_name=article.profile.secular_name,
+                location=article.profile.location,
+                founded_year=article.profile.founded_year,
+                closed_year=article.profile.closed_year,
+                current_state=article.profile.current_state,
+            )
+            if detail and article.profile else None
+        ),
+        sources=tuple(
+            ArticleSourceSchema(
+                id=source.id,
+                title=source.title,
+                publication=source.publication,
+                publication_year=source.publication_year,
+                issue=source.issue,
+                pages=source.pages,
+                archive_code=source.archive_code,
+                url=source.url,
+                note=source.note,
+            )
+            for source in (article.sources if detail else ())
+        ),
+        related_articles=tuple(
+            RelatedArticleSchema(
+                id=relation.related_article.id,
+                title=relation.related_article.title,
+                slug=relation.related_article.slug,
+                category_slug=(
+                    relation.related_article.category.slug
+                    if relation.related_article.category else None
+                ),
+                relation_type=relation.relation_type,
+                note=relation.note,
+            )
+            for relation in (article.outgoing_relations if detail else ())
+            if relation.related_article.status == "published"
         ),
     )
 
