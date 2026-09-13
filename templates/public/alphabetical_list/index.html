@@ -2,39 +2,35 @@
 
 {% set title = "Алфавитный указатель" %}
 {% set description = "Алфавитный указатель персоналий, храмов и материалов сайта «Церковная генеалогия»" %}
+{% set canonical_url = public_url_for('public.alphabetical') %}
+{% set default_image_url = public_url_for('static', filename='icons/android-chrome-512x512.png') %}
 {% block meta_description %}{{ description }}{% endblock %}
 
 {% block meta %}
 <meta property="og:title" content="{{ title }}">
 <meta property="og:description" content="{{ description }}">
 <meta property="og:type" content="website">
-<meta property="og:url" content="{{ request.base_url }}">
-<meta property="og:site_name" content="genealogiya-i-cerkov.ru">
-<meta property="og:image" content="{{ image or url_for('static', filename='images/og-default.jpg') }}">
+<meta property="og:url" content="{{ canonical_url }}">
+<meta property="og:site_name" content="Церковная генеалогия">
+<meta property="og:locale" content="ru_RU">
+<meta property="og:image" content="{{ default_image_url }}">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:image" content="{{ image or url_for('static', filename='images/og-default.jpg') }}">
-<link rel="canonical" href="{{ request.base_url }}">
+<meta name="twitter:image" content="{{ default_image_url }}">
+<link rel="canonical" href="{{ canonical_url }}">
 {% endblock %}
 
 {% block microschema %}
 <script type="application/ld+json">
 {
 	"@context": "https://schema.org",
-	"@type": "ItemList",
+	"@type": "CollectionPage",
 	"name": {{ title|tojson }},
 	"description": {{ description|tojson }},
-	"url": {{ request.base_url|tojson }},
-	"numberOfItems": {{ articles|length }},
-	"itemListElement": [
-		{% for article in articles[:100] %}
-		{
-			"@type": "ListItem",
-			"position": {{ loop.index }},
-			"url": {{ (url_for('public.article_detail_with_category', category_slug=article.category_slug, article_slug=article.slug, _external=True) if article.category_slug else url_for('public.article_detail', article_slug=article.slug, _external=True))|tojson }},
-			"name": {{ article.title|tojson }}
-		}{% if not loop.last %},{% endif %}
-		{% endfor %}
-	]
+	"url": {{ canonical_url|tojson }},
+	"mainEntity": {
+		"@type": "ItemList",
+		"numberOfItems": {{ articles|length }}
+	}
 }
 </script>
 {% endblock %}
@@ -101,11 +97,7 @@
 				{% for article in group.articles %}
 				<li class="alphabetical-list__item"
 					data-index-item data-search="{{ article.title }} {{ article.category_name or '' }}">
-					{% if article.category_slug %}
-					<a href="{{ url_for('public.article_detail_with_category', category_slug=article.category_slug, article_slug=article.slug) }}">
-					{% else %}
-					<a href="{{ url_for('public.article_detail', article_slug=article.slug) }}">
-					{% endif %}
+					<a href="{{ article_public_path(article) }}">
 						<span class="alphabetical-list__title">{{ article.title }}</span>
 						{% if article.category_name %}
 						<span class="alphabetical-list__category">{{ article.category_name }}</span>
@@ -121,7 +113,7 @@
 	<div class="alphabetical-empty" id="alphabetical-empty" role="status" hidden>
 		<h2>Совпадений не найдено</h2>
 		<p>Попробуйте сократить запрос или проверить написание.</p>
-		<button type="button" id="alphabetical-empty-clear">Показать весь указатель</button>
+		<button id="alphabetical-empty-clear" type="button">Показать весь указатель</button>
 	</div>
 	{% else %}
 	<div class="alphabetical-empty">
@@ -140,9 +132,7 @@
 		const result = document.getElementById('alphabetical-results');
 		const empty = document.getElementById('alphabetical-empty');
 		const sections = [...document.querySelectorAll('[data-letter-section]')];
-		const sectionsByLetter = new Map(
-			sections.map((section) => [section.dataset.letterSection, section])
-		);
+		const sectionsByLetter = new Map(sections.map((section) => [section.dataset.letterSection, section]));
 		const navigationItems = [...document.querySelectorAll('[data-nav-letter]')];
 		const navigationLinks = [...document.querySelectorAll('[data-letter-link]')];
 

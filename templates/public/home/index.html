@@ -1,22 +1,18 @@
 {% extends "public/^core/base.html" %}
 {% import 'public/^macros/article/index.html' as article_macro %}
-{% import 'public/^macros/search/index.html' as search_form %}
 
-{% set title = 'Главная' %}
+{% set title = 'Именной указатель храмов и персоналий' %}
 {% set h1_title = 'Именной указатель храмов и персоналий, упоминаемых в "Воронежских епархиальных ведомостях"' %}
 
 {% block content %}
-<!-- Main Content -->
 <main class="container">
-	<!-- Hero -->
 	<section class="hero" aria-label="О проекте">
 		<h1>{{ h1_title }}</h1>
-		<h2>Всего статей на текущий момент: <span id="article-count">0</span></h2>
+		<h2>Всего статей на текущий момент: <span id="article-count">{{ articles_count }}</span></h2>
 	</section>
-	<!-- Latest Articles -->
+
 	<section class="latest-articles section" aria-labelledby="latest-articles-title">
 		<h2 id="latest-articles-title" class="section-title">Последние статьи</h2>
-
 		{% if latest_articles|length > 0 %}
 			<div class="articles-grid">
 				{% for article in latest_articles %}
@@ -28,7 +24,6 @@
 		{% endif %}
 	</section>
 
-	<!-- Месяцеслов: клирики -->
 	{% set clergy = today_commemorations | selectattr('commemoration_type', '==', 'clergy_death') | list %}
 	{% if clergy %}
 		<div class="commemoration-block commemoration--clergy">
@@ -36,118 +31,42 @@
 			<ul>
 			{% for item in clergy %}
 				<li>
-				<a href="{{ url_for('public.article_detail_with_category', 
-									category_slug=item.category.slug, 
-									article_slug=item.slug) }}">
-					{{ item.title }}
-				</a>
-				{% if item.commemoration_date %}
-					(† {{ item.commemoration_date.strftime('%Y') }})
-				{% endif %}
+					<a href="{{ article_public_path(item) }}">{{ item.title }}</a>
+					{% if item.commemoration_date %}(† {{ item.commemoration_date.strftime('%Y') }}){% endif %}
 				</li>
 			{% endfor %}
 			</ul>
 		</div>
 	{% endif %}
 
-	<!-- Престольные праздники -->
 	{% set temples = today_commemorations | selectattr('commemoration_type', '==', 'temple_feast') | list %}
 	{% if temples %}
 		<div class="commemoration-block commemoration--temple">
 			<h3>Сегодня престольный праздник:</h3>
 			<ul>
 			{% for item in temples %}
-				<li>
-				<a href="{{ url_for('public.article_detail_with_category', 
-									category_slug=item.category.slug, 
-									article_slug=item.slug) }}">
-					{{ item.title }}
-				</a>
-				</li>
+				<li><a href="{{ article_public_path(item) }}">{{ item.title }}</a></li>
 			{% endfor %}
 			</ul>
 		</div>
 	{% endif %}
 
-	<!-- Дни памяти святых -->
 	{% set saints = today_commemorations | selectattr('commemoration_type', '==', 'saint_feast') | list %}
 	{% if saints %}
 		<div class="commemoration-block commemoration--saint">
 			<h3>Сегодня день памяти святых:</h3>
 			<ul>
 			{% for item in saints %}
-				<li>
-					<a href="{{ url_for('public.article_detail_with_category', 
-										category_slug=item.category.slug if item.category else None,
-										article_slug=item.slug) }}">
-						{{ item.title }}
-					</a>
-				</li>
+				<li><a href="{{ article_public_path(item) }}">{{ item.title }}</a></li>
 			{% endfor %}
 			</ul>
 		</div>
 	{% endif %}
 
-	<!-- Fallback: если ничего нет -->
-	{% if not clergy and not temples %}
+	{% if not clergy and not temples and not saints %}
 		<div class="commemoration-block commemoration--empty">
-			<p class="commemoration-empty-text">
-				Сегодня нет записей в месяцеслове.
-			</p>
+			<p class="commemoration-empty-text">Сегодня нет записей в месяцеслове.</p>
 		</div>
 	{% endif %}
-
-	<!-- Subscribe Form -->
-	<!-- <div class="section">
-		<h2 class="section-title">Подписаться на рассылку</h2>
-		<form class="subscribe-form">
-			<input type="email" placeholder="Введите ваш email" required />
-			<button type="submit">Подписаться</button>
-		</form>
-	</div> -->
 </main>
-<script>
-	document.addEventListener('DOMContentLoaded', () => {
-		const el = document.getElementById('article-count');
-
-		const target = parseInt("{{articles_count}}") || 0;
-		const duration = 1200;
-
-		let start = null;
-
-		const easeInOutQuad = (x) =>
-			x < 0.5
-			? 2 * x * x
-			: 1 - Math.pow(-2 * x + 2, 2) / 2;
-
-		const format = (num) =>
-			num.toLocaleString('ru-RU');
-
-		function animate(timestamp) {
-			if (!start) start = timestamp;
-
-			const progress = Math.min((timestamp - start) / duration, 1);
-			const eased = easeInOutQuad(progress);
-
-			const value = Math.floor(eased * target);
-
-			el.textContent = format(value);
-
-			if (progress < 1) {
-				requestAnimationFrame(animate);
-			} else {
-				el.textContent = format(target);
-				el.classList.add('done');
-      			setTimeout(() => el.classList.remove('done'), 200);
-			}
-		}
-
-		// маленькая задержка = приятнее
-		setTimeout(() => {
-			requestAnimationFrame(animate);
-		}, 200);
-		el.classList.add('done');
-		setTimeout(() => el.classList.remove('done'), 200);
-	});
-</script>
 {% endblock %}

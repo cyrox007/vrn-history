@@ -1,12 +1,7 @@
 {% macro generate_citation(article, current_date) %}
   	{% set user_data = article.author.user_data if article.author else {} %}
 	{% set site_name = "Церковная генеалогия" %}
-	{% set base_url = "https://genealogiya-i-cerkov.ru" %}
-	{% if article.category %}
-		{% set article_url = base_url ~ url_for('public.article_detail_with_category', article_slug=article.slug, category_slug=article.category.slug) %}
-	{% else %}
-		{% set article_url = base_url ~ url_for('public.article_detail', article_slug=article.slug) %}
-	{% endif %}
+	{% set article_url = article_public_url(article) %}
 
   	{% if not user_data %}
     	{{ article.title }}
@@ -18,10 +13,8 @@
     	{% set is_monk = user_data.get('is_monk', false) %}
 
     	{% if is_monk %}
-      		{# Монах: Имя (Фамилия), сан #}
       		{% set name_part = firstname + ' (' + surname + ')' %}
     	{% else %}
-      		{# Мирянин: Фамилия И. О. #}
       		{% set initials = [] %}
       		{% if firstname %}{{ initials.append(firstname[0] + '.') or '' }}{% endif %}
       		{% if middlename %}{{ initials.append(middlename[0] + '.') or '' }}{% endif %}
@@ -50,10 +43,7 @@
       		{% set rank_part = ', ' + rank_map.get(church_rank, '') %}
     	{% endif %}
 
-		{# --- Название раздела (категория) --- #}
   		{% set category_name = article.category.name if article.category else 'Статьи' %}
-
-    	{# --- Формируем полную строку --- #}
   		{{ name_part }}{{ rank_part }}. {{ article.title }}. {{ category_name }} // {{ site_name }}. URL: {{ article_url }}. (Дата обращения: {{ current_date }})
   	{% endif %}
 {% endmacro %}

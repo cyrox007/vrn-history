@@ -1,11 +1,20 @@
 import math
 from datetime import timedelta
 
-from flask import Flask, render_template, request
+from flask import Flask, redirect, render_template, request
 
 from setting import cache, config, csrf
 from utils.date_convertor import format_datetime_ru, local_datetime
 from utils.html_sanitizer import safe_rich_html
+from utils.seo import (
+    article_public_path,
+    article_public_url,
+    canonical_redirect_target,
+    canonical_request_url,
+    public_base_url,
+    public_url_for,
+    request_is_effectively_secure,
+)
 
 
 def create_app() -> Flask:
@@ -35,6 +44,8 @@ def create_app() -> Flask:
             seconds=config.PERMANENT_SESSION_LIFETIME_SECONDS
         ),
         WTF_CSRF_TIME_LIMIT=config.WTF_CSRF_TIME_LIMIT_SECONDS,
+        PUBLIC_BASE_URL=config.PUBLIC_BASE_URL,
+        CANONICAL_HOST_REDIRECT_ENABLED=config.CANONICAL_HOST_REDIRECT_ENABLED,
     )
 
     app.config.update(
@@ -50,6 +61,13 @@ def create_app() -> Flask:
     app.jinja_env.filters["local_datetime"] = local_datetime
     app.jinja_env.filters["strftime_ru"] = format_datetime_ru
     app.jinja_env.filters["safe_html"] = safe_rich_html
+    app.jinja_env.globals.update(
+        public_base_url=public_base_url,
+        public_url_for=public_url_for,
+        canonical_request_url=canonical_request_url,
+        article_public_path=article_public_path,
+        article_public_url=article_public_url,
+    )
 
     @app.template_filter("sin")
     def sin_filter(value):
@@ -79,6 +97,18 @@ def create_app() -> Flask:
     # Публичная аналитика отправляется без Flask-сессии и имеет собственную валидацию.
     csrf.exempt(app.view_functions["public.track_view"])
 
+    @app.before_request
+    def enforce_canonical_public_origin():
+        """301 from www/alternate public hosts to the single canonical origin."""
+        endpoint = request.endpoint or ""
+        if not endpoint.startswith("public.") or endpoint == "public.track_view":
+            return None
+
+        target = canonical_redirect_target()
+        if target is not None:
+            return redirect(target, code=301)
+        return None
+
     @app.after_request
     def add_security_headers(response):
         response.headers.setdefault("X-Content-Type-Options", "nosniff")
@@ -87,7 +117,7 @@ def create_app() -> Flask:
         response.headers.setdefault(
             "Permissions-Policy", "camera=(), microphone=(), geolocation=()"
         )
-        if request.is_secure:
+        if request_is_effectively_secure():
             response.headers.setdefault(
                 "Strict-Transport-Security", "max-age=31536000; includeSubDomains"
             )
@@ -102,4 +132,3 @@ def create_app() -> Flask:
         return render_template("public/errors/500.html"), 500
 
     return app
-

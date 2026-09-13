@@ -1,4 +1,5 @@
 import os
+from urllib.parse import urlsplit
 
 from dotenv import load_dotenv
 from flask_caching import Cache
@@ -22,6 +23,15 @@ class Config:
     )
     ADMIN_ROUTE_PREFIX = os.getenv("ADMIN_ROUTE_PREFIX", "/x321/dashboard")
     REGISTRATION_ENABLED = env_bool("REGISTRATION_ENABLED", False)
+
+    # Публичный canonical origin. SEO-URL нельзя собирать из request.host:
+    # иначе www/non-www и схема reverse proxy дают поисковику разные canonical.
+    PUBLIC_BASE_URL = os.getenv(
+        "PUBLIC_BASE_URL", "https://genealogiya-i-cerkov.ru"
+    ).rstrip("/")
+    CANONICAL_HOST_REDIRECT_ENABLED = env_bool(
+        "CANONICAL_HOST_REDIRECT_ENABLED", not DEBUG
+    )
 
     SESSION_COOKIE_HTTPONLY = True
     # Secure-cookie нельзя включать неявно для существующих HTTP-развёртываний:
@@ -108,8 +118,22 @@ class Config:
                 "В production необходимо задать SECRET_KEY длиной не менее 32 символов"
             )
 
+        public_url = urlsplit(cls.PUBLIC_BASE_URL)
+        if (
+            public_url.scheme not in {"http", "https"}
+            or not public_url.hostname
+            or public_url.path not in {"", "/"}
+            or public_url.query
+            or public_url.fragment
+        ):
+            raise RuntimeError(
+                "PUBLIC_BASE_URL должен быть origin без пути, например "
+                "https://genealogiya-i-cerkov.ru"
+            )
+        if not cls.DEBUG and public_url.scheme != "https":
+            raise RuntimeError("В production PUBLIC_BASE_URL должен использовать HTTPS")
+
 
 config = Config()
 cache = Cache()
 csrf = CSRFProtect()
-

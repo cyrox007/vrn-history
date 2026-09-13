@@ -1,6 +1,4 @@
-from datetime import datetime
-from flask import Response, render_template, url_for
-from flask import send_from_directory
+from flask import Response, render_template
 from flask.views import MethodView
 from sqlalchemy import func
 
@@ -8,67 +6,107 @@ from components.decorators.db import get_session
 from components.models.article import Article
 from components.models.category import Category
 from services.public_content import get_public_article_directory
+from setting import config
+from utils.seo import article_public_url, public_url_for
+
+
+def _date_string(value):
+    return value.strftime("%Y-%m-%d") if value else None
 
 
 class Sitemap(MethodView):
     @get_session
     def get(self, db_session):
-        pages = []
+        """Return only canonical, indexable public URLs."""
+        overall_last_update = db_session.query(
+            func.max(func.coalesce(Article.updated_at, Article.created_at))
+        ).filter(Article.status == "published").scalar()
 
-        # 1. Главная страница
-        pages.append({
-            'url': url_for('public.home', _external=True),
-            'lastmod': datetime.now().strftime('%Y-%m-%d'),
-            'changefreq': 'weekly',
-            'priority': '1.0'
-        })
+        pages = [
+            {
+                "url": public_url_for("public.home"),
+                "lastmod": _date_string(overall_last_update),
+            },
+            {
+                "url": public_url_for("public.alphabetical"),
+                "lastmod": _date_string(overall_last_update),
+            },
+        ]
 
-        pages.append({
-            'url': url_for('public.alphabetical', _external=True),
-            'lastmod': datetime.now().strftime('%Y-%m-%d'),
-            'changefreq': 'weekly',
-            'priority': '1.0'
-        })
+        # Truly empty leaf categories add crawl volume without useful indexable
+        # content. Parents and categories with a description remain valid landing
+        # pages even when articles live only in descendants.
+        parent_ids = {
+            parent_id
+            for (parent_id,) in db_session.query(Category.parent_id)
+            .filter(Category.parent_id.isnot(None))
+            .distinct()
+            .all()
+        }
+        categories = (
+            db_session.query(
+                Category,
+                func.count(Article.id).label("published_count"),
+                func.max(func.coalesce(Article.updated_at, Article.created_at)).label(
+                    "last_article_update"
+                ),
+            )
+            .outerjoin(
+                Article,
+                (Article.category_id == Category.id)
+                & (Article.status == "published"),
+            )
+            .group_by(Category.id)
+            .order_by(Category.id)
+            .all()
+        )
+        for category, published_count, last_update in categories:
+            has_description = bool((category.description or "").strip())
+            if (
+                not published_count
+                and category.id not in parent_ids
+                and not has_description
+            ):
+                continue
+            pages.append(
+                {
+                    "url": public_url_for(
+                        "public.articles_by_category", category_slug=category.slug
+                    ),
+                    "lastmod": _date_string(last_update),
+                }
+            )
 
-        # 2. Категории
-        categories = db_session.query(
-            Category,
-            func.max(Article.updated_at).label('last_article_update')
-        ).outerjoin(Article, (Article.category_id == Category.id) & (Article.status == 'published'))\
-        .group_by(Category.id).all()
-        for cat, last_update in categories:
-            # Используем created_at, если нет updated_at
-            lastmod = last_update or datetime.now()
-            pages.append({
-                'url': url_for('public.articles_by_category', category_slug=cat.slug, _external=True),
-                'lastmod': lastmod.strftime('%Y-%m-%d'),
-                'changefreq': 'monthly',
-                'priority': '0.8'
-            })
-
-        # 3. Опубликованные статьи — с иерархическим URL
         for article in get_public_article_directory(db_session).items:
-            if article.category_slug:
-                url = url_for(
-                    'public.article_detail_with_category',
-                    category_slug=article.category_slug, article_slug=article.slug,
-                    _external=True,
-                )
-            else:
-                url = url_for('public.article_detail', article_slug=article.slug, _external=True)
             updated = article.updated_at or article.created_at
-            pages.append({
-                'url': url,
-                'lastmod': updated.strftime('%Y-%m-%d') if updated else datetime.now().strftime('%Y-%m-%d'),
-                'changefreq': 'yearly',
-                'priority': '0.6',
-            })
+            pages.append(
+                {
+                    "url": article_public_url(article),
+                    "lastmod": _date_string(updated),
+                }
+            )
 
-        # Рендерим XML
-        xml = render_template('public/sitemap.xml', pages=pages)
-        return Response(xml, mimetype='application/xml')
-    
+        xml = render_template("public/sitemap.xml", pages=pages)
+        response = Response(xml, mimetype="application/xml")
+        response.headers["Cache-Control"] = "public, max-age=900"
+        return response
+
 
 class Robots(MethodView):
     def get(self):
-        return send_from_directory('static', 'robots.txt')
+        admin_prefix = config.ADMIN_ROUTE_PREFIX.rstrip("/") + "/"
+        body = "\n".join(
+            [
+                "User-agent: *",
+                f"Disallow: {admin_prefix}",
+                "Disallow: /search/suggest",
+                "Disallow: /special/track-view",
+                "Allow: /",
+                "",
+                f"Sitemap: {public_url_for('public.sitemap')}",
+                "",
+            ]
+        )
+        response = Response(body, mimetype="text/plain")
+        response.headers["Cache-Control"] = "public, max-age=3600"
+        return response
