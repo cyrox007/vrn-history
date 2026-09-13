@@ -1,0 +1,208 @@
+.article-autosave-status {
+    display: block;
+    margin: 0 0 6px;
+    color: var(--text-muted, #667085);
+    font-size: .78rem;
+    line-height: 1.2;
+    text-align: right;
+}
+
+.article-draft-recovery {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    margin-bottom: 10px;
+    padding: 10px 12px;
+    border: 1px solid var(--warning-border, #d8b36a);
+    border-radius: 10px;
+    background: var(--surface-soft, #f7f4ed);
+}
+
+.article-draft-recovery > div:first-child {
+    min-width: 0;
+    display: grid;
+    gap: 2px;
+}
+
+.article-draft-recovery strong,
+.article-draft-recovery span {
+    overflow-wrap: anywhere;
+}
+
+.article-draft-recovery span {
+    color: var(--text-muted, #667085);
+    font-size: .82rem;
+}
+
+.article-draft-recovery__actions {
+    display: flex;
+    flex: 0 0 auto;
+    gap: 6px;
+}
+
+.admin-live-widget {
+    position: relative;
+    margin-left: auto;
+}
+
+.admin-live-widget__summary {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    min-height: 36px;
+    padding: 6px 10px;
+    border: 1px solid var(--border-color, #e4e7ec);
+    border-radius: 9px;
+    background: var(--surface, #fff);
+    color: var(--text-color, #344054);
+    font-size: .78rem;
+    cursor: pointer;
+    list-style: none;
+    white-space: nowrap;
+}
+
+.admin-live-widget__summary::-webkit-details-marker {
+    display: none;
+}
+
+.admin-live-dot,
+.admin-live-user__dot {
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    flex: 0 0 8px;
+    border-radius: 50%;
+    background: #12b76a;
+    box-shadow: 0 0 0 3px rgba(18, 183, 106, .12);
+}
+
+.admin-live-widget__dropdown {
+    position: absolute;
+    z-index: 120;
+    top: calc(100% + 8px);
+    right: 0;
+    width: min(360px, calc(100vw - 24px));
+    max-height: 320px;
+    overflow: auto;
+    padding: 7px;
+    border: 1px solid var(--border-color, #e4e7ec);
+    border-radius: 12px;
+    background: var(--surface, #fff);
+    box-shadow: 0 14px 34px rgba(16, 24, 40, .13);
+}
+
+.admin-live-user {
+    display: flex;
+    align-items: flex-start;
+    gap: 9px;
+    padding: 8px;
+    border-radius: 8px;
+}
+
+.admin-live-user + .admin-live-user {
+    border-top: 1px solid var(--border-color, #eef1f4);
+}
+
+.admin-live-user > span:last-child {
+    display: grid;
+    min-width: 0;
+    gap: 2px;
+}
+
+.admin-live-user strong,
+.admin-live-user small {
+    overflow-wrap: anywhere;
+}
+
+.admin-live-user strong {
+    color: var(--text-color, #344054);
+    font-size: .82rem;
+}
+
+.admin-live-user small {
+    color: var(--text-muted, #667085);
+    font-size: .74rem;
+    line-height: 1.35;
+}
+
+.article-live-warning {
+    margin-bottom: 9px;
+    padding: 8px 10px;
+    border: 1px solid #f0c36a;
+    border-radius: 9px;
+    background: #fff8e7;
+    color: #7a4d00;
+    font-size: .82rem;
+    font-weight: 600;
+}
+
+.catalog-live-editor {
+    display: inline-block;
+    margin-left: 7px;
+    color: #087443;
+    font-size: .72rem;
+    font-weight: 700;
+    white-space: normal;
+}
+
+.activity-filters {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(160px, 1fr)) auto;
+    align-items: end;
+    gap: 10px;
+    margin-bottom: 12px;
+}
+
+.activity-filters .form-field {
+    margin: 0;
+}
+
+.activity-summary {
+    padding: 12px 14px;
+    color: var(--text-muted, #667085);
+    border-bottom: 1px solid var(--border-color, #e4e7ec);
+}
+
+.activity-table code {
+    font-size: .78rem;
+    white-space: nowrap;
+}
+
+@media (max-width: 900px) {
+    .article-draft-recovery {
+        align-items: flex-start;
+        flex-direction: column;
+    }
+
+    .activity-filters {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 720px) {
+    .admin-live-widget__summary {
+        padding-inline: 8px;
+    }
+
+    .admin-live-widget__summary [data-live-summary] {
+        max-width: 120px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+}
+
+@media (max-width: 560px) {
+    .article-draft-recovery__actions,
+    .article-draft-recovery__actions .btn {
+        width: 100%;
+    }
+
+    .article-draft-recovery__actions {
+        flex-direction: column;
+    }
+
+    .activity-filters {
+        grid-template-columns: 1fr;
+    }
+}

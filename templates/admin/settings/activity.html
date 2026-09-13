@@ -1,0 +1,115 @@
+{% extends "admin/^core/base.html" %}
+{% block title %}Журнал действий | Церковная генеалогия Админ-панель{% endblock %}
+
+{% block content %}
+{% set action_labels = {
+    'login': 'Вход', 'logout': 'Выход',
+    'article.create': 'Создание статьи', 'article.update': 'Изменение статьи', 'article.delete': 'Удаление статьи',
+    'category.create': 'Создание раздела', 'category.update': 'Изменение раздела', 'category.delete': 'Удаление раздела',
+    'user.update': 'Изменение пользователя', 'user.password': 'Смена пароля', 'user.delete': 'Удаление пользователя',
+    'search.reindex': 'Переиндексация поиска'
+} %}
+<div class="admin-page activity-page">
+    <header class="admin-page__header">
+        <div class="admin-page__heading">
+            <span class="admin-page__eyebrow">Безопасность и контроль</span>
+            <h1 class="admin-page__title">Журнал действий</h1>
+            <p class="admin-page__description">Постоянный журнал значимых действий авторизованных пользователей. Обычные просмотры страниц, heartbeat и автосохранения сюда не попадают.</p>
+        </div>
+    </header>
+
+    <form class="admin-toolbar activity-filters" method="get">
+        <label class="form-field">
+            <span class="form-label">Пользователь</span>
+            <select name="user_id" onchange="this.form.submit()">
+                <option value="">Все пользователи</option>
+                {% for user in users %}
+                <option value="{{ user.id }}" {% if selected_user_id == user.id %}selected{% endif %}>{{ user.username }}</option>
+                {% endfor %}
+            </select>
+        </label>
+        <label class="form-field">
+            <span class="form-label">Действие</span>
+            <select name="action" onchange="this.form.submit()">
+                <option value="">Все действия</option>
+                {% for action in actions %}
+                <option value="{{ action }}" {% if selected_action == action %}selected{% endif %}>{{ action_labels.get(action, action) }}</option>
+                {% endfor %}
+            </select>
+        </label>
+        <label class="form-field">
+            <span class="form-label">Объект</span>
+            <select name="entity_type" onchange="this.form.submit()">
+                <option value="">Все объекты</option>
+                {% for entity_type in entity_types %}
+                <option value="{{ entity_type }}" {% if selected_entity_type == entity_type %}selected{% endif %}>{{ entity_type }}</option>
+                {% endfor %}
+            </select>
+        </label>
+        <input type="hidden" name="per_page" value="{{ per_page }}">
+        <a href="{{ url_for('admin.activity_list') }}" class="btn btn-outline">Сбросить</a>
+    </form>
+
+    <section class="admin-card activity-card">
+        <div class="activity-summary">Событий по текущему фильтру: <strong>{{ total }}</strong></div>
+        <div class="admin-table-wrap">
+            <table class="admin-table activity-table">
+                <thead>
+                    <tr><th>Время</th><th>Пользователь</th><th>Действие</th><th>Объект</th><th>Описание</th><th>IP</th></tr>
+                </thead>
+                <tbody>
+                    {% for activity in activities %}
+                    <tr>
+                        <td data-activity-time="{{ activity.created_at.isoformat() if activity.created_at else '' }}">{{ activity.created_at.strftime('%d.%m.%Y %H:%M:%S') if activity.created_at else '—' }}</td>
+                        <td><strong>{{ activity.username }}</strong></td>
+                        <td><code>{{ action_labels.get(activity.action, activity.action) }}</code></td>
+                        <td>
+                            {% if activity.entity_type %}
+                                {% if activity.entity_type == 'article' and activity.entity_id %}
+                                    <a href="{{ url_for('admin.articles_edit', article_id=activity.entity_id) }}">article #{{ activity.entity_id }}</a>
+                                {% elif activity.entity_type == 'category' and activity.entity_id %}
+                                    <a href="{{ url_for('admin.categories_edit', category_id=activity.entity_id) }}">category #{{ activity.entity_id }}</a>
+                                {% elif activity.entity_type == 'user' and activity.entity_id %}
+                                    <a href="{{ url_for('admin.user_edit', user_id=activity.entity_id) }}">user #{{ activity.entity_id }}</a>
+                                {% else %}
+                                    {{ activity.entity_type }}{% if activity.entity_id %} #{{ activity.entity_id }}{% endif %}
+                                {% endif %}
+                            {% else %}—{% endif %}
+                        </td>
+                        <td>
+                            <div>{{ activity.description or '—' }}</div>
+                            {% if activity.changes %}
+                            <small class="activity-changes">
+                                {% for key, value in activity.changes.items() if value %}
+                                    <span>{{ key }}: {{ value }}</span>
+                                {% endfor %}
+                            </small>
+                            {% endif %}
+                        </td>
+                        <td><code>{{ activity.ip_address or '—' }}</code></td>
+                    </tr>
+                    {% else %}
+                    <tr><td colspan="6"><div class="admin-empty"><div><h2 class="admin-empty__title">Событий пока нет</h2><p class="admin-empty__text">Новые успешные административные действия появятся здесь автоматически.</p></div></div></td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </section>
+
+    {% if pages > 1 %}
+    <nav class="admin-pagination" aria-label="Страницы журнала">
+        {% for p in range(1, pages + 1) %}
+        <a href="{{ url_for('admin.activity_list', page=p, per_page=per_page, user_id=selected_user_id or None, action=selected_action or None, entity_type=selected_entity_type or None) }}" class="{{ 'is-current' if p == page }}" {% if p == page %}aria-current="page"{% endif %}>{{ p }}</a>
+        {% endfor %}
+    </nav>
+    {% endif %}
+</div>
+<script>
+document.querySelectorAll('[data-activity-time]').forEach(cell => {
+    const raw = cell.dataset.activityTime;
+    if (!raw) return;
+    const date = new Date(raw);
+    if (!Number.isNaN(date.getTime())) cell.textContent = date.toLocaleString('ru-RU');
+});
+</script>
+{% endblock %}

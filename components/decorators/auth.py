@@ -1,6 +1,6 @@
 import functools
 
-from flask import redirect, request, session, url_for
+from flask import g, redirect, request, session, url_for
 
 from components.models.user import User
 from database import db_session
@@ -27,6 +27,13 @@ def login_required(view):
             session.clear()
             return _login_redirect()
 
+        identity = {
+            "id": int(current_user.id),
+            "username": str(current_user.username),
+        }
+        session.setdefault("username", identity["username"])
+        g.current_user = current_user
+        g.authenticated_user_identity = identity
         kwargs["current_user"] = current_user
         return view(*args, **kwargs)
 

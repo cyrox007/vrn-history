@@ -4,4 +4,4 @@ from .article import Article
 from .category import Category
 from .cache_version import ContentCacheVersion
 from .research import ArticleProfile, ArticleRelation, ArticleSource
-# ... все остальные модели
+from .user_activity import UserActivity

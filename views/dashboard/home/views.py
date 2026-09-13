@@ -144,6 +144,7 @@ class LoginPage(MethodView):
                 next_page = _safe_next_url(request.args.get("next"))
                 session.clear()
                 session["user_id"] = user.id
+                session["username"] = user.username
                 session.permanent = True
                 return redirect(next_page)
 
@@ -221,6 +222,7 @@ class RegisterPage(MethodView):
 
 
 class LogoutPage(MethodView):
-    def post(self):
+    @get_session
+    def post(self, db_session):
         session.clear()
         return redirect(url_for("auth.login"))
