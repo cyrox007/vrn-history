@@ -14,6 +14,34 @@ class AdminUiRegressionTests(unittest.TestCase):
         self.assertIn('admin/^core/utilities.css', source)
         self.assertGreater(source.rfind('admin/^core/ui.css'), source.find('admin/users/style.css'))
 
+    def test_comfort_palette_is_global_without_theme_switching(self):
+        styles = self._read("templates/admin/styles.css")
+        palette = self._read("templates/admin/^core/comfort-palette.css")
+
+        self.assertIn('admin/^core/comfort-palette.css', styles)
+        self.assertGreater(
+            styles.rfind('admin/^core/comfort-palette.css'),
+            styles.rfind('admin/^core/article-workspace-fix.css'),
+        )
+        self.assertIn("--admin-page-bg: #e7e6e1", palette)
+        self.assertIn("--admin-surface: #f4f2ed", palette)
+        self.assertIn("--color-primary: #c74761", palette)
+        self.assertIn(".article-content .ql-toolbar.ql-snow", palette)
+        self.assertIn(".article-content .ql-container.ql-snow", palette)
+        self.assertIn(".flashes .flash.flash-success", palette)
+        self.assertIn(".flashes .flash.flash-error", palette)
+        self.assertIn(".admin-callout:not(.admin-callout--warning)", palette)
+        self.assertIn(".admin-callout--warning", palette)
+        self.assertIn(".admin-callout--danger", palette)
+        self.assertIn(".admin-table tbody tr:hover", palette)
+        self.assertIn(".modal__header", palette)
+        self.assertIn(".analytics-kpi", palette)
+        self.assertIn(".btn:not(.btn-primary)", palette)
+        self.assertNotIn("!important", palette)
+        self.assertNotIn("prefers-color-scheme", palette)
+        self.assertNotIn("data-theme", palette)
+        self.assertNotIn("localStorage", palette)
+
     def test_sidebar_keeps_sections_active_on_edit_screens(self):
         source = self._read("templates/admin/^shared/sidebar/index.html")
         self.assertIn("'admin.articles_edit'", source)

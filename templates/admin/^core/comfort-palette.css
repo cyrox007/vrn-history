@@ -1,0 +1,481 @@
+/*
+ * Спокойная светлая палитра для длительной редакторской работы.
+ * Это постоянная светлая тема: алый остаётся фирменным акцентом, а фон,
+ * карточки и поля образуют мягкую тёплую шкалу без чисто-белых пятен.
+ */
+:root {
+	color-scheme: light;
+
+	--color-primary: #c74761;
+	--color-danger: #c74761;
+	--hover-primary: #b83d56;
+	--color-secondary: #287f7a;
+	--hover-secondary: #216f6b;
+
+	--color-white: #f7f5f0;
+	--color-light-bg: #e9e8e3;
+	--color-silver: #cdcdc7;
+	--color-charcoal: #333b47;
+
+	--bg-primary: #f4f2ed;
+	--bg-secondary: #ebeae5;
+	--text-primary: #333b47;
+	--text-muted: #646b76;
+	--border-color: #d2d1cb;
+	--divider-color: #d2d1cb;
+	--color-border: #d2d1cb;
+	--color-table-header: #e5e4df;
+	--hover-bg: #e6e5e0;
+	--active-bg: #f1dfe3;
+
+	--btn-primary-bg: #c74761;
+	--btn-primary-text: #fffaf7;
+	--btn-primary-hover: #b83d56;
+	--btn-secondary-bg: #287f7a;
+	--btn-secondary-text: #fffaf7;
+	--btn-secondary-hover: #216f6b;
+	--btn-danger-bg: #c74761;
+	--btn-danger-text: #fffaf7;
+	--btn-danger-hover: #b83d56;
+
+	--admin-surface: #f4f2ed;
+	--admin-surface-raised: #f8f6f1;
+	--admin-surface-input: #faf9f6;
+	--admin-surface-focus: #fffdfa;
+	--admin-surface-subtle: #ecebe6;
+	--admin-surface-hover: #e8e7e2;
+	--admin-page-bg: #e7e6e1;
+	--admin-border: #d2d1cb;
+	--admin-border-strong: #bebfba;
+	--admin-text: #333b47;
+	--admin-muted: #646b76;
+	--admin-primary-soft: rgba(199, 71, 97, 0.1);
+	--admin-secondary-soft: rgba(40, 127, 122, 0.11);
+	--admin-danger-soft: #f5e5e7;
+	--admin-warning-soft: #f3edd9;
+	--admin-success-soft: #e2eee7;
+	--admin-info-soft: #e4eeed;
+	--admin-shadow-sm: 0 1px 2px rgba(42, 47, 56, 0.035);
+	--admin-shadow-md: 0 10px 28px rgba(42, 47, 56, 0.055);
+}
+
+body.admin-layout,
+body.admin-layout .admin-content {
+	background: var(--admin-page-bg);
+	color: var(--admin-text);
+}
+
+.admin-header {
+	background: rgba(244, 242, 237, 0.97);
+	border-bottom-color: var(--admin-border);
+	box-shadow: 0 1px 8px rgba(42, 47, 56, 0.025);
+}
+
+.logo-title,
+.user-button,
+.user-dropdown__meta strong {
+	color: var(--admin-text);
+}
+
+.user-button:hover,
+.header-user[open] .user-button {
+	background: var(--admin-surface-hover);
+	border-color: var(--admin-border);
+}
+
+.admin-sidebar {
+	background: #222b3a;
+	border-color: rgba(255, 255, 255, 0.045);
+}
+
+.article-content,
+.article-sidebar,
+.admin-card,
+.admin-toolbar,
+.admin-table-wrap,
+.catalog-item,
+.user-dropdown,
+.auth-form,
+.stat-panel,
+.analytics-kpi,
+.quality-card {
+	background: var(--admin-surface);
+	border-color: var(--admin-border);
+	box-shadow: var(--admin-shadow-sm);
+}
+
+:is(.text-input, .select-input) :is(input, select),
+.form__input,
+.form__select,
+.form__file,
+.image-input input[type="file"],
+textarea {
+	color: var(--admin-text);
+	background-color: var(--admin-surface-input);
+	border-color: var(--admin-border-strong);
+	box-shadow: 0 1px 2px rgba(42, 47, 56, 0.018);
+}
+
+:is(.text-input, .select-input) :is(input, select):hover,
+.form__input:hover,
+.form__select:hover,
+.form__file:hover,
+.image-input input[type="file"]:hover,
+textarea:hover {
+	border-color: #aaada9;
+}
+
+:is(.text-input, .select-input) :is(input, select):focus,
+.form__input:focus,
+.form__select:focus,
+.form__file:focus,
+.image-input input[type="file"]:focus,
+textarea:focus {
+	background-color: var(--admin-surface-focus);
+	border-color: var(--color-secondary);
+	box-shadow: 0 0 0 3px rgba(40, 127, 122, 0.12);
+}
+
+:is(input, textarea)::placeholder,
+.ql-editor.ql-blank::before {
+	color: #858b94;
+	opacity: 1;
+}
+
+.text-input label,
+.image-input label,
+.select-input label,
+.form__label,
+.js-text-area > label,
+.article-content .js-text-area > label,
+.article-sidebar__heading {
+	color: #4b5561;
+}
+
+.image-input input[type="file"]::file-selector-button,
+.form__file::file-selector-button {
+	color: #47505c;
+	background: var(--admin-surface-hover);
+	border-color: var(--admin-border);
+}
+
+.image-input img,
+.quill-editor-container {
+	background: var(--admin-surface-input);
+	border-color: var(--admin-border);
+}
+
+/* Специфичность совпадает с article/style.css и побеждает его по порядку. */
+.article-content .ql-toolbar.ql-snow,
+.ql-toolbar.ql-snow {
+	background: var(--admin-surface-subtle);
+	border-color: var(--admin-border-strong);
+}
+
+.article-content .ql-container.ql-snow,
+.ql-container.ql-snow,
+.ql-editor {
+	color: var(--admin-text);
+	background: var(--admin-surface-input);
+	border-color: var(--admin-border-strong);
+}
+
+.ql-snow .ql-picker-options,
+.ql-toolbar .ql-picker-options {
+	background: var(--admin-surface-raised);
+	border-color: var(--admin-border);
+	box-shadow: var(--admin-shadow-md);
+}
+
+.ql-snow .ql-stroke {
+	stroke: #59616d;
+}
+
+.ql-snow .ql-fill,
+.ql-snow .ql-stroke.ql-fill {
+	fill: #59616d;
+}
+
+.ql-snow .ql-picker {
+	color: #59616d;
+}
+
+.select2-container--default .select2-selection--single,
+.select2-container--default .select2-selection--multiple,
+.select2-container--default .select2-dropdown,
+.select2-container--default .select2-search--dropdown .select2-search__field {
+	color: var(--admin-text);
+	background: var(--admin-surface-input);
+	border-color: var(--admin-border-strong);
+}
+
+.select2-container--default .select2-results__option {
+	color: var(--admin-text);
+	background: var(--admin-surface-input);
+}
+
+.select2-container--default .select2-results__option--highlighted[aria-selected] {
+	color: var(--admin-text);
+	background: var(--admin-secondary-soft);
+}
+
+/* Обычные и унифицированные таблицы используют одну шкалу поверхностей. */
+.table,
+.table th,
+.table td,
+.admin-table th,
+.admin-table td {
+	border-color: var(--admin-border);
+}
+
+.table thead,
+.table th,
+.admin-table th,
+.stats-list__head {
+	color: #59616d;
+	background: var(--admin-surface-subtle);
+}
+
+.admin-table tbody tr:hover,
+.stats-list__row:hover {
+	background: var(--admin-surface-hover);
+}
+
+/* Базовая подсказка не должна перекрывать семантические warning/danger. */
+.admin-form-note,
+.admin-callout:not(.admin-callout--warning):not(.admin-callout--danger),
+.catalog-controls {
+	color: #59616d;
+	background: var(--admin-surface-subtle);
+	border-color: var(--admin-border);
+}
+
+.admin-callout--warning {
+	color: #735f28;
+	background: var(--admin-warning-soft);
+	border-color: #d8c68e;
+}
+
+.admin-callout--danger {
+	color: #8f3549;
+	background: var(--admin-danger-soft);
+	border-color: #ddaeb8;
+}
+
+/* Учитываем более специфичные правила из common.css. */
+.flashes .flash.flash-success {
+	color: #315e46;
+	background: var(--admin-success-soft);
+	border-color: #9fc3ad;
+}
+
+.flashes .flash.flash-error,
+.flashes .flash.flash-danger {
+	color: #8f3549;
+	background: var(--admin-danger-soft);
+	border-color: #ddaeb8;
+}
+
+.flashes .flash.flash-warning {
+	color: #735f28;
+	background: var(--admin-warning-soft);
+	border-color: #d8c68e;
+}
+
+/* Нейтральные кнопки не образуют белых пятен; смысловые цвета сохраняются. */
+.btn:not(.btn-primary):not(.btn-secondary):not(.btn-danger):not(.btn-warning):not(.btn-success):not(.btn-dark):not(.btn-info),
+.actions .btn:not(.btn-primary):not(.btn-secondary):not(.btn-danger):not(.btn-warning):not(.btn-success):not(.btn-dark):not(.btn-info),
+.btn.btn-outline,
+.btn.btn-light {
+	color: #47505c;
+	background: var(--admin-surface-raised);
+	border-color: var(--admin-border);
+	box-shadow: var(--admin-shadow-sm);
+}
+
+.btn:not(.btn-primary):not(.btn-secondary):not(.btn-danger):not(.btn-warning):not(.btn-success):not(.btn-dark):not(.btn-info):hover,
+.actions .btn:not(.btn-primary):not(.btn-secondary):not(.btn-danger):not(.btn-warning):not(.btn-success):not(.btn-dark):not(.btn-info):hover,
+.btn.btn-outline:hover,
+.btn.btn-light:hover {
+	color: var(--color-primary);
+	background: var(--admin-primary-soft);
+	border-color: #dca5b1;
+}
+
+.btn-primary,
+.btn-primary:hover,
+.btn-secondary,
+.btn-secondary:hover,
+.btn-danger,
+.btn-danger:hover {
+	color: #fffaf7;
+}
+
+.btn-warning {
+	color: #6b5722;
+	background: var(--admin-warning-soft);
+	border-color: #d8c68e;
+}
+
+.btn-success {
+	color: #315e46;
+	background: var(--admin-success-soft);
+	border-color: #9fc3ad;
+}
+
+.btn-info {
+	color: #245f5c;
+	background: var(--admin-info-soft);
+	border-color: #9fc7c3;
+}
+
+/* Модальные окна и формы авторизации входят в ту же светлую систему. */
+.modal__header,
+.modal__footer,
+.auth-checkbox-card,
+.user-edit__checkbox-card,
+.reindex-metrics .admin-metric {
+	background: var(--admin-surface-subtle);
+	border-color: var(--admin-border);
+}
+
+.modal__window {
+	background: var(--admin-surface);
+	border-color: var(--admin-border);
+	box-shadow: 0 24px 70px rgba(42, 47, 56, 0.16);
+}
+
+.modal__close,
+.auth-checkbox-card,
+.auth-checkbox-card strong,
+.user-edit__checkbox-card strong {
+	color: #4b5561;
+}
+
+/* Каталог и дерево навигации больше не возвращаются к холодному серому. */
+.article-list__tree-root,
+.article-list__tree--item > a,
+.article-list__tree-heading,
+.article-list__tree-heading a,
+.catalog-item__name {
+	color: #47505c;
+}
+
+.article-list__tree-root:hover,
+.article-list__tree--item > a:hover {
+	color: var(--admin-text);
+	background: var(--admin-surface-hover);
+}
+
+.catalog-item:hover {
+	border-color: var(--admin-border-strong);
+	box-shadow: var(--admin-shadow-md);
+}
+
+.catalog-item__icon--category {
+	color: #735f28;
+	background: var(--admin-warning-soft);
+}
+
+.catalog-item__icon--article {
+	color: #245f5c;
+	background: var(--admin-secondary-soft);
+}
+
+/* Статусы остаются различимыми, но без неоновых подложек. */
+.status-badge {
+	color: #59616d;
+	background: var(--admin-surface-hover);
+}
+
+.status-badge--success,
+.status-badge--published,
+.status-badge--admin {
+	color: #315e46;
+	background: var(--admin-success-soft);
+}
+
+.status-badge--warning,
+.status-badge--draft {
+	color: #735f28;
+	background: var(--admin-warning-soft);
+}
+
+.status-badge--danger,
+.status-badge--deleted {
+	color: #8f3549;
+	background: var(--admin-danger-soft);
+}
+
+.status-badge--editor,
+.status-badge--info {
+	color: #245f5c;
+	background: var(--admin-info-soft);
+}
+
+/* Главная панель раньше оставалась набором холодных белых карточек. */
+.analytics-header {
+	background: linear-gradient(135deg, var(--admin-surface) 0%, var(--admin-surface-subtle) 100%);
+	border-bottom-color: var(--admin-border);
+}
+
+.analytics-period,
+.section-meta,
+.stat-period {
+	color: #59616d;
+	background: var(--admin-surface-raised);
+	border-color: var(--admin-border);
+}
+
+.analytics-kpi__icon,
+.quality-card__icon,
+.analytics-tabs {
+	background: var(--admin-surface-subtle);
+	border-color: var(--admin-border);
+}
+
+.analytics-kpi strong,
+.quality-card .value,
+.section-heading h2,
+.stat-panel__header h3,
+.analytics-empty strong,
+.stats-value strong,
+.stats-article-title,
+.device-legend__name {
+	color: var(--admin-text);
+}
+
+.analytics-kpi__label,
+.analytics-kpi small,
+.quality-card .label,
+.quality-modal-intro,
+.analytics-empty,
+.stats-value,
+.read-progress span,
+.daily-bar__value,
+.daily-bar__label,
+.device-legend__value,
+.device-total,
+.heatmap-legend {
+	color: var(--admin-muted);
+}
+
+.tab-btn:hover,
+.tab-btn.active {
+	color: var(--admin-text);
+	background: var(--admin-surface-raised);
+}
+
+.stat-panel__header,
+.stats-list__row,
+.device-legend__item {
+	border-color: var(--admin-border);
+}
+
+.read-progress__track {
+	background: #dedfd9;
+}
+
+:where(a, button, input, select, textarea, summary):focus-visible {
+	outline-color: rgba(40, 127, 122, 0.34);
+}
