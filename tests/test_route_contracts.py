@@ -24,8 +24,9 @@ class RouteContractTests(unittest.TestCase):
             "public.article_detail_with_category",
             "public.articles_by_category",
             "public.search_suggest",
-            "public.alphabetical_index",
+            "public.alphabetical",
             "public.sitemap",
+            "public.robots",
         ):
             with self.subTest(endpoint=endpoint):
                 self.assert_methods(endpoint, required=("GET",), forbidden=("POST",))
