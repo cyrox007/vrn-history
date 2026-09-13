@@ -7,6 +7,7 @@ import re
 
 from flask.views import MethodView
 from flask import jsonify, render_template, session, redirect, url_for, request, flash
+from sqlalchemy import or_
 from sqlalchemy.orm import load_only
 
 from components.models.category import Category
@@ -15,7 +16,7 @@ from components.decorators.db import get_session
 from components.decorators.auth import login_required
 from components.models.article import Article
 
-from utils.image_processor import save_preview_image
+from utils.image_processor import generate_article_preview, save_preview_image
 from utils.html_sanitizer import sanitize_rich_html
 from utils.search import add_article_to_index, delete_article_from_index
 from services.research_data import (
@@ -25,6 +26,18 @@ from services.research_data import (
 from setting import config
 
 logger = logging.getLogger(__name__)
+
+
+def _generate_preview_if_requested(title, current_preview=None, removed=False):
+    """Create a neutral local cover only when the editor explicitly kept the option on."""
+    if current_preview or removed or not request.form.get("generate_preview"):
+        return current_preview
+    try:
+        return generate_article_preview(title)
+    except (OSError, ValueError) as exc:
+        logger.warning("Failed to generate article preview: %s", exc, exc_info=True)
+        flash("Не удалось создать автоматическое превью; статья сохранится без него.", "warning")
+        return None
 
 def generate_unique_slug(db_session, base_slug, counter=1):
     """
@@ -218,6 +231,7 @@ class ArticleCreateDashboardView(MethodView):
                 context = get_form_context(db_session)
                 context.update({"current_user": current_user, "article": None})
                 return render_template('admin/articles/form.html', **context), 400
+        preview_url = _generate_preview_if_requested(title, preview_url)
 
         # === 4. Обработка новых полей месяцеслова ===
         commemoration_date = None
@@ -332,6 +346,9 @@ class ArticleEditDashboardView(MethodView):
                 context["current_user"] = current_user
                 return render_template('admin/articles/form.html', **context), 400
             article.preview_image = preview_url
+        article.preview_image = _generate_preview_if_requested(
+            title, article.preview_image, removed=remove_preview
+        )
 
         # === 5. Новые поля месяцеслова ===
         commemoration_date_str = request.form.get('commemoration_date')
@@ -405,4 +422,44 @@ class ArticleCheckSlugDashboardView(MethodView):
         return jsonify({
             'unique': False,
             'suggested_slug': suggested_slug
+        })
+
+
+class ArticleRelationSearchDashboardView(MethodView):
+    """Small paginated endpoint for the related-article Select2 control."""
+
+    @login_required
+    @get_session
+    def get(self, current_user, db_session):
+        query_text = (request.args.get("q") or "").strip()[:120]
+        page = max(1, request.args.get("page", default=1, type=int))
+        current_article_id = request.args.get("article_id", type=int)
+        page_size = 20
+
+        articles = db_session.query(Article.id, Article.title).filter(
+            Article.status != "deleted"
+        )
+        if current_article_id:
+            articles = articles.filter(Article.id != current_article_id)
+        if query_text:
+            escaped = (
+                query_text.replace("\\", "\\\\")
+                .replace("%", "\\%")
+                .replace("_", "\\_")
+            )
+            pattern = f"%{escaped}%"
+            articles = articles.filter(or_(
+                Article.title.ilike(pattern, escape="\\"),
+                Article.slug.ilike(pattern, escape="\\"),
+            ))
+
+        rows = (
+            articles.order_by(Article.title.asc(), Article.id.asc())
+            .offset((page - 1) * page_size)
+            .limit(page_size + 1)
+            .all()
+        )
+        return jsonify({
+            "results": [{"id": row.id, "text": row.title} for row in rows[:page_size]],
+            "pagination": {"more": len(rows) > page_size},
         })
