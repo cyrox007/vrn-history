@@ -5,3 +5,4 @@ from .category import Category
 from .cache_version import ContentCacheVersion
 from .research import ArticleProfile, ArticleRelation, ArticleSource
 from .user_activity import UserActivity
+from .article_revision import ArticleRevision
