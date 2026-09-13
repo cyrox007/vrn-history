@@ -5,6 +5,7 @@ from setting import config
 
 
 def install(app: Flask):
+    autosave_api.install_article_collaboration_hooks(app)
     app.add_url_rule(f'{config.ADMIN_ROUTE_PREFIX}/articles', view_func=views.ArticlesListDashboardView.as_view('admin.articles_list'))
     app.add_url_rule(f'{config.ADMIN_ROUTE_PREFIX}/article/create', view_func=views.ArticleCreateDashboardView.as_view('admin.articles_create'))
     app.add_url_rule(f'{config.ADMIN_ROUTE_PREFIX}/article/check-slug', view_func=views.ArticleCheckSlugDashboardView.as_view('admin.articles_check-slug'))
