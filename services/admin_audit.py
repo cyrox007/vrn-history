@@ -9,8 +9,9 @@ from database import SessionFactory
 logger = logging.getLogger(__name__)
 
 
-def record_activity(*, user_id, username, action, entity_type=None, entity_id=None, description=None, changes=None, ip_address=None):
-    db = SessionFactory()
+def record_activity(*, user_id, username, action, entity_type=None, entity_id=None, description=None, changes=None, ip_address=None, db_session=None):
+    owns_session = db_session is None
+    db = db_session or SessionFactory()
     try:
         db.add(UserActivity(
             user_id=user_id,
@@ -30,7 +31,8 @@ def record_activity(*, user_id, username, action, entity_type=None, entity_id=No
         logger.warning("Не удалось записать событие журнала действий", exc_info=True)
         return False
     finally:
-        db.close()
+        if owns_session:
+            db.close()
 
 
 def list_activity(db_session, *, page=1, per_page=50, user_id=None, action=None, entity_type=None):
