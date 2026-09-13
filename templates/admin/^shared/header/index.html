@@ -14,7 +14,7 @@
 		</a>
 	</div>
 
-	{% if session and session['user_id'] %}
+	{% if current_user is defined and current_user %}
 		{% set header_user_data = current_user.user_data or {} %}
 		<details class="header-user">
 			<summary class="user-button">
