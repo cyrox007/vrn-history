@@ -3,7 +3,7 @@ import logging
 from uuid import uuid4
 
 from sqlalchemy import Column, String, event, insert, select, update
-from sqlalchemy.exc import ProgrammingError
+from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import Session
 
 from database import Base
@@ -30,7 +30,7 @@ def _seed_version(table, connection, **kwargs):
     connection.execute(insert(table).values(scope="public", token=uuid4().hex))
 
 
-def _is_missing_version_table_error(exc: ProgrammingError) -> bool:
+def _is_missing_version_table_error(exc: DBAPIError) -> bool:
     """Recognize PostgreSQL/SQLite errors caused by an unapplied cache migration."""
     original = getattr(exc, "orig", exc)
     sqlstate = getattr(original, "pgcode", None) or getattr(original, "sqlstate", None)
@@ -73,7 +73,7 @@ def get_public_cache_version(session) -> str | None:
                     ContentCacheVersion.scope == "public"
                 )
             ).scalar_one_or_none()
-    except ProgrammingError as exc:
+    except DBAPIError as exc:
         if not _is_missing_version_table_error(exc):
             raise
         _mark_cache_version_unavailable(session)
@@ -110,7 +110,7 @@ def bump_public_cache_version(session):
                 .where(ContentCacheVersion.scope == "public")
                 .values(token=token)
             )
-    except ProgrammingError as exc:
+    except DBAPIError as exc:
         if not _is_missing_version_table_error(exc):
             raise
         _mark_cache_version_unavailable(session, dirty=True)
