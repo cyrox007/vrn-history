@@ -195,10 +195,13 @@
 	flex-direction: column;
 	gap: 4px;
 	min-width: 0;
+	overflow: hidden;
 	flex: 1;
 }
 
 .catalog-item__name {
+	display: block;
+	max-width: 100%;
 	overflow: hidden;
 	color: #243143;
 	font-size: 0.9rem;
@@ -214,8 +217,12 @@
 }
 
 .catalog-item__meta {
+	display: block;
+	max-width: 100%;
 	color: var(--admin-muted, #64748b);
 	font-size: 0.76rem;
+	line-height: 1.4;
+	overflow-wrap: anywhere;
 }
 
 .catalog-item__actions {
@@ -408,6 +415,18 @@
 	.catalog-item {
 		align-items: flex-start;
 		flex-direction: column;
+	}
+
+	.catalog-item__content {
+		width: 100%;
+		align-items: flex-start;
+	}
+
+	.catalog-item__name {
+		overflow: visible;
+		text-overflow: clip;
+		white-space: normal;
+		overflow-wrap: anywhere;
 	}
 
 	.catalog-item__actions {
