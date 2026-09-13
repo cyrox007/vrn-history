@@ -5,7 +5,7 @@ from datetime import datetime
 
 from flask import abort, flash, g, redirect, render_template, request, session, url_for
 from flask.views import MethodView
-from sqlalchemy.orm import sessionmaker
+from sqlalchemy import event
 
 from components.decorators.auth import login_required
 from components.decorators.db import get_session
@@ -46,105 +46,135 @@ def _request_article_id(endpoint):
     return None
 
 
-def _revision_session():
-    """Open an independent transaction on the same database as this request."""
-    bind = getattr(g, "article_revision_bind", None)
-    if bind is not None:
-        return sessionmaker(bind=bind, expire_on_commit=False)()
-    return SessionFactory()
+def _session_instance(session_or_scoped):
+    # Production uses scoped_session, while runtime tests patch it with Session.
+    if hasattr(session_or_scoped, "registry"):
+        return session_or_scoped()
+    return session_or_scoped
+
+
+def _find_article_for_revision(db_session, endpoint, article_id):
+    if endpoint == "admin.articles_create":
+        slug = (request.form.get("slug") or "").strip()
+        if not slug:
+            return None
+        for candidate in list(db_session.new) + list(db_session.identity_map.values()):
+            if isinstance(candidate, Article) and candidate.slug == slug:
+                return candidate
+        return db_session.query(Article).filter(Article.slug == slug).one_or_none()
+    return db_session.get(Article, int(article_id)) if article_id else None
 
 
 def install_article_revision_hooks(app):
     @app.before_request
-    def capture_article_before_mutation():
+    def prepare_article_revision_transaction():
         endpoint = request.endpoint or ""
         if request.method != "POST" or endpoint not in _TRACKED_MUTATIONS:
             return None
+
         try:
             from components.decorators import db as db_decorator
 
-            # Store the bind before the view runs. @get_session closes its Session
-            # before Flask executes after_request, while the Engine itself remains
-            # valid and lets us persist the revision in an independent transaction.
-            g.article_revision_bind = db_decorator.db_session.get_bind()
+            db = _session_instance(db_decorator.db_session)
             article_id = _request_article_id(endpoint)
-            if not article_id:
-                return None
-            article = db_decorator.db_session.get(Article, int(article_id))
-            if article is not None:
-                g.article_revision_before = snapshot_article(article)
-                g.article_revision_before_version = article_version(article)
-        except Exception:
-            logger.warning("Не удалось подготовить снимок статьи перед сохранением", exc_info=True)
-        return None
-
-    @app.after_request
-    def append_revision_after_successful_mutation(response):
-        endpoint = request.endpoint or ""
-        if request.method != "POST" or endpoint not in _TRACKED_MUTATIONS:
-            return response
-        if not (300 <= response.status_code < 400):
-            return response
-
-        db = None
-        try:
-            db = _revision_session()
-            article_id = _request_article_id(endpoint)
-            if endpoint == "admin.articles_create":
-                slug = (request.form.get("slug") or "").strip()
-                article = db.query(Article).filter(Article.slug == slug).one_or_none()
-            else:
-                article = db.get(Article, int(article_id)) if article_id else None
-            if article is None:
-                return response
-
-            before = getattr(g, "article_revision_before", None)
-            before_version = getattr(g, "article_revision_before_version", None)
-            current_snapshot = snapshot_article(article)
-            # Some legacy handlers redirect even after a rolled-back failure. A
-            # redirect alone is therefore not proof of a successful mutation.
-            if before is not None and before == current_snapshot:
-                return response
+            before_snapshot = None
+            before_version = None
+            if article_id:
+                if endpoint == "admin.articles_delete":
+                    # Deletes had no optimistic-lock route. Serialize them here so
+                    # two simultaneous delete requests cannot produce conflicting history.
+                    article = (
+                        db.query(Article)
+                        .filter(Article.id == int(article_id))
+                        .with_for_update()
+                        .one_or_none()
+                    )
+                else:
+                    article = db.get(Article, int(article_id))
+                if article is not None:
+                    before_snapshot = snapshot_article(article)
+                    before_version = article_version(article)
 
             user_id, username = _actor()
-            has_history = (
-                db.query(ArticleRevision.id)
-                .filter(ArticleRevision.article_id == article.id)
-                .first()
-                is not None
-            )
-            if before is not None and not has_history:
-                record_revision(
-                    db,
-                    article,
-                    user_id=None,
-                    username="Состояние до истории",
-                    reason="baseline",
-                    snapshot=before,
-                    article_version_value=before_version,
-                    skip_if_unchanged=False,
-                )
+            reason = _TRACKED_MUTATIONS[endpoint]
 
-            record_revision(
-                db,
-                article,
-                user_id=user_id,
-                username=username,
-                reason=_TRACKED_MUTATIONS[endpoint],
-                snapshot=current_snapshot,
-                skip_if_unchanged=True,
-            )
-            db.commit()
+            def persist_revision_before_commit(active_session):
+                article = _find_article_for_revision(active_session, endpoint, article_id)
+                if article is None:
+                    return
+
+                current_snapshot = snapshot_article(article)
+                if before_snapshot is not None and before_snapshot == current_snapshot:
+                    return
+
+                # Flush the actual article mutation first. Constraint failures still
+                # belong to the main write and must abort it. It also resolves IDs and
+                # SQLAlchemy onupdate/default timestamps before we store the version.
+                active_session.flush()
+                current_snapshot = snapshot_article(article)
+                current_version = article_version(article)
+
+                # Revision persistence is isolated in a SAVEPOINT. If the history
+                # table is temporarily unavailable (for example a missed migration),
+                # the article write itself can still commit instead of taking the
+                # editor down with the auxiliary subsystem.
+                try:
+                    with active_session.begin_nested():
+                        has_history = (
+                            active_session.query(ArticleRevision.id)
+                            .filter(ArticleRevision.article_id == article.id)
+                            .first()
+                            is not None
+                        )
+                        if before_snapshot is not None and not has_history:
+                            record_revision(
+                                active_session,
+                                article,
+                                user_id=None,
+                                username="Состояние до истории",
+                                reason="baseline",
+                                snapshot=before_snapshot,
+                                article_version_value=before_version,
+                                skip_if_unchanged=False,
+                            )
+
+                        record_revision(
+                            active_session,
+                            article,
+                            user_id=user_id,
+                            username=username,
+                            reason=reason,
+                            snapshot=current_snapshot,
+                            article_version_value=current_version,
+                            skip_if_unchanged=True,
+                        )
+                        active_session.flush()
+                except Exception:
+                    logger.warning(
+                        "Не удалось записать историю версии статьи %s",
+                        article.id,
+                        exc_info=True,
+                    )
+
+            event.listen(db, "before_commit", persist_revision_before_commit, once=True)
+            g.article_revision_listener_session = db
+            g.article_revision_listener = persist_revision_before_commit
         except Exception:
-            if db is not None:
-                db.rollback()
-            # История не должна превращать успешное сохранение статьи в ошибку,
-            # в том числе если миграция ещё не применена на сервере.
-            logger.warning("Не удалось записать историю версии статьи", exc_info=True)
-        finally:
-            if db is not None:
-                db.close()
-        return response
+            logger.warning("Не удалось подготовить историю версии статьи", exc_info=True)
+        return None
+
+    @app.teardown_request
+    def remove_unused_revision_listener(_exception=None):
+        db = getattr(g, "article_revision_listener_session", None)
+        listener = getattr(g, "article_revision_listener", None)
+        if db is None or listener is None:
+            return None
+        try:
+            event.remove(db, "before_commit", listener)
+        except Exception:
+            # A once=True listener removes itself after a successful commit.
+            pass
+        return None
 
 
 class ArticleHistoryView(MethodView):
