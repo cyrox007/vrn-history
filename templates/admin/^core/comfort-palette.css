@@ -6,11 +6,11 @@
 :root {
 	color-scheme: light;
 
-	--color-primary: #d95770;
-	--color-danger: #d95770;
-	--hover-primary: #c74761;
-	--color-secondary: #389d96;
-	--hover-secondary: #2f8983;
+	--color-primary: #c74761;
+	--color-danger: #c74761;
+	--hover-primary: #b83d56;
+	--color-secondary: #287f7a;
+	--hover-secondary: #216f6b;
 
 	--color-white: #f7f5f0;
 	--color-light-bg: #e9e8e3;
@@ -20,7 +20,7 @@
 	--bg-primary: #f4f2ed;
 	--bg-secondary: #ebeae5;
 	--text-primary: #333b47;
-	--text-muted: #6f7681;
+	--text-muted: #646b76;
 	--border-color: #d2d1cb;
 	--divider-color: #d2d1cb;
 	--color-border: #d2d1cb;
@@ -28,15 +28,15 @@
 	--hover-bg: #e6e5e0;
 	--active-bg: #f1dfe3;
 
-	--btn-primary-bg: #d95770;
+	--btn-primary-bg: #c74761;
 	--btn-primary-text: #fffaf7;
-	--btn-primary-hover: #c74761;
-	--btn-secondary-bg: #389d96;
+	--btn-primary-hover: #b83d56;
+	--btn-secondary-bg: #287f7a;
 	--btn-secondary-text: #fffaf7;
-	--btn-secondary-hover: #2f8983;
-	--btn-danger-bg: #d95770;
+	--btn-secondary-hover: #216f6b;
+	--btn-danger-bg: #c74761;
 	--btn-danger-text: #fffaf7;
-	--btn-danger-hover: #c74761;
+	--btn-danger-hover: #b83d56;
 
 	--admin-surface: #f4f2ed;
 	--admin-surface-subtle: #ecebe6;
@@ -44,9 +44,9 @@
 	--admin-border: #d2d1cb;
 	--admin-border-strong: #bebfba;
 	--admin-text: #333b47;
-	--admin-muted: #6f7681;
-	--admin-primary-soft: rgba(217, 87, 112, 0.1);
-	--admin-secondary-soft: rgba(56, 157, 150, 0.11);
+	--admin-muted: #646b76;
+	--admin-primary-soft: rgba(199, 71, 97, 0.1);
+	--admin-secondary-soft: rgba(40, 127, 122, 0.11);
 	--admin-danger-soft: #f5e5e7;
 	--admin-warning-soft: #f3edd9;
 	--admin-success-soft: #e2eee7;
@@ -102,12 +102,12 @@ textarea:hover {
 textarea:focus {
 	background-color: #fffdfa;
 	border-color: var(--color-secondary);
-	box-shadow: 0 0 0 3px rgba(56, 157, 150, 0.12);
+	box-shadow: 0 0 0 3px rgba(40, 127, 122, 0.12);
 }
 
 :is(input, textarea)::placeholder,
 .ql-editor.ql-blank::before {
-	color: #9297a0;
+	color: #858b94;
 	opacity: 1;
 }
 
@@ -200,5 +200,5 @@ textarea:focus {
 }
 
 :where(a, button, input, select, textarea, summary):focus-visible {
-	outline-color: rgba(56, 157, 150, 0.34);
+	outline-color: rgba(40, 127, 122, 0.34);
 }
