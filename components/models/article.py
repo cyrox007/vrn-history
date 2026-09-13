@@ -9,6 +9,7 @@ from database import Base
 from components.models.associations import article_tags
 from components.models.category import Category
 from components.models.tags import Tag
+from components.models.research import ArticleProfile, ArticleRelation, ArticleSource
 
 class Article(Base):
     __tablename__ = 'articles'
@@ -39,6 +40,23 @@ class Article(Base):
 
     category = relationship("Category", back_populates="articles")
     tags = relationship("Tag", secondary=article_tags, back_populates="articles")
+    profile = relationship(
+        "ArticleProfile", back_populates="article", uselist=False,
+        cascade="all, delete-orphan",
+    )
+    sources = relationship(
+        "ArticleSource", back_populates="article",
+        cascade="all, delete-orphan",
+        order_by="ArticleSource.position, ArticleSource.id",
+    )
+    outgoing_relations = relationship(
+        "ArticleRelation", foreign_keys="ArticleRelation.article_id",
+        back_populates="article", cascade="all, delete-orphan",
+    )
+    incoming_relations = relationship(
+        "ArticleRelation", foreign_keys="ArticleRelation.related_article_id",
+        back_populates="related_article", cascade="all, delete-orphan",
+    )
 
     def __repr__(self):
         return f"<Article {self.id}>"
@@ -134,7 +152,8 @@ class Article(Base):
         status='published',
         # === НОВЫЕ ПАРАМЕТРЫ ===
         commemoration_date=None,
-        commemoration_type=None
+        commemoration_type=None,
+        commit=True,
     ):
         """ Метод создания статьи """
         selected_tags = Tag.resolve_many(db_session, tags_str)
@@ -155,7 +174,10 @@ class Article(Base):
         article.tags.extend(selected_tags)
 
         db_session.add(article)
-        db_session.commit()
+        if commit:
+            db_session.commit()
+        else:
+            db_session.flush()
 
         return article
     
@@ -170,7 +192,16 @@ class Article(Base):
         """
         return (
             db_session.query(cls)
-            .options(joinedload(cls.category), joinedload(cls.author), selectinload(cls.tags))
+            .options(
+                joinedload(cls.category),
+                joinedload(cls.author),
+                selectinload(cls.tags),
+                joinedload(cls.profile),
+                selectinload(cls.sources),
+                selectinload(cls.outgoing_relations)
+                    .joinedload(ArticleRelation.related_article)
+                    .joinedload(cls.category),
+            )
             .filter(
                 cls.slug == article_slug,
                 cls.status == 'published'
