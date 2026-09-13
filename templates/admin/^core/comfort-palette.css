@@ -94,7 +94,7 @@ textarea {
 :is(.text-input, .select-input) :is(input, select):hover,
 .image-input input[type="file"]:hover,
 textarea:hover {
-	border-color: #aaaDa9;
+	border-color: #aaada9;
 }
 
 :is(.text-input, .select-input) :is(input, select):focus,
