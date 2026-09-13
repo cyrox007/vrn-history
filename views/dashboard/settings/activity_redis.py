@@ -4,6 +4,7 @@ from flask.views import MethodView
 from components.decorators.auth import admin_required
 from components.decorators.db import get_session
 from components.models.user import User
+from components.models.user_activity import UserActivity
 from services.admin_audit import list_activity
 
 
@@ -17,22 +18,16 @@ class UserActivityListView(MethodView):
         selected_action = (request.args.get("action") or "").strip()
         selected_entity_type = (request.args.get("entity_type") or "").strip()
 
-        rows = list_activity(limit=2000)
-        actions = sorted({row["action"] for row in rows})
-        entity_types = sorted({row["entity_type"] for row in rows if row["entity_type"]})
-        if selected_user_id:
-            rows = [row for row in rows if row["user_id"] == selected_user_id]
-        if selected_action:
-            rows = [row for row in rows if row["action"] == selected_action]
-        if selected_entity_type:
-            rows = [row for row in rows if row["entity_type"] == selected_entity_type]
-
-        total = len(rows)
-        pages = max(1, (total + per_page - 1) // per_page)
-        if page > pages:
-            page = pages
-        start = (page - 1) * per_page
-        activities = rows[start:start + per_page]
+        activities, total, pages, page = list_activity(
+            db_session,
+            page=page,
+            per_page=per_page,
+            user_id=selected_user_id,
+            action=selected_action or None,
+            entity_type=selected_entity_type or None,
+        )
+        actions = [row[0] for row in db_session.query(UserActivity.action).distinct().order_by(UserActivity.action.asc()).all()]
+        entity_types = [row[0] for row in db_session.query(UserActivity.entity_type).filter(UserActivity.entity_type.is_not(None)).distinct().order_by(UserActivity.entity_type.asc()).all()]
 
         return render_template(
             "admin/settings/activity.html",
