@@ -231,6 +231,8 @@ class AdminMultitabRuntimeTests(unittest.TestCase):
         ).get_json()
         self.assertEqual(payload["article_updated_at"], current_version)
         self.assertEqual(payload["draft"]["base_updated_at"], stale_base)
+        self.assertTrue(payload["draft"]["recoverable"])
+        self.assertTrue(payload["draft"]["stale"])
 
     def test_successful_save_removes_only_current_tab_draft(self):
         base = self._version()
@@ -436,7 +438,8 @@ class AdminMultitabStaticTests(unittest.TestCase):
     def test_live_client_stops_when_shared_session_switches_account(self):
         source = (ROOT / "static/js/admin-live-state.js").read_text(encoding="utf-8")
         self.assertIn("editor_user_id: expectedUserId", source)
-        self.assertIn("response.status === 409", source)
+        self.assertIn("function isSessionFailure(response)", source)
+        self.assertIn("[400, 401, 403, 409].includes(response.status)", source)
         self.assertIn("renderSessionChanged()", source)
         self.assertIn("if (sessionChanged) return", source)
 
