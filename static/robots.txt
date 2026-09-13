@@ -1,12 +1,7 @@
 User-agent: *
-Disallow: /dashboard/
-Disallow: /categories/create
-Disallow: /categories/*/edit
-Disallow: /article/check-slug
-Disallow: /user/*/change-password
-Disallow: /user/*/delete
-Disallow: /x321/
-
+Disallow: /x321/dashboard/
+Disallow: /search/suggest
+Disallow: /special/track-view
 Allow: /
 
 Sitemap: https://genealogiya-i-cerkov.ru/sitemap.xml
