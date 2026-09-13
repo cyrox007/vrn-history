@@ -31,12 +31,7 @@ def _draft_token(value):
 
 
 def _draft_key(user_id, article_id=None, draft_token=None):
-    """Return a draft key.
-
-    New clients always send a per-tab token, including for existing articles.
-    The token-less article key is intentionally kept as a legacy fallback for
-    requests created before multi-tab isolation was introduced.
-    """
+    """Return a draft key isolated by user, article and editor tab."""
     token = _draft_token(draft_token)
     if article_id:
         suffix = f":{token}" if token else ""
@@ -46,12 +41,40 @@ def _draft_key(user_id, article_id=None, draft_token=None):
     return f"{config.CACHE_KEY_PREFIX}article-draft:{int(user_id)}:new:{token}"
 
 
+def _editor_user_id(value):
+    raw = str(value or "").strip()
+    if not raw:
+        raise ValueError("Не указан пользователь редактора")
+    try:
+        user_id = int(raw)
+    except (TypeError, ValueError) as exc:
+        raise ValueError("Некорректный пользователь редактора") from exc
+    if user_id <= 0:
+        raise ValueError("Некорректный пользователь редактора")
+    return user_id
+
+
+def _editor_identity_matches(current_user, value):
+    try:
+        return _editor_user_id(value) == int(current_user.id)
+    except (TypeError, ValueError):
+        return False
+
+
+def _session_changed_response():
+    return jsonify({
+        "error": "Пользовательская сессия изменилась. Обновите страницу перед продолжением.",
+        "conflict": True,
+        "session_changed": True,
+    }), 409
+
+
 def _serialize_form(form):
     if len(form) > MAX_FIELD_COUNT:
         raise ValueError("Слишком много полей в черновике")
     result = {}
     for name, values in form.lists():
-        if name in {"csrf_token", "article_id", "draft_token", "base_updated_at"}:
+        if name in {"csrf_token", "article_id", "draft_token", "base_updated_at", "editor_user_id"}:
             continue
         if len(name) > 120 or len(values) > MAX_VALUES_PER_FIELD:
             raise ValueError("Некорректный набор полей")
@@ -102,9 +125,26 @@ def _delete_draft(user_id, article_id=None, draft_token=None):
 def install_article_collaboration_hooks(app):
     @app.before_request
     def protect_article_editor_version():
-        if request.endpoint != "admin.articles_edit":
+        endpoint = request.endpoint
+        if endpoint not in {"admin.articles_create", "admin.articles_edit"}:
             return None
         if session.get("user_id") is None:
+            return None
+
+        # A browser session is shared by all tabs. Bind every mutation to the
+        # user for whom the HTML form was rendered, so an old tab cannot start
+        # writing as another account after logout/login in a sibling tab.
+        if request.method == "POST":
+            try:
+                if _editor_user_id(request.form.get("editor_user_id")) != int(session["user_id"]):
+                    return _session_changed_response()
+            except (TypeError, ValueError):
+                return _session_changed_response()
+
+            if endpoint == "admin.articles_create":
+                return None
+
+        if endpoint != "admin.articles_edit":
             return None
 
         article_id = (request.view_args or {}).get("article_id")
@@ -197,6 +237,9 @@ class ArticleAutosaveView(MethodView):
     @login_required
     @get_session
     def post(self, current_user, db_session):
+        if not _editor_identity_matches(current_user, request.form.get("editor_user_id")):
+            return _session_changed_response()
+
         article_id = request.form.get("article_id", type=int)
         article = Article.get_by_id(db_session, article_id) if article_id else None
         if article_id and article is None:
@@ -241,6 +284,9 @@ class ArticleAutosaveView(MethodView):
     @login_required
     @get_session
     def get(self, current_user, db_session):
+        if not _editor_identity_matches(current_user, request.args.get("editor_user_id")):
+            return _session_changed_response()
+
         article_id = request.args.get("article_id", type=int)
         article = Article.get_by_id(db_session, article_id) if article_id else None
         if article_id and article is None:
@@ -270,6 +316,9 @@ class ArticleAutosaveView(MethodView):
 
     @login_required
     def delete(self, current_user):
+        if not _editor_identity_matches(current_user, request.args.get("editor_user_id")):
+            return _session_changed_response()
+
         article_id = request.args.get("article_id", type=int)
         try:
             key = _draft_key(current_user.id, article_id, request.args.get("draft_token"))
