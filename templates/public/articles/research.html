@@ -23,6 +23,17 @@
     </dl>
 </section>
 {% endif %}
+{% if profile.entity %}
+{% set entity_endpoint = 'public.person_detail' if profile.entity.kind == 'person' else 'public.church_detail' if profile.entity.kind == 'church' else 'public.place_detail' %}
+<section class="article-research article-research--entity" aria-label="Общая исследовательская карточка">
+    <p>
+        Эта публикация связана с общей исторической сущностью.
+        <a href="{{ url_for(entity_endpoint, entity_slug=profile.entity.slug) }}">
+            Открыть карточку {{ 'персоны' if profile.entity.kind == 'person' else 'храма' if profile.entity.kind == 'church' else 'места' }}: {{ profile.entity.canonical_name }}
+        </a>
+    </p>
+</section>
+{% endif %}
 {% endif %}
 
 {% if article.sources %}
