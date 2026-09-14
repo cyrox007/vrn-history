@@ -55,19 +55,18 @@
 	<div id="historical-map" class="historical-map-canvas" aria-label="Карта исторических мест"></div>
 	<p id="historical-map-status" class="historical-map-status" aria-live="polite"></p>
 
-	<noscript>
-		<section class="historical-map-fallback">
-			<h2>Объекты карты</h2>
-			<ul>
-			{% for point in points %}
-				<li>
-					<a href="{{ point.url }}">{{ point.name }}</a>
-					{% if point.label %} — {{ point.label }}{% endif %}
-				</li>
-			{% endfor %}
-			</ul>
-		</section>
-	</noscript>
+	<section id="historical-map-fallback" class="historical-map-fallback">
+		<h2>Объекты карты</h2>
+		<p>Список остаётся доступен, даже если интерактивная карта временно не загрузилась.</p>
+		<ul>
+		{% for point in points %}
+			<li>
+				<a href="{{ point.url }}">{{ point.name }}</a>
+				{% if point.label %} — {{ point.label }}{% endif %}
+			</li>
+		{% endfor %}
+		</ul>
+	</section>
 
 	<script type="application/json" id="historical-map-data">{{ points|tojson }}</script>
 	{% else %}
