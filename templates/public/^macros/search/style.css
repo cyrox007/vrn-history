@@ -114,7 +114,31 @@
   background: var(--accent-soft);
 }
 
+.search-suggestion--entity {
+  background: color-mix(in srgb, var(--accent-soft) 42%, var(--surface));
+}
+
+.search-suggestion-heading {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.search-suggestion-type {
+  flex: 0 0 auto;
+  padding: 2px 7px;
+  color: var(--accent);
+  background: var(--accent-soft);
+  border-radius: 999px;
+  font-size: 0.68rem;
+  font-weight: 700;
+  line-height: 1.35;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
 .search-suggestion-title {
+  min-width: 0;
   margin-bottom: 3px;
   color: var(--text-color);
   font-family: "Playfair Display", Georgia, serif;
@@ -123,6 +147,7 @@
 }
 
 .search-suggestion-meta {
+  margin-top: 3px;
   color: var(--text-muted);
   font-size: 0.82rem;
 }
@@ -138,5 +163,11 @@
     min-height: 40px;
     padding-left: 13px;
     font-size: 0.94rem;
+  }
+
+  .search-suggestion-heading {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 4px;
   }
 }
