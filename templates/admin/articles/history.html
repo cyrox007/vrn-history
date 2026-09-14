@@ -1,12 +1,12 @@
 {% extends "admin/^core/base.html" %}
-{% block title %}История: {{ article.title }} | Церковная генеалогия Админ-панель{% endblock %}
+{% block title %}История версий: {{ article.title }} | Церковная генеалогия Админ-панель{% endblock %}
 
 {% block content %}
 <div class="admin-page article-history-page">
     <header class="admin-page__header">
         <div class="admin-page__heading">
             <span class="admin-page__eyebrow">Статьи · история версий</span>
-            <h1 class="admin-page__title">{{ article.title }}</h1>
+            <h1 class="admin-page__title">История версий — {{ article.title }}</h1>
             <p class="admin-page__description">Каждое успешное сохранение создаёт неизменяемый снимок. Восстановление не удаляет историю: текущее состояние сначала сохраняется отдельной версией.</p>
         </div>
         <div class="admin-page__actions">
