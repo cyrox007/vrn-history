@@ -1,7 +1,7 @@
 import math
 from datetime import timedelta
 
-from flask import Flask, redirect, render_template, request
+from flask import Flask, redirect, render_template, request, send_from_directory
 
 from setting import cache, config, csrf
 from utils.date_convertor import format_datetime_ru, local_datetime
@@ -81,6 +81,18 @@ def create_app() -> Flask:
     @app.template_filter("radians")
     def radians_filter(value):
         return math.radians(value)
+
+    @app.get("/media/previews/<path:filename>", endpoint="article_preview_media")
+    def article_preview_media(filename):
+        """Serve uploaded/generated article covers independently of Flask static.
+
+        Production servers often serve ``/static`` themselves. User-generated
+        media lives in ``UPLOAD_FOLDER`` and can also be placed outside the code
+        tree, so routing it through a dedicated endpoint avoids coupling media
+        availability to the reverse proxy's static-files configuration.
+        ``send_from_directory`` also confines requests to the configured folder.
+        """
+        return send_from_directory(config.UPLOAD_FOLDER, filename, max_age=3600)
 
     public_home.install(app)
     public_article.install(app)
