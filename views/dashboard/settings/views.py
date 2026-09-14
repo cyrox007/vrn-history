@@ -97,12 +97,15 @@ class ReindexView(MethodView):
                 description="Переиндексация поиска завершена",
                 changes={"published_articles": len(articles)},
                 ip_address=actor.get("ip_address"),
+                db_session=db_session,
             )
 
         except Exception as e:
             reindex_progress['status'] = 'error'
             reindex_progress['log'].append(f'Ошибка: {str(e)}')
             actor = audit_actor or {}
+            # Keep audit supplementary: use the already-created worker session
+            # so a logging attempt never opens another DB connection.
             record_activity(
                 user_id=actor.get("id"),
                 username=actor.get("username") or "system",
@@ -111,6 +114,7 @@ class ReindexView(MethodView):
                 description="Ошибка переиндексации поиска",
                 changes={"error": str(e)[:1000]},
                 ip_address=actor.get("ip_address"),
+                db_session=db_session,
             )
         finally:
             db_session.close()
