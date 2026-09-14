@@ -78,5 +78,5 @@ class ArticleCitation(Base):
     note = Column(Text, nullable=True)
     position = Column(Integer, nullable=False, default=0)
 
-    article = relationship("Article", back_populates="citations")
+    article = relationship("Article", backref="citations")
     source = relationship("ResearchSource", back_populates="citations")
