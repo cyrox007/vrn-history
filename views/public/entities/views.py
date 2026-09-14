@@ -1,4 +1,4 @@
-from flask import abort, render_template
+from flask import abort, render_template, url_for
 from flask.views import MethodView
 
 from components.decorators.db import get_session
@@ -59,7 +59,10 @@ class HistoricalMap(MethodView):
                 "precision": point.precision,
                 "event_count": point.event_count,
                 "years": list(point.years),
-                "url": point.url,
+                "url": url_for(
+                    public_endpoint_for_kind(point.entity.kind),
+                    entity_slug=point.entity.slug,
+                ),
             })
 
         return render_template(
