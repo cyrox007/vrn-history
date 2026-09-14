@@ -6,7 +6,36 @@
     if (!liveUrl || !header || !expectedUserId) return;
 
     const randomId = () => crypto.randomUUID?.() || `${Date.now()}-${Math.random().toString(16).slice(2)}`;
-    const presenceId = randomId();
+    const presenceStorageKey = 'admin-live-presence-id';
+
+    function presenceIdForDocument() {
+        // A reload is still the same browser tab. Reuse its Redis identity so a
+        // delayed pagehide cleanup cannot leave a second "ghost tab" behind.
+        // A normal navigation (including opening/duplicating another tab) gets a
+        // fresh identity even when the browser copied sessionStorage.
+        let stored = null;
+        try {
+            const navigation = performance.getEntriesByType?.('navigation')?.[0];
+            if (navigation?.type === 'reload') {
+                stored = sessionStorage.getItem(presenceStorageKey);
+            }
+        } catch (_) {
+            // Presence remains usable when storage/performance APIs are blocked.
+        }
+        const id = stored || randomId();
+        try {
+            sessionStorage.setItem(presenceStorageKey, id);
+        } catch (_) {
+            // Only reload identity reuse is lost; heartbeats still work.
+        }
+        return id;
+    }
+
+    const presenceId = presenceIdForDocument();
+    // Every document load gets a unique generation. The tab id can survive a
+    // reload, while this id prevents a late DELETE from the previous document
+    // from deleting the new document's heartbeat.
+    const pageInstanceId = randomId();
     let sessionChanged = false;
 
     const editMatch = location.pathname.match(/\/article\/(\d+)\/edit\/?$/);
@@ -221,6 +250,7 @@
                 body: JSON.stringify({
                     editor_user_id: expectedUserId,
                     tab_id: presenceId,
+                    page_instance_id: pageInstanceId,
                     path: location.pathname + location.search,
                     visibility_state: document.visibilityState,
                     ...context,
@@ -256,6 +286,7 @@
                 body: JSON.stringify({
                     editor_user_id: expectedUserId,
                     tab_id: presenceId,
+                    page_instance_id: pageInstanceId,
                 }),
             }).catch(() => {});
         } catch (_) {

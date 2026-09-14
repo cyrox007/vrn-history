@@ -12,29 +12,76 @@ from database import SessionFactory
 from services.research_extraction import persist_article_suggestions
 
 
+def _load_batch(db, *, after_id, article_id, remaining, batch_size):
+    """Load one finite page without keeping a server-side cursor open.
+
+    PostgreSQL invalidates a named/server-side cursor when the surrounding
+    transaction is committed. The backfill intentionally commits every batch,
+    therefore ``yield_per()`` cannot be used here. Keyset pagination by Article.id
+    lets every batch finish its SELECT before the commit and also avoids OFFSET
+    becoming slower as the corpus grows.
+    """
+    query = db.query(Article).filter(Article.status != "deleted")
+    if article_id is not None:
+        query = query.filter(Article.id == article_id)
+    else:
+        query = query.filter(Article.id > after_id)
+    query = query.order_by(Article.id.asc())
+
+    size = batch_size if remaining is None else min(batch_size, remaining)
+    if size <= 0:
+        return []
+    return query.limit(size).all()
+
+
 def run(article_id=None, limit=None, dry_run=False, batch_size=100):
     db = SessionFactory()
     scanned = 0
     created_or_current = 0
+    last_id = 0
+    remaining = limit
     try:
-        query = db.query(Article).filter(Article.status != "deleted").order_by(Article.id.asc())
-        if article_id is not None:
-            query = query.filter(Article.id == article_id)
-        if limit is not None:
-            query = query.limit(limit)
+        while remaining is None or remaining > 0:
+            articles = _load_batch(
+                db,
+                after_id=last_id,
+                article_id=article_id,
+                remaining=remaining,
+                batch_size=batch_size,
+            )
+            if not articles:
+                break
 
-        for article in query.yield_per(batch_size):
-            rows = persist_article_suggestions(db, article)
-            scanned += 1
-            created_or_current += len(rows)
-            if not dry_run and scanned % batch_size == 0:
+            for article in articles:
+                rows = persist_article_suggestions(db, article)
+                scanned += 1
+                created_or_current += len(rows)
+                last_id = max(last_id, article.id)
+
+            if remaining is not None:
+                remaining -= len(articles)
+
+            if dry_run:
+                # Keep one rollback-able transaction, but still report progress.
+                print(
+                    f"Проверено статей: {scanned}; "
+                    f"актуальных предложений: {created_or_current}"
+                )
+            else:
+                # The SELECT for this page has already been fully materialized,
+                # so committing cannot invalidate iteration over the next page.
                 db.commit()
-                print(f"Обработано статей: {scanned}; актуальных предложений: {created_or_current}")
+                db.expire_all()
+                print(
+                    f"Обработано статей: {scanned}; "
+                    f"актуальных предложений: {created_or_current}"
+                )
+
+            if article_id is not None:
+                break
 
         if dry_run:
             db.rollback()
-        else:
-            db.commit()
         return scanned, created_or_current
     except Exception:
         db.rollback()

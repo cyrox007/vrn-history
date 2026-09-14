@@ -8,6 +8,21 @@ logger = logging.getLogger(__name__)
 LIVE_TTL_SECONDS = 180
 LIVE_PREFIX = f"{config.CACHE_KEY_PREFIX}admin-live:"
 
+_DELETE_IF_INSTANCE_MATCHES = """
+local raw = redis.call('GET', KEYS[1])
+if not raw then
+    return 0
+end
+local ok, payload = pcall(cjson.decode, raw)
+if not ok then
+    return 0
+end
+if payload['page_instance_id'] ~= ARGV[1] then
+    return 0
+end
+return redis.call('DEL', KEYS[1])
+"""
+
 
 def _decode(value):
     return value.decode("utf-8") if isinstance(value, bytes) else value
@@ -38,13 +53,16 @@ def save_live_state(
     resource_id=None,
     resource_title=None,
     visibility_state=None,
+    page_instance_id=None,
 ):
     tab = _tab_id(tab_id)
+    instance = _tab_id(page_instance_id) if page_instance_id else None
     payload = {
         "user_id": int(user.id),
         "username": user.username,
         "display_name": _display_name(user),
         "tab_id": tab,
+        "page_instance_id": instance,
         "path": (path or "")[:500],
         "resource_type": (resource_type or "")[:40] or None,
         "resource_id": int(resource_id) if resource_id else None,
@@ -56,8 +74,14 @@ def save_live_state(
     return payload
 
 
-def delete_live_state(user_id, tab_id):
-    return bool(config.redis.delete(_live_key(user_id, tab_id)))
+def delete_live_state(user_id, tab_id, page_instance_id=None):
+    key = _live_key(user_id, tab_id)
+    if not page_instance_id:
+        return bool(config.redis.delete(key))
+    instance = _tab_id(page_instance_id)
+    # Atomic compare-and-delete: a delayed pagehide from the old document after
+    # reload must never delete the heartbeat already written by the new document.
+    return bool(config.redis.eval(_DELETE_IF_INSTANCE_MATCHES, 1, key, instance))
 
 
 def delete_user_live_state(user_id):

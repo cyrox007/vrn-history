@@ -45,6 +45,7 @@ class AdminLiveStateView(MethodView):
                 resource_id=data.get("resource_id"),
                 resource_title=data.get("resource_title"),
                 visibility_state=data.get("visibility_state"),
+                page_instance_id=data.get("page_instance_id"),
             )
         except (TypeError, ValueError):
             return jsonify({"error": "Некорректные данные активности"}), 400
@@ -62,7 +63,11 @@ class AdminLiveStateView(MethodView):
         if not _same_rendered_user(current_user, data.get("editor_user_id")):
             return _session_changed_response()
         try:
-            delete_live_state(current_user.id, data.get("tab_id"))
+            delete_live_state(
+                current_user.id,
+                data.get("tab_id"),
+                page_instance_id=data.get("page_instance_id"),
+            )
         except (TypeError, ValueError):
             return jsonify({"error": "Некорректные данные активности"}), 400
         except Exception:

@@ -32,7 +32,10 @@ class ArticleEditorWorkflowTests(unittest.TestCase):
     def test_generated_preview_is_valid_webp(self):
         source = ROOT / "utils/image_processor.py"
         tree = ast.parse(source.read_text())
-        names = {"_preview_font", "_wrap_preview_title", "generate_article_preview"}
+        names = {
+            "_atomic_save_webp", "preview_image_path", "_preview_font",
+            "_wrap_preview_title", "generate_article_preview",
+        }
         functions = [
             node for node in tree.body
             if isinstance(node, ast.FunctionDef) and node.name in names

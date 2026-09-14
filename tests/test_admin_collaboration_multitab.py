@@ -1,4 +1,5 @@
 import fnmatch
+import json
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
@@ -43,6 +44,16 @@ class FakeRedis:
                 self.values.pop(key, None)
                 self.ttls.pop(key, None)
         return removed
+
+    def eval(self, script, numkeys, key, expected_instance):
+        key = self._key(key)
+        raw = self.values.get(key)
+        if not raw:
+            return 0
+        payload = json.loads(raw.decode("utf-8") if isinstance(raw, bytes) else raw)
+        if payload.get("page_instance_id") != expected_instance:
+            return 0
+        return self.delete(key)
 
     def scan_iter(self, match=None, count=None):
         pattern = match or "*"
@@ -110,6 +121,48 @@ class AdminCollaborationMultitabRuntimeTests(unittest.TestCase):
         self.assertEqual(len(remaining), 1)
         self.assertEqual(remaining[0]["tab_id"], "page-bbbbbbbb")
 
+    def test_old_pagehide_cannot_delete_reloaded_page_presence(self):
+        redis = FakeRedis()
+        user = SimpleNamespace(id=17, username="editor", user_data={})
+        with patch.object(config, "redis", redis):
+            save_live_state(
+                user,
+                "same-tab-aaaaaaaa",
+                "/article/10/edit",
+                resource_type="article",
+                resource_id=10,
+                page_instance_id="old-page-aaaaaaaa",
+            )
+            # Reload writes the same tab key with a new document generation.
+            save_live_state(
+                user,
+                "same-tab-aaaaaaaa",
+                "/article/10/edit",
+                resource_type="article",
+                resource_id=10,
+                page_instance_id="new-page-bbbbbbbb",
+            )
+
+            self.assertFalse(
+                delete_live_state(
+                    17,
+                    "same-tab-aaaaaaaa",
+                    page_instance_id="old-page-aaaaaaaa",
+                )
+            )
+            current = list_live_state()
+            self.assertEqual(len(current), 1)
+            self.assertEqual(current[0]["page_instance_id"], "new-page-bbbbbbbb")
+
+            self.assertTrue(
+                delete_live_state(
+                    17,
+                    "same-tab-aaaaaaaa",
+                    page_instance_id="new-page-bbbbbbbb",
+                )
+            )
+            self.assertEqual(list_live_state(), [])
+
 
 class AdminCollaborationMultitabStaticTests(unittest.TestCase):
     def test_article_draft_token_is_used_for_existing_and_new_articles(self):
@@ -128,10 +181,15 @@ class AdminCollaborationMultitabStaticTests(unittest.TestCase):
         self.assertIn("beforeunload", autosave)
         self.assertIn("unsavedFile", autosave)
 
-    def test_live_presence_uses_unique_page_identity_and_cleanup(self):
+    def test_live_presence_reuses_identity_on_reload_but_not_normal_navigation(self):
         live = (ROOT / "static/js/admin-live-state.js").read_text(encoding="utf-8")
-        self.assertIn("const presenceId = randomId()", live)
-        self.assertNotIn("sessionStorage.getItem(tabKey)", live)
+        self.assertIn("const presenceStorageKey = 'admin-live-presence-id'", live)
+        self.assertIn("navigation?.type === 'reload'", live)
+        self.assertIn("sessionStorage.getItem(presenceStorageKey)", live)
+        self.assertIn("sessionStorage.setItem(presenceStorageKey, id)", live)
+        self.assertIn("const presenceId = presenceIdForDocument()", live)
+        self.assertIn("const pageInstanceId = randomId()", live)
+        self.assertGreaterEqual(live.count("page_instance_id: pageInstanceId"), 2)
         self.assertIn("method: 'DELETE'", live)
         self.assertIn("keepalive: true", live)
         self.assertIn("window.addEventListener('pagehide', leave)", live)
