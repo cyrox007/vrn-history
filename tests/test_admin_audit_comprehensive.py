@@ -117,6 +117,17 @@ class AdminAuditHookTests(unittest.TestCase):
         self.assertEqual(event[0], "research.suggestion.accept_event")
         self.assertEqual(event[1], "research_suggestion")
 
+    def test_relation_review_gets_specific_action(self):
+        with self.app.test_request_context(
+            f"{config.ADMIN_ROUTE_PREFIX}/article/research-suggestions/123",
+            method="POST",
+            json={"action": "accept_relation"},
+        ):
+            event = _event_for_request("admin.article_research_suggestion_review")
+        self.assertEqual(event[0], "research.suggestion.accept_relation")
+        self.assertEqual(event[1], "research_suggestion")
+        self.assertIn("исторической связи", event[3])
+
 
 class AdminAuditTemplateTests(unittest.TestCase):
     def test_activity_screen_has_period_filters_and_marks_db_time_as_utc(self):
@@ -126,6 +137,7 @@ class AdminAuditTemplateTests(unittest.TestCase):
         self.assertIn("isoformat() ~ 'Z'", template)
         self.assertIn("часовому поясу браузера", template)
         self.assertIn("research.suggestion.accept_event", template)
+        self.assertIn("research.suggestion.accept_relation", template)
         self.assertIn("system.recommendations.retrain", template)
 
     def test_audit_hook_covers_main_mutating_admin_surfaces(self):
@@ -146,6 +158,7 @@ class AdminAuditTemplateTests(unittest.TestCase):
             "admin.article_research_suggestion_review",
         ):
             self.assertIn(endpoint, source)
+        self.assertIn("research.suggestion.accept_relation", source)
         self.assertIn("admin.mutation", source)
 
 
