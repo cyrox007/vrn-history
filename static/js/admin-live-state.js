@@ -32,6 +32,10 @@
     }
 
     const presenceId = presenceIdForDocument();
+    // Every document load gets a unique generation. The tab id can survive a
+    // reload, while this id prevents a late DELETE from the previous document
+    // from deleting the new document's heartbeat.
+    const pageInstanceId = randomId();
     let sessionChanged = false;
 
     const editMatch = location.pathname.match(/\/article\/(\d+)\/edit\/?$/);
@@ -246,6 +250,7 @@
                 body: JSON.stringify({
                     editor_user_id: expectedUserId,
                     tab_id: presenceId,
+                    page_instance_id: pageInstanceId,
                     path: location.pathname + location.search,
                     visibility_state: document.visibilityState,
                     ...context,
@@ -281,6 +286,7 @@
                 body: JSON.stringify({
                     editor_user_id: expectedUserId,
                     tab_id: presenceId,
+                    page_instance_id: pageInstanceId,
                 }),
             }).catch(() => {});
         } catch (_) {
