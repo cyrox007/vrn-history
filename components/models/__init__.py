@@ -6,5 +6,6 @@ from .tags import Tag
 from .cache_version import ContentCacheVersion
 from .historical_entity import HistoricalEntity
 from .research import ArticleProfile, ArticleRelation, ArticleSource
+from .source import ArticleCitation, ResearchSource
 from .user_activity import UserActivity
 from .article_revision import ArticleRevision
