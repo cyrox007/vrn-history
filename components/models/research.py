@@ -5,7 +5,6 @@ from sqlalchemy import (
 from sqlalchemy.orm import relationship
 
 from database import Base
-from components.models.historical_entity import HistoricalEntity
 
 
 ARTICLE_KINDS = ("article", "person", "temple")
@@ -46,7 +45,7 @@ class ArticleProfile(Base):
     current_state = Column(String(120), nullable=True)
 
     article = relationship("Article", back_populates="profile")
-    entity = relationship(HistoricalEntity, back_populates="article_profiles")
+    entity = relationship("HistoricalEntity", back_populates="article_profiles")
 
 
 class ArticleSource(Base):
