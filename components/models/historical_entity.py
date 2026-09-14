@@ -29,10 +29,9 @@ ENTITY_TO_PROFILE_KIND = {
 class HistoricalEntity(Base):
     """Canonical identity shared by one or more historical publications.
 
-    The first migration deliberately stores only identity-level fields here.
-    ArticleProfile continues to store the actual research assertions so the
-    existing editor, article history and public pages keep working while the
-    project moves away from an article-centric data model.
+    ArticleProfile continues to store publication-level research assertions.
+    Canonical cross-publication data, such as map geography, hangs directly off
+    this stable identity.
     """
 
     __tablename__ = "historical_entities"
@@ -69,6 +68,13 @@ class HistoricalEntity(Base):
 
     primary_article = relationship("Article", foreign_keys=[primary_article_id])
     article_profiles = relationship("ArticleProfile", back_populates="entity")
+    geography = relationship(
+        "HistoricalEntityGeography",
+        back_populates="entity",
+        uselist=False,
+        cascade="all, delete-orphan",
+        single_parent=True,
+    )
     outgoing_historical_relations = relationship(
         "HistoricalRelation",
         foreign_keys="HistoricalRelation.source_entity_id",
