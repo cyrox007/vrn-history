@@ -1,7 +1,7 @@
 """Validation, persistence and public projection for the historical map."""
 from dataclasses import dataclass
 
-from sqlalchemy import or_
+from sqlalchemy import or_, select
 from sqlalchemy.orm import joinedload
 
 from components.models.article import Article
@@ -87,7 +87,7 @@ def save_entity_geography(db_session, entity_id, payload):
     geography = entity.geography
     if payload["latitude"] is None and payload["longitude"] is None:
         if geography is not None:
-            db_session.delete(geography)
+            entity.geography = None
             db_session.flush()
         return None
 
@@ -126,7 +126,10 @@ def _published_profiles(db_session, entity_ids):
             ArticleProfile.entity_id.in_(entity_ids),
             Article.status == "published",
         )
-        .options(joinedload(ArticleProfile.article))
+        .options(
+            joinedload(ArticleProfile.article),
+            joinedload(ArticleProfile.entity),
+        )
         .order_by(ArticleProfile.entity_id, ArticleProfile.article_id)
         .all()
     )
@@ -144,14 +147,13 @@ def _published_profiles(db_session, entity_ids):
 def get_public_map_points(db_session):
     """Return only geocoded entities backed by at least one published article."""
     published_ids = (
-        db_session.query(ArticleProfile.entity_id)
+        select(ArticleProfile.entity_id)
         .join(Article, Article.id == ArticleProfile.article_id)
-        .filter(
+        .where(
             ArticleProfile.entity_id.isnot(None),
             Article.status == "published",
         )
         .distinct()
-        .subquery()
     )
 
     entities = (
