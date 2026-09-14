@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 
 from components.models import Article, ArticleRelation, HistoricalRelation, HistoricalRelationEvidence
 from database import Base
+from services.historical_relation_hooks import install_historical_relation_hooks
 from services.historical_relations import (
     add_relation_evidence,
     backfill_historical_relations,
@@ -18,7 +19,7 @@ from services.research_data import sync_article_research
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def payload(kind):
+def payload(kind, relations=None):
     return {
         "profile": {
             "kind": kind,
@@ -33,7 +34,7 @@ def payload(kind):
             "current_state": None,
         },
         "sources": [],
-        "relations": [],
+        "relations": list(relations or []),
     }
 
 
@@ -162,6 +163,28 @@ class HistoricalRelationRuntimeTests(unittest.TestCase):
         self.assertEqual(self.db.query(HistoricalRelation).count(), 1)
         self.assertEqual(self.db.query(HistoricalRelationEvidence).count(), 1)
 
+    def test_commit_hook_tracks_normal_article_save_and_removal(self):
+        install_historical_relation_hooks()
+        person = self.article("Иоанн Петров", "ioann-petrov", "person")
+        church = self.article("Казанский храм", "kazanskiy-khram", "temple")
+        self.db.commit()
+
+        sync_article_research(self.db, person, payload("person", [{
+            "related_article_id": church.id,
+            "relation_type": "served_at",
+            "note": "Настоятель",
+        }]))
+        self.db.commit()
+
+        relation = self.db.query(HistoricalRelation).one()
+        self.assertEqual(relation.relation_type, "served_at")
+        self.assertEqual(relation.evidence[0].origin_article_id, person.id)
+
+        sync_article_research(self.db, person, payload("person"))
+        self.db.commit()
+        self.assertEqual(self.db.query(HistoricalRelation).count(), 0)
+        self.assertEqual(self.db.query(HistoricalRelationEvidence).count(), 0)
+
 
 class HistoricalRelationStaticTests(unittest.TestCase):
     def test_migration_extends_event_head(self):
@@ -175,6 +198,13 @@ class HistoricalRelationStaticTests(unittest.TestCase):
         view = (ROOT / "views/public/entities/views.py").read_text(encoding="utf-8")
         self.assertIn("public_entity_relations", view)
         self.assertIn("relations=public_entity_relations", view)
+
+    def test_app_installs_atomic_relation_sync_hook(self):
+        app_source = (ROOT / "app.py").read_text(encoding="utf-8")
+        self.assertIn("install_historical_relation_hooks", app_source)
+        hook_source = (ROOT / "services/historical_relation_hooks.py").read_text(encoding="utf-8")
+        self.assertIn('event.listen(Session, "before_commit"', hook_source)
+        self.assertIn("session.flush()", hook_source)
 
 
 if __name__ == "__main__":
