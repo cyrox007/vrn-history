@@ -1,13 +1,16 @@
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import MagicMock, patch
 
 from sqlalchemy import create_engine
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from components.models import Article, ArticleCitation, ResearchSource
 from database import Base
 from services.research_data import sync_article_research
-from services.research_sources import source_fingerprint
+from services.research_sources import get_or_create_source, source_fingerprint
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -124,6 +127,32 @@ class ResearchSourceRuntimeTests(unittest.TestCase):
         right["publication"] = "вев"
 
         self.assertEqual(source_fingerprint(left), source_fingerprint(right))
+
+    def test_concurrent_fingerprint_collision_reuses_winning_source(self):
+        class Nested:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, exc_type, exc, traceback):
+                return False
+
+        session = MagicMock()
+        session.begin_nested.return_value = Nested()
+        session.flush.side_effect = IntegrityError(
+            "INSERT research_sources", {}, Exception("duplicate fingerprint")
+        )
+        winner = SimpleNamespace(id=41, fingerprint=source_fingerprint(source()))
+
+        with patch(
+            "services.research_sources._find_source",
+            side_effect=[None, winner],
+        ) as lookup:
+            result = get_or_create_source(session, source())
+
+        self.assertIs(result, winner)
+        self.assertEqual(lookup.call_count, 2)
+        session.begin_nested.assert_called_once_with()
+        session.add.assert_called_once()
 
 
 class ResearchSourceStaticTests(unittest.TestCase):
