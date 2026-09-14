@@ -82,8 +82,10 @@ def add_relation_evidence(
             origin_article_id=origin_article_id,
         )
         db_session.add(evidence)
-    evidence.note = (note or "").strip() or None
-    evidence.evidence_text = (evidence_text or "").strip() or None
+    if note is not None:
+        evidence.note = (note or "").strip() or None
+    if evidence_text is not None:
+        evidence.evidence_text = (evidence_text or "").strip() or None
     db_session.flush()
     return relation, evidence
 
@@ -91,19 +93,19 @@ def add_relation_evidence(
 def sync_article_entity_relations(db_session, article: Article) -> int:
     """Project legacy article relations into canonical entity relations.
 
-    The article form remains backwards compatible. Each save replaces only the
-    evidence owned by that publication, while the canonical edge survives when
-    another publication still supports it.
+    Evidence with ``evidence_text`` was explicitly accepted by an editor from
+    article text and is authoritative independently of the legacy article-link
+    form. Only evidence without a quoted text fragment is rebuilt here.
     """
     previous_evidence = (
         db_session.query(HistoricalRelationEvidence)
-        .filter(HistoricalRelationEvidence.origin_article_id == article.id)
+        .filter(
+            HistoricalRelationEvidence.origin_article_id == article.id,
+            HistoricalRelationEvidence.evidence_text.is_(None),
+        )
         .all()
     )
     old_relation_ids = {row.relation_id for row in previous_evidence}
-    # Delete ORM instances rather than a bulk DELETE. Otherwise SQLite can reuse
-    # the primary key while the removed object is still present in identity_map,
-    # producing a stale-identity SAWarning on the replacement evidence row.
     for row in previous_evidence:
         db_session.delete(row)
     if previous_evidence:
@@ -141,8 +143,6 @@ def sync_article_entity_relations(db_session, article: Article) -> int:
             old_relation_ids.discard(relation.id)
             created += 1
 
-    # Remove only graph edges that lost their last piece of evidence. This keeps
-    # a canonical relation alive when another publication independently supports it.
     for relation_id in old_relation_ids:
         has_evidence = db_session.query(HistoricalRelationEvidence.id).filter(
             HistoricalRelationEvidence.relation_id == relation_id
