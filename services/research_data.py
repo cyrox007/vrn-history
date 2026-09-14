@@ -8,6 +8,7 @@ from components.models.research import (
     ARTICLE_KINDS, RELATION_TYPES, ArticleProfile, ArticleRelation, ArticleSource,
 )
 from services.historical_entities import profile_entity_kind, sync_profile_entity
+from services.research_sources import sync_article_citations
 
 
 KIND_CHOICES = (
@@ -190,6 +191,9 @@ def sync_article_research(db_session, article, payload):
         ArticleSource(position=position, **source)
         for position, source in enumerate(payload["sources"])
     )
+    # Keep the legacy article_sources projection for current templates while the
+    # normalized layer becomes authoritative for reuse and future fact-level refs.
+    sync_article_citations(db_session, article, payload["sources"])
 
     article.outgoing_relations.clear()
     target_ids = {row["related_article_id"] for row in payload["relations"]}
