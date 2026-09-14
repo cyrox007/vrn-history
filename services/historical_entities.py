@@ -1,0 +1,169 @@
+"""Historical entity identity and compatibility helpers.
+
+The current editor still writes article-level passports. This service gives those
+passports a stable person/church identity without forcing a destructive data
+migration. Future events, citations and graph edges can reference the stable ID.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+from datetime import datetime
+
+from sqlalchemy.orm import joinedload, selectinload
+
+from components.models.article import Article
+from components.models.historical_entity import (
+    HistoricalEntity, PROFILE_TO_ENTITY_KIND,
+)
+from components.models.research import ArticleProfile
+
+
+PUBLIC_ENTITY_ENDPOINTS = {
+    "person": "public.person_detail",
+    "church": "public.church_detail",
+    "place": "public.place_detail",
+}
+PUBLIC_ENTITY_PATHS = {
+    "person": "people",
+    "church": "churches",
+    "place": "places",
+}
+
+
+@dataclass(frozen=True)
+class PublicEntityBundle:
+    entity: HistoricalEntity
+    primary_profile: ArticleProfile
+    profiles: tuple[ArticleProfile, ...]
+
+    @property
+    def articles(self):
+        return tuple(profile.article for profile in self.profiles)
+
+
+def public_endpoint_for_kind(kind: str) -> str | None:
+    return PUBLIC_ENTITY_ENDPOINTS.get(kind)
+
+
+def profile_entity_kind(profile_kind: str | None) -> str | None:
+    return PROFILE_TO_ENTITY_KIND.get(profile_kind or "")
+
+
+def _unique_entity_slug(db_session, base_slug: str, kind: str) -> str:
+    """Return a stable unique slug without changing an existing entity URL."""
+    base = (base_slug or kind or "entity").strip("-") or "entity"
+    candidate = base
+    if db_session.query(HistoricalEntity.id).filter(
+        HistoricalEntity.slug == candidate
+    ).first() is None:
+        return candidate
+
+    candidate = f"{base}-{kind}"
+    if db_session.query(HistoricalEntity.id).filter(
+        HistoricalEntity.slug == candidate
+    ).first() is None:
+        return candidate
+
+    counter = 2
+    while True:
+        candidate = f"{base}-{kind}-{counter}"
+        if db_session.query(HistoricalEntity.id).filter(
+            HistoricalEntity.slug == candidate
+        ).first() is None:
+            return candidate
+        counter += 1
+
+
+def _release_primary_article(entity, article_id: int) -> None:
+    if entity is not None and entity.primary_article_id == article_id:
+        entity.primary_article_id = None
+        entity.updated_at = datetime.utcnow()
+
+
+def sync_profile_entity(db_session, article: Article, profile: ArticleProfile):
+    """Ensure a person/temple passport owns a stable historical identity.
+
+    Ordinary articles intentionally have no automatic entity. Changing a
+    passport kind does not delete the old identity: it becomes an orphan that
+    can later be inspected/merged instead of silently losing research identity.
+    """
+    expected_kind = profile_entity_kind(profile.kind)
+    current = profile.entity
+
+    if expected_kind is None:
+        if current is not None:
+            _release_primary_article(current, article.id)
+            profile.entity = None
+        return None
+
+    if current is not None and current.kind != expected_kind:
+        _release_primary_article(current, article.id)
+        profile.entity = None
+        current = None
+
+    if current is None:
+        current = HistoricalEntity(
+            kind=expected_kind,
+            canonical_name=article.title,
+            slug=_unique_entity_slug(db_session, article.slug, expected_kind),
+            primary_article=article,
+        )
+        db_session.add(current)
+        profile.entity = current
+        db_session.flush()
+        return current
+
+    # The publication that originally created the identity may keep its display
+    # name in sync. A secondary/shared article must never rename the canonical
+    # entity merely because its own headline changed.
+    if current.primary_article_id is None:
+        current.primary_article = article
+    if current.primary_article_id == article.id:
+        current.canonical_name = article.title
+        current.updated_at = datetime.utcnow()
+
+    return current
+
+
+def get_public_entity(db_session, kind: str, slug: str) -> PublicEntityBundle | None:
+    """Return an entity only when at least one linked publication is public."""
+    entity = (
+        db_session.query(HistoricalEntity)
+        .filter(HistoricalEntity.kind == kind, HistoricalEntity.slug == slug)
+        .one_or_none()
+    )
+    if entity is None:
+        return None
+
+    profiles = (
+        db_session.query(ArticleProfile)
+        .join(Article, Article.id == ArticleProfile.article_id)
+        .options(
+            joinedload(ArticleProfile.article).joinedload(Article.category),
+            joinedload(ArticleProfile.article).selectinload(Article.tags),
+            joinedload(ArticleProfile.article).selectinload(Article.sources),
+        )
+        .filter(
+            ArticleProfile.entity_id == entity.id,
+            Article.status == "published",
+        )
+        .order_by(Article.created_at.asc(), Article.id.asc())
+        .all()
+    )
+    if not profiles:
+        return None
+
+    primary_profile = next(
+        (
+            profile for profile in profiles
+            if profile.article_id == entity.primary_article_id
+        ),
+        profiles[0],
+    )
+    ordered = [primary_profile]
+    ordered.extend(profile for profile in profiles if profile is not primary_profile)
+    return PublicEntityBundle(
+        entity=entity,
+        primary_profile=primary_profile,
+        profiles=tuple(ordered),
+    )
