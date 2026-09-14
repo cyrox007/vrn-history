@@ -42,6 +42,10 @@ class HistoricalEntity(Base):
             name="ck_historical_entities_kind",
         ),
         UniqueConstraint("slug", name="uq_historical_entities_slug"),
+        UniqueConstraint(
+            "primary_article_id", "kind",
+            name="uq_historical_entities_primary_article_kind",
+        ),
         Index("ix_historical_entities_kind_name", "kind", "canonical_name", "id"),
         Index("ix_historical_entities_primary_article", "primary_article_id", "id"),
     )
