@@ -6,7 +6,10 @@ to without depending on one particular article.
 """
 from datetime import datetime
 
-from sqlalchemy import Column, DateTime, ForeignKey, Index, Integer, String
+from sqlalchemy import (
+    CheckConstraint, Column, DateTime, ForeignKey, Index, Integer, String,
+    UniqueConstraint,
+)
 from sqlalchemy.orm import relationship
 
 from database import Base
@@ -34,6 +37,11 @@ class HistoricalEntity(Base):
 
     __tablename__ = "historical_entities"
     __table_args__ = (
+        CheckConstraint(
+            "kind IN ('person', 'church', 'place')",
+            name="ck_historical_entities_kind",
+        ),
+        UniqueConstraint("slug", name="uq_historical_entities_slug"),
         Index("ix_historical_entities_kind_name", "kind", "canonical_name", "id"),
         Index("ix_historical_entities_primary_article", "primary_article_id", "id"),
     )
@@ -41,7 +49,7 @@ class HistoricalEntity(Base):
     id = Column(Integer, primary_key=True)
     kind = Column(String(24), nullable=False)
     canonical_name = Column(String(255), nullable=False)
-    slug = Column(String(255), nullable=False, unique=True)
+    slug = Column(String(255), nullable=False)
     primary_article_id = Column(
         Integer,
         ForeignKey("articles.id", ondelete="SET NULL"),
