@@ -69,6 +69,18 @@ class HistoricalEntity(Base):
 
     primary_article = relationship("Article", foreign_keys=[primary_article_id])
     article_profiles = relationship("ArticleProfile", back_populates="entity")
+    outgoing_historical_relations = relationship(
+        "HistoricalRelation",
+        foreign_keys="HistoricalRelation.source_entity_id",
+        back_populates="source_entity",
+        cascade="all, delete-orphan",
+    )
+    incoming_historical_relations = relationship(
+        "HistoricalRelation",
+        foreign_keys="HistoricalRelation.target_entity_id",
+        back_populates="target_entity",
+        cascade="all, delete-orphan",
+    )
 
     def __repr__(self):
         return f"<HistoricalEntity {self.kind}:{self.id} {self.canonical_name!r}>"

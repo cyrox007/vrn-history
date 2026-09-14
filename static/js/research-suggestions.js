@@ -11,6 +11,10 @@
         birth_date: 'Дата рождения', death_date: 'Дата смерти',
         founded_year: 'Год основания', closed_year: 'Год закрытия / утраты'
     };
+    const RELATION_LABELS = {
+        served_at: 'Служил в', associated_with: 'Связан с', relative: 'Родственник',
+        dedicated_to: 'Посвящён', located_in: 'Находится в', mentioned_with: 'Упоминается вместе'
+    };
 
     function injectStyles() {
         if (document.getElementById('research-suggestion-styles')) return;
@@ -84,7 +88,7 @@
         box.innerHTML = `
             <div class="research-suggestions__head">
                 <div><h3><i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i> Распознано в тексте</h3>
-                <p>Система предлагает исторические данные, но ничего не делает фактом без вашей проверки.</p></div>
+                <p>Система предлагает исторические данные и связи, но ничего не делает фактом без вашей проверки.</p></div>
                 <span class="research-suggestions__state">Ожидание текста</span>
             </div>
             <div class="research-suggestions__list"><p class="research-suggestions__empty">Предложений пока нет.</p></div>`;
@@ -111,6 +115,10 @@
 
         function labelFor(item) {
             if (item.suggestion_type === 'profile') return PROFILE_LABELS[item.target_key] || 'Поле паспорта';
+            if (item.suggestion_type === 'relation') {
+                const relation = RELATION_LABELS[item.target_key] || 'Историческая связь';
+                return `${relation}: ${item.payload?.target_name || 'сущность'}`;
+            }
             return EVENT_LABELS[item.target_key] || 'Историческое событие';
         }
 
@@ -145,7 +153,9 @@
             const data = await response.json().catch(() => ({}));
             if (!response.ok) throw new Error(data.error || `HTTP ${response.status}`);
             persisted = persisted.filter(row => row.id !== item.id);
-            if (action === 'accept_event') live = live.filter(row => row.fingerprint !== item.fingerprint);
+            if (action === 'accept_event' || action === 'accept_relation') {
+                live = live.filter(row => row.fingerprint !== item.fingerprint);
+            }
             card?.remove();
             render();
         }
@@ -206,7 +216,7 @@
                     apply.textContent = 'Подставить в поле';
                     apply.addEventListener('click', () => applyProfile(item, card));
                     actions.appendChild(apply);
-                } else if (articleId && item.id) {
+                } else if (articleId && item.id && item.suggestion_type === 'event') {
                     const accept = document.createElement('button');
                     accept.type = 'button';
                     accept.className = 'btn btn-sm btn-secondary';
@@ -217,10 +227,21 @@
                         catch (error) { accept.disabled = false; window.alert(error.message); }
                     });
                     actions.appendChild(accept);
-                } else if (item.suggestion_type === 'event') {
+                } else if (articleId && item.id && item.suggestion_type === 'relation') {
+                    const accept = document.createElement('button');
+                    accept.type = 'button';
+                    accept.className = 'btn btn-sm btn-secondary';
+                    accept.textContent = 'Принять связь';
+                    accept.addEventListener('click', async () => {
+                        accept.disabled = true;
+                        try { await review(item, 'accept_relation', card); }
+                        catch (error) { accept.disabled = false; window.alert(error.message); }
+                    });
+                    actions.appendChild(accept);
+                } else if (item.suggestion_type === 'event' || item.suggestion_type === 'relation') {
                     const note = document.createElement('span');
                     note.className = 'research-suggestion__source';
-                    note.textContent = articleId ? 'Сохраните изменения, затем обновите распознавание.' : 'Сначала создайте статью, затем событие можно принять.';
+                    note.textContent = articleId ? 'Сохраните изменения, затем обновите распознавание.' : 'Сначала создайте статью, затем предложение можно принять.';
                     actions.appendChild(note);
                 }
 
@@ -272,7 +293,11 @@
                     method: 'POST',
                     headers: {'Content-Type': 'application/json', 'X-CSRFToken': csrf},
                     credentials: 'same-origin',
-                    body: JSON.stringify({content: html, profile_kind: profileKind?.value || null})
+                    body: JSON.stringify({
+                        content: html,
+                        profile_kind: profileKind?.value || null,
+                        article_id: articleId
+                    })
                 });
                 const data = await response.json();
                 if (!response.ok) throw new Error(data.error || `HTTP ${response.status}`);

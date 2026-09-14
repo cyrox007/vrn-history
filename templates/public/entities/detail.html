@@ -105,6 +105,8 @@
     </section>
     {% endif %}
 
+    {% include "public/entities/_relations.html" %}
+
     {% if profile.article.sources %}
     <section class="article-research" aria-labelledby="entity-sources-heading">
         <h2 id="entity-sources-heading">Источники основной публикации</h2>
@@ -128,7 +130,7 @@
 
     <section class="article-research" aria-labelledby="entity-publications-heading">
         <h2 id="entity-publications-heading">Связанные публикации</h2>
-        <p>Карточка объединяет публикации и подтверждённые исторические события, относящиеся к одной исторической сущности.</p>
+        <p>Карточка объединяет публикации, подтверждённые события и исторические связи, относящиеся к одной сущности.</p>
         <ul>
         {% for related_article in articles %}
             <li>

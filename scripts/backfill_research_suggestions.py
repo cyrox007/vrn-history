@@ -9,6 +9,7 @@ import argparse
 
 from components.models import Article, ResearchSuggestion  # noqa: F401
 from database import SessionFactory
+from services.relation_extraction import persist_relation_suggestions
 from services.research_extraction import persist_article_suggestions
 
 
@@ -54,22 +55,20 @@ def run(article_id=None, limit=None, dry_run=False, batch_size=100):
 
             for article in articles:
                 rows = persist_article_suggestions(db, article)
+                relation_rows = persist_relation_suggestions(db, article)
                 scanned += 1
-                created_or_current += len(rows)
+                created_or_current += len(rows) + len(relation_rows)
                 last_id = max(last_id, article.id)
 
             if remaining is not None:
                 remaining -= len(articles)
 
             if dry_run:
-                # Keep one rollback-able transaction, but still report progress.
                 print(
                     f"Проверено статей: {scanned}; "
                     f"актуальных предложений: {created_or_current}"
                 )
             else:
-                # The SELECT for this page has already been fully materialized,
-                # so committing cannot invalidate iteration over the next page.
                 db.commit()
                 db.expire_all()
                 print(
@@ -91,7 +90,7 @@ def run(article_id=None, limit=None, dry_run=False, batch_size=100):
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Распознать исторические факты в существующих статьях")
+    parser = argparse.ArgumentParser(description="Распознать исторические факты и связи в существующих статьях")
     parser.add_argument("--article-id", type=int, default=None)
     parser.add_argument("--limit", type=int, default=None)
     parser.add_argument("--batch-size", type=int, default=100)

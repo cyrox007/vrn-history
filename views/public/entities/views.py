@@ -7,6 +7,7 @@ from services.historical_entities import (
     get_public_entity,
     public_endpoint_for_kind,
 )
+from services.historical_relations import public_entity_relations
 from services.public_content import get_public_category_tree
 from utils.seo import public_url_for
 
@@ -33,6 +34,7 @@ class HistoricalEntityDetail(MethodView):
             profile=bundle.primary_profile,
             articles=bundle.articles,
             events=bundle.events,
+            relations=public_entity_relations(db_session, bundle.entity.id),
             format_event_date=format_historical_event_date,
             canonical_url=canonical_url,
         )

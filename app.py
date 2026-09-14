@@ -18,6 +18,7 @@ from utils.seo import (
 
 
 def create_app() -> Flask:
+    from services.historical_relation_hooks import install_historical_relation_hooks
     from views.public.home import router as public_home
     from views.public.article import router as public_article
     from views.public.entities import router as public_entities
@@ -33,6 +34,7 @@ def create_app() -> Flask:
     from views.dashboard.track import router as dashboard_track
 
     config.validate()
+    install_historical_relation_hooks()
 
     app = Flask(__name__, static_folder="static")
     app.config.from_mapping(
