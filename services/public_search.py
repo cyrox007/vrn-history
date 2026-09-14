@@ -6,8 +6,6 @@ Search 2.0 can evolve without coupling canonical identities to publication text.
 """
 from __future__ import annotations
 
-from sqlalchemy import and_
-
 from components.models.article import Article
 from components.models.historical_entity import HistoricalEntity
 from components.models.research import ArticleProfile
@@ -52,6 +50,11 @@ def search_public_entities(db_session, query: str, limit: int = 3):
     Only entities backed by at least one published ArticleProfile are eligible.
     Russian morphology is normalized with the same helper already used by the
     article search, so queries such as ``храмами`` can still match ``храм``.
+
+    Name matching is intentionally performed after the public SQL projection.
+    Keeping Unicode/morphology matching in Python avoids database-specific
+    case-folding differences (notably SQLite vs PostgreSQL) until Search 2.0
+    gets a dedicated normalized-name index.
     """
     if limit <= 0:
         return []
@@ -62,19 +65,23 @@ def search_public_entities(db_session, query: str, limit: int = 3):
     if not raw_query or not normalized_query or not terms:
         return []
 
-    term_filters = [HistoricalEntity.canonical_name.ilike(f"%{term}%") for term in terms]
-    entities = (
+    public_entities = (
         db_session.query(HistoricalEntity)
         .join(ArticleProfile, ArticleProfile.entity_id == HistoricalEntity.id)
         .join(Article, Article.id == ArticleProfile.article_id)
         .filter(
             Article.status == "published",
             HistoricalEntity.kind.in_(tuple(ENTITY_KIND_LABELS)),
-            and_(*term_filters),
         )
         .distinct()
         .all()
     )
+
+    entities = []
+    for entity in public_entities:
+        normalized_name = normalize_query(entity.canonical_name or "")
+        if all(term in normalized_name for term in terms):
+            entities.append(entity)
 
     entities.sort(key=lambda entity: _entity_score(entity, raw_query, normalized_query))
     return entities[:limit]
