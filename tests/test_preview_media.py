@@ -25,6 +25,11 @@ class PreviewMediaRouteTests(unittest.TestCase):
             self.assertEqual(response.data, payload)
             self.assertEqual(response.mimetype, "image/webp")
 
+            legacy = self.client.get("/static/uploads/previews/cover.webp")
+            self.assertEqual(legacy.status_code, 200)
+            self.assertEqual(legacy.data, payload)
+            self.assertEqual(legacy.mimetype, "image/webp")
+
     def test_missing_preview_returns_404(self):
         with tempfile.TemporaryDirectory() as folder, patch.object(config, "UPLOAD_FOLDER", folder):
             response = self.client.get("/media/previews/missing.webp")
@@ -40,6 +45,13 @@ class PreviewMediaRouteTests(unittest.TestCase):
         self.assertIn("url_for('article_preview_media'", detail)
         self.assertNotIn("uploads/previews/", card)
         self.assertNotIn("uploads/previews/", detail)
+
+    def test_admin_preview_macro_rewrites_legacy_static_path(self):
+        root = Path(__file__).resolve().parents[1]
+        fields = (root / "templates/admin/^elements/UI/Fields/index.html").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn("replace('/static/uploads/previews/', '/media/previews/')", fields)
 
 
 if __name__ == "__main__":
