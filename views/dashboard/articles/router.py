@@ -16,6 +16,7 @@ def install(app: Flask):
     app.add_url_rule(f'{config.ADMIN_ROUTE_PREFIX}/article/check-slug', view_func=views.ArticleCheckSlugDashboardView.as_view('admin.articles_check-slug'))
     app.add_url_rule(f'{config.ADMIN_ROUTE_PREFIX}/article/relation-search', view_func=views.ArticleRelationSearchDashboardView.as_view('admin.articles_relation_search'))
     app.add_url_rule(f'{config.ADMIN_ROUTE_PREFIX}/article/research-suggestions', view_func=suggestion_views.ArticleResearchSuggestionsView.as_view('admin.article_research_suggestions'))
+    app.add_url_rule(f'{config.ADMIN_ROUTE_PREFIX}/article/research-suggestions/refresh/<int:article_id>', view_func=suggestion_views.ArticleResearchSuggestionsRefreshView.as_view('admin.article_research_suggestions_refresh'))
     app.add_url_rule(f'{config.ADMIN_ROUTE_PREFIX}/article/research-suggestions/<int:suggestion_id>', view_func=suggestion_views.ArticleResearchSuggestionReviewView.as_view('admin.article_research_suggestion_review'))
     app.add_url_rule(f'{config.ADMIN_ROUTE_PREFIX}/article/<int:article_id>/edit', view_func=views.ArticleEditDashboardView.as_view('admin.articles_edit'))
     app.add_url_rule(f'{config.ADMIN_ROUTE_PREFIX}/article/<int:article_id>/delete', view_func=views.ArticleDeleteDashboardView.as_view('admin.articles_delete'))
