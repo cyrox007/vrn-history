@@ -27,6 +27,7 @@
 {% include "admin/^core/research.css" %}
 {% include "admin/^core/article-tabs.css" %}
 {% include "admin/^core/collaboration.css" %}
+{% include "admin/^core/article-revisions.css" %}
 
 {# Финальный цветовой слой: снижает яркостный контраст для длительной работы. #}
 {% include "admin/^core/comfort-palette.css" %}
