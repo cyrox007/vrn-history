@@ -1,7 +1,9 @@
 import unittest
+from pathlib import Path
 
 from werkzeug.datastructures import MultiDict
 
+import test_admin_runtime_routes as admin_routes
 import test_public_routes_runtime as public_routes
 from components.models import (
     Article,
@@ -15,6 +17,9 @@ from services.historical_map import (
     parse_geography_form,
     save_entity_geography,
 )
+
+
+ROOT = Path(__file__).resolve().parents[1]
 
 
 class HistoricalMapValidationTests(unittest.TestCase):
@@ -149,8 +154,111 @@ class HistoricalMapRuntimeTests(unittest.TestCase):
         self.assertIn("Историческая карта", body)
         self.assertIn("Казанский храм", body)
         self.assertIn("historical-map-data", body)
+        self.assertIn('id="historical-map-fallback"', body)
         self.assertNotIn("Скрытое место", body)
         self.assertNotIn("Не публиковать", body)
+
+
+class HistoricalMapAdminRouteTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        admin_routes.AdminRuntimeRouteTests.setUpClass()
+
+    def setUp(self):
+        self.fixture = admin_routes.AdminRuntimeRouteTests(
+            methodName="test_dashboard_and_major_admin_lists_render_with_sqlite_data"
+        )
+        self.fixture.setUp()
+        self.church = HistoricalEntity(
+            kind="church",
+            canonical_name="Покровский храм",
+            slug="pokrovskiy-hram-church",
+            primary_article=self.fixture.article,
+        )
+        self.fixture.article.profile = ArticleProfile(
+            kind="temple",
+            location="Воронеж",
+            entity=self.church,
+        )
+        self.fixture.db.add(self.church)
+        self.fixture.db.commit()
+        self.church_id = self.church.id
+        self.url = self.fixture._url("admin.historical_map")
+
+    def tearDown(self):
+        self.fixture.tearDown()
+
+    def test_admin_route_saves_validates_and_deletes_geography(self):
+        response = self.fixture.client.get(self.url)
+        self.assertEqual(response.status_code, 200, response.data[:500])
+        self.assertIn("Покровский храм".encode(), response.data)
+
+        response = self.fixture.client.post(
+            self.url,
+            data={
+                "entity_id": str(self.church_id),
+                "latitude": "51,6608",
+                "longitude": "39.2003",
+                "label": "Воронеж",
+                "precision": "exact",
+            },
+            follow_redirects=True,
+        )
+        self.assertEqual(response.status_code, 200, response.data[:500])
+        self.assertIn("Координаты исторической сущности сохранены".encode(), response.data)
+        church = self.fixture._fresh(HistoricalEntity, self.church_id)
+        self.assertAlmostEqual(church.geography.latitude, 51.6608)
+        self.assertEqual(church.geography.precision, "exact")
+
+        response = self.fixture.client.post(
+            self.url,
+            data={
+                "entity_id": str(self.church_id),
+                "latitude": "91",
+                "longitude": "39",
+                "label": "Ошибка",
+                "precision": "exact",
+            },
+            follow_redirects=True,
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("значение должно быть от -90 до 90".encode(), response.data)
+        church = self.fixture._fresh(HistoricalEntity, self.church_id)
+        self.assertAlmostEqual(church.geography.latitude, 51.6608)
+        self.assertEqual(church.geography.label, "Воронеж")
+
+        response = self.fixture.client.post(
+            self.url,
+            data={
+                "entity_id": str(self.church_id),
+                "latitude": "",
+                "longitude": "",
+                "label": "",
+                "precision": "approximate",
+            },
+            follow_redirects=True,
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("Точка удалена с исторической карты".encode(), response.data)
+        self.assertIsNone(self.fixture._fresh(HistoricalEntity, self.church_id).geography)
+
+    def test_editor_cannot_manage_historical_map(self):
+        self.fixture._login_as(self.fixture.editor_id)
+        response = self.fixture.client.get(self.url)
+        self.assertEqual(response.status_code, 302)
+        self.assertTrue(response.location.endswith(self.fixture._url("admin.dashboard")))
+
+
+class HistoricalMapFallbackTests(unittest.TestCase):
+    def test_leaflet_failure_keeps_readable_object_list(self):
+        template = (ROOT / "templates/public/map/index.html").read_text(encoding="utf-8")
+        script = (ROOT / "static/js/historical-map.js").read_text(encoding="utf-8")
+
+        self.assertIn('id="historical-map-fallback"', template)
+        self.assertIn("Список остаётся доступен", template)
+        self.assertIn("typeof window.L === 'undefined'", script)
+        self.assertIn("Интерактивная карта временно недоступна", script)
+        self.assertIn("fallback.hidden = true", script)
 
 
 if __name__ == "__main__":
