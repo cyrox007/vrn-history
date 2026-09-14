@@ -7,6 +7,7 @@ from services.historical_entities import (
     get_public_entity,
     public_endpoint_for_kind,
 )
+from services.historical_map import get_public_map_points
 from services.historical_relations import public_entity_relations
 from services.public_content import get_public_category_tree
 from utils.seo import public_url_for
@@ -35,6 +36,36 @@ class HistoricalEntityDetail(MethodView):
             articles=bundle.articles,
             events=bundle.events,
             relations=public_entity_relations(db_session, bundle.entity.id),
+            geography=bundle.entity.geography,
             format_event_date=format_historical_event_date,
             canonical_url=canonical_url,
+        )
+
+
+class HistoricalMap(MethodView):
+    """Public map of geocoded church/place entities with published evidence."""
+
+    @get_session
+    def get(self, db_session):
+        points = []
+        for point in get_public_map_points(db_session):
+            points.append({
+                "id": point.entity.id,
+                "name": point.entity.canonical_name,
+                "kind": point.entity.kind,
+                "latitude": point.latitude,
+                "longitude": point.longitude,
+                "label": point.label,
+                "precision": point.precision,
+                "event_count": point.event_count,
+                "years": list(point.years),
+                "url": point.url,
+            })
+
+        return render_template(
+            "public/map/index.html",
+            title="Историческая карта",
+            nav_categories=get_public_category_tree(db_session),
+            points=points,
+            canonical_url=public_url_for("public.historical_map"),
         )
