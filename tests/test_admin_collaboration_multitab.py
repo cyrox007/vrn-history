@@ -128,10 +128,13 @@ class AdminCollaborationMultitabStaticTests(unittest.TestCase):
         self.assertIn("beforeunload", autosave)
         self.assertIn("unsavedFile", autosave)
 
-    def test_live_presence_uses_unique_page_identity_and_cleanup(self):
+    def test_live_presence_reuses_identity_on_reload_but_not_normal_navigation(self):
         live = (ROOT / "static/js/admin-live-state.js").read_text(encoding="utf-8")
-        self.assertIn("const presenceId = randomId()", live)
-        self.assertNotIn("sessionStorage.getItem(tabKey)", live)
+        self.assertIn("const presenceStorageKey = 'admin-live-presence-id'", live)
+        self.assertIn("navigation?.type === 'reload'", live)
+        self.assertIn("sessionStorage.getItem(presenceStorageKey)", live)
+        self.assertIn("sessionStorage.setItem(presenceStorageKey, id)", live)
+        self.assertIn("const presenceId = presenceIdForDocument()", live)
         self.assertIn("method: 'DELETE'", live)
         self.assertIn("keepalive: true", live)
         self.assertIn("window.addEventListener('pagehide', leave)", live)
