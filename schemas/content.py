@@ -34,6 +34,13 @@ class AuthorSchema(CacheSchema):
     user_data: dict[str, Any] = Field(default_factory=dict)
 
 
+class HistoricalEntityRefSchema(CacheSchema):
+    id: int
+    kind: str
+    canonical_name: str
+    slug: str
+
+
 class ArticleProfileSchema(CacheSchema):
     kind: str = "article"
     alternate_names: str | None = None
@@ -45,6 +52,7 @@ class ArticleProfileSchema(CacheSchema):
     founded_year: int | None = None
     closed_year: int | None = None
     current_state: str | None = None
+    entity: HistoricalEntityRefSchema | None = None
 
 
 class ArticleSourceSchema(CacheSchema):
