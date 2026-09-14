@@ -3,9 +3,11 @@ from datetime import datetime
 from urllib.parse import urlparse
 
 from components.models.article import Article
+from components.models.historical_entity import HistoricalEntity
 from components.models.research import (
     ARTICLE_KINDS, RELATION_TYPES, ArticleProfile, ArticleRelation, ArticleSource,
 )
+from services.historical_entities import profile_entity_kind, sync_profile_entity
 
 
 KIND_CHOICES = (
@@ -30,6 +32,7 @@ SOURCE_FIELDS = (
     "source_pages", "source_archive_code", "source_url", "source_note",
 )
 RELATION_FIELDS = ("relation_target_id", "relation_type", "relation_note")
+_ENTITY_ID_UNSET = object()
 
 
 def _clean(value, max_length=None):
@@ -147,11 +150,40 @@ def parse_research_form(form):
     return {"profile": profile, "sources": sources, "relations": relations}
 
 
+def _apply_requested_entity(db_session, profile, requested_entity_id):
+    """Used by revision restore/future merge UI, not by the legacy form itself."""
+    if requested_entity_id in (None, ""):
+        profile.entity = None
+        return
+    try:
+        entity_id = int(requested_entity_id)
+    except (TypeError, ValueError) as exc:
+        raise ValueError("Некорректная историческая сущность в версии статьи.") from exc
+    entity = db_session.get(HistoricalEntity, entity_id)
+    if entity is None:
+        raise ValueError("Историческая сущность из версии статьи больше не существует.")
+    expected_kind = profile_entity_kind(profile.kind)
+    if expected_kind != entity.kind:
+        raise ValueError("Тип исторической сущности не соответствует паспорту статьи.")
+    profile.entity = entity
+
+
 def sync_article_research(db_session, article, payload):
     if article.profile is None:
         article.profile = ArticleProfile()
-    for field, value in payload["profile"].items():
+
+    profile_data = dict(payload["profile"])
+    requested_entity_id = profile_data.pop("entity_id", _ENTITY_ID_UNSET)
+    for field, value in profile_data.items():
         setattr(article.profile, field, value)
+
+    if requested_entity_id is not _ENTITY_ID_UNSET:
+        _apply_requested_entity(db_session, article.profile, requested_entity_id)
+
+    # Person/temple passports automatically receive a stable research identity.
+    # Ordinary articles remain unlinked. This happens before the transaction is
+    # committed, so an entity cannot be created without its article save.
+    sync_profile_entity(db_session, article, article.profile)
 
     article.sources.clear()
     article.sources.extend(
@@ -179,6 +211,7 @@ def sync_article_research(db_session, article, payload):
 
 
 def build_research_form_context(db_session, article=None, form=None):
+    stored = article.profile if article else None
     if form is not None:
         profile = {
             "kind": form.get("profile_kind", "article"),
@@ -190,7 +223,6 @@ def build_research_form_context(db_session, article=None, form=None):
         sources = _rows(form, SOURCE_FIELDS, limit=None) or [{}]
         relations = _rows(form, RELATION_FIELDS, limit=None) or [{}]
     else:
-        stored = article.profile if article else None
         profile = {
             "kind": stored.kind if stored else "article",
             **{
@@ -251,9 +283,19 @@ def build_research_form_context(db_session, article=None, form=None):
             target_id = 0
         relation["relation_target_title"] = selected_titles.get(target_id, "")
 
+    entity = stored.entity if stored else None
     return {
         "research": {
             "profile": profile,
+            "entity": (
+                {
+                    "id": entity.id,
+                    "kind": entity.kind,
+                    "name": entity.canonical_name,
+                    "slug": entity.slug,
+                }
+                if entity is not None else None
+            ),
             "sources": sources,
             "relations": relations,
             "kind_choices": KIND_CHOICES,
