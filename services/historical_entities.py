@@ -2,17 +2,20 @@
 
 The current editor still writes article-level passports. This service gives those
 passports a stable person/church identity without forcing a destructive data
-migration. Future events, citations and graph edges can reference the stable ID.
+migration. Events and citations can reference the stable ID while public cards
+remain limited to facts backed by published material.
 """
 from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime
 
-from sqlalchemy.orm import joinedload
+from sqlalchemy import or_
+from sqlalchemy.orm import joinedload, selectinload
 
 from components.models.article import Article
 from components.models.historical_entity import HistoricalEntity, PROFILE_TO_ENTITY_KIND
+from components.models.historical_event import HistoricalEvent, HistoricalEventParticipant
 from components.models.research import ArticleProfile
 
 
@@ -33,6 +36,7 @@ class PublicEntityBundle:
     entity: HistoricalEntity
     primary_profile: ArticleProfile
     profiles: tuple[ArticleProfile, ...]
+    events: tuple[HistoricalEvent, ...] = ()
 
     @property
     def articles(self):
@@ -126,6 +130,69 @@ def sync_profile_entity(db_session, article: Article, profile: ArticleProfile):
     return current
 
 
+def _date_part(year, month=None, day=None) -> str | None:
+    if year is None:
+        return None
+    if month is None:
+        return str(year)
+    if day is None:
+        return f"{month:02d}.{year:04d}"
+    return f"{day:02d}.{month:02d}.{year:04d}"
+
+
+def format_historical_event_date(event: HistoricalEvent) -> str:
+    """Human-readable partial date without inventing missing month/day values."""
+    start = _date_part(event.start_year, event.start_month, event.start_day)
+    end = _date_part(event.end_year, event.end_month, event.end_day)
+    qualifier = event.date_qualifier or "unknown"
+
+    if qualifier == "between" and start and end:
+        return f"{start}–{end}"
+    if not start:
+        return "Дата не установлена"
+    if qualifier == "circa":
+        return f"ок. {start}"
+    if qualifier == "before":
+        return f"до {start}"
+    if qualifier == "after":
+        return f"после {start}"
+    return start
+
+
+def _public_events(db_session, entity_id: int) -> tuple[HistoricalEvent, ...]:
+    """Return canonical events, excluding facts whose only origin is a draft."""
+    events = (
+        db_session.query(HistoricalEvent)
+        .join(
+            HistoricalEventParticipant,
+            HistoricalEventParticipant.event_id == HistoricalEvent.id,
+        )
+        .outerjoin(Article, Article.id == HistoricalEvent.origin_article_id)
+        .options(
+            selectinload(HistoricalEvent.citations).joinedload("source"),
+        )
+        .filter(
+            HistoricalEventParticipant.entity_id == entity_id,
+            or_(
+                HistoricalEvent.origin_article_id.is_(None),
+                Article.status == "published",
+            ),
+        )
+        .distinct()
+        .all()
+    )
+    events.sort(
+        key=lambda event: (
+            event.start_year is None,
+            event.start_year if event.start_year is not None else 9999,
+            event.start_month or 0,
+            event.start_day or 0,
+            event.id,
+        )
+    )
+    return tuple(events)
+
+
 def get_public_entity(db_session, kind: str, slug: str) -> PublicEntityBundle | None:
     """Return an entity only when at least one linked publication is public."""
     entity = (
@@ -167,4 +234,5 @@ def get_public_entity(db_session, kind: str, slug: str) -> PublicEntityBundle | 
         entity=entity,
         primary_profile=primary_profile,
         profiles=tuple(ordered),
+        events=_public_events(db_session, entity.id),
     )
