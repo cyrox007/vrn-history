@@ -23,7 +23,7 @@ class SearchAjaxView(MethodView):
                 continue
             suggestions.append({
                 "title": entity.canonical_name,
-                "url": url_for(endpoint, slug=entity.slug),
+                "url": url_for(endpoint, entity_slug=entity.slug),
                 "result_type": "entity",
                 "type_label": ENTITY_KIND_LABELS.get(entity.kind, "Объект"),
                 "category": "",
