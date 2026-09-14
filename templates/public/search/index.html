@@ -1,6 +1,6 @@
 {% extends "public/^core/base.html" %}
 
-{% block meta_description %}Поиск по персонам, храмам и историческим местам с фильтрами по периоду, месту и типу исторического факта.{% endblock %}
+{% block meta_description %}Поиск по персонам, храмам и историческим местам с разбором вопроса и фильтрами по периоду, месту и типу исторического факта.{% endblock %}
 {% block meta %}
 <meta name="robots" content="noindex,follow">
 <link rel="canonical" href="{{ canonical_url }}">
@@ -11,10 +11,37 @@
     <header class="research-search-hero">
         <p class="research-search-eyebrow">Исследовательская база</p>
         <h1>Поиск по историческим данным</h1>
-        <p>Ищите канонические персоны, храмы и места. Период, место и тип факта проверяются по подтверждённым историческим событиям.</p>
+        <p>Задайте простой исторический вопрос или настройте фильтры вручную. Система распознаёт только те части вопроса, которые можно напрямую сопоставить с подтверждёнными структурированными данными.</p>
     </header>
 
+    <form class="research-question-form" method="get" action="{{ url_for('public.search') }}">
+        <label class="research-search-field">
+            <span>Исторический вопрос</span>
+            <input type="search" name="question" maxlength="500" value="{{ question }}" placeholder="например, кто служил в Покровском храме в 1890-х">
+        </label>
+        <button type="submit">Разобрать вопрос</button>
+    </form>
+
+    {% if question and interpretation_labels %}
+    <section class="research-search-interpretation" aria-live="polite">
+        <div>
+            <strong>Мы поняли запрос так:</strong>
+            <span>{% if interpretation_applied %}эти значения применены к поиску.{% else %}ниже используются выбранные вами фильтры.{% endif %}</span>
+        </div>
+        <ul>
+            {% for label in interpretation_labels %}<li>{{ label }}</li>{% endfor %}
+        </ul>
+    </section>
+    {% endif %}
+
+    {% if warnings %}
+    <section class="research-search-warnings" aria-live="polite">
+        <ul>{% for warning in warnings %}<li>{{ warning }}</li>{% endfor %}</ul>
+    </section>
+    {% endif %}
+
     <form class="research-search-form" method="get" action="{{ url_for('public.search') }}">
+        {% if question %}<input type="hidden" name="question" value="{{ question }}">{% endif %}
         <label class="research-search-field research-search-field--wide">
             <span>Имя или название</span>
             <input type="search" name="q" value="{{ filters.query }}" placeholder="например, Иван Петров">
@@ -64,7 +91,7 @@
 
     {% if errors %}
     <section class="research-search-errors" aria-live="polite">
-        <h2>Проверьте фильтры</h2>
+        <h2>Проверьте запрос</h2>
         <ul>{% for error in errors %}<li>{{ error }}</li>{% endfor %}</ul>
     </section>
     {% elif submitted %}
@@ -109,8 +136,8 @@
     {% else %}
     <section class="research-search-intro">
         <h2>Как работает этот поиск</h2>
-        <p>Текст ищется по каноническим именам объектов. Фильтры периода, места и типа факта используют структурированные события, поэтому черновые публикации и их события в результат не попадают.</p>
-        <p>Например, чтобы найти людей, служивших в конкретном храме в 1890-х, выберите «Персона», факт «Служение», храм и годы 1890–1899.</p>
+        <p>Вопрос не отправляется во внешнюю AI-модель. Мы детерминированно распознаём тип объекта, исторический факт, опубликованное место и период, а затем выполняем обычный структурированный поиск.</p>
+        <p>Например, «кто служил в Покровском храме в 1890-х» превращается в фильтры «Персона», «Служение», выбранный храм и годы 1890–1899. Перед результатами всегда видно, как именно вопрос был понят.</p>
     </section>
     {% endif %}
 </main>
