@@ -287,7 +287,8 @@
     }
 
     async function ping() {
-        if (sessionChanged || !presenceId) return;
+        if (sessionChanged) return;
+        if (!presenceId) return;
         const context = pageContext();
         try {
             const response = await fetch(liveUrl, {
@@ -324,7 +325,8 @@
 
     function leave() {
         presenceChannel?.close();
-        if (sessionChanged || !presenceId) return;
+        if (sessionChanged) return;
+        if (!presenceId) return;
         try {
             fetch(liveUrl, {
                 method: 'DELETE',
