@@ -150,6 +150,12 @@ def sync_article_entity_relations(db_session, article: Article) -> int:
         if not has_evidence:
             relation = db_session.get(HistoricalRelation, relation_id)
             if relation is not None:
+                # Evidence rows above were deleted directly through the session.
+                # If the relationship collection had already been loaded, it can
+                # still contain those deleted objects. Expire it before cascading
+                # the relation delete so SQLAlchemy does not issue a duplicate
+                # DELETE for an evidence row that is already gone.
+                db_session.expire(relation, ["evidence"])
                 db_session.delete(relation)
     db_session.flush()
     return created
