@@ -33,6 +33,13 @@
 				</a>
 			</li>
 
+			<li class="{{ 'active' if request.endpoint == 'admin.historical_map' }}">
+				<a href="{{ url_for('admin.historical_map') }}" {% if request.endpoint == 'admin.historical_map' %}aria-current="page"{% endif %}>
+					<i class="fa-solid fa-map-location-dot sidebar-icon" aria-hidden="true"></i>
+					<span>Историческая карта</span>
+				</a>
+			</li>
+
 			<li class="{{ 'active' if request.endpoint == 'admin.activity_list' }}">
 				<a href="{{ url_for('admin.activity_list') }}" {% if request.endpoint == 'admin.activity_list' %}aria-current="page"{% endif %}>
 					<i class="fa-solid fa-clock-rotate-left sidebar-icon" aria-hidden="true"></i>
