@@ -1,4 +1,5 @@
 import unittest
+from urllib.parse import urlencode
 
 import test_admin_runtime_routes as admin_routes
 from components.models import (
@@ -39,9 +40,17 @@ class HistoricalEventSuggestionRouteTests(unittest.TestCase):
     def _suggestions_url(self, **query):
         url = self.fixture._url("admin.article_research_suggestions")
         if query:
-            from urllib.parse import urlencode
             url = f"{url}?{urlencode(query)}"
         return url
+
+    def _refresh_url(self, article_id=None):
+        return self.fixture._url(
+            "admin.article_research_suggestions_refresh",
+            article_id=article_id or self.fixture.article_id,
+        )
+
+    def _refresh(self):
+        return self.fixture.client.post(self._refresh_url())
 
     def test_live_analysis_returns_candidates_without_writing_database(self):
         response = self.fixture.client.post(
@@ -68,12 +77,14 @@ class HistoricalEventSuggestionRouteTests(unittest.TestCase):
             "recognition alone must never create canonical historical facts",
         )
 
-    def test_refresh_persists_review_queue_and_is_idempotent(self):
-        url = self._suggestions_url(
-            article_id=self.fixture.article_id,
-            refresh=1,
-        )
-        first = self.fixture.client.get(url)
+    def test_get_is_read_only_and_post_refresh_is_idempotent(self):
+        read_url = self._suggestions_url(article_id=self.fixture.article_id)
+        empty = self.fixture.client.get(read_url)
+        self.assertEqual(empty.status_code, 200, empty.data[:500])
+        self.assertEqual(empty.get_json()["suggestions"], [])
+        self.assertEqual(self.fixture.db.query(ResearchSuggestion).count(), 0)
+
+        first = self._refresh()
         self.assertEqual(first.status_code, 200, first.data[:500])
         first_rows = first.get_json()["suggestions"]
         self.assertTrue(any(row["target_key"] == "birth" for row in first_rows))
@@ -81,7 +92,7 @@ class HistoricalEventSuggestionRouteTests(unittest.TestCase):
         count = self.fixture.db.query(ResearchSuggestion).count()
         self.assertGreaterEqual(count, 4)  # two events + two exact legacy-profile proposals
 
-        second = self.fixture.client.get(url)
+        second = self._refresh()
         self.assertEqual(second.status_code, 200, second.data[:500])
         self.assertEqual(self.fixture.db.query(ResearchSuggestion).count(), count)
         self.assertEqual(
@@ -89,10 +100,15 @@ class HistoricalEventSuggestionRouteTests(unittest.TestCase):
             {row["fingerprint"] for row in first_rows},
         )
 
-    def test_reject_keeps_decision_and_does_not_create_event(self):
-        refresh = self.fixture.client.get(
-            self._suggestions_url(article_id=self.fixture.article_id, refresh=1)
+        listed = self.fixture.client.get(read_url)
+        self.assertEqual(listed.status_code, 200, listed.data[:500])
+        self.assertEqual(
+            {row["fingerprint"] for row in listed.get_json()["suggestions"]},
+            {row["fingerprint"] for row in first_rows},
         )
+
+    def test_reject_keeps_decision_and_does_not_create_event(self):
+        refresh = self._refresh()
         event = next(
             row for row in refresh.get_json()["suggestions"]
             if row["suggestion_type"] == "event" and row["target_key"] == "birth"
@@ -109,17 +125,13 @@ class HistoricalEventSuggestionRouteTests(unittest.TestCase):
         self.assertEqual(self.fixture.db.query(HistoricalEvent).count(), 0)
 
         # Explicit rejection is durable: re-analysis must not silently return it to review.
-        repeated = self.fixture.client.get(
-            self._suggestions_url(article_id=self.fixture.article_id, refresh=1)
-        )
+        repeated = self._refresh()
         fingerprints = {row["fingerprint"] for row in repeated.get_json()["suggestions"]}
         self.assertNotIn(event["fingerprint"], fingerprints)
         self.assertEqual(self.fixture._fresh(ResearchSuggestion, event["id"]).status, "rejected")
 
     def test_accept_event_is_explicit_and_links_article_entity(self):
-        refresh = self.fixture.client.get(
-            self._suggestions_url(article_id=self.fixture.article_id, refresh=1)
-        )
+        refresh = self._refresh()
         event = next(
             row for row in refresh.get_json()["suggestions"]
             if row["suggestion_type"] == "event" and row["target_key"] == "birth"
@@ -145,14 +157,10 @@ class HistoricalEventSuggestionRouteTests(unittest.TestCase):
         )
 
     def test_missing_article_and_bad_review_action_are_safe(self):
-        missing = self.fixture.client.get(
-            self._suggestions_url(article_id=999999, refresh=1)
-        )
+        missing = self.fixture.client.post(self._refresh_url(article_id=999999))
         self.assertEqual(missing.status_code, 404)
 
-        refresh = self.fixture.client.get(
-            self._suggestions_url(article_id=self.fixture.article_id, refresh=1)
-        )
+        refresh = self._refresh()
         row = refresh.get_json()["suggestions"][0]
         review_url = self.fixture._url(
             "admin.article_research_suggestion_review",
