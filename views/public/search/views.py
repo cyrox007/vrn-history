@@ -4,6 +4,7 @@ from flask.views import MethodView
 from components.decorators.db import get_session
 from components.models.article import Article
 from services.historical_entities import format_historical_event_date, public_endpoint_for_kind
+from services.historical_query import HistoricalQueryInterpretation, interpret_historical_query
 from services.public_content import get_public_category_tree
 from services.public_search import ENTITY_KIND_LABELS, search_public_entities
 from services.structured_search import (
@@ -13,6 +14,9 @@ from services.structured_search import (
 )
 from utils.search import search_articles
 from utils.seo import public_url_for
+
+
+STRUCTURED_FILTER_ARGS = ("q", "kind", "event_type", "place", "year_from", "year_to")
 
 
 def _parse_year_arg(name, label):
@@ -28,26 +32,76 @@ def _parse_year_arg(name, label):
     return value, None
 
 
+def _interpretation_labels(interpretation):
+    if interpretation is None:
+        return []
+    labels = []
+    if interpretation.kind:
+        labels.append(f"Тип объекта: {ENTITY_KIND_LABELS.get(interpretation.kind, interpretation.kind)}")
+    if interpretation.event_type:
+        labels.append(f"Факт: {EVENT_TYPE_LABELS.get(interpretation.event_type, interpretation.event_type)}")
+    if interpretation.place_label:
+        labels.append(f"Место: {interpretation.place_label}")
+    if interpretation.year_from is not None and interpretation.year_to is not None:
+        if interpretation.year_from == interpretation.year_to:
+            labels.append(f"Год: {interpretation.year_from}")
+        else:
+            labels.append(f"Период: {interpretation.year_from}–{interpretation.year_to}")
+    return labels
+
+
 class StructuredSearchView(MethodView):
     @get_session
     def get(self, db_session):
-        query = request.args.get("q", "").strip()
-        kind = request.args.get("kind", "").strip()
-        event_type = request.args.get("event_type", "").strip()
-        place_raw = request.args.get("place", "").strip()
-        year_from, from_error = _parse_year_arg("year_from", "Год от")
-        year_to, to_error = _parse_year_arg("year_to", "Год до")
-        errors = [error for error in (from_error, to_error) if error]
+        question = request.args.get("question", "").strip()
+        places = list_public_search_places(db_session)
+        explicit_filters = any(name in request.args for name in STRUCTURED_FILTER_ARGS)
+        interpretation = (
+            interpret_historical_query(question, places)
+            if question
+            else HistoricalQueryInterpretation()
+        )
+        use_interpretation = bool(question and not explicit_filters and interpretation.recognized)
+
+        errors = []
+        warnings = list(interpretation.warnings)
+        if len(question) > 500:
+            errors.append("Исторический вопрос слишком длинный; сократите его до 500 символов.")
+        elif question and not explicit_filters and not interpretation.recognized:
+            errors.append(
+                "Не удалось уверенно разобрать вопрос. Используйте фильтры ниже или сформулируйте его, например: "
+                "«кто служил в Покровском храме в 1890-х»."
+            )
+
+        if use_interpretation:
+            query = ""
+            kind = interpretation.kind or ""
+            event_type = interpretation.event_type or ""
+            place_entity_id = interpretation.place_entity_id
+            place_raw = str(place_entity_id) if place_entity_id is not None else ""
+            year_from = interpretation.year_from
+            year_to = interpretation.year_to
+            year_from_raw = str(year_from) if year_from is not None else ""
+            year_to_raw = str(year_to) if year_to is not None else ""
+        else:
+            query = request.args.get("q", "").strip()
+            kind = request.args.get("kind", "").strip()
+            event_type = request.args.get("event_type", "").strip()
+            place_raw = request.args.get("place", "").strip()
+            year_from, from_error = _parse_year_arg("year_from", "Год от")
+            year_to, to_error = _parse_year_arg("year_to", "Год до")
+            errors.extend(error for error in (from_error, to_error) if error)
+            year_from_raw = request.args.get("year_from", "").strip()
+            year_to_raw = request.args.get("year_to", "").strip()
+            place_entity_id = None
 
         if kind and kind not in ENTITY_KIND_LABELS:
             errors.append("Неизвестный тип исторического объекта.")
         if event_type and event_type not in EVENT_TYPE_LABELS:
             errors.append("Неизвестный тип исторического факта.")
 
-        places = list_public_search_places(db_session)
         place_ids = {entity.id for entity in places}
-        place_entity_id = None
-        if place_raw:
+        if place_raw and place_entity_id is None:
             try:
                 place_entity_id = int(place_raw)
             except ValueError:
@@ -55,17 +109,14 @@ class StructuredSearchView(MethodView):
             else:
                 if place_entity_id not in place_ids:
                     errors.append("Выбранное место недоступно в публичном поиске.")
+        elif place_entity_id is not None and place_entity_id not in place_ids:
+            errors.append("Распознанное место недоступно в публичном поиске.")
 
         if year_from is not None and year_to is not None and year_from > year_to:
             errors.append("Начальный год не может быть больше конечного.")
 
-        submitted = any((
-            query,
-            kind,
-            event_type,
-            place_raw,
-            request.args.get("year_from", ""),
-            request.args.get("year_to", ""),
+        submitted = bool(question or any(
+            request.args.get(name, "").strip() for name in STRUCTURED_FILTER_ARGS
         ))
         rows = []
         if submitted and not errors:
@@ -97,13 +148,17 @@ class StructuredSearchView(MethodView):
             places=places,
             kind_labels=ENTITY_KIND_LABELS,
             event_type_labels=EVENT_TYPE_LABELS,
+            question=question,
+            interpretation_labels=_interpretation_labels(interpretation),
+            interpretation_applied=use_interpretation,
+            warnings=warnings,
             filters={
                 "query": query,
                 "kind": kind,
                 "event_type": event_type,
                 "place": place_raw,
-                "year_from": request.args.get("year_from", "").strip(),
-                "year_to": request.args.get("year_to", "").strip(),
+                "year_from": year_from_raw,
+                "year_to": year_to_raw,
             },
             errors=errors,
             submitted=submitted,
