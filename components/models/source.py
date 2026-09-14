@@ -5,7 +5,7 @@ from sqlalchemy import (
     CheckConstraint, Column, DateTime, ForeignKey, Index, Integer, String, Text,
     UniqueConstraint,
 )
-from sqlalchemy.orm import relationship
+from sqlalchemy.orm import backref, relationship
 
 from database import Base
 
@@ -80,5 +80,12 @@ class ArticleCitation(Base):
     note = Column(Text, nullable=True)
     position = Column(Integer, nullable=False, default=0)
 
-    article = relationship("Article", backref="citations")
+    article = relationship(
+        "Article",
+        backref=backref(
+            "citations",
+            cascade="all, delete-orphan",
+            order_by="ArticleCitation.position, ArticleCitation.id",
+        ),
+    )
     source = relationship("ResearchSource", back_populates="citations")
