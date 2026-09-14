@@ -1,7 +1,8 @@
 """Editor API for extraction suggestions and explicit review actions."""
+from datetime import datetime
 import json
 
-from flask import jsonify, request, session
+from flask import jsonify, request
 from flask.views import MethodView
 
 from components.decorators.auth import login_required
@@ -40,33 +41,30 @@ def _profile_value_matches(article, row):
     return actual_value == expected
 
 
+def _visible_rows(article, rows):
+    return [row for row in rows if not _profile_value_matches(article, row)]
+
+
 class ArticleResearchSuggestionsView(MethodView):
     @login_required
     @get_session
     def get(self, current_user, db_session):
+        """Read the already persisted review queue without changing it."""
         article_id = request.args.get("article_id", type=int)
         if not article_id:
             return jsonify({"error": "article_id is required"}), 400
         article = Article.get_by_id(db_session, article_id)
         if article is None:
             return jsonify({"error": "Статья не найдена"}), 404
-
-        if request.args.get("refresh") == "1":
-            persist_article_suggestions(db_session, article)
-
-        rows = pending_article_suggestions(db_session, article.id)
-        visible = []
-        for row in rows:
-            if _profile_value_matches(article, row):
-                row.status = "accepted"
-                row.reviewed_by = current_user.id
-                continue
-            visible.append(row)
-        db_session.commit()
-        return jsonify({"suggestions": [serialize_suggestion(row) for row in visible]})
+        rows = _visible_rows(
+            article,
+            pending_article_suggestions(db_session, article.id),
+        )
+        return jsonify({"suggestions": [serialize_suggestion(row) for row in rows]})
 
     @login_required
     def post(self, current_user):
+        """Analyze unsaved editor text ephemerally; do not write canonical data."""
         data = request.get_json(silent=True) or {}
         content = data.get("content") or ""
         if not isinstance(content, str):
@@ -78,6 +76,29 @@ class ArticleResearchSuggestionsView(MethodView):
             profile_kind = None
         suggestions = extract_research_suggestions(content, profile_kind=profile_kind)
         return jsonify({"suggestions": suggestions})
+
+
+class ArticleResearchSuggestionsRefreshView(MethodView):
+    @login_required
+    @get_session
+    def post(self, current_user, db_session, article_id):
+        """Re-scan the saved article and update its review queue explicitly."""
+        article = Article.get_by_id(db_session, article_id)
+        if article is None:
+            return jsonify({"error": "Статья не найдена"}), 404
+
+        persist_article_suggestions(db_session, article)
+        rows = pending_article_suggestions(db_session, article.id)
+        visible = []
+        for row in rows:
+            if _profile_value_matches(article, row):
+                row.status = "accepted"
+                row.reviewed_by = current_user.id
+                row.reviewed_at = datetime.utcnow()
+                continue
+            visible.append(row)
+        db_session.commit()
+        return jsonify({"suggestions": [serialize_suggestion(row) for row in visible]})
 
 
 class ArticleResearchSuggestionReviewView(MethodView):
