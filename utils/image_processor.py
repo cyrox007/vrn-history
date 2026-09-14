@@ -7,6 +7,48 @@ from PIL import Image, ImageDraw, ImageFont, ImageOps, UnidentifiedImageError
 from setting import config
 
 
+def _atomic_save_webp(image: Image.Image, destination: str, *, quality: int) -> None:
+    """Write a WebP completely before exposing the final filename."""
+    folder = os.path.dirname(destination)
+    Path(folder).mkdir(parents=True, exist_ok=True)
+    temporary = f"{destination}.{uuid.uuid4().hex}.tmp"
+    try:
+        image.save(temporary, "WEBP", quality=quality, method=6)
+        # A successful Pillow save is normally enough, but reopening catches a
+        # truncated/invalid file before its name is persisted in PostgreSQL.
+        with Image.open(temporary) as check:
+            check.load()
+            if check.format != "WEBP" or check.width < 1 or check.height < 1:
+                raise OSError("Некорректный WebP после сохранения")
+        os.replace(temporary, destination)
+    finally:
+        if os.path.exists(temporary):
+            try:
+                os.remove(temporary)
+            except OSError:
+                pass
+
+
+def preview_image_path(filename: str) -> str:
+    """Return a safe filesystem path inside the configured preview directory."""
+    safe_name = os.path.basename(filename or "")
+    if not safe_name or safe_name != filename:
+        raise ValueError("Некорректное имя файла превью")
+    return os.path.join(config.UPLOAD_FOLDER, safe_name)
+
+
+def preview_image_is_valid(filename: str | None) -> bool:
+    if not filename:
+        return False
+    try:
+        path = preview_image_path(filename)
+        with Image.open(path) as image:
+            image.load()
+            return image.width > 0 and image.height > 0
+    except (ValueError, FileNotFoundError, UnidentifiedImageError, OSError, Image.DecompressionBombError):
+        return False
+
+
 def _save_image_as_webp(file, folder: str, max_size: tuple[int, int]) -> str:
     if not file or not file.filename:
         raise ValueError("Файл изображения не выбран")
@@ -26,7 +68,7 @@ def _save_image_as_webp(file, folder: str, max_size: tuple[int, int]) -> str:
             Path(folder).mkdir(parents=True, exist_ok=True)
             filename = f"{uuid.uuid4().hex}.webp"
             destination = os.path.join(folder, filename)
-            image.save(destination, "WEBP", quality=86, method=6)
+            _atomic_save_webp(image, destination, quality=86)
             return filename
     except (UnidentifiedImageError, OSError, Image.DecompressionBombError) as exc:
         raise ValueError("Загруженный файл не является корректным изображением") from exc
@@ -94,7 +136,8 @@ def generate_article_preview(title: str) -> str:
 
     Path(config.UPLOAD_FOLDER).mkdir(parents=True, exist_ok=True)
     filename = f"{uuid.uuid4().hex}.webp"
-    image.save(os.path.join(config.UPLOAD_FOLDER, filename), "WEBP", quality=88, method=6)
+    destination = preview_image_path(filename)
+    _atomic_save_webp(image, destination, quality=88)
     return filename
 
 
