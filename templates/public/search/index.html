@@ -1,6 +1,6 @@
 {% extends "public/^core/base.html" %}
 
-{% block meta_description %}Поиск по персонам, храмам и историческим местам с фильтрами по периоду и месту.{% endblock %}
+{% block meta_description %}Поиск по персонам, храмам и историческим местам с фильтрами по периоду, месту и типу исторического факта.{% endblock %}
 {% block meta %}
 <meta name="robots" content="noindex,follow">
 <link rel="canonical" href="{{ canonical_url }}">
@@ -11,7 +11,7 @@
     <header class="research-search-hero">
         <p class="research-search-eyebrow">Исследовательская база</p>
         <h1>Поиск по историческим данным</h1>
-        <p>Ищите канонические персоны, храмы и места. Период и место проверяются по подтверждённым историческим событиям.</p>
+        <p>Ищите канонические персоны, храмы и места. Период, место и тип факта проверяются по подтверждённым историческим событиям.</p>
     </header>
 
     <form class="research-search-form" method="get" action="{{ url_for('public.search') }}">
@@ -25,6 +25,15 @@
                 <option value="">Все типы</option>
                 {% for kind, label in kind_labels.items() %}
                 <option value="{{ kind }}" {% if filters.kind == kind %}selected{% endif %}>{{ label }}</option>
+                {% endfor %}
+            </select>
+        </label>
+        <label class="research-search-field">
+            <span>Исторический факт</span>
+            <select name="event_type">
+                <option value="">Любой факт</option>
+                {% for event_type, label in event_type_labels.items() %}
+                <option value="{{ event_type }}" {% if filters.event_type == event_type %}selected{% endif %}>{{ label }}</option>
                 {% endfor %}
             </select>
         </label>
@@ -78,7 +87,8 @@
                     <ul>
                         {% for event in row.events[:3] %}
                         <li>
-                            <span>{{ format_event_date(event) }}</span> — {{ event.title }}
+                            <span>{{ event_type_labels.get(event.event_type, 'Событие') }} · {{ format_event_date(event) }}</span>
+                            — {{ event.title }}
                             {% if event.place_entity %} · {{ event.place_entity.canonical_name }}{% endif %}
                         </li>
                         {% endfor %}
@@ -92,14 +102,15 @@
         {% else %}
         <div class="research-search-empty">
             <h3>Совпадений нет</h3>
-            <p>Попробуйте расширить период, убрать место или изменить тип объекта.</p>
+            <p>Попробуйте расширить период, убрать место или выбрать другой исторический факт.</p>
         </div>
         {% endif %}
     </section>
     {% else %}
     <section class="research-search-intro">
         <h2>Как работает этот поиск</h2>
-        <p>Текст ищется по каноническим именам объектов. Фильтры периода и места используют структурированные события, поэтому черновые публикации и их события в результат не попадают.</p>
+        <p>Текст ищется по каноническим именам объектов. Фильтры периода, места и типа факта используют структурированные события, поэтому черновые публикации и их события в результат не попадают.</p>
+        <p>Например, чтобы найти людей, служивших в конкретном храме в 1890-х, выберите «Персона», факт «Служение», храм и годы 1890–1899.</p>
     </section>
     {% endif %}
 </main>
