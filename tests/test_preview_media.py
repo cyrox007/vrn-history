@@ -20,20 +20,28 @@ class PreviewMediaRouteTests(unittest.TestCase):
             Path(folder, "cover.webp").write_bytes(payload)
 
             response = self.client.get("/media/previews/cover.webp")
-
-            self.assertEqual(response.status_code, 200)
-            self.assertEqual(response.data, payload)
-            self.assertEqual(response.mimetype, "image/webp")
+            try:
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual(response.data, payload)
+                self.assertEqual(response.mimetype, "image/webp")
+            finally:
+                response.close()
 
             legacy = self.client.get("/static/uploads/previews/cover.webp")
-            self.assertEqual(legacy.status_code, 200)
-            self.assertEqual(legacy.data, payload)
-            self.assertEqual(legacy.mimetype, "image/webp")
+            try:
+                self.assertEqual(legacy.status_code, 200)
+                self.assertEqual(legacy.data, payload)
+                self.assertEqual(legacy.mimetype, "image/webp")
+            finally:
+                legacy.close()
 
     def test_missing_preview_returns_404(self):
         with tempfile.TemporaryDirectory() as folder, patch.object(config, "UPLOAD_FOLDER", folder):
             response = self.client.get("/media/previews/missing.webp")
-            self.assertEqual(response.status_code, 404)
+            try:
+                self.assertEqual(response.status_code, 404)
+            finally:
+                response.close()
 
     def test_public_templates_no_longer_point_article_covers_to_static(self):
         root = Path(__file__).resolve().parents[1]
