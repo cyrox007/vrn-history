@@ -43,6 +43,7 @@ def retrain_recommendation_model(self):
                     "task_id": task_id,
                     "status": "saved",
                 },
+                db_session=session,
             )
         else:
             logger.warning(f"[Task {task_id}] Not enough published articles for training")
@@ -57,6 +58,7 @@ def retrain_recommendation_model(self):
                     "task_id": task_id,
                     "status": "skipped",
                 },
+                db_session=session,
             )
 
     except Exception as e:
@@ -81,6 +83,7 @@ def retrain_recommendation_model(self):
                 "retry": int(getattr(self.request, "retries", 0) or 0),
                 "error": str(e)[:1000],
             },
+            db_session=session,
         )
         raise self.retry(exc=e, countdown=60, max_retries=3)
 
