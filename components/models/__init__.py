@@ -8,6 +8,7 @@ from .historical_entity import HistoricalEntity
 from .historical_event import (
     EventCitation, HistoricalEvent, HistoricalEventParticipant, ResearchSuggestion,
 )
+from .historical_relation import HistoricalRelation, HistoricalRelationEvidence
 from .research import ArticleProfile, ArticleRelation, ArticleSource
 from .source import ArticleCitation, ResearchSource
 from .user_activity import UserActivity
