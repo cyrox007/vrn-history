@@ -121,12 +121,11 @@ def upgrade():
         "article_citations", ["source_id", "article_id", "id"],
     )
 
-    # Conservative backfill: only byte-for-byte equivalent normalized
-    # bibliographic metadata is deduplicated. Pages and notes stay citation-local.
+    # Conservative backfill: only exactly equivalent normalized bibliographic
+    # metadata is deduplicated. Pages and notes remain citation-local.
     bind = op.get_bind()
     source_table = sa.table(
         "research_sources",
-        sa.column("id", sa.Integer()),
         sa.column("source_type", sa.String()),
         sa.column("title", sa.String()),
         sa.column("publication", sa.String()),
@@ -157,13 +156,19 @@ def upgrade():
         fingerprint = _fingerprint(canonical)
         source_id = source_ids.get(fingerprint)
         if source_id is None:
-            result = bind.execute(
+            bind.execute(
                 source_table.insert().values(
                     **canonical,
                     fingerprint=fingerprint,
                 )
             )
-            source_id = result.inserted_primary_key[0]
+            source_id = bind.execute(
+                sa.text(
+                    "SELECT id FROM research_sources "
+                    "WHERE fingerprint = :fingerprint"
+                ),
+                {"fingerprint": fingerprint},
+            ).scalar_one()
             source_ids[fingerprint] = source_id
 
         bind.execute(
