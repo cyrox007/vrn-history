@@ -3,6 +3,7 @@ from datetime import datetime
 
 from sqlalchemy import (
     CheckConstraint, Column, DateTime, ForeignKey, Index, Integer, String, Text,
+    UniqueConstraint,
 )
 from sqlalchemy.orm import relationship
 
@@ -21,6 +22,7 @@ class ResearchSource(Base):
             "source_type IN ('archive', 'publication', 'web', 'other')",
             name="ck_research_sources_type",
         ),
+        UniqueConstraint("fingerprint", name="uq_research_sources_fingerprint"),
         Index("ix_research_sources_type_title", "source_type", "title", "id"),
         Index("ix_research_sources_archive_code", "archive_code", "id"),
     )
@@ -33,7 +35,7 @@ class ResearchSource(Base):
     issue = Column(String(80), nullable=True)
     archive_code = Column(String(160), nullable=True)
     url = Column(String(500), nullable=True)
-    fingerprint = Column(String(64), nullable=False, unique=True)
+    fingerprint = Column(String(64), nullable=False)
     created_at = Column(DateTime, nullable=False, default=datetime.utcnow)
     updated_at = Column(
         DateTime,
