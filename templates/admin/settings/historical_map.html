@@ -19,10 +19,52 @@
 		</div>
 	</header>
 
-	<div class="admin-callout">
-		<strong>Первый слой карты.</strong>
-		Сейчас координаты задаются вручную для уже существующих исторических сущностей. Пустые широта и долгота удаляют точку с карты.
-	</div>
+	<section class="admin-card historical-map-help" aria-labelledby="historical-map-help-title">
+		<div class="admin-card__header">
+			<div>
+				<span class="admin-page__eyebrow">Памятка редактора</span>
+				<h2 id="historical-map-help-title" class="admin-card__title">Как добавить объект на карту</h2>
+			</div>
+		</div>
+		<div class="admin-card__body historical-map-help__body">
+			<ol class="historical-map-help__steps">
+				<li>
+					<strong>Найдите нужный храм или место в списке ниже.</strong>
+					Координаты сохраняются у исторической сущности и будут общими для всех публикаций, связанных с ней.
+				</li>
+				<li>
+					<strong>Скопируйте широту и долготу из картографического сервиса.</strong>
+					Введите их отдельно в десятичном формате, например <code>51.6608</code> и <code>39.2003</code>. Можно использовать как точку, так и запятую в дробной части.
+				</li>
+				<li>
+					<strong>Ориентируйтесь на историческое местоположение объекта.</strong>
+					Если точное место не подтверждено, не создавайте ложную точность — выберите подходящий уровень в поле «Точность».
+				</li>
+				<li>
+					<strong>Добавьте понятную подпись.</strong>
+					Например: «Воронеж, ул. …», название села или района. Подпись помогает редактору и посетителю понять, к какому месту относится точка.
+				</li>
+				<li>
+					<strong>Сохраните координаты.</strong>
+					Точка появится на публичной карте только если у сущности есть хотя бы один опубликованный материал. Координаты можно подготовить заранее и для сущности, связанной только с черновиком.
+				</li>
+			</ol>
+
+			<div class="historical-map-help__precision" aria-label="Уровни точности координат">
+				<h3>Как выбрать точность</h3>
+				<dl>
+					<div><dt>Точная точка</dt><dd>местоположение объекта известно достаточно точно.</dd></div>
+					<div><dt>Приблизительно</dt><dd>место известно, но точная позиция объекта не подтверждена.</dd></div>
+					<div><dt>В пределах населённого пункта</dt><dd>известен населённый пункт, но не конкретное место внутри него.</dd></div>
+					<div><dt>Только район / область</dt><dd>известна лишь более крупная территория.</dd></div>
+				</dl>
+			</div>
+
+			<p class="historical-map-help__note">
+				<strong>Как удалить точку:</strong> очистите одновременно поля «Широта» и «Долгота» и нажмите «Сохранить координаты». Если заполнено только одно из двух полей, форма покажет ошибку и ничего не изменит.
+			</p>
+		</div>
+	</section>
 
 	{% if entities %}
 		<div class="admin-stack">
@@ -48,14 +90,17 @@
 					<label class="form__group">
 						<span class="form__label">Широта</span>
 						<input class="form__input" type="text" inputmode="decimal" name="latitude" value="{{ geo.latitude if geo else '' }}" placeholder="51.6608">
+						<small class="historical-map-field-help">От −90 до 90. Дробная часть — через точку или запятую.</small>
 					</label>
 					<label class="form__group">
 						<span class="form__label">Долгота</span>
 						<input class="form__input" type="text" inputmode="decimal" name="longitude" value="{{ geo.longitude if geo else '' }}" placeholder="39.2003">
+						<small class="historical-map-field-help">От −180 до 180. Широта и долгота заполняются вместе.</small>
 					</label>
 					<label class="form__group">
 						<span class="form__label">Подпись места</span>
 						<input class="form__input" type="text" name="label" maxlength="255" value="{{ geo.label if geo and geo.label else '' }}" placeholder="Воронеж, ул. …">
+						<small class="historical-map-field-help">Короткое понятное название места или адресная привязка.</small>
 					</label>
 					<label class="form__group">
 						<span class="form__label">Точность</span>
@@ -64,6 +109,7 @@
 							<option value="{{ value }}" {% if (geo.precision if geo else 'approximate') == value %}selected{% endif %}>{{ label }}</option>
 						{% endfor %}
 						</select>
+						<small class="historical-map-field-help">Если есть сомнение, выбирайте менее точный уровень вместо неподтверждённой точности.</small>
 					</label>
 					<div class="admin-form-actions">
 						<button type="submit" class="btn btn-primary">Сохранить координаты</button>
