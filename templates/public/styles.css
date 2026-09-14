@@ -8,5 +8,6 @@
 {% include 'public/articles/style.css' %}
 {% include 'public/alphabetical_list/style.css' %}
 {% include 'public/map/style.css' %}
+{% include 'public/search/style.css' %}
 
 {% include 'public/home/style.css' %}
