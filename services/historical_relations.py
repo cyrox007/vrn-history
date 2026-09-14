@@ -8,7 +8,7 @@ from sqlalchemy.orm import joinedload
 
 from components.models.article import Article
 from components.models.historical_relation import HistoricalRelation, HistoricalRelationEvidence
-from components.models.research import ArticleProfile, ArticleRelation, RELATION_TYPES
+from components.models.research import ArticleProfile, RELATION_TYPES
 
 
 RELATION_LABELS = {
@@ -95,16 +95,19 @@ def sync_article_entity_relations(db_session, article: Article) -> int:
     evidence owned by that publication, while the canonical edge survives when
     another publication still supports it.
     """
-    old_relation_ids = {
-        relation_id
-        for (relation_id,) in db_session.query(HistoricalRelationEvidence.relation_id).filter(
-            HistoricalRelationEvidence.origin_article_id == article.id
-        ).all()
-    }
-    db_session.query(HistoricalRelationEvidence).filter(
-        HistoricalRelationEvidence.origin_article_id == article.id
-    ).delete(synchronize_session=False)
-    db_session.flush()
+    previous_evidence = (
+        db_session.query(HistoricalRelationEvidence)
+        .filter(HistoricalRelationEvidence.origin_article_id == article.id)
+        .all()
+    )
+    old_relation_ids = {row.relation_id for row in previous_evidence}
+    # Delete ORM instances rather than a bulk DELETE. Otherwise SQLite can reuse
+    # the primary key while the removed object is still present in identity_map,
+    # producing a stale-identity SAWarning on the replacement evidence row.
+    for row in previous_evidence:
+        db_session.delete(row)
+    if previous_evidence:
+        db_session.flush()
 
     source_entity_id = article.profile.entity_id if article.profile is not None else None
     created = 0
