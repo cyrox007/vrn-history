@@ -1,0 +1,84 @@
+{% extends "admin/^core/base.html" %}
+{% block title %}Историческая карта | Церковная генеалогия Админ-панель{% endblock %}
+
+{% block content %}
+<div class="admin-page">
+	<header class="admin-page__header">
+		<div class="admin-page__heading">
+			<span class="admin-page__eyebrow">Исследовательские данные</span>
+			<h1 class="admin-page__title">Историческая карта</h1>
+			<p class="admin-page__description">
+				Координаты принадлежат канонической сущности храма или места, а не отдельной статье. Публичная карта показывает только сущности, у которых есть опубликованный материал.
+			</p>
+		</div>
+		<div class="admin-page__actions">
+			<a href="{{ url_for('public.historical_map') }}" target="_blank" rel="noopener noreferrer" class="btn btn-secondary">
+				<i class="fa-solid fa-map-location-dot" aria-hidden="true"></i>
+				Открыть карту
+			</a>
+		</div>
+	</header>
+
+	<div class="admin-callout">
+		<strong>Первый слой карты.</strong>
+		Сейчас координаты задаются вручную для уже существующих исторических сущностей. Пустые широта и долгота удаляют точку с карты.
+	</div>
+
+	{% if entities %}
+		<div class="admin-stack">
+		{% for entity in entities %}
+			{% set geo = entity.geography %}
+			<section class="admin-card">
+				<div class="admin-card__header">
+					<div>
+						<h2 class="admin-card__title">{{ entity.canonical_name }}</h2>
+						<p class="admin-card__description">
+							{{ 'Храм' if entity.kind == 'church' else 'Место' }} · #{{ entity.id }}
+							{% if entity.primary_article %} · {{ entity.primary_article.title }} ({{ entity.primary_article.status }}){% endif %}
+						</p>
+					</div>
+					<span class="status-badge {{ 'status-badge--success' if geo else '' }}">
+						{{ 'На карте' if geo else 'Без координат' }}
+					</span>
+				</div>
+				<form method="post" class="admin-card__body admin-form-grid">
+					<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+					<input type="hidden" name="entity_id" value="{{ entity.id }}">
+
+					<label class="form__group">
+						<span class="form__label">Широта</span>
+						<input class="form__input" type="text" inputmode="decimal" name="latitude" value="{{ geo.latitude if geo else '' }}" placeholder="51.6608">
+					</label>
+					<label class="form__group">
+						<span class="form__label">Долгота</span>
+						<input class="form__input" type="text" inputmode="decimal" name="longitude" value="{{ geo.longitude if geo else '' }}" placeholder="39.2003">
+					</label>
+					<label class="form__group">
+						<span class="form__label">Подпись места</span>
+						<input class="form__input" type="text" name="label" maxlength="255" value="{{ geo.label if geo and geo.label else '' }}" placeholder="Воронеж, ул. …">
+					</label>
+					<label class="form__group">
+						<span class="form__label">Точность</span>
+						<select class="form__select" name="precision">
+						{% for value, label in precision_choices %}
+							<option value="{{ value }}" {% if (geo.precision if geo else 'approximate') == value %}selected{% endif %}>{{ label }}</option>
+						{% endfor %}
+						</select>
+					</label>
+					<div class="admin-form-actions">
+						<button type="submit" class="btn btn-primary">Сохранить координаты</button>
+					</div>
+				</form>
+			</section>
+		{% endfor %}
+		</div>
+	{% else %}
+		<div class="admin-card">
+			<div class="admin-card__body admin-empty-state">
+				<strong>Пока нет сущностей для карты.</strong>
+				<p>После появления исторических сущностей типа «храм» или «место» они будут доступны здесь.</p>
+			</div>
+		</div>
+	{% endif %}
+</div>
+{% endblock %}

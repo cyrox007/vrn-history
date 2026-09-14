@@ -1,0 +1,86 @@
+{% extends "public/^core/base.html" %}
+
+{% block meta_description %}Интерактивная историческая карта храмов и мест, связанных с публикациями проекта «Церковная генеалогия».{% endblock %}
+{% block meta %}
+	<meta property="og:title" content="Историческая карта">
+	<meta property="og:description" content="Храмы и исторические места на карте с переходом к связанным материалам.">
+	<meta property="og:type" content="website">
+	<meta property="og:url" content="{{ canonical_url }}">
+	<meta property="og:site_name" content="Церковная генеалогия">
+	<meta property="og:locale" content="ru_RU">
+	<link rel="canonical" href="{{ canonical_url }}">
+{% endblock %}
+
+{% block extra_head %}
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
+{% endblock %}
+
+{% block content %}
+<main class="historical-map-page">
+	<header class="historical-map-hero">
+		<div>
+			<p class="historical-map-eyebrow">Исследовательская база</p>
+			<h1>Историческая карта</h1>
+			<p class="historical-map-lead">
+				Храмы и места, для которых в базе подтверждены координаты и существует опубликованный материал.
+				Карта будет расширяться вместе со структурированными историческими данными.
+			</p>
+		</div>
+		<div class="historical-map-summary" aria-label="Сводка карты">
+			<strong>{{ points|length }}</strong>
+			<span>{{ 'точка' if points|length == 1 else 'точек на карте' }}</span>
+		</div>
+	</header>
+
+	{% if points %}
+	<section class="historical-map-controls" aria-label="Фильтры карты">
+		<div class="historical-map-filter-group">
+			<span class="historical-map-filter-label">Показывать</span>
+			<label><input type="checkbox" data-map-kind="church" checked> Храмы</label>
+			<label><input type="checkbox" data-map-kind="place" checked> Места</label>
+		</div>
+		<div class="historical-map-filter-group historical-map-year-filter">
+			<label>
+				<span>Год от</span>
+				<input type="number" id="historical-map-year-from" inputmode="numeric" placeholder="например, 1850">
+			</label>
+			<label>
+				<span>до</span>
+				<input type="number" id="historical-map-year-to" inputmode="numeric" placeholder="например, 1917">
+			</label>
+			<button type="button" id="historical-map-reset" class="historical-map-reset">Сбросить</button>
+		</div>
+	</section>
+
+	<div id="historical-map" class="historical-map-canvas" aria-label="Карта исторических мест"></div>
+	<p id="historical-map-status" class="historical-map-status" aria-live="polite"></p>
+
+	<section id="historical-map-fallback" class="historical-map-fallback">
+		<h2>Объекты карты</h2>
+		<p>Список остаётся доступен, даже если интерактивная карта временно не загрузилась.</p>
+		<ul>
+		{% for point in points %}
+			<li>
+				<a href="{{ point.url }}">{{ point.name }}</a>
+				{% if point.label %} — {{ point.label }}{% endif %}
+			</li>
+		{% endfor %}
+		</ul>
+	</section>
+
+	<script type="application/json" id="historical-map-data">{{ points|tojson }}</script>
+	{% else %}
+	<section class="historical-map-empty">
+		<h2>Карта наполняется</h2>
+		<p>Координаты для опубликованных исторических сущностей пока не добавлены.</p>
+	</section>
+	{% endif %}
+</main>
+{% endblock %}
+
+{% block scripts %}
+{% if points %}
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+<script src="{{ url_for('static', filename='js/historical-map.js') }}"></script>
+{% endif %}
+{% endblock %}
