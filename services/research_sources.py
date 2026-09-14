@@ -5,6 +5,8 @@ import hashlib
 import json
 import re
 
+from sqlalchemy.exc import IntegrityError
+
 from components.models.source import ArticleCitation, ResearchSource
 
 
@@ -58,21 +60,42 @@ def source_fingerprint(source: dict) -> str:
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()
 
 
-def get_or_create_source(db_session, source: dict) -> ResearchSource:
-    fingerprint = source_fingerprint(source)
-    existing = (
+def _find_source(db_session, fingerprint: str) -> ResearchSource | None:
+    return (
         db_session.query(ResearchSource)
         .filter(ResearchSource.fingerprint == fingerprint)
         .one_or_none()
     )
+
+
+def get_or_create_source(db_session, source: dict) -> ResearchSource:
+    """Reuse an exact source identity and tolerate a concurrent first insert.
+
+    The database unique constraint remains authoritative.  The nested
+    transaction isolates a fingerprint collision to a savepoint, so the outer
+    article edit is not rolled back when another request creates the same source
+    between our initial SELECT and INSERT.
+    """
+    fingerprint = source_fingerprint(source)
+    existing = _find_source(db_session, fingerprint)
     if existing is not None:
         return existing
 
     canonical = canonical_source_data(source)
-    result = ResearchSource(fingerprint=fingerprint, **canonical)
-    db_session.add(result)
-    db_session.flush()
-    return result
+    try:
+        with db_session.begin_nested():
+            result = ResearchSource(fingerprint=fingerprint, **canonical)
+            db_session.add(result)
+            db_session.flush()
+        return result
+    except IntegrityError:
+        # Under READ COMMITTED the competing transaction is visible after its
+        # winning INSERT commits.  If the constraint failure had another cause,
+        # do not hide it behind a misleading source lookup.
+        existing = _find_source(db_session, fingerprint)
+        if existing is not None:
+            return existing
+        raise
 
 
 def sync_article_citations(db_session, article, source_rows: list[dict]) -> None:
