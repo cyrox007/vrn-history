@@ -26,6 +26,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const form = document.getElementById('search-form');
     const searchInput = document.getElementById('search-input');
     const suggestionsBox = document.getElementById('search-suggestions');
+    const structuredSearchUrl = {{ url_for('public.search')|tojson }};
     let searchTimeout;
     let requestController;
 
@@ -164,7 +165,6 @@ document.addEventListener('DOMContentLoaded', () => {
             return;
         }
 
-        // Показываем обратную связь сразу, ещё во время debounce перед AJAX-запросом.
         renderStatus('Ищем…', 'loading');
         searchTimeout = setTimeout(() => runSearch(query), 280);
     });
@@ -197,8 +197,10 @@ document.addEventListener('DOMContentLoaded', () => {
 
     form.addEventListener('submit', (event) => {
         event.preventDefault();
-        const firstResult = suggestionsBox.querySelector('.search-suggestion');
-        if (firstResult) window.location.assign(firstResult.href);
+        const query = searchInput.value.trim();
+        if (query) {
+            window.location.assign(`${structuredSearchUrl}?q=${encodeURIComponent(query)}`);
+        }
     });
 
     document.addEventListener('click', (event) => {
