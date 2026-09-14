@@ -1,6 +1,6 @@
 {% extends "public/^core/base.html" %}
 
-{% block meta_description %}Поиск по персонам, храмам и историческим местам с разбором вопроса и фильтрами по периоду, месту и типу исторического факта.{% endblock %}
+{% block meta_description %}Поиск по персонам, храмам и историческим местам с разбором вопроса, подтверждёнными событиями, источниками и связями.{% endblock %}
 {% block meta %}
 <meta name="robots" content="noindex,follow">
 <link rel="canonical" href="{{ canonical_url }}">
@@ -113,14 +113,76 @@
                     <strong>Подходящие события</strong>
                     <ul>
                         {% for event in row.events[:3] %}
-                        <li>
-                            <span>{{ event_type_labels.get(event.event_type, 'Событие') }} · {{ format_event_date(event) }}</span>
-                            — {{ event.title }}
-                            {% if event.place_entity %} · {{ event.place_entity.canonical_name }}{% endif %}
+                        <li class="research-search-event">
+                            <div class="research-search-event__fact">
+                                <span>{{ event_type_labels.get(event.event_type, 'Событие') }} · {{ format_event_date(event) }}</span>
+                                — {{ event.title }}
+                                {% if event.place_entity %} · {{ event.place_entity.canonical_name }}{% endif %}
+                            </div>
+                            <div class="research-search-proof">
+                                <span class="research-search-proof__label">Почему найдено</span>
+                                <p>Сущность участвует в подтверждённом историческом событии, которое соответствует выбранным фильтрам.</p>
+                                {% if event.origin_article and event.origin_article.status == 'published' %}
+                                <p class="research-search-proof__origin">
+                                    Публикация: <a href="{{ article_public_path(event.origin_article) }}">{{ event.origin_article.title }}</a>
+                                </p>
+                                {% endif %}
+                                {% if event.citations %}
+                                <details>
+                                    <summary>Источники события: {{ event.citations|length }}</summary>
+                                    <ol class="research-search-sources">
+                                        {% for citation in event.citations %}
+                                        {% set source = citation.source %}
+                                        <li>
+                                            <strong>{{ source.title }}</strong>
+                                            {% if source.publication %}<span> — {{ source.publication }}</span>{% endif %}
+                                            {% if source.publication_year %}<span>, {{ source.publication_year }}</span>{% endif %}
+                                            {% if source.issue %}<span>, выпуск {{ source.issue }}</span>{% endif %}
+                                            {% if citation.pages %}<span>, с. {{ citation.pages }}</span>{% endif %}
+                                            {% if source.archive_code %}<p>Архивный шифр: {{ source.archive_code }}</p>{% endif %}
+                                            {% if source.url and (source.url.startswith('https://') or source.url.startswith('http://')) %}
+                                            <p><a href="{{ source.url }}" target="_blank" rel="noopener noreferrer">Цифровая копия</a></p>
+                                            {% endif %}
+                                            {% if citation.note %}<p>{{ citation.note }}</p>{% endif %}
+                                            {% if citation.quote %}<blockquote>{{ citation.quote }}</blockquote>{% endif %}
+                                        </li>
+                                        {% endfor %}
+                                    </ol>
+                                </details>
+                                {% else %}
+                                <p class="research-search-proof__muted">Для этого события отдельная ссылка на исследовательский источник пока не прикреплена.</p>
+                                {% endif %}
+                            </div>
                         </li>
                         {% endfor %}
                     </ul>
                     {% if row.events|length > 3 %}<small>Ещё событий: {{ row.events|length - 3 }}</small>{% endif %}
+                </div>
+                {% endif %}
+
+                {% if row.relations %}
+                <div class="research-search-relations">
+                    <strong>Дополнительная каноническая связь с выбранным местом</strong>
+                    <p>Эта связь подтверждает связь объектов, но сама по себе не задаёт период события.</p>
+                    <ul>
+                        {% for item in row.relations %}
+                        <li>
+                            <div><strong>{{ item.label }}:</strong> {{ item.other_entity.canonical_name }}</div>
+                            <details>
+                                <summary>Публичные подтверждения: {{ item.evidence|length }}</summary>
+                                <ul class="research-search-relation-proofs">
+                                    {% for proof in item.evidence %}
+                                    <li>
+                                        <a href="{{ article_public_path(proof.origin_article) }}">{{ proof.origin_article.title }}</a>
+                                        {% if proof.note %}<span> — {{ proof.note }}</span>{% endif %}
+                                        {% if proof.evidence_text %}<blockquote>{{ proof.evidence_text }}</blockquote>{% endif %}
+                                    </li>
+                                    {% endfor %}
+                                </ul>
+                            </details>
+                        </li>
+                        {% endfor %}
+                    </ul>
                 </div>
                 {% endif %}
             </li>
@@ -137,7 +199,7 @@
     <section class="research-search-intro">
         <h2>Как работает этот поиск</h2>
         <p>Вопрос не отправляется во внешнюю AI-модель. Мы детерминированно распознаём тип объекта, исторический факт, опубликованное место и период, а затем выполняем обычный структурированный поиск.</p>
-        <p>Например, «кто служил в Покровском храме в 1890-х» превращается в фильтры «Персона», «Служение», выбранный храм и годы 1890–1899. Перед результатами всегда видно, как именно вопрос был понят.</p>
+        <p>Например, «кто служил в Покровском храме в 1890-х» превращается в фильтры «Персона», «Служение», выбранный храм и годы 1890–1899. Для найденных событий поиск показывает прямые источники, если редактор прикрепил их к событию.</p>
     </section>
     {% endif %}
 </main>
