@@ -7,36 +7,86 @@
 
     const randomId = () => crypto.randomUUID?.() || `${Date.now()}-${Math.random().toString(16).slice(2)}`;
     const presenceStorageKey = 'admin-live-presence-id';
+    const presenceChannelName = 'admin-live-presence-claim';
+    const pageInstanceId = randomId();
+    let presenceId = null;
+    let presenceChannel = null;
+    let sessionChanged = false;
 
-    function presenceIdForDocument() {
-        // A reload is still the same browser tab. Reuse its Redis identity so a
-        // delayed pagehide cleanup cannot leave a second "ghost tab" behind.
-        // A normal navigation (including opening/duplicating another tab) gets a
-        // fresh identity even when the browser copied sessionStorage.
-        let stored = null;
+    function storedPresenceId() {
         try {
-            const navigation = performance.getEntriesByType?.('navigation')?.[0];
-            if (navigation?.type === 'reload') {
-                stored = sessionStorage.getItem(presenceStorageKey);
-            }
+            return sessionStorage.getItem(presenceStorageKey);
         } catch (_) {
-            // Presence remains usable when storage/performance APIs are blocked.
+            return null;
         }
-        const id = stored || randomId();
+    }
+
+    function storePresenceId(id) {
         try {
             sessionStorage.setItem(presenceStorageKey, id);
         } catch (_) {
-            // Only reload identity reuse is lost; heartbeats still work.
+            // Presence remains usable even when sessionStorage is unavailable.
         }
-        return id;
     }
 
-    const presenceId = presenceIdForDocument();
-    // Every document load gets a unique generation. The tab id can survive a
-    // reload, while this id prevents a late DELETE from the previous document
-    // from deleting the new document's heartbeat.
-    const pageInstanceId = randomId();
-    let sessionChanged = false;
+    async function claimPresenceId() {
+        // sessionStorage belongs to a physical browser tab and survives ordinary
+        // navigation/reload. Reusing the id lets the next admin page overwrite
+        // the previous page context immediately, instead of leaving a ghost
+        // article heartbeat until TTL when pagehide DELETE is dropped.
+        let candidate = storedPresenceId() || randomId();
+        storePresenceId(candidate);
+
+        // Browsers clone sessionStorage when a tab is duplicated. Distinguish
+        // that case from normal same-tab navigation by asking already-open
+        // documents whether this id is still actively owned elsewhere.
+        if (typeof BroadcastChannel !== 'function') return candidate;
+
+        try {
+            presenceChannel = new BroadcastChannel(presenceChannelName);
+            let conflict = false;
+
+            presenceChannel.addEventListener('message', event => {
+                const message = event.data || {};
+                if (
+                    message.type === 'probe'
+                    && message.presence_id === candidate
+                    && message.page_instance_id !== pageInstanceId
+                ) {
+                    presenceChannel.postMessage({
+                        type: 'occupied',
+                        presence_id: candidate,
+                        page_instance_id: pageInstanceId,
+                        target_instance_id: message.page_instance_id,
+                    });
+                    return;
+                }
+                if (
+                    message.type === 'occupied'
+                    && message.presence_id === candidate
+                    && message.target_instance_id === pageInstanceId
+                ) {
+                    conflict = true;
+                }
+            });
+
+            presenceChannel.postMessage({
+                type: 'probe',
+                presence_id: candidate,
+                page_instance_id: pageInstanceId,
+            });
+            await new Promise(resolve => window.setTimeout(resolve, 80));
+
+            if (conflict) {
+                candidate = randomId();
+                storePresenceId(candidate);
+            }
+        } catch (_) {
+            // BroadcastChannel is only needed to distinguish duplicated tabs.
+            // Same-tab navigation remains correct without it.
+        }
+        return candidate;
+    }
 
     const editMatch = location.pathname.match(/\/article\/(\d+)\/edit\/?$/);
     const createMatch = location.pathname.match(/\/article\/create\/?$/);
@@ -238,6 +288,7 @@
 
     async function ping() {
         if (sessionChanged) return;
+        if (!presenceId) return;
         const context = pageContext();
         try {
             const response = await fetch(liveUrl, {
@@ -273,7 +324,9 @@
     }
 
     function leave() {
+        presenceChannel?.close();
         if (sessionChanged) return;
+        if (!presenceId) return;
         try {
             fetch(liveUrl, {
                 method: 'DELETE',
@@ -294,9 +347,14 @@
         }
     }
 
-    ping();
-    window.setInterval(ping, 20000);
-    document.addEventListener('visibilitychange', ping);
-    window.addEventListener('pageshow', ping);
-    window.addEventListener('pagehide', leave);
+    async function start() {
+        presenceId = await claimPresenceId();
+        await ping();
+        window.setInterval(ping, 20000);
+        document.addEventListener('visibilitychange', ping);
+        window.addEventListener('pageshow', ping);
+        window.addEventListener('pagehide', leave);
+    }
+
+    start();
 })();
