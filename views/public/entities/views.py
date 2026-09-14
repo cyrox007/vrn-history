@@ -2,7 +2,11 @@ from flask import abort, render_template
 from flask.views import MethodView
 
 from components.decorators.db import get_session
-from services.historical_entities import get_public_entity, public_endpoint_for_kind
+from services.historical_entities import (
+    format_historical_event_date,
+    get_public_entity,
+    public_endpoint_for_kind,
+)
 from services.public_content import get_public_category_tree
 from utils.seo import public_url_for
 
@@ -28,5 +32,7 @@ class HistoricalEntityDetail(MethodView):
             entity=bundle.entity,
             profile=bundle.primary_profile,
             articles=bundle.articles,
+            events=bundle.events,
+            format_event_date=format_historical_event_date,
             canonical_url=canonical_url,
         )
