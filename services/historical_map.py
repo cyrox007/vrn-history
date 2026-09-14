@@ -12,7 +12,6 @@ from components.models.historical_geography import (
     HistoricalEntityGeography,
 )
 from components.models.research import ArticleProfile
-from services.historical_entities import public_path_for_entity
 
 
 MAPPABLE_ENTITY_KINDS = ("church", "place")
@@ -33,10 +32,6 @@ class PublicMapPoint:
     precision: str
     event_count: int
     years: tuple[int, ...]
-
-    @property
-    def url(self):
-        return public_path_for_entity(self.entity)
 
 
 def _clean(value, max_length=None):
