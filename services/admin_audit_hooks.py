@@ -123,6 +123,13 @@ def _event_for_request(endpoint):
                 "suggestion_id",
                 "Подтверждение распознанного исторического события",
             )
+        if decision == "accept_relation":
+            return (
+                "research.suggestion.accept_relation",
+                "research_suggestion",
+                "suggestion_id",
+                "Подтверждение распознанной исторической связи",
+            )
         if decision == "reject":
             return (
                 "research.suggestion.reject",
