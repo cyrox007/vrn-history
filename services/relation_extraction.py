@@ -12,6 +12,7 @@ from components.models.historical_event import ResearchSuggestion
 from components.models.research import ArticleProfile, ArticleRelation
 from services.historical_relations import add_relation_evidence
 from services.research_extraction import EXTRACTOR_VERSION, content_hash, html_to_text
+from utils.search import normalize_text
 
 
 _RELATION_PATTERNS = (
@@ -90,6 +91,17 @@ def _fingerprint(relation_type: str, target_entity_id: int, evidence_text: str) 
     return hashlib.sha256(stable.encode("utf-8")).hexdigest()
 
 
+def _match_alias(sentence_folded: str, sentence_normalized: str, aliases: tuple[str, ...]):
+    """Return an alias mentioned literally or in an inflected Russian form."""
+    for alias in aliases:
+        if alias.casefold() in sentence_folded:
+            return alias
+        normalized_alias = normalize_text(alias)
+        if normalized_alias and normalized_alias in sentence_normalized:
+            return alias
+    return None
+
+
 def extract_relation_suggestions(db_session, article: Article, html: str | None = None) -> list[dict]:
     """Find explicit relation phrases that mention an already-known entity."""
     if article.profile is None or article.profile.entity is None:
@@ -104,8 +116,9 @@ def extract_relation_suggestions(db_session, article: Article, html: str | None 
     seen = set()
     for sentence in _sentences(text):
         folded = sentence.casefold()
+        normalized_sentence = normalize_text(sentence)
         for target, aliases in targets:
-            matched_alias = next((alias for alias in aliases if alias.casefold() in folded), None)
+            matched_alias = _match_alias(folded, normalized_sentence, aliases)
             if not matched_alias:
                 continue
             for relation_type, pattern, confidence in _RELATION_PATTERNS:
