@@ -31,6 +31,10 @@ class Sitemap(MethodView):
                 "url": public_url_for("public.alphabetical"),
                 "lastmod": _date_string(overall_last_update),
             },
+            {
+                "url": public_url_for("public.historical_map"),
+                "lastmod": _date_string(overall_last_update),
+            },
         ]
 
         # Truly empty leaf categories add crawl volume without useful indexable
