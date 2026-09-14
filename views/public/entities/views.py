@@ -1,0 +1,32 @@
+from flask import abort, render_template
+from flask.views import MethodView
+
+from components.decorators.db import get_session
+from services.historical_entities import get_public_entity, public_endpoint_for_kind
+from services.public_content import get_public_category_tree
+from utils.seo import public_url_for
+
+
+class HistoricalEntityDetail(MethodView):
+    """Public read-only card for a stable person/church/place identity."""
+
+    def __init__(self, entity_kind):
+        self.entity_kind = entity_kind
+
+    @get_session
+    def get(self, db_session, entity_slug):
+        bundle = get_public_entity(db_session, self.entity_kind, entity_slug)
+        if bundle is None:
+            abort(404)
+
+        endpoint = public_endpoint_for_kind(self.entity_kind)
+        canonical_url = public_url_for(endpoint, entity_slug=entity_slug)
+        return render_template(
+            "public/entities/detail.html",
+            nav_categories=get_public_category_tree(db_session),
+            bundle=bundle,
+            entity=bundle.entity,
+            profile=bundle.primary_profile,
+            articles=bundle.articles,
+            canonical_url=canonical_url,
+        )
