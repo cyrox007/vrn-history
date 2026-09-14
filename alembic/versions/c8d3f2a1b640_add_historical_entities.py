@@ -38,6 +38,10 @@ def upgrade():
         ),
         sa.PrimaryKeyConstraint("id"),
         sa.UniqueConstraint("slug", name="uq_historical_entities_slug"),
+        sa.UniqueConstraint(
+            "primary_article_id", "kind",
+            name="uq_historical_entities_primary_article_kind",
+        ),
     )
     op.create_index(
         "ix_historical_entities_kind_name",
