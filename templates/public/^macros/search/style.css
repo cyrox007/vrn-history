@@ -115,7 +115,7 @@
 }
 
 .search-suggestion--entity {
-  background: color-mix(in srgb, var(--accent-soft) 42%, var(--surface));
+  box-shadow: inset 3px 0 0 var(--accent);
 }
 
 .search-suggestion-heading {
