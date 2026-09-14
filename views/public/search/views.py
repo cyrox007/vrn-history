@@ -6,7 +6,11 @@ from components.models.article import Article
 from services.historical_entities import format_historical_event_date, public_endpoint_for_kind
 from services.public_content import get_public_category_tree
 from services.public_search import ENTITY_KIND_LABELS, search_public_entities
-from services.structured_search import list_public_search_places, structured_search_public_entities
+from services.structured_search import (
+    EVENT_TYPE_LABELS,
+    list_public_search_places,
+    structured_search_public_entities,
+)
 from utils.search import search_articles
 from utils.seo import public_url_for
 
@@ -29,6 +33,7 @@ class StructuredSearchView(MethodView):
     def get(self, db_session):
         query = request.args.get("q", "").strip()
         kind = request.args.get("kind", "").strip()
+        event_type = request.args.get("event_type", "").strip()
         place_raw = request.args.get("place", "").strip()
         year_from, from_error = _parse_year_arg("year_from", "Год от")
         year_to, to_error = _parse_year_arg("year_to", "Год до")
@@ -36,6 +41,8 @@ class StructuredSearchView(MethodView):
 
         if kind and kind not in ENTITY_KIND_LABELS:
             errors.append("Неизвестный тип исторического объекта.")
+        if event_type and event_type not in EVENT_TYPE_LABELS:
+            errors.append("Неизвестный тип исторического факта.")
 
         places = list_public_search_places(db_session)
         place_ids = {entity.id for entity in places}
@@ -52,13 +59,21 @@ class StructuredSearchView(MethodView):
         if year_from is not None and year_to is not None and year_from > year_to:
             errors.append("Начальный год не может быть больше конечного.")
 
-        submitted = any((query, kind, place_raw, request.args.get("year_from", ""), request.args.get("year_to", "")))
+        submitted = any((
+            query,
+            kind,
+            event_type,
+            place_raw,
+            request.args.get("year_from", ""),
+            request.args.get("year_to", ""),
+        ))
         rows = []
         if submitted and not errors:
             for result in structured_search_public_entities(
                 db_session,
                 query=query,
                 kind=kind or None,
+                event_type=event_type or None,
                 year_from=year_from,
                 year_to=year_to,
                 place_entity_id=place_entity_id,
@@ -81,9 +96,11 @@ class StructuredSearchView(MethodView):
             rows=rows,
             places=places,
             kind_labels=ENTITY_KIND_LABELS,
+            event_type_labels=EVENT_TYPE_LABELS,
             filters={
                 "query": query,
                 "kind": kind,
+                "event_type": event_type,
                 "place": place_raw,
                 "year_from": request.args.get("year_from", "").strip(),
                 "year_to": request.args.get("year_to", "").strip(),
