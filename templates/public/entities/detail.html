@@ -2,6 +2,19 @@
 {% set kind_label = 'Персона' if entity.kind == 'person' else 'Храм' if entity.kind == 'church' else 'Место' %}
 {% set schema_type = 'Person' if entity.kind == 'person' else 'PlaceOfWorship' if entity.kind == 'church' else 'Place' %}
 {% set description = (kind_label ~ ': ' ~ entity.canonical_name ~ '. Историческая карточка и связанные публикации.') %}
+{% set event_labels = {
+    'birth': 'Рождение',
+    'death': 'Смерть',
+    'ordination': 'Рукоположение',
+    'appointment': 'Назначение',
+    'service': 'Служение',
+    'founded': 'Основание',
+    'consecrated': 'Освящение',
+    'closed': 'Закрытие',
+    'destroyed': 'Утрата',
+    'restored': 'Восстановление',
+    'other': 'Событие'
+} %}
 
 {% block title %}{{ entity.canonical_name }} — {{ kind_label }} | Церковная генеалогия{% endblock %}
 {% block meta_description %}{{ description }}{% endblock %}
@@ -59,6 +72,39 @@
     </section>
     {% endif %}
 
+    {% if events %}
+    <section class="article-research" aria-labelledby="entity-timeline-heading">
+        <h2 id="entity-timeline-heading">Хронология</h2>
+        <ol class="historical-timeline">
+        {% for event in events %}
+            <li class="historical-timeline__item">
+                <p class="historical-timeline__date"><strong>{{ format_event_date(event) }}</strong></p>
+                <h3>{{ event_labels.get(event.event_type, event.title) }}</h3>
+                {% if event.description %}<p>{{ event.description }}</p>{% endif %}
+                {% if event.place_text %}<p>Место: {{ event.place_text }}</p>{% endif %}
+                {% if event.citations %}
+                <details class="historical-timeline__sources">
+                    <summary>Источники события: {{ event.citations|length }}</summary>
+                    <ol>
+                    {% for citation in event.citations %}
+                        <li>
+                            <strong>{{ citation.source.title }}</strong>
+                            {% if citation.source.publication %}<span> — {{ citation.source.publication }}</span>{% endif %}
+                            {% if citation.source.publication_year %}<span>, {{ citation.source.publication_year }}</span>{% endif %}
+                            {% if citation.source.issue %}<span>, выпуск {{ citation.source.issue }}</span>{% endif %}
+                            {% if citation.pages %}<span>, с. {{ citation.pages }}</span>{% endif %}
+                            {% if citation.quote %}<blockquote>{{ citation.quote }}</blockquote>{% endif %}
+                        </li>
+                    {% endfor %}
+                    </ol>
+                </details>
+                {% endif %}
+            </li>
+        {% endfor %}
+        </ol>
+    </section>
+    {% endif %}
+
     {% if profile.article.sources %}
     <section class="article-research" aria-labelledby="entity-sources-heading">
         <h2 id="entity-sources-heading">Источники основной публикации</h2>
@@ -82,7 +128,7 @@
 
     <section class="article-research" aria-labelledby="entity-publications-heading">
         <h2 id="entity-publications-heading">Связанные публикации</h2>
-        <p>Карточка объединяет публикации, относящиеся к одной исторической сущности. Факты пока хранятся в паспортах публикаций и постепенно будут переноситься в общую исследовательскую модель.</p>
+        <p>Карточка объединяет публикации и подтверждённые исторические события, относящиеся к одной исторической сущности.</p>
         <ul>
         {% for related_article in articles %}
             <li>
