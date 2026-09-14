@@ -243,7 +243,11 @@
         async function loadPersisted() {
             if (!articleId) return;
             try {
-                const response = await fetch(`${endpoint}?article_id=${articleId}&refresh=1`, {credentials: 'same-origin'});
+                const response = await fetch(`${endpoint}/refresh/${articleId}`, {
+                    method: 'POST',
+                    headers: {'X-CSRFToken': csrf},
+                    credentials: 'same-origin'
+                });
                 const data = await response.json();
                 if (!response.ok) throw new Error(data.error || `HTTP ${response.status}`);
                 persisted = data.suggestions || [];
