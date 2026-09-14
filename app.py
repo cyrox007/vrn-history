@@ -1,7 +1,7 @@
 import math
 from datetime import timedelta
 
-from flask import Flask, redirect, render_template, request
+from flask import Flask, redirect, render_template, request, send_from_directory
 
 from setting import cache, config, csrf
 from utils.date_convertor import format_datetime_ru, local_datetime
@@ -81,6 +81,22 @@ def create_app() -> Flask:
     @app.template_filter("radians")
     def radians_filter(value):
         return math.radians(value)
+
+    def _send_article_preview(filename):
+        return send_from_directory(config.UPLOAD_FOLDER, filename, max_age=3600)
+
+    @app.get("/media/previews/<path:filename>", endpoint="article_preview_media")
+    def article_preview_media(filename):
+        """Serve article covers independently of the server's /static mapping."""
+        return _send_article_preview(filename)
+
+    @app.get(
+        "/static/uploads/previews/<path:filename>",
+        endpoint="legacy_article_preview_media",
+    )
+    def legacy_article_preview_media(filename):
+        """Keep old preview URLs working when /static requests reach Flask."""
+        return _send_article_preview(filename)
 
     public_home.install(app)
     public_article.install(app)

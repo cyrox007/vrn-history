@@ -5,7 +5,7 @@
 {% set title = article.title ~ (' — ' ~ article.category.name if article.category else '') %}
 {% set description = (article.title ~ ('. ' ~ article.category.name if article.category else '') ~ '. ' ~ (article.content|striptags))|truncate(160) %}
 {% set canonical_url = article_public_url(article) %}
-{% set image_url = public_url_for('static', filename='uploads/previews/' ~ article.preview_image) if article.preview_image else public_url_for('static', filename='icons/android-chrome-512x512.png') %}
+{% set image_url = public_url_for('article_preview_media', filename=article.preview_image) if article.preview_image else public_url_for('static', filename='icons/android-chrome-512x512.png') %}
 
 {% block meta_description %}{{ description }}{% endblock %}
 
@@ -101,7 +101,7 @@
 
 	{% if article.preview_image %}
 	<div class="article__image-wrapper">
-		<img src="{{ url_for('static', filename='uploads/previews/' + article.preview_image) }}"
+		<img src="{{ url_for('article_preview_media', filename=article.preview_image) }}"
 			alt="{{ article.title }}" class="article__image" width="300" height="300">
 	</div>
 	{% endif %}
