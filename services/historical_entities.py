@@ -15,7 +15,9 @@ from sqlalchemy.orm import joinedload, selectinload
 
 from components.models.article import Article
 from components.models.historical_entity import HistoricalEntity, PROFILE_TO_ENTITY_KIND
-from components.models.historical_event import HistoricalEvent, HistoricalEventParticipant
+from components.models.historical_event import (
+    EventCitation, HistoricalEvent, HistoricalEventParticipant,
+)
 from components.models.research import ArticleProfile
 
 
@@ -169,7 +171,7 @@ def _public_events(db_session, entity_id: int) -> tuple[HistoricalEvent, ...]:
         )
         .outerjoin(Article, Article.id == HistoricalEvent.origin_article_id)
         .options(
-            selectinload(HistoricalEvent.citations).joinedload("source"),
+            selectinload(HistoricalEvent.citations).joinedload(EventCitation.source),
         )
         .filter(
             HistoricalEventParticipant.entity_id == entity_id,
