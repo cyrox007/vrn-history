@@ -1,5 +1,5 @@
 from flask import Flask
-from views.dashboard.settings import views, activity_redis as activity, live_state
+from views.dashboard.settings import views, activity_redis as activity, live_state, historical_map
 from services.admin_audit_hooks import install_admin_audit
 from setting import config
 
@@ -18,6 +18,11 @@ def install(app: Flask):
     app.add_url_rule(
         f'{config.ADMIN_ROUTE_PREFIX}/settings/activity',
         view_func=activity.UserActivityListView.as_view('admin.activity_list')
+    )
+    app.add_url_rule(
+        f'{config.ADMIN_ROUTE_PREFIX}/settings/historical-map',
+        view_func=historical_map.HistoricalMapAdminView.as_view('admin.historical_map'),
+        methods=['GET', 'POST']
     )
     app.add_url_rule(
         f'{config.ADMIN_ROUTE_PREFIX}/settings/live-state',
