@@ -133,7 +133,6 @@ class AdminCollaborationMultitabRuntimeTests(unittest.TestCase):
                 resource_id=10,
                 page_instance_id="old-page-aaaaaaaa",
             )
-            # Reload writes the same tab key with a new document generation.
             save_live_state(
                 user,
                 "same-tab-aaaaaaaa",
@@ -181,19 +180,21 @@ class AdminCollaborationMultitabStaticTests(unittest.TestCase):
         self.assertIn("beforeunload", autosave)
         self.assertIn("unsavedFile", autosave)
 
-    def test_live_presence_reuses_identity_on_reload_but_not_normal_navigation(self):
+    def test_live_presence_reuses_identity_across_navigation_and_claims_duplicates(self):
         live = (ROOT / "static/js/admin-live-state.js").read_text(encoding="utf-8")
         self.assertIn("const presenceStorageKey = 'admin-live-presence-id'", live)
-        self.assertIn("navigation?.type === 'reload'", live)
+        self.assertIn("storedPresenceId() || randomId()", live)
         self.assertIn("sessionStorage.getItem(presenceStorageKey)", live)
         self.assertIn("sessionStorage.setItem(presenceStorageKey, id)", live)
-        self.assertIn("const presenceId = presenceIdForDocument()", live)
+        self.assertIn("new BroadcastChannel(presenceChannelName)", live)
+        self.assertIn("presenceId = await claimPresenceId()", live)
         self.assertIn("const pageInstanceId = randomId()", live)
-        self.assertGreaterEqual(live.count("page_instance_id: pageInstanceId"), 2)
+        self.assertGreaterEqual(live.count("page_instance_id: pageInstanceId"), 3)
         self.assertIn("method: 'DELETE'", live)
         self.assertIn("keepalive: true", live)
         self.assertIn("window.addEventListener('pagehide', leave)", live)
         self.assertIn("visibility_state: document.visibilityState", live)
+        self.assertNotIn("navigation?.type === 'reload'", live)
 
     def test_live_widget_distinguishes_own_other_tabs_from_other_users(self):
         live = (ROOT / "static/js/admin-live-state.js").read_text(encoding="utf-8")
