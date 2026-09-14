@@ -301,7 +301,7 @@ class ArticleRevisionRestoreView(MethodView):
                 reason="pre_restore",
                 snapshot=before_snapshot,
                 article_version_value=before_version,
-                skip_if_unchanged=True,
+                skip_if_unchanged=False,
             )
             warnings = restore_snapshot(db_session, article, revision.snapshot)
             article.updated_at = datetime.utcnow()
