@@ -54,6 +54,12 @@ def activity_period_utc(date_from=None, date_to=None):
 def record_activity(*, user_id, username, action, entity_type=None, entity_id=None, description=None, changes=None, ip_address=None, db_session=None):
     owns_session = db_session is None
     db = db_session or SessionFactory()
+    # An audit commit must not unexpectedly expire ORM objects already loaded by
+    # the caller's worker/request. This is especially important for background
+    # jobs that close their Session immediately after recording the event.
+    original_expire_on_commit = getattr(db, "expire_on_commit", None)
+    if not owns_session and original_expire_on_commit is not None:
+        db.expire_on_commit = False
     try:
         db.add(UserActivity(
             user_id=user_id,
@@ -77,6 +83,8 @@ def record_activity(*, user_id, username, action, entity_type=None, entity_id=No
         logger.warning("Не удалось записать событие журнала действий", exc_info=True)
         return False
     finally:
+        if not owns_session and original_expire_on_commit is not None:
+            db.expire_on_commit = original_expire_on_commit
         if owns_session:
             db.close()
 
