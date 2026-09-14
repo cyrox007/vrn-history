@@ -6,8 +6,22 @@ Usage:
 """
 import argparse
 
+from components.models import Article
 from database import SessionFactory
-from services.historical_relations import backfill_historical_relations
+from services.historical_relations import sync_article_entity_relations
+
+
+def _load_batch(db, *, after_id, remaining, batch_size):
+    size = batch_size if remaining is None else min(batch_size, remaining)
+    if size <= 0:
+        return []
+    return (
+        db.query(Article)
+        .filter(Article.id > after_id, Article.status != "deleted")
+        .order_by(Article.id.asc())
+        .limit(size)
+        .all()
+    )
 
 
 def run(limit=None, dry_run=False, batch_size=100):
@@ -18,34 +32,22 @@ def run(limit=None, dry_run=False, batch_size=100):
     remaining = limit
     try:
         while remaining is None or remaining > 0:
-            size = batch_size if remaining is None else min(batch_size, remaining)
-            count, projected = backfill_historical_relations(
+            articles = _load_batch(
                 db,
-                after_article_id=last_id,
-                limit=size,
+                after_id=last_id,
+                remaining=remaining,
+                batch_size=batch_size,
             )
-            if not count:
+            if not articles:
                 break
 
-            # The helper processes an ordered page. Resolve the next keyset edge
-            # from the same article query after the page has been materialized.
-            ids = [
-                value
-                for (value,) in db.query(__import__("components.models", fromlist=["Article"]).Article.id)
-                .filter(
-                    __import__("components.models", fromlist=["Article"]).Article.id > last_id,
-                    __import__("components.models", fromlist=["Article"]).Article.status != "deleted",
-                )
-                .order_by(__import__("components.models", fromlist=["Article"]).Article.id.asc())
-                .limit(size)
-                .all()
-            ]
-            if ids:
-                last_id = ids[-1]
-            scanned += count
-            relations += projected
+            for article in articles:
+                relations += sync_article_entity_relations(db, article)
+                scanned += 1
+                last_id = article.id
+
             if remaining is not None:
-                remaining -= count
+                remaining -= len(articles)
 
             if dry_run:
                 print(f"Проверено статей: {scanned}; связей: {relations}")
