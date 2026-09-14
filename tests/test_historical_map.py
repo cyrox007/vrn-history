@@ -114,7 +114,7 @@ class HistoricalMapRuntimeTests(unittest.TestCase):
         visible_event = HistoricalEvent(
             event_type="consecrated",
             title="Освящение",
-            date_qualifier="year",
+            date_qualifier="exact",
             start_year=1901,
             place_entity=self.church,
             origin_article=self.fixture.article,
@@ -129,7 +129,7 @@ class HistoricalMapRuntimeTests(unittest.TestCase):
         hidden_event = HistoricalEvent(
             event_type="closed",
             title="Секретное закрытие",
-            date_qualifier="year",
+            date_qualifier="exact",
             start_year=1937,
             place_entity=self.church,
             origin_article=hidden_origin,
