@@ -1,0 +1,91 @@
+"""Normalize legacy article source rows into reusable sources and citations."""
+from __future__ import annotations
+
+import hashlib
+import json
+import re
+
+from components.models.source import ArticleCitation, ResearchSource
+
+
+CANONICAL_SOURCE_FIELDS = (
+    "title", "publication", "publication_year", "issue", "archive_code", "url",
+)
+
+
+def _text(value):
+    if value is None:
+        return None
+    value = re.sub(r"\s+", " ", str(value)).strip()
+    return value or None
+
+
+def infer_source_type(source: dict) -> str:
+    if _text(source.get("archive_code")):
+        return "archive"
+    if _text(source.get("publication")) or source.get("publication_year"):
+        return "publication"
+    if _text(source.get("url")):
+        return "web"
+    return "other"
+
+
+def canonical_source_data(source: dict) -> dict:
+    return {
+        "source_type": infer_source_type(source),
+        "title": _text(source.get("title")) or "Источник",
+        "publication": _text(source.get("publication")),
+        "publication_year": source.get("publication_year"),
+        "issue": _text(source.get("issue")),
+        "archive_code": _text(source.get("archive_code")),
+        "url": _text(source.get("url")),
+    }
+
+
+def source_fingerprint(source: dict) -> str:
+    """Stable exact-identity key; citation-local pages and notes are excluded."""
+    canonical = canonical_source_data(source)
+    normalized = {
+        key: (value.casefold() if isinstance(value, str) else value)
+        for key, value in canonical.items()
+    }
+    raw = json.dumps(
+        normalized,
+        ensure_ascii=False,
+        sort_keys=True,
+        separators=(",", ":"),
+    )
+    return hashlib.sha256(raw.encode("utf-8")).hexdigest()
+
+
+def get_or_create_source(db_session, source: dict) -> ResearchSource:
+    fingerprint = source_fingerprint(source)
+    existing = (
+        db_session.query(ResearchSource)
+        .filter(ResearchSource.fingerprint == fingerprint)
+        .one_or_none()
+    )
+    if existing is not None:
+        return existing
+
+    canonical = canonical_source_data(source)
+    result = ResearchSource(fingerprint=fingerprint, **canonical)
+    db_session.add(result)
+    db_session.flush()
+    return result
+
+
+def sync_article_citations(db_session, article, source_rows: list[dict]) -> None:
+    """Mirror the editor's source rows into the new normalized research layer."""
+    article.citations.clear()
+    db_session.flush()
+
+    article.citations.extend(
+        ArticleCitation(
+            source=get_or_create_source(db_session, source),
+            pages=_text(source.get("pages")),
+            note=_text(source.get("note")),
+            position=position,
+        )
+        for position, source in enumerate(source_rows)
+    )
