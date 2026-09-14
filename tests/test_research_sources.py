@@ -136,7 +136,7 @@ class ResearchSourceStaticTests(unittest.TestCase):
         self.assertIn('"article_citations"', migration)
         self.assertIn("FROM article_sources", migration)
         self.assertIn("fingerprint", migration)
-        self.assertIn("pages and notes remain citation-local", migration)
+        self.assertIn("Pages and notes remain citation-local", migration)
 
 
 if __name__ == "__main__":
