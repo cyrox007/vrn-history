@@ -5,6 +5,9 @@ from .category import Category
 from .tags import Tag
 from .cache_version import ContentCacheVersion
 from .historical_entity import HistoricalEntity
+from .historical_event import (
+    EventCitation, HistoricalEvent, HistoricalEventParticipant, ResearchSuggestion,
+)
 from .research import ArticleProfile, ArticleRelation, ArticleSource
 from .source import ArticleCitation, ResearchSource
 from .user_activity import UserActivity
