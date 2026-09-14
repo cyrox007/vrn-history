@@ -9,12 +9,10 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime
 
-from sqlalchemy.orm import joinedload, selectinload
+from sqlalchemy.orm import joinedload
 
 from components.models.article import Article
-from components.models.historical_entity import (
-    HistoricalEntity, PROFILE_TO_ENTITY_KIND,
-)
+from components.models.historical_entity import HistoricalEntity, PROFILE_TO_ENTITY_KIND
 from components.models.research import ArticleProfile
 
 
@@ -74,50 +72,53 @@ def _unique_entity_slug(db_session, base_slug: str, kind: str) -> str:
         counter += 1
 
 
-def _release_primary_article(entity, article_id: int) -> None:
-    if entity is not None and entity.primary_article_id == article_id:
-        entity.primary_article_id = None
-        entity.updated_at = datetime.utcnow()
+def _find_origin_entity(db_session, article_id: int, kind: str):
+    """Reuse the identity originally created by this publication and kind."""
+    return (
+        db_session.query(HistoricalEntity)
+        .filter(
+            HistoricalEntity.primary_article_id == article_id,
+            HistoricalEntity.kind == kind,
+        )
+        .order_by(HistoricalEntity.id.asc())
+        .first()
+    )
 
 
 def sync_profile_entity(db_session, article: Article, profile: ArticleProfile):
     """Ensure a person/temple passport owns a stable historical identity.
 
     Ordinary articles intentionally have no automatic entity. Changing a
-    passport kind does not delete the old identity: it becomes an orphan that
-    can later be inspected/merged instead of silently losing research identity.
+    passport kind unlinks the profile but deliberately keeps the old entity and
+    its origin article. If the editor later switches back (or restores an old
+    revision), the same stable identity is reused instead of creating a duplicate.
     """
     expected_kind = profile_entity_kind(profile.kind)
     current = profile.entity
 
     if expected_kind is None:
-        if current is not None:
-            _release_primary_article(current, article.id)
-            profile.entity = None
+        profile.entity = None
         return None
 
     if current is not None and current.kind != expected_kind:
-        _release_primary_article(current, article.id)
         profile.entity = None
         current = None
 
     if current is None:
-        current = HistoricalEntity(
-            kind=expected_kind,
-            canonical_name=article.title,
-            slug=_unique_entity_slug(db_session, article.slug, expected_kind),
-            primary_article=article,
-        )
-        db_session.add(current)
+        current = _find_origin_entity(db_session, article.id, expected_kind)
+        if current is None:
+            current = HistoricalEntity(
+                kind=expected_kind,
+                canonical_name=article.title,
+                slug=_unique_entity_slug(db_session, article.slug, expected_kind),
+                primary_article=article,
+            )
+            db_session.add(current)
         profile.entity = current
         db_session.flush()
-        return current
 
-    # The publication that originally created the identity may keep its display
-    # name in sync. A secondary/shared article must never rename the canonical
-    # entity merely because its own headline changed.
-    if current.primary_article_id is None:
-        current.primary_article = article
+    # Only the origin publication may update the canonical display name. A
+    # secondary article linked to this entity must not rename it accidentally.
     if current.primary_article_id == article.id:
         current.canonical_name = article.title
         current.updated_at = datetime.utcnow()
