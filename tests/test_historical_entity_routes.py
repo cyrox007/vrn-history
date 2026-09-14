@@ -1,7 +1,7 @@
 import unittest
 
 import test_public_routes_runtime as public_routes
-from components.models import HistoricalEntity
+from components.models import Article, HistoricalEntity, HistoricalEvent, HistoricalEventParticipant
 from components.models.research import ArticleProfile
 
 
@@ -60,6 +60,53 @@ class HistoricalEntityRouteTests(unittest.TestCase):
         article = self.fixture._get(article_path)
         self.assertEqual(article.status_code, 200, article.data[:500])
         self.assertIn(entity_path, article.get_data(as_text=True))
+
+    def test_public_card_shows_confirmed_timeline_but_not_draft_origin_event(self):
+        published_event = HistoricalEvent(
+            event_type="birth",
+            title="Рождение",
+            description="Родился в 1871 году.",
+            date_qualifier="exact",
+            start_year=1871,
+            origin_article=self.fixture.article,
+        )
+        published_event.participants.append(
+            HistoricalEventParticipant(entity=self.entity, role="subject")
+        )
+
+        hidden_origin = Article(
+            title="Черновой материал о персоне",
+            content="<p>Не опубликован.</p>",
+            slug="person-hidden-event-origin",
+            status="draft",
+            category=self.fixture.category,
+        )
+        hidden_origin.profile = ArticleProfile(kind="person", entity=self.entity)
+        hidden_event = HistoricalEvent(
+            event_type="appointment",
+            title="Назначение",
+            description="Секрет из черновика 1901 года.",
+            date_qualifier="exact",
+            start_year=1901,
+            origin_article=hidden_origin,
+        )
+        hidden_event.participants.append(
+            HistoricalEventParticipant(entity=self.entity, role="subject")
+        )
+        self.fixture.db.add_all([published_event, hidden_origin, hidden_event])
+        self.fixture.db.commit()
+
+        entity_path = self.fixture._url(
+            "public.person_detail", entity_slug=self.entity.slug
+        )
+        response = self.fixture._get(entity_path)
+        self.assertEqual(response.status_code, 200, response.data[:500])
+        body = response.get_data(as_text=True)
+        self.assertIn("Хронология", body)
+        self.assertIn("1871", body)
+        self.assertIn("Родился в 1871 году.", body)
+        self.assertNotIn("Секрет из черновика", body)
+        self.assertNotIn("1901", body)
 
     def test_draft_and_wrong_kind_cards_are_404(self):
         draft_path = self.fixture._url(
