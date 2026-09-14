@@ -13,6 +13,14 @@ def env_bool(name: str, default: bool = False) -> bool:
     return os.getenv(name, str(default)).lower() in ("true", "1", "on", "yes")
 
 
+def project_path(value: str, base_dir: str) -> str:
+    """Resolve relative application paths from the repository root, not cwd."""
+    path = os.path.expanduser(value)
+    if not os.path.isabs(path):
+        path = os.path.join(base_dir, path)
+    return os.path.abspath(path)
+
+
 class Config:
     BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 
@@ -78,13 +86,16 @@ class Config:
         socket_timeout=CACHE_SOCKET_TIMEOUT,
     )
 
-    # Медиа
-    UPLOAD_FOLDER = os.getenv(
-        "UPLOAD_FOLDER", os.path.join(BASE_DIR, "static", "uploads", "previews")
+    # Медиа. Относительные пути из .env всегда считаются от корня проекта,
+    # чтобы gunicorn/systemd/Celery не писали файлы в разные cwd.
+    UPLOAD_FOLDER = project_path(
+        os.getenv("UPLOAD_FOLDER", os.path.join("static", "uploads", "previews")),
+        BASE_DIR,
     )
     ALLOWED_EXTENSIONS = {"png", "jpg", "jpeg", "gif", "webp"}
-    AVATARS_FOLDER = os.getenv(
-        "AVATARS_FOLDER", os.path.join(BASE_DIR, "static", "uploads", "us_avatars")
+    AVATARS_FOLDER = project_path(
+        os.getenv("AVATARS_FOLDER", os.path.join("static", "uploads", "us_avatars")),
+        BASE_DIR,
     )
     AVATARS_URL = "/static/uploads/us_avatars/"
 
