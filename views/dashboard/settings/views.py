@@ -1,15 +1,16 @@
 from threading import Lock, Thread
 
-from flask import jsonify, render_template
+from flask import jsonify, render_template, request
 from flask.views import MethodView
 
 from components.decorators.auth import admin_required
 from components.decorators.db import get_session
 from components.models.article import Article
+from services.admin_audit import record_activity
 
 from utils.search import rebuild_index
 
-from database import engine, SessionFactory
+from database import SessionFactory
 
 # Состояние отображается в текущем web-процессе. Блокировка не позволяет
 # запустить две перестройки одновременно в одном процессе.
@@ -23,6 +24,12 @@ reindex_progress = {
     'log': []
 }
 
+
+def _client_ip():
+    forwarded = (request.headers.get("X-Forwarded-For") or "").split(",", 1)[0].strip()
+    return forwarded or request.remote_addr
+
+
 class ReindexView(MethodView):
     @admin_required
     def get(self, current_user):
@@ -31,7 +38,7 @@ class ReindexView(MethodView):
             current_user=current_user,
             progress=reindex_progress
         )
-    
+
     @admin_required
     @get_session
     def post(self, current_user, db_session):
@@ -47,16 +54,25 @@ class ReindexView(MethodView):
             'log': ['Запущена переиндексация...']
         }
 
+        audit_actor = {
+            "id": int(current_user.id),
+            "username": str(current_user.username),
+            "ip_address": _client_ip(),
+        }
         try:
-            thread = Thread(target=self.reindex_task, daemon=True)
+            thread = Thread(
+                target=self.reindex_task,
+                kwargs={"audit_actor": audit_actor},
+                daemon=True,
+            )
             thread.start()
         except Exception:
             reindex_guard.release()
             raise
 
         return jsonify({'status': 'started'})
-    
-    def reindex_task(self):
+
+    def reindex_task(self, audit_actor=None):
         # Создаём новую сессию, независимую от Flask
         db_session = SessionFactory()
         try:
@@ -72,20 +88,46 @@ class ReindexView(MethodView):
 
             reindex_progress['status'] = 'done'
             reindex_progress['log'].append('Переиндексация завершена!')
+            actor = audit_actor or {}
+            record_activity(
+                user_id=actor.get("id"),
+                username=actor.get("username") or "system",
+                action="search.reindex.complete",
+                entity_type="search",
+                description="Переиндексация поиска завершена",
+                changes={"published_articles": len(articles)},
+                ip_address=actor.get("ip_address"),
+                db_session=db_session,
+            )
 
         except Exception as e:
             reindex_progress['status'] = 'error'
             reindex_progress['log'].append(f'Ошибка: {str(e)}')
+            actor = audit_actor or {}
+            # Keep audit supplementary: use the already-created worker session
+            # so a logging attempt never opens another DB connection.
+            record_activity(
+                user_id=actor.get("id"),
+                username=actor.get("username") or "system",
+                action="search.reindex.error",
+                entity_type="search",
+                description="Ошибка переиндексации поиска",
+                changes={"error": str(e)[:1000]},
+                ip_address=actor.get("ip_address"),
+                db_session=db_session,
+            )
         finally:
             db_session.close()
             reindex_guard.release()
+
 
 # API для получения прогресса
 class ReindexProgressView(MethodView):
     @admin_required
     def get(self, current_user):
         return jsonify(reindex_progress)
-    
+
+
 class DashboardDebugDB(MethodView):
     @admin_required
     @get_session
@@ -99,8 +141,3 @@ class DashboardDebugDB(MethodView):
             "overflow": pool.overflow(),
             "detached": inspector.get_autocommit(),
         }
-
-        
-
-
-        

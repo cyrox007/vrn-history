@@ -1,9 +1,14 @@
-from datetime import datetime
+from datetime import datetime, timezone
 
 from sqlalchemy import JSON, Column, DateTime, ForeignKey, Index, Integer, String, Text
 from sqlalchemy.orm import relationship
 
 from database import Base
+
+
+def utcnow_naive():
+    """UTC-naive value compatible with the existing PostgreSQL column."""
+    return datetime.now(timezone.utc).replace(tzinfo=None)
 
 
 class UserActivity(Base):
@@ -23,7 +28,7 @@ class UserActivity(Base):
     description = Column(Text, nullable=True)
     changes = Column(JSON, nullable=False, default=dict)
     ip_address = Column(String(64), nullable=True)
-    created_at = Column(DateTime, nullable=False, default=datetime.utcnow)
+    created_at = Column(DateTime, nullable=False, default=utcnow_naive)
 
     user = relationship("User")
 

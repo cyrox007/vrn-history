@@ -15,6 +15,7 @@ from components.forms.login import (
 )
 from components.models.article import Article, ArticleView
 from components.models.user import User
+from services.admin_audit import record_activity
 from setting import cache, config
 
 logger = logging.getLogger(__name__)
@@ -64,6 +65,11 @@ def _clear_live_presence(user_id) -> None:
         delete_user_live_state(user_id)
     except Exception:
         logger.warning("Не удалось очистить live-state пользователя %s", user_id, exc_info=True)
+
+
+def _client_ip():
+    forwarded = (request.headers.get("X-Forwarded-For") or "").split(",", 1)[0].strip()
+    return forwarded or request.remote_addr
 
 
 def _build_analytics_summary(daily_views, heatmap_data):
@@ -216,6 +222,17 @@ class RegisterPage(MethodView):
                     form.church_rank.data,
                     bool(form.is_monk.data),
                     form.avatar.data,
+                )
+                record_activity(
+                    user_id=user.id,
+                    username=user.username,
+                    action="user.register",
+                    entity_type="user",
+                    entity_id=user.id,
+                    description="Самостоятельная регистрация пользователя",
+                    changes={"role": user.role},
+                    ip_address=_client_ip(),
+                    db_session=db_session,
                 )
                 flash("Пользователь создан. Теперь можно войти.", "success")
                 return redirect(url_for("auth.login"))
