@@ -9,6 +9,11 @@ from components.decorators.auth import login_required
 from components.decorators.db import get_session
 from components.models.article import Article
 from components.models.historical_event import ResearchSuggestion
+from services.relation_extraction import (
+    accept_relation_suggestion,
+    extract_relation_suggestions,
+    persist_relation_suggestions,
+)
 from services.research_extraction import (
     accept_event_suggestion,
     extract_research_suggestions,
@@ -63,7 +68,8 @@ class ArticleResearchSuggestionsView(MethodView):
         return jsonify({"suggestions": [serialize_suggestion(row) for row in rows]})
 
     @login_required
-    def post(self, current_user):
+    @get_session
+    def post(self, current_user, db_session):
         """Analyze unsaved editor text ephemerally; do not write canonical data."""
         data = request.get_json(silent=True) or {}
         content = data.get("content") or ""
@@ -74,7 +80,18 @@ class ArticleResearchSuggestionsView(MethodView):
         profile_kind = data.get("profile_kind")
         if profile_kind not in PROFILE_KINDS:
             profile_kind = None
+
         suggestions = extract_research_suggestions(content, profile_kind=profile_kind)
+        article_id = data.get("article_id")
+        if article_id:
+            try:
+                article_id = int(article_id)
+            except (TypeError, ValueError):
+                article_id = None
+            article = Article.get_by_id(db_session, article_id) if article_id else None
+            if article is not None:
+                suggestions.extend(extract_relation_suggestions(db_session, article, html=content))
+                suggestions.sort(key=lambda row: (-row.get("confidence", 0), row.get("suggestion_type", ""), row.get("target_key", "")))
         return jsonify({"suggestions": suggestions})
 
 
@@ -88,6 +105,7 @@ class ArticleResearchSuggestionsRefreshView(MethodView):
             return jsonify({"error": "Статья не найдена"}), 404
 
         persist_article_suggestions(db_session, article)
+        persist_relation_suggestions(db_session, article)
         rows = pending_article_suggestions(db_session, article.id)
         visible = []
         for row in rows:
@@ -125,4 +143,12 @@ class ArticleResearchSuggestionReviewView(MethodView):
                 db_session.rollback()
                 return jsonify({"error": str(exc)}), 400
             return jsonify({"ok": True, "status": "accepted", "event_id": event.id})
+        if action == "accept_relation":
+            try:
+                relation, _ = accept_relation_suggestion(db_session, article, row, current_user.id)
+                db_session.commit()
+            except ValueError as exc:
+                db_session.rollback()
+                return jsonify({"error": str(exc)}), 400
+            return jsonify({"ok": True, "status": "accepted", "relation_id": relation.id})
         return jsonify({"error": "Неизвестное действие"}), 400
