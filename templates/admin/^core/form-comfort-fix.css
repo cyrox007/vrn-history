@@ -1,0 +1,107 @@
+/*
+ * Финальная настройка контраста полей для длительной редакторской работы.
+ * Поля должны читаться как углублённая рабочая поверхность, а не как белые
+ * карточки поверх тёплой админ-палитры.
+ */
+body.admin-layout {
+	--admin-surface-input: #eceae4;
+	--admin-surface-focus: #f5f2ec;
+	--admin-form-border: #b8b7b1;
+	--admin-form-disabled: #e1dfd9;
+}
+
+body.admin-layout :is(
+	input:not([type]),
+	input[type="text"],
+	input[type="password"],
+	input[type="date"],
+	input[type="email"],
+	input[type="number"],
+	input[type="url"],
+	input[type="search"],
+	input[type="tel"],
+	input[type="file"],
+	select,
+	textarea
+),
+body.admin-layout .select2-container--default :is(
+	.select2-selection--single,
+	.select2-selection--multiple,
+	.select2-dropdown,
+	.select2-search__field
+),
+body.admin-layout :is(.ql-container.ql-snow, .ql-editor) {
+	color: var(--admin-text);
+	background-color: var(--admin-surface-input);
+	border-color: var(--admin-form-border);
+}
+
+body.admin-layout :is(
+	input:not([type]),
+	input[type="text"],
+	input[type="password"],
+	input[type="date"],
+	input[type="email"],
+	input[type="number"],
+	input[type="url"],
+	input[type="search"],
+	input[type="tel"],
+	input[type="file"],
+	select,
+	textarea
+):hover {
+	border-color: #a6a59f;
+}
+
+body.admin-layout :is(
+	input:not([type]),
+	input[type="text"],
+	input[type="password"],
+	input[type="date"],
+	input[type="email"],
+	input[type="number"],
+	input[type="url"],
+	input[type="search"],
+	input[type="tel"],
+	input[type="file"],
+	select,
+	textarea
+):focus {
+	background-color: var(--admin-surface-focus);
+	border-color: var(--color-secondary);
+	box-shadow: 0 0 0 3px rgba(40, 127, 122, 0.11);
+}
+
+body.admin-layout :is(
+	input:not([type]),
+	input[type="text"],
+	input[type="password"],
+	input[type="date"],
+	input[type="email"],
+	input[type="number"],
+	input[type="url"],
+	input[type="search"],
+	input[type="tel"],
+	input[type="file"],
+	select,
+	textarea
+):is(:disabled, [readonly]) {
+	color: #6e747c;
+	background-color: var(--admin-form-disabled);
+	border-color: #c9c8c2;
+	box-shadow: none;
+}
+
+body.admin-layout :is(input, textarea)::placeholder {
+	color: #7d838b;
+	opacity: 1;
+}
+
+/* Chromium может вернуть яркий системный фон при автозаполнении. */
+body.admin-layout input:-webkit-autofill,
+body.admin-layout input:-webkit-autofill:hover,
+body.admin-layout input:-webkit-autofill:focus {
+	-webkit-text-fill-color: var(--admin-text);
+	-webkit-box-shadow: 0 0 0 1000px var(--admin-surface-input) inset;
+	transition: background-color 9999s ease-out 0s;
+}
