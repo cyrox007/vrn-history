@@ -81,13 +81,25 @@ document.addEventListener('DOMContentLoaded', () => {
         results.forEach((item) => {
             const suggestion = document.createElement('a');
             suggestion.className = 'search-suggestion';
+            if (item.result_type === 'entity') suggestion.classList.add('search-suggestion--entity');
             suggestion.href = item.url;
             suggestion.setAttribute('role', 'option');
+
+            const heading = document.createElement('div');
+            heading.className = 'search-suggestion-heading';
+
+            if (item.type_label) {
+                const type = document.createElement('span');
+                type.className = 'search-suggestion-type';
+                type.textContent = item.type_label;
+                heading.appendChild(type);
+            }
 
             const title = document.createElement('div');
             title.className = 'search-suggestion-title';
             title.textContent = item.title;
-            suggestion.appendChild(title);
+            heading.appendChild(title);
+            suggestion.appendChild(heading);
 
             const details = [item.category && `Категория: ${item.category}`, item.author && `Автор: ${item.author}`]
                 .filter(Boolean);
