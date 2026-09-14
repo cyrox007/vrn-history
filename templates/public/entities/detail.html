@@ -1,0 +1,96 @@
+{% extends "public/^core/base.html" %}
+{% set kind_label = 'Персона' if entity.kind == 'person' else 'Храм' if entity.kind == 'church' else 'Место' %}
+{% set schema_type = 'Person' if entity.kind == 'person' else 'PlaceOfWorship' if entity.kind == 'church' else 'Place' %}
+{% set description = (kind_label ~ ': ' ~ entity.canonical_name ~ '. Историческая карточка и связанные публикации.') %}
+
+{% block title %}{{ entity.canonical_name }} — {{ kind_label }} | Церковная генеалогия{% endblock %}
+{% block meta_description %}{{ description }}{% endblock %}
+
+{% block meta %}
+<link rel="canonical" href="{{ canonical_url }}">
+<meta property="og:title" content="{{ entity.canonical_name }} — {{ kind_label }}">
+<meta property="og:description" content="{{ description }}">
+<meta property="og:type" content="profile">
+<meta property="og:url" content="{{ canonical_url }}">
+<meta property="og:site_name" content="Церковная генеалогия">
+<meta property="og:locale" content="ru_RU">
+{% endblock %}
+
+{% block microschema %}
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": {{ schema_type|tojson }},
+  "name": {{ entity.canonical_name|tojson }},
+  "url": {{ canonical_url|tojson }}
+}
+</script>
+{% endblock %}
+
+{% block content %}
+<article class="article historical-entity">
+    <header class="article__header">
+        <p class="article__published">{{ kind_label }} · исследовательская карточка</p>
+        <h1 class="article__title">{{ entity.canonical_name }}</h1>
+    </header>
+
+    {% set visible = namespace(any=false) %}
+    {% set fields = [
+        ('Другие имена и названия', profile.alternate_names),
+        ('Дата рождения', profile.birth_date.strftime('%d.%m.%Y') if entity.kind == 'person' and profile.birth_date else none),
+        ('Дата смерти', profile.death_date.strftime('%d.%m.%Y') if entity.kind == 'person' and profile.death_date else none),
+        ('Церковный сан', profile.church_rank if entity.kind == 'person' else none),
+        ('Мирское имя', profile.secular_name if entity.kind == 'person' else none),
+        ('Местоположение', profile.location if entity.kind == 'church' else none),
+        ('Год основания', profile.founded_year if entity.kind == 'church' else none),
+        ('Год закрытия / утраты', profile.closed_year if entity.kind == 'church' else none),
+        ('Современное состояние', profile.current_state if entity.kind == 'church' else none)
+    ] %}
+    {% for label, value in fields %}{% if value %}{% set visible.any = true %}{% endif %}{% endfor %}
+
+    {% if visible.any %}
+    <section class="article-research" aria-labelledby="entity-facts-heading">
+        <h2 id="entity-facts-heading">Основные сведения</h2>
+        <dl class="article-research__facts">
+        {% for label, value in fields %}{% if value %}
+            <div><dt>{{ label }}</dt><dd>{{ value }}</dd></div>
+        {% endif %}{% endfor %}
+        </dl>
+    </section>
+    {% endif %}
+
+    {% if profile.article.sources %}
+    <section class="article-research" aria-labelledby="entity-sources-heading">
+        <h2 id="entity-sources-heading">Источники основной публикации</h2>
+        <ol>
+        {% for source in profile.article.sources %}
+            <li>
+                <strong>{{ source.title }}</strong>
+                {% if source.publication %}<span> — {{ source.publication }}</span>{% endif %}
+                {% if source.publication_year %}<span>, {{ source.publication_year }}</span>{% endif %}
+                {% if source.issue %}<span>, выпуск {{ source.issue }}</span>{% endif %}
+                {% if source.pages %}<span>, с. {{ source.pages }}</span>{% endif %}
+                {% if source.archive_code %}<p>Архивный шифр: {{ source.archive_code }}</p>{% endif %}
+                {% if source.url and (source.url.startswith('https://') or source.url.startswith('http://')) %}
+                    <p><a href="{{ source.url }}" target="_blank" rel="noopener noreferrer">Цифровая копия</a></p>
+                {% endif %}
+            </li>
+        {% endfor %}
+        </ol>
+    </section>
+    {% endif %}
+
+    <section class="article-research" aria-labelledby="entity-publications-heading">
+        <h2 id="entity-publications-heading">Связанные публикации</h2>
+        <p>Карточка объединяет публикации, относящиеся к одной исторической сущности. Факты пока хранятся в паспортах публикаций и постепенно будут переноситься в общую исследовательскую модель.</p>
+        <ul>
+        {% for related_article in articles %}
+            <li>
+                <a href="{{ article_public_path(related_article) }}">{{ related_article.title }}</a>
+                {% if related_article.category %}<span> — {{ related_article.category.name }}</span>{% endif %}
+            </li>
+        {% endfor %}
+        </ul>
+    </section>
+</article>
+{% endblock %}

@@ -4,6 +4,7 @@ from .article import Article
 from .category import Category
 from .tags import Tag
 from .cache_version import ContentCacheVersion
+from .historical_entity import HistoricalEntity
 from .research import ArticleProfile, ArticleRelation, ArticleSource
 from .user_activity import UserActivity
 from .article_revision import ArticleRevision

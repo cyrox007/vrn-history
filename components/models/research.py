@@ -15,12 +15,23 @@ RELATION_TYPES = (
 
 
 class ArticleProfile(Base):
-    """One-to-one passport for a person, temple or ordinary article."""
+    """One-to-one research passport attached to a publication.
+
+    ``entity_id`` links the publication-level research assertions to a stable
+    HistoricalEntity. The legacy profile fields remain authoritative for the
+    article itself during the gradual migration to the entity/event model.
+    """
 
     __tablename__ = "article_profiles"
 
     article_id = Column(
         Integer, ForeignKey("articles.id", ondelete="CASCADE"), primary_key=True
+    )
+    entity_id = Column(
+        Integer,
+        ForeignKey("historical_entities.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
     )
     kind = Column(String(24), nullable=False, default="article")
     alternate_names = Column(Text, nullable=True)
@@ -34,6 +45,7 @@ class ArticleProfile(Base):
     current_state = Column(String(120), nullable=True)
 
     article = relationship("Article", back_populates="profile")
+    entity = relationship("HistoricalEntity", back_populates="article_profiles")
 
 
 class ArticleSource(Base):

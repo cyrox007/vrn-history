@@ -15,6 +15,7 @@ from schemas.content import (
     CategorySchema,
     CategoryTreeNodeSchema,
     CategoryTreeSchema,
+    HistoricalEntityRefSchema,
     HomePageSchema,
     TagSchema,
 )
@@ -43,6 +44,18 @@ def _category_schema(category, *, ancestors=False, visited=None):
             _category_schema(category.parent, ancestors=True, visited=visited)
             if ancestors else None
         ),
+    )
+
+
+def _entity_ref(profile):
+    entity = profile.entity if profile is not None else None
+    if entity is None:
+        return None
+    return HistoricalEntityRefSchema(
+        id=entity.id,
+        kind=entity.kind,
+        canonical_name=entity.canonical_name,
+        slug=entity.slug,
     )
 
 
@@ -83,6 +96,7 @@ def _article_schema(article, *, detail=False):
                 founded_year=article.profile.founded_year,
                 closed_year=article.profile.closed_year,
                 current_state=article.profile.current_state,
+                entity=_entity_ref(article.profile),
             )
             if detail and article.profile else None
         ),

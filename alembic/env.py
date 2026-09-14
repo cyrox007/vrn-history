@@ -13,11 +13,11 @@ if config.config_file_name is not None:
 
 config.set_main_option('sqlalchemy.url', app_config.database_url())
 
-from components.models.user import User
-from components.models.article import Article
-from components.models.category import Category
-from components.models.tags import Tag
-from components.models.user_activity import UserActivity
+# Import the model package so every table registered on the shared Base is
+# visible to Alembic autogenerate, including research/revision/entity tables.
+from components.models import (
+    Article, ArticleRevision, Category, HistoricalEntity, Tag, User, UserActivity,
+)
 
 target_metadata = User.__table__.metadata
 
