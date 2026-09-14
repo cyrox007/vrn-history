@@ -1,13 +1,30 @@
 (() => {
     const container = document.getElementById('historical-map');
     const dataNode = document.getElementById('historical-map-data');
-    if (!container || !dataNode || typeof window.L === 'undefined') return;
+    const status = document.getElementById('historical-map-status');
+    const fallback = document.getElementById('historical-map-fallback');
+    const controls = document.querySelector('.historical-map-controls');
+    if (!container || !dataNode) return;
+
+    if (typeof window.L === 'undefined') {
+        container.hidden = true;
+        if (controls) controls.hidden = true;
+        if (status) {
+            status.textContent = 'Интерактивная карта временно недоступна. Ниже показан список объектов.';
+        }
+        return;
+    }
 
     let points = [];
     try {
         points = JSON.parse(dataNode.textContent || '[]');
     } catch (error) {
         console.error('Не удалось прочитать данные исторической карты', error);
+        container.hidden = true;
+        if (controls) controls.hidden = true;
+        if (status) {
+            status.textContent = 'Интерактивная карта временно недоступна. Ниже показан список объектов.';
+        }
         return;
     }
     if (!Array.isArray(points) || !points.length) return;
@@ -23,7 +40,6 @@
 
     const markers = [];
     const markerByEntityId = new Map();
-    const status = document.getElementById('historical-map-status');
     const yearFrom = document.getElementById('historical-map-year-from');
     const yearTo = document.getElementById('historical-map-year-to');
     const kindInputs = [...document.querySelectorAll('[data-map-kind]')];
@@ -137,6 +153,7 @@
     });
 
     applyFilters({ refit: true });
+    if (fallback) fallback.hidden = true;
 
     const hashMatch = window.location.hash.match(/^#entity-(\d+)$/);
     if (hashMatch) {
