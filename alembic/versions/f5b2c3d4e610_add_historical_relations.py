@@ -12,7 +12,20 @@ branch_labels = None
 depends_on = None
 
 
+def _replace_suggestion_type_constraint(expression):
+    bind = op.get_bind()
+    if bind.dialect.name == "sqlite":
+        with op.batch_alter_table("research_suggestions", recreate="always") as batch:
+            batch.drop_constraint("ck_research_suggestions_type", type_="check")
+            batch.create_check_constraint("ck_research_suggestions_type", expression)
+    else:
+        op.drop_constraint("ck_research_suggestions_type", "research_suggestions", type_="check")
+        op.create_check_constraint("ck_research_suggestions_type", "research_suggestions", expression)
+
+
 def upgrade():
+    _replace_suggestion_type_constraint("suggestion_type IN ('profile','event','relation')")
+
     op.create_table(
         "historical_relations",
         sa.Column("id", sa.Integer(), primary_key=True),
@@ -63,3 +76,4 @@ def downgrade():
     op.drop_index("ix_historical_relations_target_type", table_name="historical_relations")
     op.drop_index("ix_historical_relations_source_type", table_name="historical_relations")
     op.drop_table("historical_relations")
+    _replace_suggestion_type_constraint("suggestion_type IN ('profile','event')")
