@@ -13,7 +13,7 @@ from services.structured_search import (
     structured_search_public_entities,
 )
 from utils.search import search_articles
-from utils.seo import public_url_for
+from utils.seo import article_public_path, public_url_for
 
 
 STRUCTURED_FILTER_ARGS = ("q", "kind", "event_type", "place", "year_from", "year_to")
@@ -135,6 +135,7 @@ class StructuredSearchView(MethodView):
                 rows.append({
                     "entity": result.entity,
                     "events": result.events,
+                    "relations": result.relations,
                     "url": url_for(endpoint, entity_slug=result.entity.slug),
                     "type_label": ENTITY_KIND_LABELS.get(result.entity.kind, "Объект"),
                 })
@@ -163,6 +164,7 @@ class StructuredSearchView(MethodView):
             errors=errors,
             submitted=submitted,
             format_event_date=format_historical_event_date,
+            article_public_path=article_public_path,
         )
 
 
