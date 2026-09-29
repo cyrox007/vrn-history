@@ -212,6 +212,23 @@ class SeoSurfaceTests(unittest.TestCase):
         self.assertIn("max-snippet:-1", base)
         self.assertIn("max-video-preview:-1", base)
 
+    def test_public_and_admin_use_versioned_favicon_urls(self):
+        public_base = Path("templates/public/^core/base.html").read_text(
+            encoding="utf-8"
+        )
+        admin_base = Path("templates/admin/^core/base.html").read_text(
+            encoding="utf-8"
+        )
+        for source in (public_base, admin_base):
+            self.assertIn("favicon-v2.ico", source)
+            self.assertIn("favicon-v2-64x64.png", source)
+            self.assertNotIn("filename='icons/favicon.ico'", source)
+
+    def test_only_immediately_used_playfair_weight_is_preloaded(self):
+        base = Path("templates/public/^core/base.html").read_text(encoding="utf-8")
+        self.assertNotIn("PlayfairDisplay-Regular.woff2') }}\" as=\"font\"", base)
+        self.assertIn("PlayfairDisplay-Bold.woff2", base)
+
     def test_verification_meta_is_outside_overridable_page_meta(self):
         base = Path("templates/public/^core/base.html").read_text(encoding="utf-8")
         google = base.index('name="google-site-verification"')

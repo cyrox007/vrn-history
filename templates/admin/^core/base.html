@@ -7,10 +7,10 @@
 		<meta name="admin-session-user-id" content="{{ session.get('user_id') or '' }}">
 		<meta name="admin-live-state-url" content="{{ url_for('admin.live_state') }}">
 		<meta name="research-suggestions-url" content="{{ url_for('admin.article_research_suggestions') }}">
-		<link rel="icon" href="{{ url_for('static', filename='icons/favicon.ico') }}" sizes="any">
-		<link rel="icon" type="image/png" sizes="64x64" href="{{ url_for('static', filename='icons/favicon-64x64.png') }}">
-		<link rel="icon" type="image/png" sizes="32x32" href="{{ url_for('static', filename='icons/favicon-32x32.png') }}">
-		<link rel="icon" type="image/png" sizes="16x16" href="{{ url_for('static', filename='icons/favicon-16x16.png') }}">
+		<link rel="icon" href="{{ url_for('static', filename='icons/favicon-v2.ico') }}" sizes="any">
+		<link rel="icon" type="image/png" sizes="64x64" href="{{ url_for('static', filename='icons/favicon-v2-64x64.png') }}">
+		<link rel="icon" type="image/png" sizes="32x32" href="{{ url_for('static', filename='icons/favicon-v2-32x32.png') }}">
+		<link rel="icon" type="image/png" sizes="16x16" href="{{ url_for('static', filename='icons/favicon-v2-16x16.png') }}">
 		<title>{% block title %}Панель управления{% endblock %}</title>
 		<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
 

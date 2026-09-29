@@ -89,6 +89,17 @@ def create_app() -> Flask:
     def _send_article_preview(filename):
         return send_from_directory(config.UPLOAD_FOLDER, filename, max_age=3600)
 
+    @app.get("/favicon.ico", endpoint="favicon")
+    def favicon():
+        response = send_from_directory(
+            f"{app.static_folder}/icons",
+            "favicon-v2.ico",
+            mimetype="image/x-icon",
+            max_age=0,
+        )
+        response.headers["Cache-Control"] = "no-cache, no-store, must-revalidate"
+        return response
+
     @app.get("/media/previews/<path:filename>", endpoint="article_preview_media")
     def article_preview_media(filename):
         """Serve article covers independently of the server's /static mapping."""
