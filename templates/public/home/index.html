@@ -8,7 +8,7 @@
 <main class="container">
 	<section class="hero" aria-label="О проекте">
 		<h1>{{ h1_title }}</h1>
-		<h2>Всего статей на текущий момент: <span id="article-count">{{ articles_count }}</span></h2>
+		<h2>Всего статей на текущий момент: <span id="article-count" data-count="{{ articles_count }}">{{ articles_count }}</span></h2>
 	</section>
 
 	<section class="latest-articles section" aria-labelledby="latest-articles-title">
@@ -71,24 +71,26 @@
 </main>
 
 <script>
-document.addEventListener('DOMContentLoaded', () => {
+(() => {
     const el = document.getElementById('article-count');
     if (!el) return;
 
-    const target = Number.parseInt(el.textContent.replace(/\s/g, ''), 10) || 0;
-    const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-
-    if (reduceMotion || target <= 0) {
-        el.textContent = target.toLocaleString('ru-RU');
+    const target = Number.parseInt(el.dataset.count, 10);
+    if (!Number.isFinite(target) || target <= 0) {
+        el.textContent = '0';
         return;
     }
 
     const duration = 1200;
-    const delay = 200;
     let start = null;
 
     const easeInOutQuad = (x) =>
         x < 0.5 ? 2 * x * x : 1 - Math.pow(-2 * x + 2, 2) / 2;
+
+    // The server-rendered value remains in the HTML for crawlers and no-JS
+    // clients. Because this script sits immediately after the counter, the
+    // browser resets only the visual value before the first animation frame.
+    el.textContent = '0';
 
     const animate = (timestamp) => {
         if (start === null) start = timestamp;
@@ -107,10 +109,7 @@ document.addEventListener('DOMContentLoaded', () => {
         window.setTimeout(() => el.classList.remove('done'), 280);
     };
 
-    window.setTimeout(() => {
-        el.textContent = '0';
-        window.requestAnimationFrame(animate);
-    }, delay);
-});
+    window.requestAnimationFrame(animate);
+})();
 </script>
 {% endblock %}
