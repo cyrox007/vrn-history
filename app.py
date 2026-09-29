@@ -133,6 +133,11 @@ def create_app() -> Flask:
 
     @app.after_request
     def add_security_headers(response):
+        endpoint = request.endpoint or ""
+        if endpoint.startswith("admin."):
+            response.headers.setdefault(
+                "X-Robots-Tag", "noindex, nofollow, noarchive"
+            )
         response.headers.setdefault("X-Content-Type-Options", "nosniff")
         response.headers.setdefault("X-Frame-Options", "DENY")
         response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
