@@ -95,7 +95,7 @@
     let digitIndex = 0;
 
     for (const char of formatted) {
-        if (!/\\d/.test(char)) {
+        if (!/\d/.test(char)) {
             const separator = document.createElement('span');
             separator.className = 'article-count__separator';
             separator.setAttribute('aria-hidden', 'true');
@@ -132,6 +132,11 @@
             delay: reducedMotion ? digitIndex * 12 : digitIndex * 48,
         });
         digitIndex += 1;
+    }
+
+    if (!Element.prototype.animate) {
+        el.textContent = formatted;
+        return;
     }
 
     el.replaceChildren(fragment);
