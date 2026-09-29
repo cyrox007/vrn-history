@@ -21,3 +21,28 @@
     </nav>
   {% endif %}
 {% endmacro %}
+
+{% macro render_breadcrumbs_jsonld(breadcrumbs, canonical_url) %}
+  {% if breadcrumbs %}
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "BreadcrumbList",
+    "itemListElement": [
+      {
+        "@type": "ListItem",
+        "position": 1,
+        "name": "Главная",
+        "item": {{ public_url_for('public.home')|tojson }}
+      }{% for crumb in breadcrumbs %},
+      {
+        "@type": "ListItem",
+        "position": {{ loop.index + 1 }},
+        "name": {{ crumb.name|tojson }},
+        "item": {{ (canonical_url if loop.last else public_url_for('public.articles_by_category', category_slug=crumb.slug))|tojson }}
+      }{% endfor %}
+    ]
+  }
+  </script>
+  {% endif %}
+{% endmacro %}
