@@ -41,6 +41,18 @@ class Config:
         "CANONICAL_HOST_REDIRECT_ENABLED", not DEBUG
     )
 
+    # Подтверждение прав в Google Search Console и Яндекс Вебмастере.
+    # Значения не являются секретами и могут оставаться пустыми на локальных
+    # окружениях. Текущие production-токены сохранены как совместимые defaults.
+    GOOGLE_SITE_VERIFICATION = os.getenv(
+        "GOOGLE_SITE_VERIFICATION",
+        "3hVkpKgkd4f1-dEHjlcoKncIfVRLy1xtzZzkUXgg9f0",
+    ).strip()
+    YANDEX_SITE_VERIFICATION = os.getenv(
+        "YANDEX_SITE_VERIFICATION",
+        "fe4a1c617f862f76",
+    ).strip()
+
     SESSION_COOKIE_HTTPONLY = True
     # Secure-cookie нельзя включать неявно для существующих HTTP-развёртываний:
     # браузер не вернёт такую session cookie по HTTP, и Flask-WTF потеряет
