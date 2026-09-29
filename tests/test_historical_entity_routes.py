@@ -118,6 +118,33 @@ class HistoricalEntityRouteTests(unittest.TestCase):
         self.assertEqual(self.fixture._get(draft_path).status_code, 404)
         self.assertEqual(self.fixture._get(wrong_kind_path).status_code, 404)
 
+    def test_entity_card_has_meaningful_title_and_schema_org_person(self):
+        entity_path = self.fixture._url(
+            "public.person_detail", entity_slug=self.entity.slug
+        )
+        response = self.fixture._get(entity_path)
+        self.assertEqual(response.status_code, 200)
+        body = response.get_data(as_text=True)
+        self.assertIn(
+            "<title>Иерей Иван Петров — Персона | Церковная генеалогия</title>",
+            body,
+        )
+        self.assertIn('"@type": "Person"', body)
+        self.assertIn(entity_path, body)
+
+    def test_sitemap_includes_published_entity_but_not_draft_entity(self):
+        response = self.fixture._get(self.fixture._url("public.sitemap"))
+        self.assertEqual(response.status_code, 200)
+        body = response.get_data(as_text=True)
+        public_path = self.fixture._url(
+            "public.person_detail", entity_slug=self.entity.slug
+        )
+        draft_path = self.fixture._url(
+            "public.person_detail", entity_slug=self.draft_entity.slug
+        )
+        self.assertIn(public_path, body)
+        self.assertNotIn(draft_path, body)
+
 
 if __name__ == "__main__":
     unittest.main()
