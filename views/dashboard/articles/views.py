@@ -265,9 +265,7 @@ class ArticleCreateDashboardView(MethodView):
             db_session.commit()
             if new_article.status == "published":
                 notify_indexnow([article_public_url(new_article)])
-                add_article_to_index(new_article)
-            else:
-                delete_article_from_index(new_article.id)
+            add_article_to_index(new_article)
             logger.info(f"Article created: ID={new_article.id}, title='{new_article.title}' by user_id={session['user_id']}")
             flash("Статья успешно создана", "success")
             return redirect(url_for('admin.articles_list'))
