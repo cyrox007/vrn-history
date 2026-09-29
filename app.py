@@ -49,6 +49,8 @@ def create_app() -> Flask:
         WTF_CSRF_TIME_LIMIT=config.WTF_CSRF_TIME_LIMIT_SECONDS,
         PUBLIC_BASE_URL=config.PUBLIC_BASE_URL,
         CANONICAL_HOST_REDIRECT_ENABLED=config.CANONICAL_HOST_REDIRECT_ENABLED,
+        GOOGLE_SITE_VERIFICATION=config.GOOGLE_SITE_VERIFICATION,
+        YANDEX_SITE_VERIFICATION=config.YANDEX_SITE_VERIFICATION,
     )
 
     app.config.update(
@@ -131,6 +133,11 @@ def create_app() -> Flask:
 
     @app.after_request
     def add_security_headers(response):
+        endpoint = request.endpoint or ""
+        if endpoint.startswith(("admin.", "auth.")):
+            response.headers.setdefault(
+                "X-Robots-Tag", "noindex, nofollow, noarchive"
+            )
         response.headers.setdefault("X-Content-Type-Options", "nosniff")
         response.headers.setdefault("X-Frame-Options", "DENY")
         response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")

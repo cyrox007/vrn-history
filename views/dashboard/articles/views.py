@@ -19,9 +19,11 @@ from components.models.article import Article
 from utils.image_processor import generate_article_preview, save_preview_image
 from utils.html_sanitizer import sanitize_rich_html
 from utils.search import add_article_to_index, delete_article_from_index
+from services.indexnow import notify_indexnow
 from services.research_data import (
     build_research_form_context, parse_research_form, sync_article_research,
 )
+from utils.seo import article_public_url
 
 from setting import config
 
@@ -261,6 +263,8 @@ class ArticleCreateDashboardView(MethodView):
             )
             sync_article_research(db_session, new_article, research_payload)
             db_session.commit()
+            if new_article.status == "published":
+                notify_indexnow([article_public_url(new_article)])
             add_article_to_index(new_article)
             logger.info(f"Article created: ID={new_article.id}, title='{new_article.title}' by user_id={session['user_id']}")
             flash("Статья успешно создана", "success")
@@ -298,6 +302,10 @@ class ArticleEditDashboardView(MethodView):
         if not article:
             flash("Статья не найдена", "error")
             return redirect(url_for('admin.articles_list'))
+
+        previous_public_url = (
+            article_public_url(article) if article.status == "published" else None
+        )
 
         # === 1. Извлекаем данные ===
         title = request.form.get('title', '').strip()
@@ -369,10 +377,13 @@ class ArticleEditDashboardView(MethodView):
         try:
             sync_article_research(db_session, article, research_payload)
             db_session.commit()
+            indexnow_urls = [previous_public_url] if previous_public_url else []
             if article.status == 'published':
+                indexnow_urls.append(article_public_url(article))
                 add_article_to_index(article)
             else:
                 delete_article_from_index(article_id)
+            notify_indexnow(indexnow_urls)
 
             flash("Статья успешно обновлена", "success")
             return redirect(url_for('admin.articles_list'))
@@ -393,13 +404,17 @@ class ArticleDeleteDashboardView(MethodView):
         if not article:
             flash("Статья не найдена", "error")
             return redirect(url_for('admin.articles_list'))
-        
+
+        previous_public_url = (
+            article_public_url(article) if article.status == "published" else None
+        )
         article.status = "deleted"
         
         try:
             db_session.commit()
 
             delete_article_from_index(article_id)
+            notify_indexnow([previous_public_url] if previous_public_url else [])
             flash("Статья успешно удалена", "success")
         except Exception as e:
             db_session.rollback()

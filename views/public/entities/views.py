@@ -10,7 +10,71 @@ from services.historical_entities import (
 from services.historical_map import get_public_map_points
 from services.historical_relations import public_entity_relations
 from services.public_content import get_public_category_tree
-from utils.seo import public_url_for
+from utils.seo import article_public_url, public_url_for
+
+
+_SCHEMA_TYPES = {
+    "person": "Person",
+    "church": "PlaceOfWorship",
+    "place": "Place",
+}
+
+
+def _public_entity_schema(bundle, canonical_url):
+    """Schema.org projection containing only facts visible on the public card."""
+    entity = bundle.entity
+    profile = bundle.primary_profile
+    schema = {
+        "@context": "https://schema.org",
+        "@type": _SCHEMA_TYPES.get(entity.kind, "Thing"),
+        "@id": f"{canonical_url}#entity",
+        "name": entity.canonical_name,
+        "url": canonical_url,
+        "description": (
+            f"{'Персона' if entity.kind == 'person' else 'Храм' if entity.kind == 'church' else 'Место'}: "
+            f"{entity.canonical_name}. Историческая карточка и связанные публикации."
+        ),
+        "inLanguage": "ru",
+        "mainEntityOfPage": {
+            "@type": "WebPage",
+            "@id": canonical_url,
+        },
+    }
+
+    if profile.alternate_names:
+        schema["alternateName"] = profile.alternate_names
+
+    if entity.kind == "person":
+        if profile.birth_date:
+            schema["birthDate"] = profile.birth_date.isoformat()
+        if profile.death_date:
+            schema["deathDate"] = profile.death_date.isoformat()
+    elif entity.kind == "church" and profile.location:
+        schema["address"] = profile.location
+
+    geography = entity.geography
+    if geography is not None:
+        schema["geo"] = {
+            "@type": "GeoCoordinates",
+            "latitude": float(geography.latitude),
+            "longitude": float(geography.longitude),
+        }
+
+    primary_article = profile.article
+    if primary_article and primary_article.preview_image:
+        schema["image"] = public_url_for(
+            "article_preview_media",
+            filename=primary_article.preview_image,
+        )
+
+    subject_of = [
+        {"@type": "Article", "url": article_public_url(article)}
+        for article in bundle.articles
+    ]
+    if subject_of:
+        schema["subjectOf"] = subject_of
+
+    return schema
 
 
 class HistoricalEntityDetail(MethodView):
@@ -39,6 +103,7 @@ class HistoricalEntityDetail(MethodView):
             geography=bundle.entity.geography,
             format_event_date=format_historical_event_date,
             canonical_url=canonical_url,
+            entity_schema=_public_entity_schema(bundle, canonical_url),
         )
 
 

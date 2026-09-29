@@ -6,6 +6,7 @@
 {% set description = (article.title ~ ('. ' ~ article.category.name if article.category else '') ~ '. ' ~ (article.content|striptags))|truncate(160) %}
 {% set canonical_url = article_public_url(article) %}
 {% set image_url = public_url_for('article_preview_media', filename=article.preview_image) if article.preview_image else public_url_for('static', filename='icons/android-chrome-512x512.png') %}
+{% set author_name %}{{ author_macro.format_author(article.author) if article.author else 'Церковная генеалогия' }}{% endset %}
 
 {% block meta_description %}{{ description }}{% endblock %}
 
@@ -32,14 +33,14 @@
   "@context": "https://schema.org",
   "@type": "Article",
   "headline": {{ article.title|tojson }},
-  "description": {{ description|tojson }},
-  "image": [{{ image_url|tojson }}],
+  "description": {{ description|tojson }},{% if article.preview_image %}
+  "image": [{{ image_url|tojson }}],{% endif %}
   "datePublished": {{ article.created_at.isoformat()|tojson }},
   "dateModified": {{ (article.updated_at.isoformat() if article.updated_at else article.created_at.isoformat())|tojson }},
   "author": {
-    "@type": "Organization",
-    "name": "Церковная генеалогия",
-    "url": {{ public_base_url()|tojson }}
+    "@type": {{ ('Person' if article.author else 'Organization')|tojson }},
+    "name": {{ author_name|trim|tojson }}{% if not article.author %},
+    "url": {{ public_base_url()|tojson }}{% endif %}
   },
   "publisher": {
     "@type": "Organization",
@@ -53,9 +54,14 @@
   "mainEntityOfPage": {
     "@type": "WebPage",
     "@id": {{ canonical_url|tojson }}
-  }
+  },
+  "inLanguage": "ru",
+  "isAccessibleForFree": true{% if article.category %},
+  "articleSection": {{ article.category.name|tojson }}{% endif %}{% if article.tags %},
+  "keywords": {{ article.tags|map(attribute='name')|list|tojson }}{% endif %}
 }
 </script>
+{{ breadcrumbs_macro.render_breadcrumbs_jsonld(breadcrumbs, canonical_url) }}
 {% endblock %}
 
 {% block content %}

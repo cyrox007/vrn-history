@@ -160,13 +160,16 @@ class SeoSurfaceTests(unittest.TestCase):
         self.assertNotIn("static/images/cover.jpg", detail)
         self.assertNotIn("static/images/logo.png", detail)
 
-    def test_home_renders_real_article_count_without_js_placeholder(self):
+    def test_home_renders_real_article_count_and_keeps_visual_animation(self):
         home = Path("templates/public/home/index.html").read_text(encoding="utf-8")
         self.assertIn(
             '<span id="article-count">{{ articles_count }}</span>',
             home,
         )
         self.assertNotIn('<span id="article-count">0</span>', home)
+        self.assertIn("requestAnimationFrame(animate)", home)
+        self.assertIn("prefers-reduced-motion: reduce", home)
+        self.assertIn("target.toLocaleString('ru-RU')", home)
 
     def test_empty_leaf_categories_are_noindex_and_not_invited_by_sitemap(self):
         category = Path("templates/public/articles/list.html").read_text(
@@ -192,6 +195,50 @@ class SeoSurfaceTests(unittest.TestCase):
         server_error = Path("templates/public/errors/500.html").read_text(encoding="utf-8")
         self.assertIn("noindex, follow", not_found)
         self.assertIn("noindex, nofollow", server_error)
+
+    def test_search_uses_single_shared_noindex_robots_meta(self):
+        base = Path("templates/public/^core/base.html").read_text(encoding="utf-8")
+        search = Path("templates/public/search/index.html").read_text(encoding="utf-8")
+        self.assertEqual(base.count('<meta name="robots"'), 1)
+        self.assertNotIn('<meta name="robots"', search)
+        self.assertIn("{% block meta_robots %}noindex, follow{% endblock %}", search)
+
+    def test_indexable_pages_allow_full_search_and_ai_previews(self):
+        base = Path("templates/public/^core/base.html").read_text(encoding="utf-8")
+        self.assertIn("max-image-preview:large", base)
+        self.assertIn("max-snippet:-1", base)
+        self.assertIn("max-video-preview:-1", base)
+
+    def test_verification_meta_is_outside_overridable_page_meta(self):
+        base = Path("templates/public/^core/base.html").read_text(encoding="utf-8")
+        google = base.index('name="google-site-verification"')
+        yandex = base.index('name="yandex-verification"')
+        meta_block = base.index("{% block meta %}")
+        self.assertLess(google, meta_block)
+        self.assertLess(yandex, meta_block)
+        self.assertIn("config.GOOGLE_SITE_VERIFICATION", base)
+        self.assertIn("config.YANDEX_SITE_VERIFICATION", base)
+
+    def test_article_structured_data_matches_visible_person_author_and_breadcrumbs(self):
+        detail = Path("templates/public/articles/detail.html").read_text(encoding="utf-8")
+        breadcrumbs = Path("templates/public/^macros/breadcrumbs/index.html").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn("'Person' if article.author", detail)
+        self.assertIn("author_name|trim|tojson", detail)
+        self.assertIn('"inLanguage": "ru"', detail)
+        self.assertIn('"isAccessibleForFree": true', detail)
+        self.assertIn("render_breadcrumbs_jsonld", detail)
+        self.assertIn('"@type": "BreadcrumbList"', breadcrumbs)
+
+    def test_entity_template_sets_document_title_for_base_template(self):
+        entity = Path("templates/public/entities/detail.html").read_text(encoding="utf-8")
+        self.assertIn(
+            "{% set title = entity.canonical_name ~ ' — ' ~ kind_label %}",
+            entity,
+        )
+        self.assertNotIn("{% block title %}", entity)
+        self.assertIn("entity_schema|tojson", entity)
 
 
 class AlphabeticalNavigationTests(unittest.TestCase):

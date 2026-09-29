@@ -1,4 +1,5 @@
 import os
+import re
 from urllib.parse import urlsplit
 
 from dotenv import load_dotenv
@@ -39,6 +40,29 @@ class Config:
     ).rstrip("/")
     CANONICAL_HOST_REDIRECT_ENABLED = env_bool(
         "CANONICAL_HOST_REDIRECT_ENABLED", not DEBUG
+    )
+
+    # Подтверждение прав в Google Search Console и Яндекс Вебмастере.
+    # Значения не являются секретами и могут оставаться пустыми на локальных
+    # окружениях. Текущие production-токены сохранены как совместимые defaults.
+    GOOGLE_SITE_VERIFICATION = os.getenv(
+        "GOOGLE_SITE_VERIFICATION",
+        "3hVkpKgkd4f1-dEHjlcoKncIfVRLy1xtzZzkUXgg9f0",
+    ).strip()
+    YANDEX_SITE_VERIFICATION = os.getenv(
+        "YANDEX_SITE_VERIFICATION",
+        "fe4a1c617f862f76",
+    ).strip()
+
+    # IndexNow is optional. When a key is configured the app exposes the
+    # verification TXT at the canonical origin and notifies Yandex after
+    # editorial publication changes.
+    INDEXNOW_KEY = os.getenv("INDEXNOW_KEY", "").strip()
+    INDEXNOW_ENDPOINT = os.getenv(
+        "INDEXNOW_ENDPOINT", "https://yandex.com/indexnow"
+    ).strip()
+    INDEXNOW_TIMEOUT_SECONDS = max(
+        0.5, float(os.getenv("INDEXNOW_TIMEOUT_SECONDS", "2.0"))
     )
 
     SESSION_COOKIE_HTTPONLY = True
@@ -143,6 +167,13 @@ class Config:
             )
         if not cls.DEBUG and public_url.scheme != "https":
             raise RuntimeError("В production PUBLIC_BASE_URL должен использовать HTTPS")
+
+        if cls.INDEXNOW_KEY and not re.fullmatch(
+            r"[A-Za-z0-9-]{8,128}", cls.INDEXNOW_KEY
+        ):
+            raise RuntimeError(
+                "INDEXNOW_KEY должен содержать 8–128 символов A-Z, a-z, 0-9 или '-'"
+            )
 
 
 config = Config()
