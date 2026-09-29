@@ -163,12 +163,15 @@ class SeoSurfaceTests(unittest.TestCase):
     def test_home_renders_real_article_count_and_keeps_visual_animation(self):
         home = Path("templates/public/home/index.html").read_text(encoding="utf-8")
         self.assertIn(
-            '<span id="article-count">{{ articles_count }}</span>',
+            'id="article-count" data-count="{{ articles_count }}">{{ articles_count }}</span>',
             home,
         )
         self.assertNotIn('<span id="article-count">0</span>', home)
+        self.assertIn("Number.parseInt(el.dataset.count, 10)", home)
+        self.assertIn("el.textContent = '0';", home)
         self.assertIn("requestAnimationFrame(animate)", home)
-        self.assertIn("prefers-reduced-motion: reduce", home)
+        self.assertNotIn("prefers-reduced-motion: reduce", home)
+        self.assertNotIn("DOMContentLoaded", home)
         self.assertIn("target.toLocaleString('ru-RU')", home)
 
     def test_empty_leaf_categories_are_noindex_and_not_invited_by_sitemap(self):
