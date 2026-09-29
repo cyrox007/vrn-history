@@ -160,13 +160,16 @@ class SeoSurfaceTests(unittest.TestCase):
         self.assertNotIn("static/images/cover.jpg", detail)
         self.assertNotIn("static/images/logo.png", detail)
 
-    def test_home_renders_real_article_count_without_js_placeholder(self):
+    def test_home_renders_real_article_count_and_keeps_visual_animation(self):
         home = Path("templates/public/home/index.html").read_text(encoding="utf-8")
         self.assertIn(
             '<span id="article-count">{{ articles_count }}</span>',
             home,
         )
         self.assertNotIn('<span id="article-count">0</span>', home)
+        self.assertIn("requestAnimationFrame(animate)", home)
+        self.assertIn("prefers-reduced-motion: reduce", home)
+        self.assertIn("target.toLocaleString('ru-RU')", home)
 
     def test_empty_leaf_categories_are_noindex_and_not_invited_by_sitemap(self):
         category = Path("templates/public/articles/list.html").read_text(
