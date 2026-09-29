@@ -160,19 +160,23 @@ class SeoSurfaceTests(unittest.TestCase):
         self.assertNotIn("static/images/cover.jpg", detail)
         self.assertNotIn("static/images/logo.png", detail)
 
-    def test_home_renders_real_article_count_and_keeps_visual_animation(self):
+    def test_home_renders_dynamic_article_count_as_soft_odometer(self):
         home = Path("templates/public/home/index.html").read_text(encoding="utf-8")
+        styles = Path("templates/public/home/style.css").read_text(encoding="utf-8")
         self.assertIn(
-            'id="article-count" data-count="{{ articles_count }}">{{ articles_count }}</span>',
+            'data-count="{{ articles_count }}" aria-label="{{ articles_count }}">{{ articles_count }}</span>',
             home,
         )
-        self.assertNotIn('<span id="article-count">0</span>', home)
+        self.assertNotIn("1481", home)
         self.assertIn("Number.parseInt(el.dataset.count, 10)", home)
-        self.assertIn("el.textContent = '0';", home)
-        self.assertIn("requestAnimationFrame(animate)", home)
-        self.assertNotIn("prefers-reduced-motion: reduce", home)
-        self.assertNotIn("DOMContentLoaded", home)
-        self.assertIn("target.toLocaleString('ru-RU')", home)
+        self.assertIn("new Intl.NumberFormat('ru-RU')", home)
+        self.assertIn("const steps = 10 + targetDigit", home)
+        self.assertIn("roller.strip.animate(", home)
+        self.assertIn("cubic-bezier(0.16, 1, 0.3, 1)", home)
+        self.assertIn("requestAnimationFrame", home)
+        self.assertIn("article-count__digit", styles)
+        self.assertIn("font-variant-numeric: tabular-nums lining-nums", styles)
+        self.assertIn("will-change: transform", styles)
 
     def test_empty_leaf_categories_are_noindex_and_not_invited_by_sitemap(self):
         category = Path("templates/public/articles/list.html").read_text(
