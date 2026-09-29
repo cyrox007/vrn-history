@@ -8,7 +8,7 @@
 <main class="container">
 	<section class="hero" aria-label="О проекте">
 		<h1>{{ h1_title }}</h1>
-		<h2>Всего статей на текущий момент: <span id="article-count" data-count="{{ articles_count }}">{{ articles_count }}</span></h2>
+		<h2>Всего статей на текущий момент: <span id="article-count" data-count="{{ articles_count }}" aria-label="{{ articles_count }}">{{ articles_count }}</span></h2>
 	</section>
 
 	<section class="latest-articles section" aria-labelledby="latest-articles-title">
@@ -76,40 +76,103 @@
     if (!el) return;
 
     const target = Number.parseInt(el.dataset.count, 10);
-    if (!Number.isFinite(target) || target <= 0) {
-        el.textContent = '0';
+    if (!Number.isFinite(target) || target < 0) return;
+
+    const formatter = new Intl.NumberFormat('ru-RU');
+    const formatted = formatter.format(target);
+    el.setAttribute('aria-label', formatted);
+
+    // Keep the server-rendered number as the no-JS/SEO fallback. JavaScript
+    // replaces it only after reading the current dynamic articles_count.
+    if (target === 0) {
+        el.textContent = formatted;
         return;
     }
 
-    const duration = 1200;
-    let start = null;
+    const fragment = document.createDocumentFragment();
+    const rollers = [];
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    let digitIndex = 0;
 
-    const easeInOutQuad = (x) =>
-        x < 0.5 ? 2 * x * x : 1 - Math.pow(-2 * x + 2, 2) / 2;
-
-    // The server-rendered value remains in the HTML for crawlers and no-JS
-    // clients. Because this script sits immediately after the counter, the
-    // browser resets only the visual value before the first animation frame.
-    el.textContent = '0';
-
-    const animate = (timestamp) => {
-        if (start === null) start = timestamp;
-
-        const progress = Math.min((timestamp - start) / duration, 1);
-        const value = Math.floor(easeInOutQuad(progress) * target);
-        el.textContent = value.toLocaleString('ru-RU');
-
-        if (progress < 1) {
-            window.requestAnimationFrame(animate);
-            return;
+    for (const char of formatted) {
+        if (!/\\d/.test(char)) {
+            const separator = document.createElement('span');
+            separator.className = 'article-count__separator';
+            separator.setAttribute('aria-hidden', 'true');
+            separator.textContent = '\u202F';
+            fragment.appendChild(separator);
+            continue;
         }
 
-        el.textContent = target.toLocaleString('ru-RU');
-        el.classList.add('done');
-        window.setTimeout(() => el.classList.remove('done'), 280);
-    };
+        const targetDigit = Number.parseInt(char, 10);
+        const viewport = document.createElement('span');
+        viewport.className = 'article-count__digit';
+        viewport.setAttribute('aria-hidden', 'true');
 
-    window.requestAnimationFrame(animate);
+        const strip = document.createElement('span');
+        strip.className = 'article-count__strip';
+
+        // One complete turn before the target digit makes the motion feel like
+        // a mechanical odometer without turning the counter into a gimmick.
+        const steps = 10 + targetDigit;
+        for (let step = 0; step <= steps; step += 1) {
+            const cell = document.createElement('span');
+            cell.className = 'article-count__cell';
+            cell.textContent = String(step % 10);
+            strip.appendChild(cell);
+        }
+
+        viewport.appendChild(strip);
+        fragment.appendChild(viewport);
+
+        rollers.push({
+            strip,
+            steps,
+            duration: reducedMotion ? 260 : 820 + digitIndex * 85,
+            delay: reducedMotion ? digitIndex * 12 : digitIndex * 48,
+        });
+        digitIndex += 1;
+    }
+
+    el.replaceChildren(fragment);
+    el.classList.add('article-count--odometer');
+
+    // Two frames guarantee that the strips are laid out at their initial
+    // position before the compositor receives the transform animation.
+    window.requestAnimationFrame(() => {
+        window.requestAnimationFrame(() => {
+            let finishAfter = 0;
+
+            for (const roller of rollers) {
+                const cell = roller.strip.firstElementChild;
+                if (!cell) continue;
+
+                const distance = cell.getBoundingClientRect().height * roller.steps;
+                finishAfter = Math.max(
+                    finishAfter,
+                    roller.delay + roller.duration,
+                );
+
+                roller.strip.animate(
+                    [
+                        { transform: 'translate3d(0, 0, 0)' },
+                        { transform: `translate3d(0, -${distance}px, 0)` },
+                    ],
+                    {
+                        duration: roller.duration,
+                        delay: roller.delay,
+                        easing: 'cubic-bezier(0.16, 1, 0.3, 1)',
+                        fill: 'forwards',
+                    },
+                );
+            }
+
+            window.setTimeout(() => {
+                el.classList.add('done');
+                window.setTimeout(() => el.classList.remove('done'), 280);
+            }, finishAfter);
+        });
+    });
 })();
 </script>
 {% endblock %}
