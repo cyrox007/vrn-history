@@ -9,7 +9,6 @@ from components.models.historical_entity import HistoricalEntity
 from components.models.research import ArticleProfile
 from services.historical_entities import public_endpoint_for_kind
 from services.public_content import get_public_article_directory
-from setting import config
 from utils.seo import article_public_url, public_url_for
 
 
@@ -149,11 +148,9 @@ class Sitemap(MethodView):
 
 class Robots(MethodView):
     def get(self):
-        admin_prefix = config.ADMIN_ROUTE_PREFIX.rstrip("/") + "/"
         body = "\n".join(
             [
                 "User-agent: *",
-                f"Disallow: {admin_prefix}",
                 "Disallow: /search/suggest",
                 "Disallow: /special/track-view",
                 "Allow: /",
