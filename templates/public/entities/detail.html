@@ -1,7 +1,8 @@
 {% extends "public/^core/base.html" %}
 {% set kind_label = 'Персона' if entity.kind == 'person' else 'Храм' if entity.kind == 'church' else 'Место' %}
-{% set schema_type = 'Person' if entity.kind == 'person' else 'PlaceOfWorship' if entity.kind == 'church' else 'Place' %}
+{% set title = entity.canonical_name ~ ' — ' ~ kind_label %}
 {% set description = (kind_label ~ ': ' ~ entity.canonical_name ~ '. Историческая карточка и связанные публикации.') %}
+{% set image_url = public_url_for('article_preview_media', filename=profile.article.preview_image) if profile.article.preview_image else public_url_for('static', filename='icons/android-chrome-512x512.png') %}
 {% set event_labels = {
     'birth': 'Рождение',
     'death': 'Смерть',
@@ -16,28 +17,25 @@
     'other': 'Событие'
 } %}
 
-{% block title %}{{ entity.canonical_name }} — {{ kind_label }} | Церковная генеалогия{% endblock %}
 {% block meta_description %}{{ description }}{% endblock %}
 
 {% block meta %}
 <link rel="canonical" href="{{ canonical_url }}">
 <meta property="og:title" content="{{ entity.canonical_name }} — {{ kind_label }}">
 <meta property="og:description" content="{{ description }}">
-<meta property="og:type" content="profile">
+<meta property="og:type" content="{{ 'profile' if entity.kind == 'person' else 'website' }}">
 <meta property="og:url" content="{{ canonical_url }}">
 <meta property="og:site_name" content="Церковная генеалогия">
 <meta property="og:locale" content="ru_RU">
+<meta property="og:image" content="{{ image_url }}">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="{{ title }}">
+<meta name="twitter:description" content="{{ description }}">
+<meta name="twitter:image" content="{{ image_url }}">
 {% endblock %}
 
 {% block microschema %}
-<script type="application/ld+json">
-{
-  "@context": "https://schema.org",
-  "@type": {{ schema_type|tojson }},
-  "name": {{ entity.canonical_name|tojson }},
-  "url": {{ canonical_url|tojson }}
-}
-</script>
+<script type="application/ld+json">{{ entity_schema|tojson }}</script>
 {% endblock %}
 
 {% block content %}
