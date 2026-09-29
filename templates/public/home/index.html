@@ -69,4 +69,48 @@
 		</div>
 	{% endif %}
 </main>
+
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+    const el = document.getElementById('article-count');
+    if (!el) return;
+
+    const target = Number.parseInt(el.textContent.replace(/\s/g, ''), 10) || 0;
+    const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    if (reduceMotion || target <= 0) {
+        el.textContent = target.toLocaleString('ru-RU');
+        return;
+    }
+
+    const duration = 1200;
+    const delay = 200;
+    let start = null;
+
+    const easeInOutQuad = (x) =>
+        x < 0.5 ? 2 * x * x : 1 - Math.pow(-2 * x + 2, 2) / 2;
+
+    const animate = (timestamp) => {
+        if (start === null) start = timestamp;
+
+        const progress = Math.min((timestamp - start) / duration, 1);
+        const value = Math.floor(easeInOutQuad(progress) * target);
+        el.textContent = value.toLocaleString('ru-RU');
+
+        if (progress < 1) {
+            window.requestAnimationFrame(animate);
+            return;
+        }
+
+        el.textContent = target.toLocaleString('ru-RU');
+        el.classList.add('done');
+        window.setTimeout(() => el.classList.remove('done'), 280);
+    };
+
+    window.setTimeout(() => {
+        el.textContent = '0';
+        window.requestAnimationFrame(animate);
+    }, delay);
+});
+</script>
 {% endblock %}
