@@ -14,7 +14,9 @@
 	<meta name="theme-color" content="#ffffff">
 
 	<meta name="description" content="{% block meta_description %}Именной указатель храмов и персоналий, упоминаемых в &quot;Воронежских епархиальных ведомостях&quot;{% endblock %}">
-	<meta name="robots" content="{% block meta_robots %}index, follow, max-image-preview:large{% endblock %}">
+	<meta name="robots" content="{% block meta_robots %}index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1{% endblock %}">
+	{% if config.GOOGLE_SITE_VERIFICATION %}<meta name="google-site-verification" content="{{ config.GOOGLE_SITE_VERIFICATION }}">{% endif %}
+	{% if config.YANDEX_SITE_VERIFICATION %}<meta name="yandex-verification" content="{{ config.YANDEX_SITE_VERIFICATION }}">{% endif %}
 
     {% block meta %}
 		{% set canonical_url = canonical_request_url() %}
@@ -28,8 +30,6 @@
 		<meta property="og:image" content="{{ default_image_url }}">
 		<meta name="twitter:card" content="summary_large_image">
 		<meta name="twitter:image" content="{{ default_image_url }}">
-		<meta name="yandex-verification" content="fe4a1c617f862f76">
-		<meta name="google-site-verification" content="3hVkpKgkd4f1-dEHjlcoKncIfVRLy1xtzZzkUXgg9f0">
 		<link rel="canonical" href="{{ canonical_url }}">
     {% endblock %}
 
