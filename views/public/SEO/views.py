@@ -9,6 +9,7 @@ from components.models.historical_entity import HistoricalEntity
 from components.models.research import ArticleProfile
 from services.historical_entities import public_endpoint_for_kind
 from services.public_content import get_public_article_directory
+from setting import config
 from utils.seo import article_public_url, public_url_for
 
 
@@ -161,4 +162,17 @@ class Robots(MethodView):
         )
         response = Response(body, mimetype="text/plain")
         response.headers["Cache-Control"] = "public, max-age=3600"
+        return response
+
+
+class IndexNowKey(MethodView):
+    def get(self):
+        if not config.INDEXNOW_KEY:
+            return Response(status=404)
+        response = Response(
+            config.INDEXNOW_KEY,
+            mimetype="text/plain",
+        )
+        response.headers["Cache-Control"] = "public, max-age=3600"
+        response.headers["X-Robots-Tag"] = "noindex, nofollow"
         return response
