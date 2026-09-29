@@ -153,17 +153,45 @@ class PublicRouteRuntimeTests(unittest.TestCase):
         self.assertNotIn(self.draft.slug, body)
         self.assertIn("public, max-age=900", response.headers["Cache-Control"])
 
-    def test_robots_blocks_internal_surfaces_and_points_to_sitemap(self):
+    def test_robots_blocks_internal_surfaces_without_exposing_admin_prefix(self):
         response = self._get(self._url("public.robots"))
         self.assertEqual(response.status_code, 200)
         body = response.get_data(as_text=True)
         admin_prefix = config.ADMIN_ROUTE_PREFIX.rstrip("/") + "/"
-        self.assertIn(f"Disallow: {admin_prefix}", body)
+        self.assertNotIn(admin_prefix, body)
         self.assertIn("Disallow: /search/suggest", body)
         self.assertIn("Disallow: /special/track-view", body)
         self.assertIn("Sitemap:", body)
         self.assertIn("/sitemap.xml", body)
         self.assertIn("public, max-age=3600", response.headers["Cache-Control"])
+
+    def test_admin_login_is_noindex_without_publishing_its_path_in_robots(self):
+        response = self._get(config.ADMIN_ROUTE_PREFIX.rstrip("/") + "/login")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            response.headers.get("X-Robots-Tag"),
+            "noindex, nofollow, noarchive",
+        )
+
+    def test_article_keeps_search_console_and_webmaster_verification_meta(self):
+        path = self._url(
+            "public.article_detail_with_category",
+            category_slug=self.category.slug,
+            article_slug=self.article.slug,
+        )
+        response = self._get(path)
+        body = response.get_data(as_text=True)
+        self.assertEqual(body.count('name="google-site-verification"'), 1)
+        self.assertEqual(body.count('name="yandex-verification"'), 1)
+        self.assertIn('name="google-site-verification"', body)
+        self.assertIn('name="yandex-verification"', body)
+
+    def test_structured_search_has_one_noindex_robots_meta(self):
+        response = self._get(self._url("public.search"))
+        self.assertEqual(response.status_code, 200)
+        body = response.get_data(as_text=True)
+        self.assertEqual(body.count('name="robots"'), 1)
+        self.assertIn('content="noindex, follow"', body)
 
     def test_empty_leaf_category_is_noindex_when_opened_directly(self):
         response = self._get(
