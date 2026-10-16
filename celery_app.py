@@ -1,29 +1,53 @@
 import os
+
 from celery import Celery
 from celery.schedules import crontab
 
-# Используем тот же REDIS_URL, что и для кэша
-redis_url = os.getenv('REDIS_URL', 'redis://localhost:6379/0')
+# Один Redis может обслуживать несколько приложений на сервере, поэтому Celery
+# VRN History обязан использовать собственные очередь и пространство ключей.
+redis_url = os.getenv("REDIS_URL", "redis://localhost:6379/0")
+celery_queue_name = os.getenv("CELERY_QUEUE_NAME", "vrn-history.celery").strip()
+celery_redis_key_prefix = os.getenv(
+    "CELERY_REDIS_KEY_PREFIX", "vrn-history:celery:"
+).strip()
+
+if not celery_queue_name:
+    raise RuntimeError("CELERY_QUEUE_NAME не может быть пустым")
+if not celery_redis_key_prefix:
+    raise RuntimeError("CELERY_REDIS_KEY_PREFIX не может быть пустым")
 
 celery_app = Celery(
-    'vrn_history',
+    "vrn_history",
     broker=redis_url,
     backend=redis_url,
-    include=['tasks.recommendations']  # где лежат задачи
+    include=["tasks.recommendations"],
 )
 
-# Настройки (опционально)
 celery_app.conf.update(
-    task_serializer='json',
-    accept_content=['json'],
-    result_serializer='json',
-    timezone='Europe/Moscow',
+    task_serializer="json",
+    accept_content=["json"],
+    result_serializer="json",
+    timezone="Europe/Moscow",
     enable_utc=False,
+    # Не используем общую очередь Celery `celery`: иначе worker другого проекта
+    # на том же Redis способен забрать и отбросить задачу VRN History.
+    task_default_queue=celery_queue_name,
+    task_default_exchange=celery_queue_name,
+    task_default_routing_key=celery_queue_name,
+    task_routes={"*": {"queue": celery_queue_name, "routing_key": celery_queue_name}},
+    # Префиксуем служебные ключи брокера и backend результатов, чтобы Redis DB
+    # можно было безопасно разделять с другими приложениями.
+    broker_transport_options={"global_keyprefix": celery_redis_key_prefix},
+    result_backend_transport_options={"global_keyprefix": celery_redis_key_prefix},
 )
 
 celery_app.conf.beat_schedule = {
-    'retrain-recommendation-model-every-6-hours': {
-        'task': 'tasks.recommendations.retrain_recommendation_model',
-        'schedule': crontab(minute=0, hour='*/6'),  # каждые 6 часов
+    "retrain-recommendation-model-every-6-hours": {
+        "task": "tasks.recommendations.retrain_recommendation_model",
+        "schedule": crontab(minute=0, hour="*/6"),
+        "options": {
+            "queue": celery_queue_name,
+            "routing_key": celery_queue_name,
+        },
     },
 }
