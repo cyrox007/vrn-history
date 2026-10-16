@@ -154,7 +154,7 @@ class StructuredSearchRuntimeTests(unittest.TestCase):
         self.assertNotIn("Назначение в Покровский храм", body)
         self.assertNotIn("Иван Петров Черновой", body)
         self.assertNotIn("Черновое служение", body)
-        self.assertIn('name="robots" content="noindex,follow"', body)
+        self.assertIn('name="robots" content="noindex, follow"', body)
 
     def test_search_page_validates_reversed_period_and_event_type(self):
         response = self.fixture._get(
