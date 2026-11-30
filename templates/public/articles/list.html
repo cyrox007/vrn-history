@@ -7,11 +7,8 @@
 	{% set title = title + ' — Страница ' + page|string %}
 {% endif %}
 
-{% if category and category.description %}
-	{% set base_description = category.description|striptags|truncate(160) %}
-{% else %}
-	{% set base_description = 'Список статей по категории ' + category.name %}
-{% endif %}
+{% set category_description = (category.description or '')|striptags|trim %}
+{% set base_description = category_description|truncate(160) if category_description else 'Список статей по категории ' + category.name %}
 
 {% set description = base_description %}
 {% if page and page > 1 %}
