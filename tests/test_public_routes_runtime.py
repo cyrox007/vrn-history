@@ -200,6 +200,48 @@ class PublicRouteRuntimeTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertIn(b'noindex, follow', response.data)
 
+    def test_category_robots_and_sitemap_share_visible_content_policy(self):
+        from html.parser import HTMLParser
+        from xml.etree import ElementTree
+
+        class MetaParser(HTMLParser):
+            def __init__(self):
+                super().__init__()
+                self.meta = {}
+            def handle_starttag(self, tag, attrs):
+                values = dict(attrs)
+                if tag == "meta" and "name" in values:
+                    self.meta[values["name"]] = values.get("content", "")
+
+        cases = [
+            (None, False), ("", False), ("   ", False),
+            ("<p><br></p>", False), ("<p>&nbsp;&#160;</p>", False),
+            ("<p>История прихода</p>", True),
+        ]
+        categories = [Category(name=f"Раздел {index}", slug=f"seo-case-{index}", description=description)
+                      for index, (description, _) in enumerate(cases)]
+        self.category.description = "<p>&nbsp;</p>"
+        self.root.description = "<p><br></p>"
+        # A category with only a draft must still be excluded.
+        self.draft.category = categories[0]
+        self.db.add_all(categories)
+        self.db.commit()
+        sitemap = ElementTree.fromstring(self._get(self._url("public.sitemap")).data)
+        indexed = {node.text for node in sitemap.findall(".//{*}loc")}
+        for category, expected in list(zip(categories, (value for _, value in cases))) + [
+            (self.category, True), (self.root, True)
+        ]:
+            path = self._url("public.articles_by_category", category_slug=category.slug)
+            parser = MetaParser()
+            response = self._get(path)
+            self.assertEqual(response.status_code, 200)
+            parser.feed(response.get_data(as_text=True))
+            with self.subTest(category=category.slug):
+                self.assertTrue(parser.meta["description"].strip())
+                self.assertEqual("noindex" not in parser.meta["robots"], expected)
+                self.assertEqual(self.base_url + path in indexed, expected)
+
 
 if __name__ == "__main__":
     unittest.main()
+

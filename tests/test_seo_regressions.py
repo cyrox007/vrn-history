@@ -186,9 +186,9 @@ class SeoSurfaceTests(unittest.TestCase):
         )
         sitemap_view = Path("views/public/SEO/views.py").read_text(encoding="utf-8")
         self.assertIn("noindex, follow", category)
-        self.assertIn("not published_count", sitemap_view)
-        self.assertIn("category.id not in parent_ids", sitemap_view)
-        self.assertIn("not has_description", sitemap_view)
+        self.assertIn("category_is_indexable(", category)
+        self.assertIn("category_is_indexable(", sitemap_view)
+        self.assertIn("category.id in parent_ids", sitemap_view)
 
     def test_sitemap_uses_canonical_helpers_and_real_lastmod(self):
         sitemap_view = Path("views/public/SEO/views.py").read_text(encoding="utf-8")
@@ -327,3 +327,4 @@ class SearchFeedbackTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+

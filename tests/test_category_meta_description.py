@@ -6,6 +6,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from jinja2 import ChoiceLoader, DictLoader, Environment, FileSystemLoader, select_autoescape
+from utils.seo import category_description_text, category_is_indexable
 
 
 class SeoParser(HTMLParser):
@@ -40,6 +41,8 @@ class CategoryMetaDescriptionTests(unittest.TestCase):
         )
         env.globals.update(
             public_url_for=lambda endpoint, **kwargs: "https://example.org/category/test",
+            category_description_text=category_description_text,
+            category_is_indexable=category_is_indexable,
             article_public_url=lambda article: "https://example.org/article/test",
         )
         html = env.get_template("public/articles/list.html").render(
@@ -55,7 +58,7 @@ class CategoryMetaDescriptionTests(unittest.TestCase):
         return parser.meta["description"]
 
     def test_empty_editor_content_uses_default(self):
-        for value in (None, "", "   ", "\n\t", "<p><br></p>", "<p> </p>", "<p>&nbsp;</p>"):
+        for value in (None, "", "   ", "\n\t", "<p><br></p>", "<p> </p>", "<p>&nbsp;</p>", "<p>&#160;\u00a0</p>", "<!-- пусто -->"):
             with self.subTest(value=value):
                 self.assertEqual(self.render_description(value), "Список статей по категории Иереи")
 
@@ -74,3 +77,4 @@ class CategoryMetaDescriptionTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
