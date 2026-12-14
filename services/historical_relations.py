@@ -8,7 +8,7 @@ from sqlalchemy.orm import joinedload
 
 from components.models.article import Article
 from components.models.historical_relation import HistoricalRelation, HistoricalRelationEvidence
-from components.models.research import ArticleProfile, RELATION_TYPES
+from components.models.research import ArticleProfile, ArticleRelation, RELATION_TYPES
 
 
 RELATION_LABELS = {
@@ -27,6 +27,7 @@ class PublicRelation:
     other_entity: object
     direction: str
     label: str
+    evidence: tuple[HistoricalRelationEvidence, ...]
 
 
 def relation_label(relation_type: str, direction: str = "outgoing") -> str:
@@ -111,11 +112,13 @@ def sync_article_entity_relations(db_session, article: Article) -> int:
     if previous_evidence:
         db_session.flush()
 
-    source_entity_id = article.profile.entity_id if article.profile is not None else None
+    profile = db_session.get(ArticleProfile, article.id)
+    source_entity_id = profile.entity_id if profile is not None else None
     created = 0
     if source_entity_id:
+        legacy_relations = db_session.query(ArticleRelation).filter_by(article_id=article.id).all()
         target_article_ids = {
-            relation.related_article_id for relation in article.outgoing_relations
+            relation.related_article_id for relation in legacy_relations
         }
         target_entities = {}
         if target_article_ids:
@@ -128,7 +131,7 @@ def sync_article_entity_relations(db_session, article: Article) -> int:
                 .all()
             )
 
-        for legacy in article.outgoing_relations:
+        for legacy in legacy_relations:
             target_entity_id = target_entities.get(legacy.related_article_id)
             if not target_entity_id or target_entity_id == source_entity_id:
                 continue
@@ -216,10 +219,16 @@ def public_entity_relations(db_session, entity_id: int) -> tuple[PublicRelation,
             direction = "incoming"
         if other is None or other.id not in public_entity_ids:
             continue
+        evidence = tuple(proof for proof in relation.evidence
+                         if proof.origin_article and proof.origin_article.status == "published")
+        if not evidence:
+            continue
         result.append(PublicRelation(
             relation=relation,
             other_entity=other,
             direction=direction,
             label=relation_label(relation.relation_type, direction),
+            evidence=evidence,
         ))
     return tuple(result)
+

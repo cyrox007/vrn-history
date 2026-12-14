@@ -14,11 +14,11 @@
         <li class="historical-relations__item">
             <strong>{{ item.label }}:</strong>
             <a href="{{ other_url }}">{{ other.canonical_name }}</a>
-            {% if item.relation.evidence %}
+            {% if item.evidence %}
             <details>
-                <summary>Подтверждения: {{ item.relation.evidence|length }}</summary>
+                <summary>Подтверждения: {{ item.evidence|length }}</summary>
                 <ul>
-                {% for proof in item.relation.evidence %}
+                {% for proof in item.evidence %}
                     {% if proof.origin_article and proof.origin_article.status == 'published' %}
                     <li>
                         <a href="{{ article_public_path(proof.origin_article) }}">{{ proof.origin_article.title }}</a>
@@ -35,3 +35,4 @@
     </ul>
 </section>
 {% endif %}
+
