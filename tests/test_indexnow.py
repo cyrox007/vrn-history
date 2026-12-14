@@ -102,12 +102,13 @@ class IndexNowEditorialHookTests(unittest.TestCase):
             'notify_indexnow([article_public_url(new_article)])',
             source,
         )
-        self.assertIn("indexnow_urls = [previous_public_url]", source)
+        self.assertIn("([previous_public_url] if previous_public_url else [])", source)
         self.assertIn(
-            "notify_indexnow([previous_public_url] if previous_public_url else [])",
+            "_post_commit_operation(notify_indexnow, [previous_public_url] if previous_public_url else [])",
             source,
         )
 
 
 if __name__ == "__main__":
     unittest.main()
+
