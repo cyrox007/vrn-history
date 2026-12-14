@@ -6,6 +6,8 @@ Search 2.0 can evolve without coupling canonical identities to publication text.
 """
 from __future__ import annotations
 
+from heapq import nsmallest
+
 from components.models.article import Article
 from components.models.historical_entity import HistoricalEntity
 from components.models.research import ArticleProfile
@@ -24,9 +26,8 @@ def _normalized_terms(query: str) -> tuple[str, ...]:
     return tuple(term for term in normalized.split() if term)
 
 
-def _entity_score(entity: HistoricalEntity, raw_query: str, normalized_query: str) -> tuple:
-    raw_name = (entity.canonical_name or "").casefold()
-    normalized_name = normalize_query(entity.canonical_name or "")
+def _entity_score(entity_id, name, normalized_name, raw_query, normalized_query):
+    raw_name = (name or "").casefold()
 
     if raw_name == raw_query:
         rank = 0
@@ -41,7 +42,7 @@ def _entity_score(entity: HistoricalEntity, raw_query: str, normalized_query: st
     else:
         rank = 5
 
-    return rank, len(raw_name), raw_name, entity.id
+    return rank, len(raw_name), raw_name, entity_id
 
 
 def search_public_entities(db_session, query: str, limit: int = 3):
@@ -66,7 +67,7 @@ def search_public_entities(db_session, query: str, limit: int = 3):
         return []
 
     public_entities = (
-        db_session.query(HistoricalEntity)
+        db_session.query(HistoricalEntity.id, HistoricalEntity.canonical_name)
         .join(ArticleProfile, ArticleProfile.entity_id == HistoricalEntity.id)
         .join(Article, Article.id == ArticleProfile.article_id)
         .filter(
@@ -74,14 +75,19 @@ def search_public_entities(db_session, query: str, limit: int = 3):
             HistoricalEntity.kind.in_(tuple(ENTITY_KIND_LABELS)),
         )
         .distinct()
-        .all()
+        .yield_per(200)
     )
 
-    entities = []
-    for entity in public_entities:
-        normalized_name = normalize_query(entity.canonical_name or "")
-        if all(term in normalized_name for term in terms):
-            entities.append(entity)
+    def matches():
+        for entity_id, name in public_entities:
+            normalized_name = normalize_query(name or "")
+            if all(term in normalized_name for term in terms):
+                yield _entity_score(entity_id, name, normalized_name, raw_query, normalized_query)
 
-    entities.sort(key=lambda entity: _entity_score(entity, raw_query, normalized_query))
-    return entities[:limit]
+    ranked = nsmallest(limit, matches())
+    ids = [row[-1] for row in ranked]
+    if not ids:
+        return []
+    entities = {entity.id: entity for entity in db_session.query(HistoricalEntity)
+                .filter(HistoricalEntity.id.in_(ids)).all()}
+    return [entities[entity_id] for entity_id in ids if entity_id in entities]

@@ -117,7 +117,6 @@ class ArticleRevisionRuntimeTests(unittest.TestCase):
         self.stack.enter_context(patch("views.dashboard.articles.views.add_article_to_index"))
         self.stack.enter_context(patch("views.dashboard.articles.views.delete_article_from_index"))
         self.stack.enter_context(patch("views.dashboard.articles.revisions.add_article_to_index"))
-        self.stack.enter_context(patch("views.dashboard.articles.revisions.delete_article_from_index"))
 
         self.client = self.app.test_client()
         with self.client.session_transaction() as sess:
@@ -368,3 +367,4 @@ class ArticleRevisionStaticTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+

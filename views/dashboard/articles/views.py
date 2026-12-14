@@ -340,10 +340,7 @@ class ArticleEditDashboardView(MethodView):
             return _article_form_response(db_session, current_user, article, "Ошибка при обновлении статьи", 500)
 
         # Keep original_preview on disk: historical snapshots can still reference it.
-        if fields["status"] == "published":
-            _post_commit_operation(add_article_to_index, article)
-        else:
-            _post_commit_operation(delete_article_from_index, article_id)
+        _post_commit_operation(add_article_to_index, article)
         _post_commit_operation(lambda: notify_indexnow(
             ([previous_public_url] if previous_public_url else [])
             + ([article_public_url(article)] if fields["status"] == "published" else [])

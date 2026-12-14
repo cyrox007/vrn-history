@@ -196,13 +196,13 @@ def structured_search_public_entities(
     entity_query = _public_entities_query(db_session)
     if kind:
         entity_query = entity_query.filter(HistoricalEntity.kind == kind)
-    entities = entity_query.all()
-
-    if terms:
-        entities = [
-            entity for entity in entities
-            if all(term in normalize_query(entity.canonical_name or "") for term in terms)
-        ]
+    candidates = entity_query.with_entities(
+        HistoricalEntity.id, HistoricalEntity.canonical_name
+    ).yield_per(200)
+    entities = [
+        entity for entity in candidates
+        if not terms or all(term in normalize_query(entity.canonical_name or "") for term in terms)
+    ]
 
     needs_events = event_type is not None or any(
         value is not None for value in (year_from, year_to, place_entity_id)
@@ -246,7 +246,10 @@ def structured_search_public_entities(
     else:
         entities.sort(key=lambda entity: ((entity.canonical_name or "").casefold(), entity.id))
 
-    selected_entities = entities[:limit]
+    selected_ids = [entity.id for entity in entities[:limit]]
+    by_id = {entity.id: entity for entity in entity_query.filter(
+        HistoricalEntity.id.in_(selected_ids)).all()} if selected_ids else {}
+    selected_entities = [by_id[entity_id] for entity_id in selected_ids if entity_id in by_id]
     relations_by_entity = _public_relations_to_place(
         db_session,
         (entity.id for entity in selected_entities),
@@ -260,3 +263,4 @@ def structured_search_public_entities(
         )
         for entity in selected_entities
     ]
+

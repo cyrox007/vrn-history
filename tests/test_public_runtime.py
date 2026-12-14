@@ -246,6 +246,60 @@ class SearchIndexTests(unittest.TestCase):
         search_utils.ensure_index(self.session, Article)
         self.assertEqual(search_utils.search_articles("Покровский")[0]["slug"], "pokrov")
 
+    def test_equal_count_drift_and_stale_content_are_repaired_in_background(self):
+        search_utils.rebuild_index(self.session, Article)
+        self.published.status = "draft"
+        self.draft.status = "published"
+        self.session.commit()
+        with patch.object(search_utils, "rebuild_index") as rebuild, patch.object(search_utils, "ensure_index") as ensure:
+            self.assertEqual(search_utils.search_articles("Покровский", db_session=self.session, Article=Article), [])
+            rebuild.assert_not_called()
+            ensure.assert_not_called()
+        # Index still contains one document for the wrong ID.
+        search_utils.ensure_index(self.session, Article)
+        self.assertEqual(search_utils.search_articles("Секретный", db_session=self.session, Article=Article)[0]["slug"], "secret")
+        self.draft.title = "Изменённое название"
+        self.session.commit()
+        self.assertEqual(search_utils.search_articles("Секретный", db_session=self.session, Article=Article), [])
+        search_utils.ensure_index(self.session, Article)
+        self.assertEqual(search_utils.search_articles("Изменённое", db_session=self.session, Article=Article)[0]["slug"], "secret")
+
+    def test_single_article_sync_filters_drafts_and_deleted(self):
+        search_utils.add_article_to_index(self.draft)
+        self.assertEqual(search_utils.search_articles("Секретный"), [])
+        self.draft.status = "published"
+        self.session.commit()
+        search_utils.add_article_to_index(self.draft)
+        self.assertEqual(search_utils.search_articles("Секретный")[0]["slug"], "secret")
+        self.draft.status = "deleted"
+        self.session.commit()
+        search_utils.add_article_to_index(self.draft)
+        self.assertEqual(search_utils.search_articles("Секретный"), [])
+
+    def test_background_repair_upgrades_legacy_schema_without_read_side_rebuild(self):
+        from whoosh.fields import Schema
+        from whoosh.index import create_in
+        os.makedirs(self.index_dir)
+        legacy = Schema(**{name: search_utils.schema[name] for name in search_utils.schema.names()
+                           if name != "fingerprint"})
+        idx = create_in(self.index_dir, legacy)
+        writer = idx.writer()
+        writer.add_document(id=str(self.published.id), title=self.published.title,
+                            slug=self.published.slug)
+        writer.commit()
+        self.assertNotIn("fingerprint", search_utils.get_index().schema.names())
+        self.assertEqual(search_utils.search_articles("Покровский", db_session=self.session, Article=Article), [])
+        search_utils.ensure_index(self.session, Article)
+        self.assertEqual(search_utils.search_articles("Покровский", db_session=self.session, Article=Article)[0]["slug"], "pokrov")
+
+    def test_celery_reconciliation_uses_existing_session_and_index(self):
+        from celery_app import celery_app, reconcile_search_index
+        with patch("database.SessionFactory", return_value=self.Session()):
+            self.assertEqual(reconcile_search_index.run(), 1)
+        self.assertEqual(celery_app.conf.beat_schedule["reconcile-search-index-every-10-minutes"]["task"],
+                         "search.reconcile_index")
+        self.assertEqual(search_utils.search_articles("Покровский")[0]["slug"], "pokrov")
+
 
 class SearchAjaxViewTests(unittest.TestCase):
     def setUp(self):
@@ -306,3 +360,4 @@ class SearchAjaxViewTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+

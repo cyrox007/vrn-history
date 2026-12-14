@@ -41,7 +41,21 @@ celery_app.conf.update(
     result_backend_transport_options={"global_keyprefix": celery_redis_key_prefix},
 )
 
+@celery_app.task(name="search.reconcile_index")
+def reconcile_search_index():
+    from database import SessionFactory
+    from components.models import Article
+    from utils.search import ensure_index
+
+    with SessionFactory() as session:
+        return ensure_index(session, Article)
+
+
 celery_app.conf.beat_schedule = {
+    "reconcile-search-index-every-10-minutes": {
+        "task": "search.reconcile_index",
+        "schedule": crontab(minute="*/10"),
+    },
     "retrain-recommendation-model-every-6-hours": {
         "task": "tasks.recommendations.retrain_recommendation_model",
         "schedule": crontab(minute=0, hour="*/6"),
@@ -51,3 +65,4 @@ celery_app.conf.beat_schedule = {
         },
     },
 }
+

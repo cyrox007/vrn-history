@@ -22,7 +22,7 @@ from services.article_revisions import (
     restore_snapshot,
     snapshot_article,
 )
-from utils.search import add_article_to_index, delete_article_from_index
+from utils.search import add_article_to_index
 
 
 logger = logging.getLogger(__name__)
@@ -326,10 +326,7 @@ class ArticleRevisionRestoreView(MethodView):
             return redirect(url_for("admin.article_revision", article_id=article_id, revision_id=revision_id))
 
         try:
-            if article.status == "published":
-                add_article_to_index(article)
-            else:
-                delete_article_from_index(article.id)
+            add_article_to_index(article)
         except Exception:
             logger.warning("Не удалось обновить поисковый индекс после восстановления", exc_info=True)
 
@@ -350,3 +347,4 @@ class ArticleRevisionRestoreView(MethodView):
             flash(warning, "warning")
         flash(f"Версия #{revision.id} восстановлена. Предыдущее состояние сохранено в истории.", "success")
         return redirect(url_for("admin.articles_edit", article_id=article.id))
+
