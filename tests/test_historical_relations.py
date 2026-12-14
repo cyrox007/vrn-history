@@ -266,6 +266,41 @@ class HistoricalRelationRuntimeTests(unittest.TestCase):
         self.db.commit()
         self.assertEqual(person.profile.entity_id, other.profile.entity_id)
 
+    def test_public_graph_queries_only_incident_edges(self):
+        from sqlalchemy import event
+        from components.models import HistoricalEntity
+        from components.models.research import ArticleProfile
+
+        person = self.article("Персона", "local-person", "person")
+        church = self.article("Храм", "local-church", "temple")
+        add_relation_evidence(
+            self.db, source_entity_id=person.profile.entity_id,
+            target_entity_id=church.profile.entity_id, relation_type="served_at",
+            origin_article_id=person.id, evidence_text="Публичное подтверждение")
+        # Add a separate corpus which cannot contribute to this graph.
+        unrelated = [HistoricalEntity(kind="person", canonical_name=f"Лицо {i}",
+                        slug=f"unrelated-graph-{i}") for i in range(100)]
+        articles = [Article(title=f"Статья {i}", slug=f"unrelated-article-{i}",
+                    content="Текст", status="published", profile=ArticleProfile(
+                    kind="person", entity=entity)) for i, entity in enumerate(unrelated)]
+        self.db.add_all(articles)
+        self.db.commit()
+        entity_id = person.profile.entity_id
+        statements = []
+        def capture(conn, cursor, statement, parameters, context, executemany):
+            statements.append(statement)
+        event.listen(self.engine, "before_cursor_execute", capture)
+        try:
+            rows = public_entity_relations(self.db, entity_id)
+        finally:
+            event.remove(self.engine, "before_cursor_execute", capture)
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0].other_entity.id, church.profile.entity_id)
+        self.assertEqual(len(rows[0].evidence), 1)
+        self.assertEqual(len(statements), 1)
+        self.assertIn("EXISTS", statements[0].upper())
+
+
 
 class HistoricalRelationStaticTests(unittest.TestCase):
     def test_migration_extends_event_head(self):
