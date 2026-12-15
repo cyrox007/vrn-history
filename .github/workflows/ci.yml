@@ -60,4 +60,58 @@ jobs:
           python -m coverage run --branch \
             --source=app,celery_app,database,setting,components,services,tasks,utils,schemas,views \
             -m unittest discover -s tests -p 'test_*.py' -v
-          python -m coverage report --show-missing --skip-covered
+          python -m coverage report --show-missing --skip-covered --fail-under=84
+
+  integration:
+    name: PostgreSQL and Redis integration
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: vrn_history_integration
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d vrn_history_integration"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+      redis:
+        image: redis:7
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      RUN_SERVICE_INTEGRATION: "1"
+      DEBUG: "true"
+      SECRET_KEY: ci-only-secret-key-not-for-production
+      DB_HOST: localhost
+      DB_PORT: "5432"
+      DB_NAME: vrn_history_integration
+      DB_USER: postgres
+      DB_PASSWORD: postgres
+      REDIS_URL: redis://localhost:6379/0
+      CACHE_TYPE: RedisCache
+      CONTENT_CACHE_ENABLED: "true"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip setuptools wheel
+          python -m pip install -r requirements.txt
+      - name: Apply migration chain to empty PostgreSQL
+        run: python -m alembic upgrade head
+      - name: Run real service integration tests
+        run: PYTHONPATH=tests python -m unittest -v test_content_cache_regressions.ServiceIntegrationTests

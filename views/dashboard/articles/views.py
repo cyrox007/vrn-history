@@ -16,7 +16,7 @@ from components.decorators.db import get_session
 from components.decorators.auth import login_required
 from components.models.article import Article
 
-from utils.image_processor import generate_article_preview, save_preview_image
+from utils.image_processor import generate_article_preview, save_preview_image, preview_image_path
 from utils.html_sanitizer import sanitize_rich_html
 from utils.search import add_article_to_index, delete_article_from_index
 from services.indexnow import notify_indexnow
@@ -84,6 +84,83 @@ def is_empty_html(html: str) -> bool:
     text = re.sub(r"\s+", "", text)
 
     return text == ""
+
+def _parse_article_form(db_session, article=None):
+    """Use the same validation rules for both write routes."""
+    title = request.form.get("title", "").strip()
+    content = sanitize_rich_html(request.form.get("content", "").strip())
+    slug = request.form.get("slug", "").strip()
+    status = request.form.get("status", "published")
+    if status not in {"published", "draft", "deleted"}:
+        raise ValueError("Неизвестный статус статьи.")
+    if not title or not slug:
+        raise ValueError("Заголовок и слаг обязательны")
+    if len(title) > 255 or len(slug) > 255:
+        raise ValueError("Заголовок и слаг не должны превышать 255 символов.")
+    if status == "published" and is_empty_html(content):
+        raise ValueError("Нельзя опубликовать статью без содержимого.")
+    category_id = request.form.get("category_id")
+    if category_id:
+        try:
+            category_id = int(category_id)
+        except ValueError:
+            raise ValueError("Некорректный раздел статьи.") from None
+        if db_session.get(Category, category_id) is None:
+            raise ValueError("Раздел статьи не найден.")
+    else:
+        category_id = None
+
+    commemoration_date = None
+    date_value = request.form.get("commemoration_date")
+    if date_value:
+        try:
+            commemoration_date = datetime.strptime(date_value, "%Y-%m-%d").date()
+        except ValueError:
+            flash("Неверный формат даты поминовения", "warning")
+            commemoration_date = article.commemoration_date if article else None
+    return dict(
+        title=title, content=content, slug=slug, category_id=category_id,
+        status=status, commemoration_date=commemoration_date,
+        commemoration_type=request.form.get("commemoration_type") or None,
+    )
+
+
+def _prepare_preview(title, current_preview=None):
+    """Stage a new uniquely named image; old images remain available to revisions."""
+    removed = bool(request.form.get("remove_preview"))
+    uploaded = request.files.get("preview")
+    if uploaded and uploaded.filename:
+        return save_preview_image(uploaded)
+    return _generate_preview_if_requested(
+        title, None if removed else current_preview, removed=removed
+    )
+
+
+def _discard_new_preview(filename, original=None):
+    if filename and filename != original:
+        try:
+            os.remove(preview_image_path(filename))
+        except FileNotFoundError:
+            pass
+        except (OSError, ValueError):
+            logger.warning("Не удалось удалить несохранённое превью", exc_info=True)
+
+
+def _post_commit_operation(operation, *args):
+    """External operations cannot undo an already committed article."""
+    try:
+        operation(*args)
+    except Exception:
+        logger.warning("Внешняя операция после сохранения статьи не выполнена", exc_info=True)
+        flash("Статья сохранена, но обновление поисковых данных не выполнено.", "warning")
+
+
+def _article_form_response(db_session, current_user, article, message, status):
+    flash(message, "error")
+    context = get_form_context(db_session, article=article)
+    context.update(current_user=current_user, article=article)
+    return render_template("admin/articles/form.html", **context), status
+
 
 class ArticlesListDashboardView(MethodView):
     @login_required
@@ -186,100 +263,34 @@ class ArticleCreateDashboardView(MethodView):
     @login_required
     @get_session
     def post(self, current_user, db_session):
-        # === 1. Извлекаем данные из формы ===
-        title = request.form.get('title', '').strip()
-        content = sanitize_rich_html(request.form.get('content', '').strip())
-        slug = request.form.get('slug', '').strip()
-        category_id = request.form.get('category_id')
-        tags_str = request.form.get('tags', '')
-        status = request.form.get('status', 'published')
-        remove_preview = bool(request.form.get('remove_preview'))
-
-        try:
-            research_payload = parse_research_form(request.form)
-        except ValueError as exc:
-            flash(str(exc), "error")
-            context = get_form_context(db_session)
-            context.update({"current_user": current_user, "article": None})
-            return render_template('admin/articles/form.html', **context), 400
-
-        # === 2. Валидация обязательных полей ===
-        if not title or not slug or (status == "published" and is_empty_html(content)):
-            if status == "published" and is_empty_html(content):
-                flash(
-                    "Нельзя опубликовать статью без содержимого.",
-                    "error"
-                )
-                #flash("Заголовок, содержание и слаг обязательны", "error")
-                context = get_form_context(db_session)
-                context.update({
-                    'current_user': current_user,
-                    'article': None
-                })
-                return render_template('admin/articles/form.html', **context), 400
-
-            flash("Заголовок и слаг обязательны", "error")
-            context = get_form_context(db_session)
-            context.update({"current_user": current_user, "article": None})
-            return render_template('admin/articles/form.html', **context), 400
-
-        # === 3. Обработка превью ===
         preview_url = None
-        if 'preview' in request.files and request.files['preview'].filename:
-            try:
-                preview_url = save_preview_image(request.files['preview'])
-            except ValueError as exc:
-                flash(str(exc), "error")
-                context = get_form_context(db_session)
-                context.update({"current_user": current_user, "article": None})
-                return render_template('admin/articles/form.html', **context), 400
-        preview_url = _generate_preview_if_requested(title, preview_url)
-
-        # === 4. Обработка новых полей месяцеслова ===
-        commemoration_date = None
-        commemoration_date_str = request.form.get('commemoration_date')
-        if commemoration_date_str:
-            try:
-                commemoration_date = datetime.strptime(commemoration_date_str, '%Y-%m-%d').date()
-            except ValueError:
-                flash("Неверный формат даты поминовения", "warning")
-
-        commemoration_type = request.form.get('commemoration_type') or None
-            
         try:
+            fields = _parse_article_form(db_session)
+            research_payload = parse_research_form(request.form)
+            preview_url = _prepare_preview(fields["title"])
             new_article = Article.create_with_tags_and_preview(
                 db_session=db_session,
-                title=title,
-                content=content,
-                slug=slug,
-                category_id=int(category_id) if category_id else None,
-                author_id=session['user_id'],
-                tags_str=tags_str,
+                author_id=session["user_id"],
+                tags_str=request.form.get("tags", ""),
                 preview_url=preview_url,
-                status=status,
-                commemoration_date=commemoration_date,
-                commemoration_type=commemoration_type,
                 commit=False,
+                **fields,
             )
             sync_article_research(db_session, new_article, research_payload)
             db_session.commit()
-            if new_article.status == "published":
-                notify_indexnow([article_public_url(new_article)])
-            add_article_to_index(new_article)
-            logger.info(f"Article created: ID={new_article.id}, title='{new_article.title}' by user_id={session['user_id']}")
-            flash("Статья успешно создана", "success")
-            return redirect(url_for('admin.articles_list'))
-
-        except Exception as e:
+        except Exception as exc:
             db_session.rollback()
-            logger.error(f"Failed to create article: {e}", exc_info=True)
-            flash("Ошибка при создании статьи", "error")
-            context = get_form_context(db_session)
-            context.update({
-                'current_user': current_user,
-                'article': None
-            })
-            return render_template('admin/articles/form.html', **context)
+            _discard_new_preview(preview_url)
+            if isinstance(exc, ValueError):
+                return _article_form_response(db_session, current_user, None, str(exc), 400)
+            logger.exception("Failed to create article")
+            return _article_form_response(db_session, current_user, None, "Ошибка при создании статьи", 500)
+
+        if fields["status"] == "published":
+            _post_commit_operation(lambda: notify_indexnow([article_public_url(new_article)]))
+        _post_commit_operation(add_article_to_index, new_article)
+        flash("Статья успешно создана", "success")
+        return redirect(url_for("admin.articles_list"))
 
 
 class ArticleEditDashboardView(MethodView):
@@ -307,94 +318,36 @@ class ArticleEditDashboardView(MethodView):
             article_public_url(article) if article.status == "published" else None
         )
 
-        # === 1. Извлекаем данные ===
-        title = request.form.get('title', '').strip()
-        content = sanitize_rich_html(request.form.get('content', '').strip())
-        slug = request.form.get('slug', '').strip()
-        category_id = request.form.get('category_id')
-        tags_str = request.form.get('tags', '')
-        status = request.form.get('status', 'published')
-        remove_preview = bool(request.form.get('remove_preview'))
-
+        original_preview = article.preview_image
+        preview_url = original_preview
         try:
+            fields = _parse_article_form(db_session, article)
             research_payload = parse_research_form(request.form)
-        except ValueError as exc:
-            flash(str(exc), "error")
-            context = get_form_context(db_session, article=article)
-            context['current_user'] = current_user
-            return render_template('admin/articles/form.html', **context), 400
+            preview_url = _prepare_preview(fields["title"], original_preview)
 
-        # === 2. Валидация ===
-        if not title or not content or not slug:
-            flash("Заголовок, содержание и слаг обязательны", "error")
-            context = get_form_context(db_session, article=article)
-            context['current_user'] = current_user
-            return render_template('admin/articles/form.html', **context)
-
-        # === 3. Обновляем основные поля ===
-        article.title = title
-        article.content = content
-        article.slug = slug
-        article.category_id = int(category_id) if category_id else None
-        article.status = status
-
-        # === 4. Превью ===
-        if remove_preview and article.preview_image:
-            preview_path = os.path.join(config.UPLOAD_FOLDER, article.preview_image)
-            if os.path.exists(preview_path):
-                os.remove(preview_path)
-            article.preview_image = None
-
-        if 'preview' in request.files and request.files['preview'].filename:
-            try:
-                preview_url = save_preview_image(request.files['preview'])
-            except ValueError as exc:
-                flash(str(exc), "error")
-                context = get_form_context(db_session, article=article)
-                context["current_user"] = current_user
-                return render_template('admin/articles/form.html', **context), 400
+            for name, value in fields.items():
+                setattr(article, name, value)
             article.preview_image = preview_url
-        article.preview_image = _generate_preview_if_requested(
-            title, article.preview_image, removed=remove_preview
-        )
-
-        # === 5. Новые поля месяцеслова ===
-        commemoration_date_str = request.form.get('commemoration_date')
-        if commemoration_date_str:
-            try:
-                article.commemoration_date = datetime.strptime(commemoration_date_str, '%Y-%m-%d').date()
-            except ValueError:
-                flash("Неверный формат даты поминовения", "warning")
-        else:
-            article.commemoration_date = None
-
-        article.commemoration_type = request.form.get('commemoration_type') or None
-
-        # === 6. Обновляем теги ===
-        article.tags = process_tags_from_string(db_session, tags_str)
-
-        # === 7. Сохраняем ===
-        try:
+            article.tags = process_tags_from_string(db_session, request.form.get("tags", ""))
             sync_article_research(db_session, article, research_payload)
             db_session.commit()
-            indexnow_urls = [previous_public_url] if previous_public_url else []
-            if article.status == 'published':
-                indexnow_urls.append(article_public_url(article))
-                add_article_to_index(article)
-            else:
-                delete_article_from_index(article_id)
-            notify_indexnow(indexnow_urls)
-
-            flash("Статья успешно обновлена", "success")
-            return redirect(url_for('admin.articles_list'))
-        except Exception as e:
+        except Exception as exc:
             db_session.rollback()
-            logger.error(f"Failed to update article: {e}", exc_info=True)
-            flash("Ошибка при обновлении статьи", "error")
-            context = get_form_context(db_session, article=article)
-            context['current_user'] = current_user
-            return render_template('admin/articles/form.html', **context)
-        
+            _discard_new_preview(preview_url, original_preview)
+            if isinstance(exc, ValueError):
+                return _article_form_response(db_session, current_user, article, str(exc), 400)
+            logger.exception("Failed to update article")
+            return _article_form_response(db_session, current_user, article, "Ошибка при обновлении статьи", 500)
+
+        # Keep original_preview on disk: historical snapshots can still reference it.
+        _post_commit_operation(add_article_to_index, article)
+        _post_commit_operation(lambda: notify_indexnow(
+            ([previous_public_url] if previous_public_url else [])
+            + ([article_public_url(article)] if fields["status"] == "published" else [])
+        ))
+        flash("Статья успешно обновлена", "success")
+        return redirect(url_for("admin.articles_list"))
+
 
 class ArticleDeleteDashboardView(MethodView):
     @login_required
@@ -412,13 +365,14 @@ class ArticleDeleteDashboardView(MethodView):
         
         try:
             db_session.commit()
-
-            delete_article_from_index(article_id)
-            notify_indexnow([previous_public_url] if previous_public_url else [])
-            flash("Статья успешно удалена", "success")
-        except Exception as e:
+        except Exception:
             db_session.rollback()
+            logger.exception("Failed to delete article")
             flash("Ошибка при удалении статьи", "error")
+        else:
+            _post_commit_operation(delete_article_from_index, article_id)
+            _post_commit_operation(notify_indexnow, [previous_public_url] if previous_public_url else [])
+            flash("Статья успешно удалена", "success")
 
         return redirect(url_for('admin.articles_list'))
 
@@ -478,3 +432,4 @@ class ArticleRelationSearchDashboardView(MethodView):
             "results": [{"id": row.id, "text": row.title} for row in rows[:page_size]],
             "pagination": {"more": len(rows) > page_size},
         })
+

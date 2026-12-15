@@ -1,4 +1,8 @@
 import unittest
+from io import BytesIO
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from PIL import Image
 from contextlib import ExitStack
 from datetime import datetime
 from unittest.mock import patch
@@ -251,6 +255,92 @@ class AdminRuntimeRouteTests(unittest.TestCase):
             302,
         )
 
+    def _article_edit_data(self, **extra):
+        article = self._fresh(Article, self.article_id)
+        return {
+            "base_updated_at": article.updated_at.isoformat(),
+            "title": "Изменение",
+            "content": "<p>Текст</p>",
+            "slug": article.slug,
+            "status": "published",
+            **extra,
+        }
+
+    def _preview_upload(self):
+        data = BytesIO()
+        Image.new("RGB", (16, 16), "white").save(data, "PNG")
+        data.seek(0)
+        return data, "cover.png"
+
+    def test_article_save_rollback_preserves_original_preview_and_removes_new_file(self):
+        with TemporaryDirectory() as folder, patch("setting.config.UPLOAD_FOLDER", folder):
+            old = Path(folder) / "old.webp"
+            old.write_bytes(b"old")
+            article = self._fresh(Article, self.article_id)
+            article.preview_image = old.name
+            self.db.commit()
+            data = self._article_edit_data(remove_preview="1", preview=self._preview_upload())
+            with patch("views.dashboard.articles.views.sync_article_research",
+                       side_effect=RuntimeError("database failure")):
+                response = self.client.post(self._editor_url("admin.articles_edit", article_id=self.article_id),
+                                            data=data)
+            self.assertEqual(response.status_code, 500)
+            article = self._fresh(Article, self.article_id)
+            self.assertEqual(article.title, "Старая статья")
+            self.assertEqual(article.preview_image, old.name)
+            self.assertEqual(list(Path(folder).iterdir()), [old])
+
+    def test_file_failure_and_post_commit_index_failure_are_distinct(self):
+        with TemporaryDirectory() as folder, patch("setting.config.UPLOAD_FOLDER", folder):
+            old = Path(folder) / "old.webp"
+            old.write_bytes(b"old")
+            article = self._fresh(Article, self.article_id)
+            article.preview_image = old.name
+            self.db.commit()
+            with patch("views.dashboard.articles.views.save_preview_image", side_effect=OSError("disk full")):
+                response = self.client.post(self._editor_url("admin.articles_edit", article_id=self.article_id),
+                                            data=self._article_edit_data(remove_preview="1", preview=self._preview_upload()))
+            self.assertEqual(response.status_code, 500)
+            self.assertEqual(self._fresh(Article, self.article_id).preview_image, old.name)
+            with patch("views.dashboard.articles.views.add_article_to_index", side_effect=RuntimeError("index unavailable")):
+                response = self.client.post(self._editor_url("admin.articles_edit", article_id=self.article_id),
+                                            data=self._article_edit_data(preview=self._preview_upload()))
+            self.assertEqual(response.status_code, 302)
+            article = self._fresh(Article, self.article_id)
+            self.assertEqual(article.title, "Изменение")
+            self.assertNotEqual(article.preview_image, old.name)
+            self.assertTrue((Path(folder) / article.preview_image).is_file())
+            self.assertTrue(old.is_file())  # Available for revision restore.
+
+    def test_create_cleans_failed_upload_but_keeps_committed_preview_on_index_failure(self):
+        with TemporaryDirectory() as folder, patch("setting.config.UPLOAD_FOLDER", folder):
+            url = self._editor_url("admin.articles_create")
+            fields = {"title": "Новая", "content": "<p>Текст</p>", "status": "published"}
+            failed = self.client.post(url, data={
+                **fields, "slug": self.article.slug, "preview": self._preview_upload()})
+            self.assertEqual(failed.status_code, 500)
+            self.assertEqual(list(Path(folder).iterdir()), [])
+            with patch("views.dashboard.articles.views.add_article_to_index", side_effect=RuntimeError("offline")):
+                saved = self.client.post(url, data={
+                    **fields, "slug": "new-preview-test", "preview": self._preview_upload()})
+            self.assertEqual(saved.status_code, 302)
+            article = self.db.query(Article).filter_by(slug="new-preview-test").one()
+            self.assertTrue((Path(folder) / article.preview_image).is_file())
+
+    def test_create_and_edit_share_content_and_status_validation(self):
+        create_url = self._editor_url("admin.articles_create")
+        edit_url = self._editor_url("admin.articles_edit", article_id=self.article_id)
+        for status, content in (("published", "<p>&nbsp;</p>"), ("invalid", "text")):
+            with self.subTest(status=status):
+                response = self.client.post(create_url, data={
+                    "title": "Invalid", "slug": "invalid-test", "status": status, "content": content})
+                self.assertEqual(response.status_code, 400)
+                response = self.client.post(edit_url, data=self._article_edit_data(status=status, content=content))
+                self.assertEqual(response.status_code, 400)
+        response = self.client.post(edit_url, data=self._article_edit_data(status="draft", content=""))
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(self._fresh(Article, self.article_id).status, "draft")
+
     def test_user_profile_password_self_delete_guard_and_other_delete(self):
         edit_url = self._url("admin.user_edit", user_id=self.editor_id)
         response = self.client.post(
@@ -326,3 +416,4 @@ class AdminRuntimeRouteTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+

@@ -10,7 +10,7 @@ from components.models.research import ArticleProfile
 from services.historical_entities import public_endpoint_for_kind
 from services.public_content import get_public_article_directory
 from setting import config
-from utils.seo import article_public_url, public_url_for
+from utils.seo import article_public_url, category_is_indexable, public_url_for
 
 
 def _date_string(value):
@@ -68,11 +68,8 @@ class Sitemap(MethodView):
             .all()
         )
         for category, published_count, last_update in categories:
-            has_description = bool((category.description or "").strip())
-            if (
-                not published_count
-                and category.id not in parent_ids
-                and not has_description
+            if not category_is_indexable(
+                category.description, published_count, category.id in parent_ids
             ):
                 continue
             pages.append(
@@ -176,3 +173,4 @@ class IndexNowKey(MethodView):
         response.headers["Cache-Control"] = "public, max-age=3600"
         response.headers["X-Robots-Tag"] = "noindex, nofollow"
         return response
+

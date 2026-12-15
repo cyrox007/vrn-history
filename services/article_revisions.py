@@ -24,6 +24,7 @@ CORE_FIELDS = (
 PROFILE_FIELDS = (
     "kind", "alternate_names", "birth_date", "death_date", "church_rank",
     "secular_name", "location", "founded_year", "closed_year", "current_state",
+    "entity_id",
 )
 FIELD_LABELS = {
     "title": "Заголовок",
@@ -240,6 +241,8 @@ def restore_snapshot(db_session, article, snapshot):
         "sources": deepcopy(data.get("sources", [])),
         "relations": deepcopy(data.get("relations", [])),
     }
+    if "entity_id" in profile:
+        research_payload["profile"]["entity_id"] = profile["entity_id"]
     sync_article_research(db_session, article, research_payload)
     return warnings
 
@@ -312,3 +315,4 @@ def diff_snapshots(left, right, *, max_content_lines=600):
 
 def reason_label(reason):
     return REASON_LABELS.get(reason, reason or "Версия")
+

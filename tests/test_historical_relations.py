@@ -124,6 +124,7 @@ class HistoricalRelationRuntimeTests(unittest.TestCase):
             target_entity_id=public_church.profile.entity_id,
             relation_type="served_at",
             origin_article_id=person.id,
+            evidence_text="Подтверждено редактором",
         )
         add_relation_evidence(
             self.db,
@@ -131,6 +132,7 @@ class HistoricalRelationRuntimeTests(unittest.TestCase):
             target_entity_id=draft_church.profile.entity_id,
             relation_type="associated_with",
             origin_article_id=person.id,
+            evidence_text="Подтверждено редактором",
         )
         self.db.commit()
 
@@ -185,6 +187,120 @@ class HistoricalRelationRuntimeTests(unittest.TestCase):
         self.assertEqual(self.db.query(HistoricalRelation).count(), 0)
         self.assertEqual(self.db.query(HistoricalRelationEvidence).count(), 0)
 
+    def test_early_flush_restore_and_target_rebinding_are_atomic(self):
+        from services.article_revisions import snapshot_article, restore_snapshot
+
+        install_historical_relation_hooks()
+        person = self.article("Иоанн", "ioann-flush", "person")
+        church = self.article("Храм", "church-flush", "temple")
+        replacement = self.article("Другой храм", "church-other", "temple")
+        person.outgoing_relations.append(ArticleRelation(
+            related_article_id=church.id, relation_type="served_at"))
+        self.db.flush()
+        self.db.commit()
+        old = snapshot_article(person)
+        original_target = church.profile.entity_id
+        self.assertEqual(self.db.query(HistoricalRelation).one().target_entity_id, original_target)
+
+        person.outgoing_relations.clear()
+        self.db.flush()
+        self.db.commit()
+        self.assertEqual(self.db.query(HistoricalRelation).count(), 0)
+
+        restore_snapshot(self.db, person, old)
+        self.db.flush()
+        self.db.commit()
+        self.assertEqual(self.db.query(HistoricalRelation).one().target_entity_id, original_target)
+        church.profile.entity = replacement.profile.entity
+        self.db.flush()
+        self.db.rollback()
+        self.assertEqual(self.db.query(HistoricalRelation).one().target_entity_id, original_target)
+
+        church.profile.entity = replacement.profile.entity
+        self.db.flush()
+        self.db.commit()
+        self.assertEqual(self.db.query(HistoricalRelation).one().target_entity_id,
+                         replacement.profile.entity_id)
+
+    def test_public_evidence_counts_only_published_sources(self):
+        person = self.article("Иоанн", "ioann-public-proof", "person")
+        church = self.article("Храм", "church-public-proof", "temple")
+        second = self.article("Источник", "second-proof", "article", status="draft")
+        for origin in (person, second):
+            add_relation_evidence(self.db, source_entity_id=person.profile.entity_id,
+                target_entity_id=church.profile.entity_id, relation_type="served_at",
+                origin_article_id=origin.id, evidence_text="Подтверждение")
+        self.db.commit()
+        rows = public_entity_relations(self.db, person.profile.entity_id)
+        self.assertEqual([proof.origin_article_id for proof in rows[0].evidence], [person.id])
+        person.status = "draft"
+        # Another published article preserves the source entity's visibility.
+        third = self.article("Публичная биография", "third-proof", "person")
+        third.profile.entity = person.profile.entity
+        self.db.commit()
+        self.assertEqual(public_entity_relations(self.db, third.profile.entity_id), ())
+        second.status = "published"
+        self.db.commit()
+        self.assertEqual(len(public_entity_relations(self.db, third.profile.entity_id)[0].evidence), 1)
+        second.status = "deleted"
+        self.db.commit()
+        self.assertEqual(public_entity_relations(self.db, third.profile.entity_id), ())
+
+    def test_snapshot_restores_explicit_entity_and_legacy_snapshot(self):
+        from services.article_revisions import snapshot_article, restore_snapshot
+
+        install_historical_relation_hooks()
+        person = self.article("Иоанн", "ioann-snapshot", "person")
+        other = self.article("Другой", "other-snapshot", "person")
+        person.profile.entity = other.profile.entity
+        self.db.commit()
+        old = snapshot_article(person)
+        self.assertEqual(old["profile"]["entity_id"], other.profile.entity_id)
+        sync_article_research(self.db, person, payload("article"))
+        self.db.commit()
+        restore_snapshot(self.db, person, old)
+        self.db.commit()
+        self.assertEqual(person.profile.entity_id, other.profile.entity_id)
+        old["profile"].pop("entity_id")
+        restore_snapshot(self.db, person, old)
+        self.db.commit()
+        self.assertEqual(person.profile.entity_id, other.profile.entity_id)
+
+    def test_public_graph_queries_only_incident_edges(self):
+        from sqlalchemy import event
+        from components.models import HistoricalEntity
+        from components.models.research import ArticleProfile
+
+        person = self.article("Персона", "local-person", "person")
+        church = self.article("Храм", "local-church", "temple")
+        add_relation_evidence(
+            self.db, source_entity_id=person.profile.entity_id,
+            target_entity_id=church.profile.entity_id, relation_type="served_at",
+            origin_article_id=person.id, evidence_text="Публичное подтверждение")
+        # Add a separate corpus which cannot contribute to this graph.
+        unrelated = [HistoricalEntity(kind="person", canonical_name=f"Лицо {i}",
+                        slug=f"unrelated-graph-{i}") for i in range(100)]
+        articles = [Article(title=f"Статья {i}", slug=f"unrelated-article-{i}",
+                    content="Текст", status="published", profile=ArticleProfile(
+                    kind="person", entity=entity)) for i, entity in enumerate(unrelated)]
+        self.db.add_all(articles)
+        self.db.commit()
+        entity_id = person.profile.entity_id
+        statements = []
+        def capture(conn, cursor, statement, parameters, context, executemany):
+            statements.append(statement)
+        event.listen(self.engine, "before_cursor_execute", capture)
+        try:
+            rows = public_entity_relations(self.db, entity_id)
+        finally:
+            event.remove(self.engine, "before_cursor_execute", capture)
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0].other_entity.id, church.profile.entity_id)
+        self.assertEqual(len(rows[0].evidence), 1)
+        self.assertEqual(len(statements), 1)
+        self.assertIn("EXISTS", statements[0].upper())
+
+
 
 class HistoricalRelationStaticTests(unittest.TestCase):
     def test_migration_extends_event_head(self):
@@ -209,3 +325,4 @@ class HistoricalRelationStaticTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+

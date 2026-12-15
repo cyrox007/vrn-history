@@ -11,6 +11,8 @@ from utils.seo import (
     article_public_url,
     canonical_redirect_target,
     canonical_request_url,
+    category_description_text,
+    category_is_indexable,
     public_base_url,
     public_url_for,
     request_is_effectively_secure,
@@ -70,6 +72,8 @@ def create_app() -> Flask:
         public_base_url=public_base_url,
         public_url_for=public_url_for,
         canonical_request_url=canonical_request_url,
+        category_description_text=category_description_text,
+        category_is_indexable=category_is_indexable,
         article_public_path=article_public_path,
         article_public_url=article_public_url,
     )

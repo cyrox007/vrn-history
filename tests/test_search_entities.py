@@ -71,6 +71,29 @@ class PublicEntitySearchRuntimeTests(unittest.TestCase):
         churches = search_public_entities(self.fixture.db, "храмами", limit=5)
         self.assertEqual([entity.id for entity in churches], [self.church.id])
 
+    def test_entity_lookup_hydrates_only_ranked_matches(self):
+        from sqlalchemy import event
+        from sqlalchemy.orm import Session
+
+        for number in range(100):
+            article = Article(title=f"Публикация {number}", content="<p>Текст</p>",
+                              slug=f"unrelated-{number}", status="published")
+            article.profile = ArticleProfile(kind="person", entity=HistoricalEntity(
+                kind="person", canonical_name=f"Александр {number}", slug=f"unrelated-entity-{number}"))
+            self.fixture.db.add(article)
+        self.fixture.db.commit()
+        with Session(self.fixture.engine) as fresh:
+            loaded = []
+            def count_load(entity, context):
+                loaded.append(entity.id)
+            event.listen(HistoricalEntity, "load", count_load)
+            try:
+                result = search_public_entities(fresh, "Ивана Петрова", limit=3)
+            finally:
+                event.remove(HistoricalEntity, "load", count_load)
+            self.assertEqual(len(result), 1)
+            self.assertEqual(len(loaded), 1)
+
     def test_search_suggestions_prioritize_entity_and_keep_article_results(self):
         article_rows = [{
             "title": "Статья об Иване Петрове",
@@ -111,3 +134,4 @@ class PublicEntitySearchRuntimeTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+

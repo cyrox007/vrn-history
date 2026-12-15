@@ -11,8 +11,20 @@ from urllib.parse import urlsplit
 
 from flask import current_app, request, url_for
 
+from services.content_quality import ContentQualityService
+
 
 DEFAULT_PUBLIC_BASE_URL = "https://genealogiya-i-cerkov.ru"
+
+
+def category_description_text(description: str | None) -> str:
+    """Normalize editor markup consistently across all category SEO surfaces."""
+    return ContentQualityService.clean_text(description)
+
+
+def category_is_indexable(description: str | None, published_count: int, has_children: bool) -> bool:
+    """A category is useful when it has public articles, children or visible text."""
+    return bool(published_count or has_children or category_description_text(description))
 
 
 def public_base_url() -> str:
@@ -110,3 +122,4 @@ def request_is_effectively_secure() -> bool:
     """Account for TLS termination at a trusted reverse proxy for HSTS output."""
     forwarded_scheme = _forwarded_scheme()
     return forwarded_scheme == "https" if forwarded_scheme else request.is_secure
+

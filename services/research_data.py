@@ -196,6 +196,8 @@ def sync_article_research(db_session, article, payload):
     sync_article_citations(db_session, article, payload["sources"])
 
     article.outgoing_relations.clear()
+    # Delete old links before inserting replacements with the same unique key.
+    db_session.flush()
     target_ids = {row["related_article_id"] for row in payload["relations"]}
     valid_ids = set()
     if target_ids:
@@ -306,3 +308,4 @@ def build_research_form_context(db_session, article=None, form=None):
             "relation_choices": RELATION_CHOICES,
         }
     }
+
