@@ -265,11 +265,12 @@
         <dialog id="article-footnote-dialog" aria-labelledby="article-footnote-title">
             <h2 id="article-footnote-title">Сноска</h2>
             <label>Цитата или источник <select name="footnote_choice"></select></label>
-            <label><input type="checkbox"> Новая цитата из этого источника</label>
+            <label class="footnote-duplicate"><input type="checkbox" data-footnote-duplicate> Новая цитата из этого источника</label>
             <label data-footnote-title>Название источника <input data-footnote-field="title" maxlength="255"></label>
             <label>Страницы <input data-footnote-field="pages" maxlength="80"></label>
             <label>Цитата <textarea data-footnote-field="quote" maxlength="4000" rows="2"></textarea></label>
             <label>Примечание <textarea data-footnote-field="note" rows="2"></textarea></label>
+            <p data-footnote-error role="alert" hidden>Укажите название нового источника.</p>
             <div class="footnote-dialog-actions">
                 <button type="button" class="btn btn-primary" data-footnote-save>Подтвердить</button>
                 <button type="button" class="btn btn-outline" data-footnote-cancel>Отмена</button>
@@ -288,7 +289,7 @@
 #article-footnote-dialog { box-sizing: border-box; width: min(94vw, 36rem); max-height: 92vh; padding: 1.25rem; }
 #article-footnote-dialog::backdrop { background: rgb(0 0 0 / 55%); }
 #article-footnote-dialog label:not([hidden]) { display: grid; gap: .3rem; margin-block: .6rem; }
-#article-footnote-dialog [data-footnote-duplicate]:not([hidden]) { display: flex; align-items: center; }
+#article-footnote-dialog .footnote-duplicate:not([hidden]) { display: flex; align-items: center; }
 #article-footnote-dialog .footnote-dialog-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
 .ql-article-footnote { cursor: pointer; color: #155e9d; }
 </style>

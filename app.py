@@ -63,6 +63,15 @@ def create_app() -> Flask:
         CONTENT_CACHE_TIMEOUT=config.CONTENT_CACHE_TIMEOUT,
     )
     cache.init_app(app)
+    @app.before_request
+    def configure_article_editor_form_limit():
+        if request.method == "POST" and request.endpoint in {
+            "admin.articles_create", "admin.articles_edit", "admin.article_autosave",
+        }:
+            # At most 200 existing source rows (10 fields apiece), 50 relations,
+            # and normal article fields. Keep the existing request byte limit.
+            request.max_form_parts = 2400
+
     csrf.init_app(app)
 
     app.jinja_env.filters["local_datetime"] = local_datetime

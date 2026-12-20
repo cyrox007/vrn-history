@@ -24,7 +24,7 @@ window.initArticleFootnotes = function (Quill, form) {
         .map(field => [field.dataset.footnoteField, field]));
     const allRows = () => [...form.querySelectorAll('#source-rows > .research-source-row')];
     const field = (row, name) => row.querySelector('[name="source_' + name + '"]');
-    const findRow = key => allRows().find(row => field(row, 'citation_key').value === key);
+    const findRow = key => key ? allRows().find(row => field(row, 'citation_key').value === key) : undefined;
     const newKey = () => {
         if (crypto.randomUUID) return crypto.randomUUID();
         const bytes = crypto.getRandomValues(new Uint8Array(16));
@@ -61,7 +61,8 @@ window.initArticleFootnotes = function (Quill, form) {
         const row = findRow(choices.value);
         dialog.querySelector('input[data-footnote-duplicate]').closest('label').hidden = !row;
         dialog.querySelector('[data-footnote-title]').hidden = Boolean(row);
-        fields.title.required = !row;
+        dialog.querySelector('[data-footnote-error]').hidden = true;
+        fields.title.removeAttribute('aria-invalid');
         for (const [name, input] of Object.entries(fields)) input.value = row ? field(row, name).value : '';
     }
     choices.addEventListener('change', updateFields);
@@ -77,6 +78,12 @@ window.initArticleFootnotes = function (Quill, form) {
     dialog.querySelector('[data-footnote-save]').addEventListener('click', () => {
         if (!Object.values(fields).every(input => input.reportValidity())) return;
         let row = findRow(choices.value);
+        if (!row && !fields.title.value.trim()) {
+            dialog.querySelector('[data-footnote-error]').hidden = false;
+            fields.title.setAttribute('aria-invalid', 'true');
+            fields.title.focus();
+            return;
+        }
         const duplicate = row && dialog.querySelector('input[data-footnote-duplicate]').checked;
         if (duplicate || !row) {
             const original = row;
