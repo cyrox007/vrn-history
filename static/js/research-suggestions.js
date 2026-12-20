@@ -119,6 +119,7 @@
                 const relation = RELATION_LABELS[item.target_key] || 'Историческая связь';
                 return `${relation}: ${item.payload?.target_name || 'сущность'}`;
             }
+            if (item.suggestion_type === 'citation') return 'Старая ссылка: проверьте источник';
             return EVENT_LABELS[item.target_key] || 'Историческое событие';
         }
 
@@ -238,10 +239,12 @@
                         catch (error) { accept.disabled = false; window.alert(error.message); }
                     });
                     actions.appendChild(accept);
-                } else if (item.suggestion_type === 'event' || item.suggestion_type === 'relation') {
+                } else if (item.suggestion_type === 'event' || item.suggestion_type === 'relation' || item.suggestion_type === 'citation') {
                     const note = document.createElement('span');
                     note.className = 'research-suggestion__source';
-                    note.textContent = articleId ? 'Сохраните изменения, затем обновите распознавание.' : 'Сначала создайте статью, затем предложение можно принять.';
+                    note.textContent = item.suggestion_type === 'citation'
+                        ? 'Добавьте сноску из подтверждённого источника вручную. Исходная ссылка сохранена.'
+                        : articleId ? 'Сохраните изменения, затем обновите распознавание.' : 'Сначала создайте статью, затем предложение можно принять.';
                     actions.appendChild(note);
                 }
 
