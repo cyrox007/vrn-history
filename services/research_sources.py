@@ -4,10 +4,13 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+from uuid import uuid4
 
 from sqlalchemy.exc import IntegrityError
 
 from components.models.source import ArticleCitation, ResearchSource
+from services.article_footnotes import validate_markers
+from utils.html_sanitizer import CITATION_KEY_RE
 
 
 CANONICAL_SOURCE_FIELDS = (
@@ -100,15 +103,26 @@ def get_or_create_source(db_session, source: dict) -> ResearchSource:
 
 def sync_article_citations(db_session, article, source_rows: list[dict]) -> None:
     """Mirror the editor's source rows into the new normalized research layer."""
-    article.citations.clear()
-    db_session.flush()
-
-    article.citations.extend(
-        ArticleCitation(
-            source=get_or_create_source(db_session, source),
-            pages=_text(source.get("pages")),
-            note=_text(source.get("note")),
-            position=position,
-        )
-        for position, source in enumerate(source_rows)
-    )
+    current = {citation.citation_key: citation for citation in article.citations}
+    rows = {}
+    for position, source in enumerate(source_rows):
+        key = source.get("citation_key") or str(uuid4())
+        if not isinstance(key, str) or not CITATION_KEY_RE.fullmatch(key) or key in rows:
+            raise ValueError("Некорректный или повторяющийся идентификатор сноски.")
+        rows[key] = (position, source)
+    validate_markers(article.content, rows)
+    # Scope identity by article; retain matching citation rows on edit/reorder.
+    for key, citation in current.items():
+        if key not in rows:
+            article.citations.remove(citation)
+    for key, (position, source) in rows.items():
+        resolved_source = get_or_create_source(db_session, source)
+        citation = current.get(key)
+        if citation is None:
+            citation = ArticleCitation(citation_key=key)
+            article.citations.append(citation)
+        citation.source = resolved_source
+        citation.pages = _text(source.get("pages"))
+        citation.quote = source.get("quote")
+        citation.note = source.get("note")
+        citation.position = position

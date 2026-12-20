@@ -1,5 +1,6 @@
 """Reusable research sources and article-level citations."""
 from datetime import datetime
+from uuid import uuid4
 
 from sqlalchemy import (
     CheckConstraint, Column, DateTime, ForeignKey, Index, Integer, String, Text,
@@ -60,6 +61,7 @@ class ArticleCitation(Base):
 
     __tablename__ = "article_citations"
     __table_args__ = (
+        UniqueConstraint("article_id", "citation_key", name="uq_article_citation_key"),
         Index("ix_article_citations_article_position", "article_id", "position", "id"),
         Index("ix_article_citations_source", "source_id", "article_id", "id"),
     )
@@ -75,6 +77,7 @@ class ArticleCitation(Base):
         ForeignKey("research_sources.id", ondelete="RESTRICT"),
         nullable=False,
     )
+    citation_key = Column(String(36), nullable=False, default=lambda: str(uuid4()))
     pages = Column(String(80), nullable=True)
     quote = Column(Text, nullable=True)
     note = Column(Text, nullable=True)

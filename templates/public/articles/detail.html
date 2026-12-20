@@ -65,6 +65,54 @@
 {% endblock %}
 
 {% block content %}
+{% if footnotes %}
+<style>
+.article-footnote { position: relative; }
+.article-footnote-preview { display: none; position: absolute; z-index: 3; inset-block-start: 100%; inset-inline-start: 0; width: min(17rem, 80vw); background: white; color: #252525; border: 1px solid #939393; padding: .5rem; border-radius: .25rem; font-size: .9rem; line-height: 1.4; overflow-wrap: anywhere; }
+.article-footnote:is(:hover, :focus-within, .is-preview-open):not(.is-preview-dismissed) .article-footnote-preview { display: block; }
+.article-footnote-preview a { display: block; }
+.article-footnotes :target { outline: 2px solid currentColor; outline-offset: .25rem; }
+@media (max-width: 700px) {
+    .article-footnote-preview { position: fixed; inset: auto .75rem .75rem; width: auto; }
+}
+</style>
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+    let open = null;
+    const dismiss = () => {
+        if (!open) return;
+        open.classList.remove('is-preview-open');
+        open.classList.add('is-preview-dismissed');
+        open = null;
+    };
+    document.querySelectorAll('.article-footnote').forEach(marker => {
+        const link = marker.firstElementChild;
+        link.addEventListener('click', event => {
+            if (event.pointerType !== 'touch' || open === marker) {
+                dismiss();
+                return;
+            }
+            event.preventDefault();
+            dismiss();
+            marker.classList.remove('is-preview-dismissed');
+            marker.classList.add('is-preview-open');
+            open = marker;
+        });
+        marker.addEventListener('focusin', () => marker.classList.remove('is-preview-dismissed'));
+        marker.addEventListener('pointerenter', () => marker.classList.remove('is-preview-dismissed'));
+        marker.addEventListener('keydown', event => {
+            if (event.key !== 'Escape') return;
+            dismiss();
+            link.focus();
+            marker.classList.add('is-preview-dismissed');
+        });
+    });
+    document.addEventListener('click', event => {
+        if (open && (!open.contains(event.target) || event.target.closest('.article-footnote-preview a'))) dismiss();
+    });
+});
+</script>
+{% endif %}
 <article class="article">
 	{{ breadcrumbs_macro.render_breadcrumbs(breadcrumbs) }}
 
@@ -112,9 +160,10 @@
 	</div>
 	{% endif %}
 	<div class="article__content">
-		{{ article.content|safe_html }}
+		{{ article_body }}
 	</div>
 
+	{% include "public/articles/footnotes.html" %}
 	{% include "public/articles/research.html" %}
 
 	<!-- Линия разделителя -->

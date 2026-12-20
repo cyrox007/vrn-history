@@ -76,6 +76,14 @@ class RelatedArticleSchema(CacheSchema):
     note: str | None = None
 
 
+class ArticleCitationSchema(CacheSchema):
+    citation_key: str
+    source: ArticleSourceSchema
+    pages: str | None = None
+    quote: str | None = None
+    note: str | None = None
+
+
 class ArticleSchema(CacheSchema):
     id: int
     title: str
@@ -93,6 +101,7 @@ class ArticleSchema(CacheSchema):
     author: AuthorSchema | None = None
     profile: ArticleProfileSchema | None = None
     sources: tuple[ArticleSourceSchema, ...] = ()
+    citations: tuple[ArticleCitationSchema, ...] = ()
     related_articles: tuple[RelatedArticleSchema, ...] = ()
 
 

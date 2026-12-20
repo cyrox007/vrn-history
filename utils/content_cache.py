@@ -14,7 +14,7 @@ from setting import config
 
 
 logger = logging.getLogger(__name__)
-CACHE_FORMAT_VERSION = "v2"
+CACHE_FORMAT_VERSION = "v3"
 SchemaT = TypeVar("SchemaT", bound=BaseModel)
 redis_client = config.redis
 

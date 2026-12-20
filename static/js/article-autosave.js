@@ -143,7 +143,7 @@
             const input = document.getElementById(container.id.replace('-editor', '') + '-input');
             if (!input || !window.Quill) return;
             const quill = Quill.find(container);
-            if (quill) input.value = quill.root.innerHTML;
+            if (quill && form.articleFootnotes) input.value = form.articleFootnotes.serialize(quill);
         });
     }
 
@@ -234,7 +234,11 @@
         const grow = (kind, count) => {
             const container = document.getElementById(`${kind}-rows`);
             const button = document.querySelector(`[data-add-row="${kind}"]`);
-            while (container && button && container.children.length < count) button.click();
+            while (container && button && container.children.length < count) {
+                const before = container.children.length;
+                button.click();
+                if (container.children.length === before) break;
+            }
         };
         grow('source', targetCount(sourceNames));
         grow('relation', targetCount(relationNames));
@@ -268,7 +272,7 @@
         if (content !== undefined && hidden) hidden.value = content;
         if (content !== undefined && editor && window.Quill) {
             const quill = Quill.find(editor);
-            if (quill) quill.root.innerHTML = content;
+            if (quill && form.articleFootnotes) form.articleFootnotes.load(quill, content);
         }
         const tab = fields.active_tab?.[0];
         if (tab) document.querySelector(`[data-article-tab="${CSS.escape(tab)}"]`)?.click();

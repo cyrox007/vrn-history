@@ -71,8 +71,12 @@ def snapshot_article(article):
             for field in PROFILE_FIELDS
         }
 
+    normalized = {citation.position: citation for citation in article.citations}
     sources = [
         {
+            **({"citation_key": normalized[source.position].citation_key,
+                "quote": normalized[source.position].quote}
+               if source.position in normalized else {}),
             "title": source.title,
             "publication": source.publication,
             "publication_year": source.publication_year,
