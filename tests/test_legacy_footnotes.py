@@ -155,3 +155,17 @@ class LegacyFootnotesTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "Export or roll back"):
                 migration.downgrade()
             self.assertEqual(conn.execute(sa.text("SELECT COUNT(*) FROM research_suggestions")).scalar(), 1)
+
+    def test_supplement_never_matches_another_part_of_same_issue(self):
+        ref = "(ВорЕВ, 1898. № 21. Приложение. С. 1)"
+        supplement = {**S, "publication_year": 1898, "issue": "21. Приложение", "pages": "1"}
+        ordinary = {**supplement, "issue": "21. Ч. офиц."}
+        article = self.article(f"<p>{ref}</p>", supplement, ordinary)
+        expected = article.citations[0].citation_key
+        matched, count, pending = plan(article)
+        self.assertEqual(count, 1)
+        self.assertFalse(pending)
+        self.assertIn(f'data-citation-key="{expected}"', matched)
+        article.citations.pop(0)
+        self.assertEqual(plan(article)[1], 0)
+        self.assertEqual(sum(plan(article)[2].values()), 1)

@@ -14,10 +14,14 @@ from services.research_extraction import content_hash
 from utils.html_sanitizer import CITATION_KEY_RE
 
 PERIODICAL = re.compile(r"\(\s*(?:ВорЕВ|ЦВ)\b[^()]{0,180}\)", re.I)
+# У «ВорЕВ» есть отдельные приложения, страницы которых совпадают
+# со страницами других частей того же выпуска. Часть не угадываем.
+PART = r"(?:ч\.\s*(?P<part>неофиц|офиц)|(?P<supplement>приложение))"
 PERIODICAL_DETAILS = re.compile(
-    r"\(\s*(ВорЕВ|ЦВ),\s*(\d{4})\.\s*№\s*(\d+(?:[-–]\d+)?)\."
-    r"\s*ч\.\s*(неофиц|офиц)\.\s*с\.\s*(\d+(?:[-–]\d+)?)\s*\)", re.I,
+    r"\(\s*(?P<publication>ВорЕВ|ЦВ),\s*(?P<year>\d{4})\.\s*№\s*(?P<issue>\d+(?:[-–]\d+)?)\."
+    rf"\s*{PART}\.\s*с\.\s*(?P<pages>\d+(?:[-–]\d+)?)\s*\)", re.I,
 )
+CATALOG_ISSUE = re.compile(rf"(?:№\s*)?(?P<issue>\d+(?:-\d+)?)\s*[.,;]?\s*{PART}\.?")
 NUMBER = re.compile(r"\[\d{1,4}\]")
 ARCHIVE = re.compile(r"\([^()]{0,100}\b(?:ГАВО|ГАРФ|РГИА|РГАДА)\b[^()]{0,160}\)", re.I)
 EXACT = re.compile(r"\([^()]{4,220}\b[Сс]\.\s*\d+(?:[-–]\d+)?\s*\)")
@@ -95,11 +99,16 @@ def _identities(citation):
     periodicals = {"ворев": "ворев", "воронежские епархиальные ведомости": "ворев",
                    "цв": "цв", "церковные ведомости": "цв"}
     publication = periodicals.get(_norm(source.publication) or _norm(source.title))
-    issue = re.fullmatch(r"(?:№\s*)?(\d+(?:-\d+)?)\s*[.,;]?\s*ч\.\s*(неофиц|офиц)\.?",
-                         _norm(source.issue))
+    issue = CATALOG_ISSUE.fullmatch(_norm(source.issue))
     pages = _norm(citation.pages)
     if publication and source.publication_year and issue and re.fullmatch(r"\d+(?:-\d+)?", pages):
-        yield ("periodical", publication, str(source.publication_year), *issue.groups(), pages)
+        part = issue["part"] or issue["supplement"]
+        yield ("periodical", publication, str(source.publication_year), issue["issue"], part, pages)
+
+
+def _periodical_identity(details):
+    return ("periodical", details["publication"], details["year"], details["issue"],
+            details["part"] or details["supplement"], details["pages"])
 
 
 def plan(article):
@@ -135,7 +144,7 @@ def plan(article):
                 keys = set(index.get(("literal", literal), ()))
                 details = PERIODICAL_DETAILS.fullmatch(_norm(label))
                 if details:
-                    keys.update(index.get(("periodical", *details.groups()), ()))
+                    keys.update(index.get(_periodical_identity(details), ()))
                 if kind == "literal" and not keys:
                     # No guess based on an ordinary phrase in parentheses.
                     continue
