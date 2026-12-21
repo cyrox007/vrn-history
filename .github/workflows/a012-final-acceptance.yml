@@ -46,7 +46,7 @@ jobs:
       AVATARS_FOLDER: /tmp/vrn-history-acceptance/avatars
       FIXTURE_PORT: '48983'
       PYTHONPATH: .:tests
-      CANDIDATE_SHA: 6a93027e08056ba10db249c99ef9846670663b80
+      CANDIDATE_SHA: a55ee16c49f3079bdb8e4619a662faf767dc3234
     strategy:
       fail-fast: false
       matrix:
