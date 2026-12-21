@@ -26,8 +26,8 @@ class ScientificExportRouteTests(unittest.TestCase):
     def tearDown(self):
         self.fixture.tearDown()
 
-    def seed(self, article):
-        note = citation(pages="314", archive_code="ГАВО Ф. 1")
+    def seed(self, article, issue="13"):
+        note = citation(pages="314", archive_code="ГАВО Ф. 1", issue=issue)
         article.content = "<p>Кириллица ѣ и цитата " + marker(note) + "</p>"
         sync_article_research(self.fixture.db, article, payload(note))
         self.fixture.db.commit()
@@ -66,18 +66,20 @@ class ScientificExportRouteTests(unittest.TestCase):
 
     def test_closed_resources_and_altered_article_are_rechecked(self):
         draft = self.fixture.draft
-        closed = self.seed(draft)
-        self.assertEqual(404, self.fixture._get(f"/article/{draft.slug}/export/docx").status_code)
-        self.assertEqual(404, self.fixture._get(f"/sources/{closed}/export/ris").status_code)
+        closed = self.seed(draft, issue="99")
         article = self.fixture.article
         visible = self.seed(article)
         path = f"/article/{article.slug}/export/"
+        self.assertEqual(404, self.fixture._get(f"/article/{draft.slug}/export/docx").status_code)
+        self.assertEqual(404, self.fixture._get(f"/sources/{closed}/export/ris").status_code)
         before = self.download(path + "cite.bib", "bib", b"@").data
+        article = self.fixture.db.merge(article)
         article.title = "Изменённый заголовок"
         self.fixture.db.commit()
         after = self.download(path + "cite.bib", "bib", b"@").data
         self.assertNotEqual(before, after)
         self.assertIn("Изменённый заголовок".encode(), after)
+        article = self.fixture.db.merge(article)
         article.status = "draft"
         self.fixture.db.commit()
         self.assertEqual(404, self.fixture._get(path + "cite.bib").status_code)

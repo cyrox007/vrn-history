@@ -41,6 +41,7 @@ class Budget:
         self.until = monotonic() + 15
         self.images = 0
         self.input_bytes = 0
+        self.encoded_bytes = 0
 
     def check(self):
         if monotonic() > self.until:
@@ -63,13 +64,23 @@ class Budget:
                 if width * height > MAX_PIXELS:
                     return None
                 image.thumbnail((1800, 1800))
-                image = image.convert("RGBA" if "A" in image.getbands() else "RGB")
+                transparent = "A" in image.getbands() or "transparency" in image.info
+                image = image.convert("RGBA" if transparent else "RGB")
                 out = BytesIO()
-                image.save(out, format="PNG")
-                self.check()
-                return out.getvalue(), image.width, image.height
+                if transparent:
+                    image.save(out, format="PNG")
+                else:
+                    image.save(out, format="JPEG", quality=86)
+                asset = (out.getvalue(), image.width, image.height)
         except (OSError, ValueError, UnidentifiedImageError, Image.DecompressionBombError):
             return None
+        self.check()
+        if len(asset[0]) > MAX_IMAGE_BYTES:
+            return None
+        self.encoded_bytes += len(asset[0])
+        if self.encoded_bytes > MAX_TOTAL_IMAGE_BYTES:
+            raise ValueError("Объём подготовленных изображений превышает допустимый.")
+        return asset
 
 
 def _local_bytes(src):
@@ -165,7 +176,7 @@ class Content:
 def _figures(node):
     if node.name == "img":
         return [node]
-    return node.find_all("img", recursive=False)
+    return node.find_all("img")
 
 
 def _rows(table):
@@ -338,10 +349,12 @@ def render_docx(doc):
             if rows and cols:
                 table = document.add_table(rows=rows, cols=cols)
                 table.style = "Table Grid"
+                matrix = table._cells
                 for i, j, bottom, right, cell in placed:
-                    target = table.cell(i, j)
+                    budget.check()
+                    target = matrix[i * cols + j]
                     if (bottom, right) != (i, j):
-                        target = target.merge(table.cell(bottom, right))
+                        target = target.merge(matrix[bottom * cols + right])
                     words(target.paragraphs[0], cell)
             return
         if tag in ("img", "figure"):
@@ -410,7 +423,10 @@ def _register_pdf_fonts():
              "VrnItalic": "DejaVuSans-Oblique.ttf", "VrnBoldItalic": "DejaVuSans-BoldOblique.ttf"}
     try:
         for name, file in names.items():
-            pdfmetrics.registerFont(TTFont(name, str(FONT_ROOT / file)))
+            path = FONT_ROOT / file
+            if not path.is_file():
+                raise OSError("DejaVu Sans font file missing")
+            pdfmetrics.registerFont(TTFont(name, str(path)))
         pdfmetrics.registerFontFamily("VrnSans", normal="VrnSans", bold="VrnBold",
                                      italic="VrnItalic", boldItalic="VrnBoldItalic")
     except (OSError, IOError) as error:

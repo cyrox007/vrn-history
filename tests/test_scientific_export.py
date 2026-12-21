@@ -1,8 +1,10 @@
 """Scientific projection, structured exports and independent parser round trips."""
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime
 from importlib.util import find_spec
 from io import StringIO
 import unittest
+from threading import Barrier
 from unittest.mock import patch
 from uuid import UUID
 
@@ -99,6 +101,19 @@ class ScientificExportTests(unittest.TestCase):
         prepared = prepare_article_export(article(), URL)
         with patch("services.scientific_export.MAX_BIBLIOGRAPHY_BYTES", 8), self.assertRaises(ExportLimitError):
             article_bibliography_export(prepared, "ris")
+
+    def test_concurrent_projections_keep_independent_document_content(self):
+        def prepare(content):
+            start.wait(timeout=5)
+            return prepare_article_export(article(content=content), URL).html
+
+        inputs = [
+            (f"<p><strong>Материал {i} </strong><em>Примечание {i}</em></p>" * 250)
+            for i in range(4)
+        ]
+        start = Barrier(len(inputs))
+        with ThreadPoolExecutor(max_workers=len(inputs)) as pool:
+            self.assertEqual(inputs, list(pool.map(prepare, inputs)))
 
     def test_utf8_literal_structure_and_archive_identifier(self):
         payload = dict(id=4, title='Архив {фонд} \\ знак & % # _ $ ^ ~ " ѣ',

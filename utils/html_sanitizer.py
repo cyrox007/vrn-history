@@ -35,18 +35,20 @@ CSS_SANITIZER = CSSSanitizer(
         "font-weight", "font-style", "text-decoration",
     ]
 )
-CLEANER = bleach.Cleaner(
-    tags=ALLOWED_TAGS,
-    attributes=allowed_attribute,
-    protocols={"http", "https", "mailto"},
-    css_sanitizer=CSS_SANITIZER,
-    strip=True,
-    strip_comments=True,
-)
+def _make_cleaner():
+    # Bleach parsers hold mutable state; never share them between requests.
+    return bleach.Cleaner(
+        tags=ALLOWED_TAGS,
+        attributes=allowed_attribute,
+        protocols={"http", "https", "mailto"},
+        css_sanitizer=CSS_SANITIZER,
+        strip=True,
+        strip_comments=True,
+    )
 
 
 def sanitize_rich_html(value: str | None) -> str:
-    cleaned = CLEANER.clean(value or "")
+    cleaned = _make_cleaner().clean(value or "")
     soup = BeautifulSoup(cleaned, "html.parser")
     for link in soup.find_all("a", target="_blank"):
         link["rel"] = "noopener noreferrer"
