@@ -41,8 +41,9 @@ def main():
                     page = browser.new_page(viewport={"width": width, "height": 900}, java_script_enabled=False)
                     assert page.goto(origin + "/sources/").status == 200
                     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
-                    page.get_by_role("searchbox", name="Поиск").fill("ГАВО")
-                    page.get_by_role("button", name="Найти").click()
+                    filters = page.get_by_role("search", name="Поиск источников")
+                    filters.get_by_role("searchbox", name="Поиск", exact=True).fill("ГАВО")
+                    filters.get_by_role("button", name="Найти", exact=True).click()
                     source = page.locator(f".source-results a[href='/sources/{source_id}/']")
                     assert source.count() == 1
                     page.screenshot(path=folder / f"{name}-{width}-catalog.png", full_page=True)
