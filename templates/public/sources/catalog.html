@@ -1,0 +1,26 @@
+{% extends "public/sources/base.html" %}
+{% set title = 'Исторические источники' %}
+{% set description = 'Каталог исторических источников и опубликованных материалов, в которых они цитируются.' %}
+{% block source_content %}
+<form class="source-filters" action="{{ url_for('public.source_catalog') }}" method="get" role="search" aria-label="Поиск источников">
+  <label>Поиск <input type="search" name="q" value="{{ filters.get('q', '') }}" maxlength="200"></label>
+  <label>Тип <select name="type"><option value="">Все типы</option>
+  {% for key, text in types.items() %}<option value="{{ key }}"{% if filters.get('type') == key %} selected{% endif %}>{{ text }}</option>{% endfor %}
+  </select></label>
+  <label>Год <input type="number" name="year" min="1" max="9999" value="{{ filters.get('year', '') }}"></label>
+  <label>Цифровая копия <select name="digital"><option value="">Любая</option>
+  <option value="yes"{% if filters.get('digital') == 'yes' %} selected{% endif %}>Есть</option>
+  <option value="no"{% if filters.get('digital') == 'no' %} selected{% endif %}>Нет</option></select></label>
+  <button type="submit">Найти</button>
+  {% if filters %}<a href="{{ url_for('public.source_catalog') }}">Сбросить фильтры</a>{% endif %}
+</form>
+{% if data['items'] %}
+<p>Найдено: {{ data.total }}</p>
+<ul class="source-results">
+{% for source in data['items'] %}
+  <li><a href="{{ url_for('public.source_detail', source_id=source.id) }}">{{ source.reference or source.title }}</a>
+  <p>{{ types.get(source.source_type, 'Тип не указан') }}{% if source.publication_year %} · {{ source.publication_year }}{% endif %}{% if source.issue %} · {{ source.issue }}{% endif %}{% if source.archive_code %} · {{ source.archive_code }}{% endif %}{% if source.url %} · Есть цифровая копия{% endif %} · Статей: {{ source.article_count }}</p></li>
+{% endfor %}
+</ul>
+{% else %}<p>Источники не найдены.</p>{% endif %}
+{% endblock %}

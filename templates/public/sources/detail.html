@@ -1,0 +1,37 @@
+{% extends "public/sources/base.html" %}
+{% set source = data.source %}
+{% set title = source.title %}
+{% set description = (source.reference or source.title)|truncate(160) %}
+{% block source_content %}
+<p class="article-reference">{{ source.reference or source.title }}</p>
+<dl>
+{% for label, value in [('Тип', types.get(source.source_type)), ('Издание', source.publication), ('Год', source.publication_year), ('Выпуск / часть', source.issue), ('Архивный шифр', source.archive_code)] %}
+{% if value %}<dt>{{ label }}</dt><dd>{{ value }}</dd>{% endif %}
+{% endfor %}
+</dl>
+{% if source.url %}<p><a href="{{ source.url }}" rel="noopener noreferrer">Открыть цифровую копию</a></p>{% endif %}
+<section aria-labelledby="publications-heading">
+<h2 id="publications-heading">Связанные публикации ({{ data.total }})</h2>
+{% if data['items'] %}
+<ul class="source-results">
+{% for article in data['items'] %}
+  {% set article_url = url_for('public.article_detail_with_category', category_slug=article.category_slug, article_slug=article.slug) if article.category_slug else url_for('public.article_detail', article_slug=article.slug) %}
+  <li><a href="{{ article_url }}">{{ article.title }}</a>
+  {% if article.citations %}<ul>
+    {% for citation in article.citations %}
+    <li><a href="{{ article_url }}{% if citation.anchor %}#{{ citation.anchor }}{% endif %}">{{ citation.pages or ('К сноске' if citation.anchor and citation.anchor.startswith('footnote-') else 'К источникам статьи') }}</a></li>
+    {% endfor %}
+  </ul>{% endif %}</li>
+{% endfor %}
+</ul>
+{% else %}<p>Связанных публикаций пока нет.</p>{% endif %}
+</section>
+{% if data.events %}
+<section aria-labelledby="source-events"><h2 id="source-events">Исторические события</h2>
+<ul>{% for event in data.events %}<li>{{ event.title }}{% if event.date %} · {{ event.date }}{% endif %}</li>{% endfor %}</ul></section>
+{% endif %}
+{% if data.relations %}
+<section aria-labelledby="source-relations"><h2 id="source-relations">Исторические связи</h2>
+<ul>{% for relation in data.relations %}<li>{{ relation.title }}</li>{% endfor %}</ul></section>
+{% endif %}
+{% endblock %}

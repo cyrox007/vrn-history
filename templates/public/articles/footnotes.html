@@ -9,6 +9,7 @@
             {% if reference.text %}<span class="article-reference">{{ reference.text }}</span>{% endif %}
             {% if citation.quote %}<blockquote>{{ citation.quote }}</blockquote>{% endif %}
             {% if citation.note %}<p>{{ citation.note }}</p>{% endif %}
+            <a href="{{ url_for('public.source_detail', source_id=citation.source.id) }}">Карточка источника</a>
             {% if reference.url %}
                 <a href="{{ reference.url }}" rel="noopener noreferrer">Цифровая копия</a>
             {% endif %}

@@ -130,6 +130,7 @@ def _identifiable(source):
 class BibliographyEntry:
     reference: Reference
     locators: dict[tuple[str, str], None] = field(default_factory=dict)
+    source_id: int | None = None
 
     def add(self, pages, note):
         detail = (locator_text(pages), (note or "").strip())
@@ -137,7 +138,7 @@ class BibliographyEntry:
             self.locators.setdefault(detail, None)
 
 
-def article_bibliography(sources, citations):
+def article_bibliography(sources, citations, *, legacy_source_ids=None):
     """Deduplicate by canonical ID, preserving legacy rows unless reliably paired."""
     known = {}
     candidates = {}
@@ -146,7 +147,7 @@ def article_bibliography(sources, citations):
         key = ("canonical", source.id)
         identity = _identity(source)
         known.setdefault(identity, set()).add(key)
-        group = candidates.setdefault(key, BibliographyEntry(source_reference(source)))
+        group = candidates.setdefault(key, BibliographyEntry(source_reference(source), source_id=source.id))
         group.add(citation.pages, citation.note)
 
     ordered = {}
@@ -159,7 +160,7 @@ def article_bibliography(sources, citations):
             group = candidates[key]
         else:
             key = ("legacy", identity) if _identifiable(source) and not matching else ("row", source.id)
-            group = ordered.get(key) or BibliographyEntry(source_reference(source))
+            group = ordered.get(key) or BibliographyEntry(source_reference(source), source_id=(legacy_source_ids or {}).get(source.id))
         group.add(source.pages, source.note)
         ordered.setdefault(key, group)
     for key, group in candidates.items():
