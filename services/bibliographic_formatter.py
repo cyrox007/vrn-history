@@ -55,7 +55,7 @@ _URI_LABEL = rf"{_URI_LETTER}(?:(?:{_URI_LETTER}|-){{0,61}}{_URI_LETTER})?"
 _URI_DNS = rf"(?!(?:[0-9]+\.){{3}}[0-9]+(?=[:/?#]|$)){_URI_LABEL}(?:\.{_URI_LABEL})*\.?"
 _URI_PORT = r"(?:[0-9]{1,4}|[0-5][0-9]{4}|6[0-4][0-9]{3}|65[0-4][0-9]{2}|655[0-2][0-9]|6553[0-5])"
 _URI_SUFFIX = r"(?:[/?#][^\x01-\x20\x7f-\x9f\\   -​ -  ⁠　﻿]*)?"
-DIGITAL_COPY_PATTERN = rf"^[Hh][Tt][Tt][Pp][Ss]?://(?:{_URI_IPV6}|{_URI_IPV4}|{_URI_DNS})(?::{_URI_PORT})?{_URI_SUFFIX}$"
+DIGITAL_COPY_PATTERN = rf"\A[Hh][Tt][Tt][Pp][Ss]?://(?:{_URI_IPV6}|{_URI_IPV4}|{_URI_DNS})(?::{_URI_PORT})?{_URI_SUFFIX}\Z"
 _DIGITAL_COPY = re.compile(DIGITAL_COPY_PATTERN)
 
 
