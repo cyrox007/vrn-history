@@ -10,7 +10,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime
 
-from sqlalchemy import or_
+from sqlalchemy import and_, or_, select
 from sqlalchemy.orm import joinedload, selectinload
 
 from components.models.article import Article
@@ -161,6 +161,30 @@ def format_historical_event_date(event: HistoricalEvent) -> str:
     return start
 
 
+def public_entity_has_profile(entity_id):
+    """The same published profile threshold as the public entity route."""
+    return (
+        select(ArticleProfile.article_id)
+        .join(Article, Article.id == ArticleProfile.article_id)
+        .where(ArticleProfile.entity_id == entity_id, Article.status == "published")
+        .correlate_except(ArticleProfile, Article)
+        .exists()
+    )
+
+
+def public_event_visibility():
+    """Only publish proven events; an absent/deleted origin is not permission."""
+    public_entity = and_(
+        HistoricalEntity.kind.in_(tuple(PUBLIC_ENTITY_ENDPOINTS)),
+        public_entity_has_profile(HistoricalEntity.id),
+    )
+    return and_(
+        HistoricalEvent.origin_article.has(Article.status == "published"),
+        ~HistoricalEvent.participants.any(~HistoricalEventParticipant.entity.has(public_entity)),
+        or_(HistoricalEvent.place_entity_id.is_(None), HistoricalEvent.place_entity.has(public_entity)),
+    )
+
+
 def _public_events(db_session, entity_id: int) -> tuple[HistoricalEvent, ...]:
     """Return canonical events, excluding facts whose only origin is a draft."""
     events = (
@@ -169,16 +193,12 @@ def _public_events(db_session, entity_id: int) -> tuple[HistoricalEvent, ...]:
             HistoricalEventParticipant,
             HistoricalEventParticipant.event_id == HistoricalEvent.id,
         )
-        .outerjoin(Article, Article.id == HistoricalEvent.origin_article_id)
         .options(
             selectinload(HistoricalEvent.citations).joinedload(EventCitation.source),
         )
         .filter(
             HistoricalEventParticipant.entity_id == entity_id,
-            or_(
-                HistoricalEvent.origin_article_id.is_(None),
-                Article.status == "published",
-            ),
+            public_event_visibility(),
         )
         .distinct()
         .all()

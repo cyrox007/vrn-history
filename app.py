@@ -24,6 +24,7 @@ def create_app() -> Flask:
     from views.public.home import router as public_home
     from views.public.article import router as public_article
     from views.public.entities import router as public_entities
+    from views.public.sources import router as public_sources
     from views.public.SEO import router as public_SEO
     from views.public.search import router as public_search
     from views.public.alphabetical_list import router as public_alphabetical_list_router
@@ -129,6 +130,7 @@ def create_app() -> Flask:
     public_home.install(app)
     public_article.install(app)
     public_entities.install(app)
+    public_sources.install(app)
     public_SEO.install(app)
     public_search.install(app)
     public_alphabetical_list_router.install(app)

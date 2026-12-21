@@ -21,6 +21,7 @@ def run(db, *, apply=False, rollback=None, article_id=None, limit=None, batch_si
                      "run_id": str(run_id) if run_id else None}, ensure_ascii=False))
     total = Counter()
     formats = Counter()
+    structured = Counter()
     cursor = 0
     catalog, source_stats = {}, {}
     while limit is None or total["articles"] < limit:
@@ -50,6 +51,8 @@ def run(db, *, apply=False, rollback=None, article_id=None, limit=None, batch_si
                 continue
             row = process_article(db, article, run_id=run_id, catalog=catalog, source_stats=source_stats)
             total["links"] += row["linked"]
+            structured["structured_sources"] += row["structured_sources"]
+            structured["structured_links"] += row["structured_links"]
             total["review_cases"] += row["review_cases"]
             total["manual_articles"] += bool(row["review_cases"])
             formats.update(row["review_formats"])
@@ -66,6 +69,7 @@ def run(db, *, apply=False, rollback=None, article_id=None, limit=None, batch_si
             total[key] += 0
     summary = {"total": dict(total), "review_formats": dict(formats)}
     if not rollback:
+        summary["structured"] = {key: structured[key] for key in ("structured_sources", "structured_links")}
         summary["sources"] = {kind: sum(value == kind for value in source_stats.values())
                               for kind in ("created", "reused")}
     emit(json.dumps(summary, ensure_ascii=False))

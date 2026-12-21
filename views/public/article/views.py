@@ -7,6 +7,7 @@ from utils.recommendations import get_article_recommendations
 from services.article_footnotes import render_article_footnotes
 from services.bibliographic_formatter import article_bibliography, article_reference, format_author_name
 from utils.seo import article_public_url
+from services.public_sources import get_public_source_ids
 from services.public_content import (
     get_public_article,
     get_public_category_page,
@@ -93,7 +94,7 @@ class ArticleDetail(MethodView):
                 article.commemoration_date.day == today.day):
                 is_commemoration_day = True
 
-        article_body, footnotes = render_article_footnotes(article)
+        article_body, footnotes = render_article_footnotes(article, source_href=lambda source_id: url_for('public.source_detail', source_id=source_id))
 
         return render_template(
             "public/articles/detail.html",
@@ -101,7 +102,8 @@ class ArticleDetail(MethodView):
             article=article,
             article_body=article_body,
             footnotes=footnotes,
-            bibliography=article_bibliography(article.sources, article.citations),
+            bibliography=article_bibliography(article.sources, article.citations,
+                                             legacy_source_ids=get_public_source_ids(db_session, article)),
             article_citation=article_reference(article, article_public_url(article), today),
             article_author_name=format_author_name(article.author),
             breadcrumbs=breadcrumbs,

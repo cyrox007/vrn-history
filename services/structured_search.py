@@ -11,6 +11,7 @@ from components.models.historical_entity import HistoricalEntity
 from components.models.historical_event import EVENT_TYPES, EventCitation, HistoricalEvent
 from components.models.historical_relation import HistoricalRelation, HistoricalRelationEvidence
 from components.models.research import ArticleProfile
+from services.historical_entities import public_event_visibility
 from services.historical_relations import relation_label
 from services.public_search import ENTITY_KIND_LABELS
 from utils.search import normalize_query
@@ -211,8 +212,7 @@ def structured_search_public_entities(
     if needs_events:
         event_query = (
             db_session.query(HistoricalEvent)
-            .outerjoin(Article, Article.id == HistoricalEvent.origin_article_id)
-            .filter(or_(HistoricalEvent.origin_article_id.is_(None), Article.status == "published"))
+            .filter(public_event_visibility())
             .options(
                 joinedload(HistoricalEvent.participants),
                 joinedload(HistoricalEvent.place_entity),

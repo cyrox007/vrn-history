@@ -9,6 +9,7 @@ from sqlalchemy.orm import joinedload
 from components.models.article import Article
 from components.models.historical_relation import HistoricalRelation, HistoricalRelationEvidence
 from components.models.research import ArticleProfile, ArticleRelation, RELATION_TYPES
+from services.historical_entities import public_entity_has_profile
 
 
 RELATION_LABELS = {
@@ -181,16 +182,6 @@ def backfill_historical_relations(db_session, *, after_article_id: int = 0, limi
 
 def public_entity_relations(db_session, entity_id: int) -> tuple[PublicRelation, ...]:
     """Return only incident edges backed by public entities and evidence."""
-    def has_public_material(endpoint):
-        return (
-            select(1)
-            .select_from(ArticleProfile)
-            .where(ArticleProfile.entity_id == endpoint,
-                   ArticleProfile.article.has(Article.status == "published"))
-            .correlate(HistoricalRelation)
-            .exists()
-        )
-
     rows = (
         db_session.query(HistoricalRelation)
         .options(
@@ -200,15 +191,11 @@ def public_entity_relations(db_session, entity_id: int) -> tuple[PublicRelation,
         )
         .filter(
             or_(
-                and_(
-                    HistoricalRelation.source_entity_id == entity_id,
-                    has_public_material(HistoricalRelation.target_entity_id),
-                ),
-                and_(
-                    HistoricalRelation.target_entity_id == entity_id,
-                    has_public_material(HistoricalRelation.source_entity_id),
-                ),
+                HistoricalRelation.source_entity_id == entity_id,
+                HistoricalRelation.target_entity_id == entity_id,
             ),
+            public_entity_has_profile(HistoricalRelation.source_entity_id),
+            public_entity_has_profile(HistoricalRelation.target_entity_id),
             HistoricalRelation.evidence.any(
                 HistoricalRelationEvidence.origin_article.has(Article.status == "published")
             ),
