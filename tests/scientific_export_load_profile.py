@@ -660,7 +660,7 @@ def topology_contract(origin, web_pid, export_pid):
         ("/article/export-ci-load-draft/export/pdf", "GET", 404, exported, None),
         ("/article/export-ci-load-draft/export/docx", "GET", 404, exported, None),
         (path + "cite.bib", "GET", 200, web, "bib"),
-        (path + "sources.ris", "GET", 200, web, "ris"),
+        ("/article/source-ci-article-126/export/sources.ris", "GET", 200, web, "ris"),
         (PUBLIC_ROUTES["source"] + "export/bib", "GET", 200, web, "bib"),
         (PUBLIC_ROUTES["source"] + "export/ris", "GET", 200, web, "ris"),
         (LOGIN, "GET", 200, web, None),
