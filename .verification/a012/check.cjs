@@ -198,8 +198,8 @@ async function check(browser, engine, viewport, fixture, id) {
     const names=[
       ['with-patronymic','Александр Иванович Петров, иер.','Петров А. И., иер.'],
       ['without-patronymic','Александр Петров','Петров А.'],
-      ['without-surname','Александр Иванович','Александр Иванович'],
-      ['monk-without-surname','Иона, монах','Иона, монах'],
+      ['without-surname','Александр Иванович','Александр Иванович.'],
+      ['monk-without-surname','Иона, монах','Иона, монах.'],
       ['rank-without-name','',''],
     ];
     for (const [slug,full,bib] of names) {
