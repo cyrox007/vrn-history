@@ -36,23 +36,23 @@
 {% endif %}
 {% endif %}
 
-{% set rendered_sources = bibliography|default(article.sources) %}
-{% if rendered_sources %}
+{% if bibliography %}
 <section class="article-research" aria-labelledby="sources-heading">
     <h2 id="sources-heading">Источники</h2>
     <ol>
-    {% for source in rendered_sources %}
+    {% for source in bibliography %}
         <li>
-            <strong>{{ source.title }}</strong>
-            {% if source.publication %}<span> — {{ source.publication }}</span>{% endif %}
-            {% if source.publication_year %}<span>, {{ source.publication_year }}</span>{% endif %}
-            {% if source.issue %}<span>, выпуск {{ source.issue }}</span>{% endif %}
-            {% if source.pages %}<span>, с. {{ source.pages }}</span>{% endif %}
-            {% if source.archive_code %}<p>Архивный шифр: {{ source.archive_code }}</p>{% endif %}
-            {% if source.url and (source.url.startswith('https://') or source.url.startswith('http://')) %}
-                <p><a href="{{ source.url }}" target="_blank" rel="noopener noreferrer">Цифровая копия</a></p>
+            {% if source.reference.text %}<span class="article-reference">{{ source.reference.text }}</span>{% endif %}
+            {% if source.reference.url %}
+                <p><a href="{{ source.reference.url }}" target="_blank" rel="noopener noreferrer">Цифровая копия</a></p>
             {% endif %}
-            {% if source.note %}<p>{{ source.note }}</p>{% endif %}
+            {% if source.locators %}
+            <ul>
+                {% for locator, note in source.locators %}
+                <li>{% if locator %}{{ locator }}{% endif %}{% if note %}{% if locator %} — {% endif %}{{ note }}{% endif %}</li>
+                {% endfor %}
+            </ul>
+            {% endif %}
         </li>
     {% endfor %}
     </ol>

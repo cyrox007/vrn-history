@@ -4,18 +4,13 @@
     <ol>
     {% for note in footnotes %}
         {% set citation = note.citation %}
-        {% set source = citation.source %}
+        {% set reference = note.reference %}
         <li id="footnote-{{ note.number }}" tabindex="-1">
-            <strong>{{ source.title }}</strong>
-            {% if source.publication %} — {{ source.publication }}{% endif %}
-            {% if source.publication_year %}, {{ source.publication_year }}{% endif %}
-            {% if source.issue %}, выпуск {{ source.issue }}{% endif %}
-            {% if citation.pages %}, с. {{ citation.pages }}{% endif %}
-            {% if source.archive_code %}<p>Архивный шифр: {{ source.archive_code }}</p>{% endif %}
+            {% if reference.text %}<span class="article-reference">{{ reference.text }}</span>{% endif %}
             {% if citation.quote %}<blockquote>{{ citation.quote }}</blockquote>{% endif %}
             {% if citation.note %}<p>{{ citation.note }}</p>{% endif %}
-            {% if source.url and (source.url.startswith('https://') or source.url.startswith('http://')) %}
-                <a href="{{ source.url }}" rel="noopener noreferrer">Цифровая копия</a>
+            {% if reference.url %}
+                <a href="{{ reference.url }}" rel="noopener noreferrer">Цифровая копия</a>
             {% endif %}
             {% for ref in note.refs %}
             <a href="#{{ ref }}" aria-label="Вернуться к сноске {{ note.number }}, упоминание {{ loop.index }}">↩{% if note.refs|length > 1 %}{{ loop.index }}{% endif %}</a>

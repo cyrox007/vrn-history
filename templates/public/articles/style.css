@@ -228,6 +228,17 @@
   font-style: italic;
 }
 
+.article-reference,
+.article__forquote-text {
+  overflow-wrap: anywhere;
+}
+
+.article__citation-copy {
+  margin: 10px 0 0;
+  padding: 8px 12px;
+  min-height: 44px;
+}
+
 .article__social-sharing {
   margin: 22px 0;
 }

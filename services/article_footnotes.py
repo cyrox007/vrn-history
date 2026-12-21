@@ -1,7 +1,7 @@
 """Article-scoped citation markers; numbering belongs to presentation only."""
 from bs4 import BeautifulSoup
 from markupsafe import Markup
-from urllib.parse import urlparse
+from services.bibliographic_formatter import source_reference
 
 from utils.html_sanitizer import sanitize_rich_html
 
@@ -29,7 +29,11 @@ def render_article_footnotes(article):
             marker.replace_with("[?]")
             continue
         if key not in notes:
-            notes[key] = {"citation": citation, "number": len(notes) + 1, "refs": []}
+            notes[key] = {
+                "citation": citation, "number": len(notes) + 1, "refs": [],
+                "reference": source_reference(citation.source, pages=citation.pages),
+                "short_reference": source_reference(citation.source, pages=citation.pages, short=True),
+            }
         note = notes[key]
         number = note["number"]
         ref = f"footnote-ref-{number}-{len(note['refs']) + 1}"
@@ -44,19 +48,11 @@ def render_article_footnotes(article):
         marker.append(anchor)
         preview = soup.new_tag("span", attrs={"class": "article-footnote-preview"})
         description = soup.new_tag("span", id=f"{ref}-preview")
-        source = citation.source
-        description.string = " · ".join(filter(None, (
-            source.title, source.publication, str(source.publication_year or ""),
-            source.issue, source.archive_code, citation.pages, citation.quote, citation.note,
-        )))
+        short = note["short_reference"]
+        description.string = " · ".join(filter(None, (short.text, citation.quote, citation.note))) or "Примечание"
         preview.append(description)
-        url = source.url
-        try:
-            parsed = urlparse(url) if url else None
-        except ValueError:
-            parsed = None
-        if parsed and parsed.scheme in {"http", "https"} and parsed.netloc:
-            link = soup.new_tag("a", href=url, rel="noopener noreferrer")
+        if short.url:
+            link = soup.new_tag("a", href=short.url, rel="noopener noreferrer")
             link.string = "Цифровая копия"
             preview.append(link)
         jump = soup.new_tag("a", href=f"#footnote-{number}")
@@ -64,27 +60,3 @@ def render_article_footnotes(article):
         preview.append(jump)
         marker.append(preview)
     return Markup(str(soup)), list(notes.values())
-
-
-def article_bibliography(sources, footnotes):
-    """Keep local details not represented in endnotes; list cited sources once."""
-    if not footnotes:
-        return sources
-
-    def identity(source):
-        return tuple(getattr(source, field) for field in
-                     ("title", "publication", "publication_year", "issue", "archive_code", "url"))
-
-    cited = {
-        (*identity(note["citation"].source), note["citation"].pages, note["citation"].note)
-        for note in footnotes
-    }
-    seen = set()
-    result = []
-    for source in sources:
-        detail = (*identity(source), source.pages, source.note)
-        record = (*detail[:-2], None, None) if detail in cited else detail
-        if record not in seen:
-            seen.add(record)
-            result.append(source.model_copy(update={"pages": record[-2], "note": record[-1]}))
-    return result

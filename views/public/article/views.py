@@ -4,7 +4,9 @@ from flask import abort, redirect, render_template, request, url_for
 from components.decorators.db import get_session
 from components.models.article import Article
 from utils.recommendations import get_article_recommendations
-from services.article_footnotes import article_bibliography, render_article_footnotes
+from services.article_footnotes import render_article_footnotes
+from services.bibliographic_formatter import article_bibliography, article_reference, format_author_name
+from utils.seo import article_public_url
 from services.public_content import (
     get_public_article,
     get_public_category_page,
@@ -99,9 +101,10 @@ class ArticleDetail(MethodView):
             article=article,
             article_body=article_body,
             footnotes=footnotes,
-            bibliography=article_bibliography(article.sources, footnotes),
+            bibliography=article_bibliography(article.sources, article.citations),
+            article_citation=article_reference(article, article_public_url(article), today),
+            article_author_name=format_author_name(article.author),
             breadcrumbs=breadcrumbs,
-            current_date=date.today().strftime("%d.%m.%Y"),
             recommendations=recommendations,
             is_commemoration_day=is_commemoration_day,
             today=today
