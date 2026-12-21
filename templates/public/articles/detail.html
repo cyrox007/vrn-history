@@ -71,6 +71,7 @@
 .article-footnote-preview { display: none; position: absolute; z-index: 3; inset-block-start: 100%; inset-inline-start: 0; width: min(17rem, 80vw); background: white; color: #252525; border: 1px solid #939393; padding: .5rem; border-radius: .25rem; font-size: .9rem; line-height: 1.4; overflow-wrap: anywhere; }
 .article-footnote:is(:hover, :focus-within, .is-preview-open):not(.is-preview-dismissed) .article-footnote-preview { display: block; }
 .article-footnote-preview a { display: block; }
+:is(.article-footnotes [id^="footnote-"], .article-footnote > a[id^="footnote-ref-"]) { scroll-margin-block-start: 5rem; }
 .article-footnotes :target { outline: 2px solid currentColor; outline-offset: .25rem; }
 @media (max-width: 700px) {
     .article-footnote-preview { position: fixed; inset: auto .75rem .75rem; width: auto; }

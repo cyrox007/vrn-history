@@ -236,7 +236,17 @@ def browser_matrix(origin, hot):
                 page.screenshot(path=OUT / f"{name}-{width}-detail.png", full_page=True)
                 page.locator("a[href='/article/source-ci-article-127#footnote-1']").click()
                 page.wait_for_url(origin + "/article/source-ci-article-127#footnote-1")
-                page.locator("#footnote-1").get_by_role("link", name="Карточка источника").click()
+                backlink = page.locator("#footnote-1").get_by_role("link", name="Карточка источника")
+                try:
+                    assert backlink.evaluate("""link => {
+                        const header = document.querySelector('.sub_header');
+                        const center = link.getBoundingClientRect().top + link.offsetHeight / 2;
+                        return !header || center >= header.getBoundingClientRect().bottom;
+                    }"""), "Sticky search covers the footnote link after loading its anchor"
+                    backlink.click()
+                except Exception:
+                    page.screenshot(path=OUT / f"{name}-{width}-footnote-diagnostic.png")
+                    raise
                 page.wait_for_url(origin + f"/sources/{hot}/")
                 page.locator("a[href='/article/source-ci-article-126#footnote-1']").click()
                 page.wait_for_url(origin + "/article/source-ci-article-126#footnote-1")
