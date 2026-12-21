@@ -66,19 +66,47 @@ def safe_reference_url(value):
     return url if _DIGITAL_COPY.fullmatch(url) else None
 
 
-def format_author_name(author, *, bibliographic=False):
+@dataclass(frozen=True)
+class AuthorName:
+    first: str
+    middle: str
+    surname: str
+    rank: str
+    is_monk: bool
+
+    @property
+    def monastic_name(self) -> str:
+        if not self.is_monk or not self.first:
+            return ""
+        return f"{self.first} ({self.surname})" if self.surname else self.first
+
+    @property
+    def given_names(self) -> tuple[str, ...]:
+        if self.monastic_name:
+            return (self.first,)
+        return tuple(filter(None, (self.first, self.middle)))
+
+
+def author_name_parts(author) -> AuthorName | None:
     data = getattr(author, "user_data", None) or {}
     first, middle, last = (_text(data.get(k)) for k in ("firstname", "middlename", "surname"))
-    if data.get("is_monk") and first:
-        name = f"{first} ({last})" if last else first
-    elif bibliographic and last:
-        name = " ".join([last, *(f"{part[0]}." for part in (first, middle) if part)])
-    else:
-        name = " ".join(filter(None, (first, middle, last)))
-    if not name:
-        return ""
+    if not any((first, middle, last)):
+        return None
     rank = _text(data.get("church_rank"))
-    return f"{name}, {RANKS.get(rank, rank)}" if rank else name
+    return AuthorName(first, middle, last, RANKS.get(rank, rank), bool(data.get("is_monk")))
+
+
+def format_author_name(author, *, bibliographic=False):
+    parts = author_name_parts(author)
+    if parts is None:
+        return ""
+    if parts.monastic_name:
+        name = parts.monastic_name
+    elif bibliographic and parts.surname:
+        name = " ".join([parts.surname, *(f"{part[0]}." for part in parts.given_names)])
+    else:
+        name = " ".join(filter(None, (parts.first, parts.middle, parts.surname)))
+    return f"{name}, {parts.rank}" if parts.rank else name
 
 
 def locator_text(value):

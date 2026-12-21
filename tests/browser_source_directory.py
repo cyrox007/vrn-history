@@ -23,6 +23,7 @@ from components.models.historical_entity import HistoricalEntity
 from components.models.historical_event import EventCitation, HistoricalEvent, HistoricalEventParticipant
 from components.models.historical_relation import HistoricalRelation, HistoricalRelationEvidence
 from components.models.research import ArticleProfile, ArticleSource
+from components.models.user import User
 from database import SessionFactory, engine
 from services.research_sources import CANONICAL_SOURCE_FIELDS
 from setting import config
@@ -48,6 +49,26 @@ def seed():
                     for i in range(ARTICLES)]
         db.add_all(all_sources + articles)
         hot = all_sources[0]
+
+        # У образца CI есть структурированное имя и смешанная историческая разметка.
+        author = User(username="export-ci-editor", email="export-ci-editor@example.test",
+                      hash_password="fixture-disabled", user_data={
+                          "firstname": "Александр", "middlename": "Иванович",
+                          "surname": "Петров", "church_rank": "priest",
+                          "is_monk": False, "role": "editor",
+                      })
+        db.add(author)
+        articles[126].author = author
+        folder = Path(config.UPLOAD_FOLDER)
+        folder.mkdir(parents=True, exist_ok=True)
+        Image.new("RGB", (580, 280), color=(203, 181, 143)).save(folder / "export-ci-r01.png")
+        articles[126].content += (
+            '<p id="ref1">Рукописная помета: <a href="#note1">1</a>.</p>'
+            '<table><tr><td colspan="2"><p>Первый абзац ячейки.</p>'
+            '<p>До снимка <img src="/media/previews/export-ci-r01.png" alt="Архивная копия"> после снимка.</p>'
+            '<ul><li>Сведения: ѣ, і, ѳ.</li></ul></td></tr></table>'
+            '<p><a name="note1"></a>Старое примечание. <a href="#ref1">Возврат к тексту</a>.</p>'
+        )
 
         def cite(article, source, pages, marker=False):
             key = str(uuid4())

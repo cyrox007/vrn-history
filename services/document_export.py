@@ -8,12 +8,13 @@ import os
 import re
 import stat
 from time import monotonic
-from urllib.parse import unquote, urlsplit
+from urllib.parse import unquote, urljoin, urlsplit
 
 from bs4 import BeautifulSoup, NavigableString, Tag
 from PIL import Image, UnidentifiedImageError
 
 from services.bibliographic_formatter import safe_reference_url
+from utils.html_sanitizer import EXPORT_ANCHOR_RE
 
 
 MEDIA_PREFIXES = ("/media/previews/", "/static/uploads/previews/")
@@ -127,12 +128,21 @@ class Piece:
     href: str | None = None
     ref: int | None = None
     first: bool = False
+    anchor: str | None = None
+    image: Tag | None = None
 
 
 MARKS = {"strong": "b", "b": "b", "i": "i", "em": "i", "u": "u",
          "s": "s", "sup": "sup", "sub": "sub"}
 BLOCKS = {"p", "h2", "h3", "h4", "h5", "pre", "blockquote", "ul", "ol",
           "figure", "figcaption", "table", "img", "div"}
+
+
+IGNORED = {"script", "style", "iframe", "object"}
+STRUCTURAL_CHILDREN = {
+    "table": {"thead", "tbody", "tr"}, "thead": {"tr"}, "tbody": {"tr"}, "tr": {"td", "th"},
+    "ol": {"li"}, "ul": {"li"},
+}
 
 
 class Content:
@@ -142,16 +152,65 @@ class Content:
         self.soup = BeautifulSoup(doc.html, "html.parser")
         if sum(1 for _ in self.soup.descendants) > MAX_NODES:
             raise ValueError("Статья слишком сложна для экспорта.")
+        self.canonical = safe_reference_url(doc.canonical_url)
         self.notes = {note.citation_key: note.number for note in doc.notes}
         self.anchor_started = set()
+        self.legacy_names = {}
+        self.legacy_tags = {}
+        ignored = set()
+        for tag in self.soup.find_all(True):
+            children = STRUCTURAL_CHILDREN.get(tag.parent.name)
+            if tag.name in IGNORED or id(tag.parent) in ignored or children is not None and tag.name not in children:
+                ignored.add(id(tag))
+                continue
+            if tag.name in {"thead", "tbody", "tr"}:
+                continue
+            # Separate generated names from the namespaces of scientific notes and metadata.
+            for value in (tag.get("id"), tag.get("name") if tag.name == "a" else None):
+                if isinstance(value, str) and EXPORT_ANCHOR_RE.fullmatch(value) and value not in self.legacy_names:
+                    name = f"html_{len(self.legacy_names) + 1}"
+                    self.legacy_names[value] = name
+                    self.legacy_tags.setdefault(id(tag), []).append(name)
 
-    def pieces(self, element, marks=(), href=None):
+    def targets(self, tag):
+        return (Piece("", anchor=name) for name in self.legacy_tags.get(id(tag), ()))
+
+    def link(self, value):
+        if not isinstance(value, str) or not value or len(value) > 2048:
+            return None
+        if any(ord(char) < 32 or ord(char) == 127 for char in value) or "\\" in value:
+            return None
+        value = value.strip()
+        try:
+            parts = urlsplit(value)
+            if value.startswith("#"):
+                target = self.legacy_names.get(unquote(parts.fragment))
+                return "#" + target if target else None
+            if parts.scheme or parts.netloc:
+                target = safe_reference_url(value)
+            elif self.canonical and value and not value.startswith("//"):
+                target = safe_reference_url(urljoin(self.canonical, value))
+            else:
+                return None
+            if target and self.canonical:
+                dest, current = urlsplit(target), urlsplit(self.canonical)
+                if dest.fragment and dest._replace(fragment="") == current._replace(fragment=""):
+                    name = self.legacy_names.get(unquote(dest.fragment))
+                    return "#" + name if name else None
+            return target
+        except ValueError:
+            return None
+
+    def pieces(self, element, marks=(), href=None, depth=0):
+        if depth > 64:
+            raise ValueError("Разметка статьи слишком глубоко вложена.")
         if isinstance(element, NavigableString):
             if not type(element).__name__ == "Comment":
                 yield Piece(str(element), marks, href)
             return
-        if not isinstance(element, Tag) or element.name in {"script", "style", "img", "iframe", "object"}:
+        if not isinstance(element, Tag) or element.name in IGNORED:
             return
+        yield from self.targets(element)
         marker = element.get("data-citation-key") if element.name == "sup" else None
         if marker is not None:
             number = self.notes.get(marker)
@@ -162,27 +221,45 @@ class Content:
             else:
                 yield Piece("[?]")
             return
+        if element.name == "img":
+            yield Piece("", href=href, image=element)
+            return
         if element.name == "br":
             yield Piece("\n", marks, href)
             return
         if element.name in MARKS:
             marks = (*marks, MARKS[element.name])
         if element.name == "a":
-            href = safe_reference_url(element.get("href"))
+            href = self.link(element.get("href"))
         for child in element.children:
-            yield from self.pieces(child, marks, href)
+            yield from self.pieces(child, marks, href, depth + 1)
 
+    def groups(self, container):
+        # A non-block run stops before each child block; do not flatten structure or
+        # rescan descendants for pictures. Each image flows through pieces() once.
+        def visible(pieces):
+            return any(p.text.strip() or "\n" in p.text or p.anchor or p.image is not None for p in pieces)
 
-def _figures(node):
-    if node.name == "img":
-        return [node]
-    return node.find_all("img")
+        pending = list(self.targets(container))
+        for child in container.children:
+            if isinstance(child, Tag) and child.name in BLOCKS:
+                if visible(pending):
+                    yield pending
+                pending = []
+                yield child
+            else:
+                pending.extend(self.pieces(child))
+        if visible(pending):
+            yield pending
 
 
 def _rows(table):
-    rows = table.find_all("tr", recursive=False)
-    for section in table.find_all(["thead", "tbody"], recursive=False):
-        rows.extend(section.find_all("tr", recursive=False))
+    rows = []
+    for element in table.find_all(["tr", "thead", "tbody"], recursive=False):
+        if element.name == "tr":
+            rows.append(element)
+        else:
+            rows.extend(element.find_all("tr", recursive=False))
     if len(rows) > 160:
         raise ValueError("Слишком много строк таблицы для экспорта.")
     return [row.find_all(["td", "th"], recursive=False) for row in rows]
@@ -261,10 +338,22 @@ def render_docx(doc):
                 element.set(qn("w:name"), name)
             paragraph._p.append(element)
 
-    def put(paragraph, part):
+    def put(paragraph, part, width_mm=168):
+        if part.anchor:
+            bookmark(paragraph, part.anchor)
+            return
         if part.first:
             bookmark(paragraph, f"ref_{part.ref}")
         run = paragraph.add_run(part.text)
+        if part.image is not None:
+            asset = budget.image(part.image.get("src"))
+            if asset:
+                raw, width, height = asset
+                size = min(width_mm, 158, width / 4, 178 * width / height)
+                drawing = run.add_picture(BytesIO(raw), width=Mm(size))
+                drawing._inline.docPr.set("descr", part.image.get("alt", ""))
+            else:
+                run.text = _image_label(part.image)
         if part.href:
             link = OxmlElement("w:hyperlink")
             if part.href.startswith("#"):
@@ -273,7 +362,6 @@ def render_docx(doc):
                 link.set(qn("r:id"), paragraph.part.relate_to(part.href, RT.HYPERLINK, is_external=True))
             paragraph._p.append(link)
             link.append(run._r)
-            run.underline = True
         run.bold = "b" in part.marks
         run.italic = "i" in part.marks
         run.underline = bool(part.href) or "u" in part.marks
@@ -283,18 +371,9 @@ def render_docx(doc):
         elif "sub" in part.marks:
             run.font.subscript = True
 
-    def words(p, node):
-        for part in content.pieces(node):
-            put(p, part)
-
-    def image(node):
-        asset = budget.image(node.get("src"))
-        if asset:
-            raw, width, height = asset
-            mm = min(158, width / 4, 178 * width / height)
-            document.add_picture(BytesIO(raw), width=Mm(mm))
-        else:
-            document.add_paragraph(_image_label(node), style="Caption")
+    def write(paragraph, parts, width_mm):
+        for part in parts:
+            put(paragraph, part, width_mm)
 
     def native_list(node, depth, quote):
         numbering = document.part.numbering_part.element
@@ -319,35 +398,41 @@ def render_docx(doc):
         numbering.insert(len(abstract_ids), abstract)
         return numbering.add_num(abstract_id).numId
 
-    def block(node, depth=0, quote=False):
+    def block(node, sink, width_mm=168, depth=0, quote=False):
         budget.check()
         if depth > 16:
             raise ValueError("Разметка статьи слишком глубоко вложена.")
-        if isinstance(node, NavigableString):
-            if node.strip():
-                document.add_paragraph(str(node), style="Quote" if quote else None)
-            return
-        if not isinstance(node, Tag) or node.name in {"script", "style", "iframe", "object"}:
+        if not isinstance(node, Tag):
             return
         tag = node.name
-        if tag in ("ul", "ol"):
+        quote = quote or tag == "blockquote"
+        style = "Caption" if tag == "figcaption" else "Quote" if quote else None
+        if tag in {"ul", "ol"}:
+            anchors = list(content.targets(node))
+            if anchors:
+                write(sink.add_paragraph(), anchors, width_mm)
             num_id = native_list(node, depth, quote)
             for item in node.find_all("li", recursive=False):
-                p = document.add_paragraph()
+                p = sink.add_paragraph(style=style)
                 prop = p._p.get_or_add_pPr().get_or_add_numPr()
                 prop.get_or_add_ilvl().val = 0
                 prop.get_or_add_numId().val = num_id
-                for child in item.children:
-                    if isinstance(child, Tag) and child.name in ("ul", "ol"):
-                        block(child, depth + 1, quote)
+                groups = iter(content.groups(item))
+                for index, group in enumerate(groups):
+                    if index == 0 and isinstance(group, Tag) and group.name == "p":
+                        write(p, content.pieces(group), width_mm)
+                    elif isinstance(group, Tag):
+                        block(group, sink, width_mm, depth + 1, quote)
                     else:
-                        for part in content.pieces(child):
-                            put(p, part)
+                        write(p if index == 0 else sink.add_paragraph(style=style), group, width_mm)
             return
         if tag == "table":
+            anchors = list(content.targets(node))
+            if anchors:
+                write(sink.add_paragraph(), anchors, width_mm)
             rows, cols, placed = _grid(node)
             if rows and cols:
-                table = document.add_table(rows=rows, cols=cols)
+                table = sink.add_table(rows=rows, cols=cols)
                 table.style = "Table Grid"
                 matrix = table._cells
                 for i, j, bottom, right, cell in placed:
@@ -355,29 +440,21 @@ def render_docx(doc):
                     target = matrix[i * cols + j]
                     if (bottom, right) != (i, j):
                         target = target.merge(matrix[bottom * cols + right])
-                    words(target.paragraphs[0], cell)
+                    start = target.paragraphs[0]._p
+                    cell_width = max(1, width_mm * (right - j + 1) / cols - 4)
+                    block(cell, target, cell_width, depth + 1, quote)
+                    if len(target.paragraphs) > 1:
+                        start.getparent().remove(start)
             return
-        if tag in ("img", "figure"):
-            for element in _figures(node):
-                image(element)
-            if tag == "figure":
-                for child in node.find_all("figcaption", recursive=False):
-                    block(child, depth + 1, quote)
+        if tag == "img":
+            write(sink.add_paragraph(style=style), content.pieces(node), width_mm)
             return
-        if tag == "blockquote" or tag == "div" and node.find(list(BLOCKS), recursive=False):
-            for child in node.children:
-                block(child, depth + 1, quote or tag == "blockquote")
-            return
-        if tag in {"h2", "h3", "h4", "h5"}:
-            p = document.add_heading(level=int(tag[1]) - 1)
-        elif tag == "figcaption":
-            p = document.add_paragraph(style="Caption")
-        else:
-            p = document.add_paragraph(style="Quote" if quote else None)
-        words(p, node)
-        if tag in {"p", "div"}:
-            for element in _figures(node):
-                image(element)
+        heading_style = f"Heading {int(tag[1]) - 1}" if tag in {"h2", "h3", "h4", "h5"} else style
+        for group in content.groups(node):
+            if isinstance(group, Tag):
+                block(group, sink, width_mm, depth + 1, quote)
+            else:
+                write(sink.add_paragraph(style=heading_style), group, width_mm)
 
     document.add_heading(doc.title, level=0)
     if doc.author:
@@ -385,17 +462,17 @@ def render_docx(doc):
     if doc.published_on:
         document.add_paragraph(f"Опубликовано: {doc.published_on:%d.%m.%Y}")
     if cover := getattr(doc, "cover_url", None):
-        image(BeautifulSoup("", "html.parser").new_tag("img", src=cover, alt="Обложка"))
-    for node in content.soup.children:
-        block(node)
+        block(BeautifulSoup("", "html.parser").new_tag("img", src=cover, alt="Обложка"), document)
+    block(content.soup, document)
     if doc.notes:
         document.add_heading("Научные примечания", level=1)
         for note in doc.notes:
             p = document.add_paragraph()
             bookmark(p, f"note_{note.number}")
-            for part in [Piece(f"[{note.number}] ", ("b",)), Piece(_text_for_note(note)),
-                         Piece(" К тексту", href=f"#ref_{note.number}")]:
+            for part in (Piece(f"[{note.number}] ", ("b",)), Piece(_text_for_note(note))):
                 put(p, part)
+            if note.number in content.anchor_started:
+                put(p, Piece(" К тексту", href=f"#ref_{note.number}"))
             if note.url:
                 put(p, Piece(" Цифровая копия", href=safe_reference_url(note.url)))
     if doc.bibliography:
@@ -456,6 +533,8 @@ def render_pdf(doc):
     story = []
 
     def xml(part):
+        if part.anchor:
+            return f'<a name="{part.anchor}"/>'
         value = escape(part.text, quote=False).replace("\n", "<br/>")
         for tag in dict.fromkeys(part.marks):
             if tag in {"b", "i", "u", "strike", "s", "sup", "sub"}:
@@ -470,82 +549,113 @@ def render_pdf(doc):
     def simple(text, style=body):
         story.append(Paragraph(escape(str(text)), style))
 
-    def words(node):
-        return "".join(xml(piece) for piece in content.pieces(node))
+    class LinkedImage(PDFImage):
+        def __init__(self, *args, href=None, **kwargs):
+            super().__init__(*args, **kwargs)
+            self.href = href
 
-    def image(node):
-        data = budget.image(node.get("src"))
-        if data:
-            blob, image_w, image_h = data
-            scale = min(width / image_w, 160 * mm / image_h, 0.8)
-            picture = PDFImage(BytesIO(blob), width=image_w * scale, height=image_h * scale)
-            picture.hAlign = "LEFT"
-            story.append(picture)
-        else:
-            simple(_image_label(node), caption)
+        def draw(self):
+            super().draw()
+            rect = (0, 0, self.drawWidth, self.drawHeight)
+            if self.href and self.href.startswith("#"):
+                self.canv.linkRect("", self.href[1:], rect, relative=1, thickness=0)
+            elif self.href:
+                self.canv.linkURL(self.href, rect, relative=1, thickness=0)
 
-    def block(node, depth=0, quote=False):
+    def flow(parts, sink, style, available, *, in_cell=False, bullet=None):
+        chunks = []
+
+        def flush():
+            nonlocal bullet
+            value = "".join(chunks)
+            if value.strip():
+                sink.append(Paragraph(value, style, bulletText=bullet))
+                bullet = None
+            chunks.clear()
+
+        for piece in parts:
+            if piece.image is None:
+                chunks.append(xml(piece))
+                continue
+            if bullet and not "".join(chunks).strip():
+                chunks.append("&#160;")
+            flush()
+            data = budget.image(piece.image.get("src"))
+            if data:
+                blob, image_w, image_h = data
+                scale = min(available / image_w, (82 if in_cell else 160) * mm / image_h, 0.8)
+                picture = LinkedImage(BytesIO(blob), width=image_w * scale, height=image_h * scale, href=piece.href)
+                picture.hAlign = "LEFT"
+                picture.spaceAfter = 5
+                sink.append(picture)
+            else:
+                sink.append(Paragraph(xml(Piece(_image_label(piece.image), href=piece.href)), caption))
+        flush()
+
+    def block(node, sink, available=width, depth=0, quote=False, in_cell=False):
         budget.check()
         if depth > 16:
             raise ValueError("Разметка статьи слишком глубоко вложена.")
-        if isinstance(node, NavigableString):
-            if node.strip():
-                simple(str(node))
-            return
-        if not isinstance(node, Tag) or node.name in {"script", "style", "iframe", "object"}:
+        if not isinstance(node, Tag):
             return
         tag = node.name
+        quote = quote or tag == "blockquote"
+        style = cell_style if in_cell else body
         if tag in {"ul", "ol"}:
-            style = ParagraphStyle("List", parent=body, leftIndent=12 * min(depth + 1, 8),
-                                   bulletIndent=12 * min(depth, 7), bulletFontName="VrnSans")
+            flow(content.targets(node), sink, style, available, in_cell=in_cell)
+            indent = min(12 * min(depth + 1, 8), available / 3)
+            list_style = ParagraphStyle("List", parent=style, leftIndent=indent,
+                                        bulletIndent=max(0, indent - 12), bulletFontName="VrnSans")
             for number, item in enumerate(node.find_all("li", recursive=False), 1):
-                inline = "".join(words(child) for child in item.children
-                                 if not isinstance(child, Tag) or child.name not in {"ul", "ol"})
-                story.append(Paragraph(inline, style, bulletText=f"{number}." if tag == "ol" else "•"))
-                for child in item.find_all(["ul", "ol"], recursive=False):
-                    block(child, depth + 1, quote)
+                bullet = f"{number}." if tag == "ol" else "•"
+                for index, group in enumerate(content.groups(item)):
+                    if index == 0 and isinstance(group, Tag) and group.name == "p":
+                        flow(content.pieces(group), sink, list_style, available - indent, in_cell=in_cell, bullet=bullet)
+                    elif isinstance(group, Tag):
+                        if index == 0:
+                            sink.append(Paragraph("&#160;", list_style, bulletText=bullet))
+                        block(group, sink, available, depth + 1, quote, in_cell)
+                    else:
+                        flow(group, sink, list_style, available - indent, in_cell=in_cell,
+                             bullet=bullet if index == 0 else None)
             return
         if tag == "table":
+            flow(content.targets(node), sink, style, available, in_cell=in_cell)
             rows, cols, placed = _grid(node)
             if rows and cols:
                 cells = [["" for _ in range(cols)] for _ in range(rows)]
                 props = [("GRID", (0, 0), (-1, -1), 0.35, colors.HexColor("#aaaaaa")),
-                         ("VALIGN", (0, 0), (-1, -1), "TOP")]
+                         ("VALIGN", (0, 0), (-1, -1), "TOP"),
+                         ("LEFTPADDING", (0, 0), (-1, -1), 3),
+                         ("RIGHTPADDING", (0, 0), (-1, -1), 3)]
                 for i, j, bottom, right, cell in placed:
-                    raw = words(cell)
-                    cells[i][j] = Paragraph(f"<b>{raw}</b>" if cell.name == "th" else raw, cell_style)
+                    cell_width = max(1, available * (right - j + 1) / cols - 6)
+                    contents = []
+                    block(cell, contents, cell_width, depth + 1, quote, True)
+                    cells[i][j] = contents or ""
                     if (bottom, right) != (i, j):
                         props.append(("SPAN", (j, i), (right, bottom)))
-                story.append(LongTable(cells, colWidths=[width / cols] * cols,
-                                       splitInRow=1, style=TableStyle(props), hAlign="LEFT"))
+                sink.append(LongTable(cells, colWidths=[available / cols] * cols,
+                                      splitInRow=1, style=TableStyle(props), hAlign="LEFT"))
             return
-        if tag in ("img", "figure"):
-            for element in _figures(node):
-                image(element)
-            if tag == "figure":
-                for child in node.find_all("figcaption", recursive=False):
-                    block(child, depth + 1, quote)
-            return
-        if tag == "blockquote" or tag == "div" and node.find(list(BLOCKS), recursive=False):
-            for child in node.children:
-                block(child, depth + 1, quote or tag == "blockquote")
-            return
-        if tag in {"h2", "h3", "h4", "h5"}:
+        if tag in {"h2", "h3", "h4", "h5"} and not in_cell:
             level = int(tag[1])
             style = ParagraphStyle("HeadingLevel", parent=heading, fontSize=17 - level,
                                    leading=21 - level)
         elif tag == "figcaption":
             style = caption
-        elif quote:
+        elif tag == "th":
+            style = ParagraphStyle("CellHeader", parent=cell_style, fontName="VrnBold")
+        elif quote and not in_cell:
             style = ParagraphStyle("Quote", parent=body, leftIndent=17, rightIndent=12)
-        else:
-            style = body
-        value = words(node)
-        if value.strip():
-            story.append(Paragraph(value, style))
-        if tag in {"p", "div"}:
-            for element in _figures(node):
-                image(element)
+        if tag == "img":
+            flow(content.pieces(node), sink, style, available, in_cell=in_cell)
+            return
+        for group in content.groups(node):
+            if isinstance(group, Tag):
+                block(group, sink, available, depth + 1, quote, in_cell)
+            else:
+                flow(group, sink, style, available, in_cell=in_cell)
 
     simple(doc.title, title)
     if doc.author:
@@ -553,15 +663,15 @@ def render_pdf(doc):
     if doc.published_on:
         simple(f"Опубликовано: {doc.published_on:%d.%m.%Y}")
     if cover := getattr(doc, "cover_url", None):
-        image(BeautifulSoup("", "html.parser").new_tag("img", src=cover, alt="Обложка"))
-    for node in content.soup.children:
-        block(node)
+        block(BeautifulSoup("", "html.parser").new_tag("img", src=cover, alt="Обложка"), story)
+    block(content.soup, story)
     if doc.notes:
         simple("Научные примечания", heading)
         for note in doc.notes:
             parts = (f'<a name="note_{note.number}"/>' +
-                     xml(Piece(f"[{note.number}] ", ("b",))) + xml(Piece(_text_for_note(note))) +
-                     xml(Piece(" К тексту", href=f"#ref_{note.number}")))
+                     xml(Piece(f"[{note.number}] ", ("b",))) + xml(Piece(_text_for_note(note))))
+            if note.number in content.anchor_started:
+                parts += xml(Piece(" К тексту", href=f"#ref_{note.number}"))
             if note.url:
                 parts += xml(Piece(" Цифровая копия", href=safe_reference_url(note.url)))
             story.append(Paragraph(parts, body))

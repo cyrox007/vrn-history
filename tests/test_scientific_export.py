@@ -142,12 +142,95 @@ class ScientificExportTests(unittest.TestCase):
         by_key = {entry["ID"]: entry for entry in bib.entries}
         self.assertEqual("1901", by_key["vrn-source-22"]["year"])
         self.assertEqual("№ 17. Ч. офиц.", by_key["vrn-source-22"]["number"])
-        self.assertIn("314", by_key["vrn-source-22"]["pages"])
-        self.assertIn("315–317", by_key["vrn-source-22"]["pages"])
+        self.assertTrue(all("pages" not in entry for entry in bib.entries))
+        self.assertIn("С. 314 — Примечание к листу", by_key["vrn-source-22"]["note"])
+        self.assertIn("С. 315–317", by_key["vrn-source-22"]["note"])
         self.assertTrue(any("ГАВО. Ф. 1." in str(entry) for entry in ris))
-        self.assertTrue(any("Цитируемые страницы/листы: С. 314; С. 315–317" in str(entry) for entry in ris))
+        self.assertTrue(all("start_page" not in entry and "end_page" not in entry for entry in ris))
+        ris_journal = next(entry for entry in ris if entry["id"] == "vrn-source-22")
+        self.assertIn("С. 314 — Примечание к листу", " ".join(ris_journal["notes"]))
+        self.assertIn("С. 315–317", " ".join(ris_journal["notes"]))
         bib_article = bibtexparser.loads(article_bibliography_export(export, "bib").decode()).entries[0]
         self.assertEqual("vrn-article-14", bib_article["ID"])
         self.assertEqual("Исторія прихода", bib_article["title"])
         self.assertEqual("2026-12-21", bib_article["urldate"])
         self.assertEqual(1, len(rispy.load(StringIO(article_bibliography_export(export, "ris").decode()))))
+
+    @unittest.skipUnless(find_spec("bibtexparser") and find_spec("rispy"),
+                         "requires independent bibliography parsers")
+    def test_independent_parsers_preserve_structured_people_and_names_without_family(self):
+        import bibtexparser
+        from bibtexparser.customization import splitname
+        import rispy
+
+        cases = (
+            (dict(firstname="Александр", middlename="Иванович", surname="Петров"),
+             ["Петров"], ["Александр", "Иванович"], "Петров, Александр Иванович", None),
+            (dict(firstname="Александр", middlename="Иванович", surname="Петров", church_rank="priest"),
+             ["Петров"], ["Александр", "Иванович"], "Петров, Александр Иванович", "Церковный сан: иер."),
+            (dict(firstname="Иоанн", surname="Иванов", is_monk=True, church_rank="archimandrite"),
+             ["Иванов"], ["Иоанн"], "Иванов, Иоанн", "Монашеское имя: Иоанн (Иванов); Церковный сан: архим."),
+            (dict(firstname="Александр", surname="Петров"), ["Петров"], ["Александр"], "Петров, Александр", None),
+            (dict(firstname="Феофан", is_monk=True), [], ["Феофан"], ", Феофан", "Монашеское имя: Феофан"),
+            (dict(firstname="Александр", middlename="Иванович"), [], ["Александр", "Иванович"], ", Александр Иванович", None),
+        )
+        for profile, family, given, ris_value, note in cases:
+            with self.subTest(profile=profile):
+                obj = prepare_article_export(article(author=AuthorSchema(user_data=profile)), URL, generated_on=DATE)
+                bib = bibtexparser.loads(article_bibliography_export(obj, "bib").decode()).entries[0]
+                ris = rispy.load(StringIO(article_bibliography_export(obj, "ris").decode()))[0]
+                self.assertEqual(family, splitname(bib["author"])["last"])
+                self.assertEqual(given, splitname(bib["author"])["first"])
+                self.assertEqual([ris_value], ris["authors"])
+                if note is not None:
+                    self.assertEqual(note, bib["note"])
+                    self.assertEqual([note], ris["notes"])
+                else:
+                    self.assertNotIn("note", bib)
+                    self.assertNotIn("notes", ris)
+
+        # A rank or an unknown organization key is not a name in the public profile.
+        for profile in (None, AuthorSchema(user_data={"church_rank": "priest"}),
+                        AuthorSchema(user_data={"organization": "Не автор"})):
+            with self.subTest(profile=profile):
+                obj = prepare_article_export(article(author=profile), URL, generated_on=DATE)
+                self.assertNotIn("author", bibtexparser.loads(article_bibliography_export(obj, "bib").decode()).entries[0])
+                self.assertNotIn("authors", rispy.load(StringIO(article_bibliography_export(obj, "ris").decode()))[0])
+
+    @unittest.skipUnless(find_spec("bibtexparser") and find_spec("rispy"),
+                         "requires independent bibliography parsers")
+    def test_locator_notes_bind_to_one_source_without_publication_pagination_or_injection(self):
+        import bibtexparser
+        import rispy
+
+        periodical = source(22)
+        other_issue = source(23, issue="№ 18. Ч. офиц.")
+        archive = source(24, title="Архив", source_type="archive", publication=None, publication_year=None,
+                         issue=None, archive_code="ГАВО. Ф. 1. Оп. 2. Д. 7", url=None)
+        records = (
+            citation(1, periodical, "15", "Назначение\nER  -\nTY  - BOOK"),
+            citation(2, periodical, "15, 27", "Два раздельных указания"),
+            citation(3, periodical, "15–17", "Диапазон цитаты"),
+            citation(4, other_issue, "15", "Другой выпуск"),
+            citation(5, archive, "Л. 24 об.", "Оборот"),
+            citation(6, archive, "Л. 24–26 об.", "Диапазон листов"),
+        )
+        obj = prepare_article_export(article(citations=records), URL, generated_on=DATE)
+        bib = bibtexparser.loads(article_bibliography_export(obj, "bib", sources=True).decode())
+        ris = rispy.load(StringIO(article_bibliography_export(obj, "ris", sources=True).decode()))
+        for entries, key in ((bib.entries, "ID"), (ris, "id")):
+            by_id = {entry[key]: entry for entry in entries}
+            self.assertEqual(3, len(entries))
+            self.assertEqual({"vrn-source-22", "vrn-source-23", "vrn-source-24"}, set(by_id))
+            for entry in entries:
+                self.assertTrue({"pages", "start_page", "end_page", "author", "authors"}.isdisjoint(entry))
+            notes = lambda entry: entry["note"] if "note" in entry else " ".join(entry["notes"])
+            journal_note = notes(by_id["vrn-source-22"])
+            self.assertIn("С. 15 — Назначение ER - TY - BOOK", journal_note)
+            self.assertIn("С. 15, 27 — Два раздельных указания", journal_note)
+            self.assertIn("С. 15–17 — Диапазон цитаты", journal_note)
+            self.assertNotIn("Другой выпуск", journal_note)
+            archive_note = notes(by_id["vrn-source-24"])
+            self.assertIn("ГАВО. Ф. 1. Оп. 2. Д. 7", archive_note)
+            self.assertIn("Л. 24 об. — Оборот", archive_note)
+            self.assertIn("Л. 24–26 об. — Диапазон листов", archive_note)

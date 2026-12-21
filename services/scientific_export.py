@@ -3,12 +3,11 @@ from dataclasses import dataclass
 from datetime import date, datetime
 from hashlib import sha256
 import json
-import re
 import unicodedata
 
 from services.article_footnotes import article_markers, citation_marker_numbers
 from services.bibliographic_formatter import (
-    SITE_NAME, article_bibliography, article_reference, format_author_name,
+    SITE_NAME, AuthorName, article_bibliography, article_reference, author_name_parts, format_author_name,
     safe_reference_url, source_reference,
 )
 from utils.html_sanitizer import sanitize_rich_html
@@ -62,6 +61,7 @@ class ExportArticle:
     bibliography: tuple[ExportReference, ...]
     article_reference: str
     cover_url: str | None = None
+    machine_author: AuthorName | None = None
 
 
 def _reference_key(group, article_id):
@@ -96,7 +96,7 @@ def prepare_article_export(article, canonical_url, *, generated_on=None, cover_u
     generated = generated_on or date.today()
     url = safe_reference_url(canonical_url) or ""
     published = article.created_at.date() if isinstance(article.created_at, datetime) else article.created_at
-    html = sanitize_rich_html(content) if include_content else ""
+    html = sanitize_rich_html(content, preserve_anchors=True) if include_content else ""
     citations = {citation.citation_key: citation for citation in article.citations}
     numbers = citation_marker_numbers(article_markers(html), citations) if include_content else {}
     notes = []
@@ -119,6 +119,7 @@ def prepare_article_export(article, canonical_url, *, generated_on=None, cover_u
         author=format_author_name(article.author), published_on=published, generated_on=generated,
         canonical_url=url, html=html, notes=tuple(notes), bibliography=tuple(bibliography),
         article_reference=article_reference(article, url, generated).text, cover_url=cover_url,
+        machine_author=author_name_parts(article.author),
     )
 
 
@@ -127,11 +128,10 @@ class _Record:
     key: str
     category: str
     title: str
-    author: str = ""
+    author: AuthorName | None = None
     year: int | None = None
     publication: str | None = None
     issue: str | None = None
-    pages: str | None = None
     url: str | None = None
     accessed_on: date | None = None
     published_on: date | None = None
@@ -142,13 +142,17 @@ def _source_record(source):
     details = []
     if source.archive_code:
         details.append(f"Архивный шифр: {source.archive_code}")
-    pages = list(dict.fromkeys(locator for locator, _ in source.locators if locator))
+    # The canonical source has no publication-wide pagination. Legacy
+    # ArticleSource.pages and ArticleCitation.pages describe cited locations.
     for locator, note in source.locators:
-        if note:
-            details.append(" — ".join(filter(None, (locator, note))))
+        if locator:
+            detail = " — ".join(filter(None, (locator, note)))
+            details.append(f"Локатор цитирования: {detail}")
+        elif note:
+            details.append(f"Примечание к цитате: {note}")
     return _Record(
         key=source.key, category=source.source_type or "other", title=source.title, year=source.publication_year,
-        publication=source.publication, issue=source.issue, pages="; ".join(pages) or None,
+        publication=source.publication, issue=source.issue,
         url=safe_reference_url(source.url), note="; ".join(dict.fromkeys(details)) or None,
     )
 
@@ -172,27 +176,54 @@ def _latex_literal(value):
     return "".join(_LATEX_LITERAL.get(ch, ch) for ch in _one_line(value))
 
 
+def _bibtex_name_part(value):
+    literal = _latex_literal(value)
+    # Protect a single structured component rather than bracing the whole person.
+    return "{" + literal + "}" if " " in literal or "," in literal or literal.casefold() == "and" else literal
+
+
+def _bibtex_author(author):
+    family = _bibtex_name_part(author.surname)
+    given = " ".join(filter(None, map(_bibtex_name_part, author.given_names)))
+    # A leading comma explicitly keeps the family part empty in BibTeX.
+    return f"{family}, {given}" if given else family
+
+
+def _ris_author(author):
+    family = _one_line(author.surname)
+    given = " ".join(filter(None, map(_one_line, author.given_names)))
+    return f"{family}, {given}" if given else family
+
+
+def _author_note(author):
+    if author is None:
+        return None
+    details = []
+    if author.monastic_name:
+        details.append(f"Монашеское имя: {author.monastic_name}")
+        if author.middle:
+            details.append(f"Отчество по профилю: {author.middle}")
+    if author.rank:
+        details.append(f"Церковный сан: {author.rank}")
+    return "; ".join(details) or None
+
+
 def _bibtex(record):
     kind = "article" if record.category == "publication" and record.publication and record.issue else "misc"
     publisher_field = "journal" if kind == "article" else "howpublished"
     fields = (
-        ("title", record.title), ("author", record.author), ("year", record.year),
-        (publisher_field, record.publication), ("number", record.issue),
-        ("pages", record.pages), ("url", record.url),
+        ("title", record.title), ("year", record.year),
+        (publisher_field, record.publication), ("number", record.issue), ("url", record.url),
         ("urldate", record.accessed_on.isoformat() if record.accessed_on else None),
         ("note", record.note),
     )
     lines = [f"@{kind}{{{record.key},"]
+    if record.author is not None and (author := _bibtex_author(record.author)):
+        lines.append(f"  author = {{{author}}},")
     for field, value in fields:
         if value is not None and _one_line(value):
-            escaped = _latex_literal(value)
-            if field == "author":
-                escaped = "{" + escaped + "}"
-            lines.append(f"  {field} = {{{escaped}}},")
+            lines.append(f"  {field} = {{{_latex_literal(value)}}},")
     return "\n".join([*lines, "}"])
-
-
-_NUMERICAL_PAGES = re.compile(r"(?:[СCсc]\.\s*)?(\d+)(?:\s*[–—-]\s*(\d+))?\Z")
 
 
 def _ris(record):
@@ -201,24 +232,15 @@ def _ris(record):
         kind = "JOUR"
     lines = [f"TY  - {kind}", f"ID  - {record.key}"]
     fields = (
-        ("TI", record.title), ("AU", record.author), ("PY", record.year),
+        ("TI", record.title), ("AU", _ris_author(record.author) if record.author else None), ("PY", record.year),
         ("JO" if kind == "JOUR" else "T2", record.publication),
         ("IS", record.issue), ("UR", record.url),
         ("DA", record.published_on.strftime("%Y/%m/%d") if record.published_on else None),
         ("Y2", record.accessed_on.strftime("%Y/%m/%d") if record.accessed_on else None),
     )
     lines.extend(f"{field}  - {_one_line(value)}" for field, value in fields if value is not None and _one_line(value))
-    note = record.note or ""
-    if record.pages:
-        pages = _NUMERICAL_PAGES.fullmatch(record.pages)
-        if pages:
-            lines.append(f"SP  - {pages[1]}")
-            if pages[2]:
-                lines.append(f"EP  - {pages[2]}")
-        else:
-            note = "; ".join(filter(None, (f"Цитируемые страницы/листы: {record.pages}", note)))
-    if note:
-        lines.append(f"N1  - {_one_line(note)}")
+    if record.note:
+        lines.append(f"N1  - {_one_line(record.note)}")
     return "\n".join([*lines, "ER  -"])
 
 
@@ -241,7 +263,8 @@ def article_bibliography_export(export, format, *, sources=False):
     if sources:
         return _serialize((_source_record(source) for source in export.bibliography), format)
     return _serialize((_Record(
-        key=f"vrn-article-{int(export.id)}", category="article", title=export.title, author=export.author,
+        key=f"vrn-article-{int(export.id)}", category="article", title=export.title, author=export.machine_author,
+        note=_author_note(export.machine_author),
         year=export.published_on.year if export.published_on else None,
         publication=SITE_NAME, url=safe_reference_url(export.canonical_url),
         accessed_on=export.generated_on, published_on=export.published_on,
