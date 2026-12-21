@@ -120,7 +120,7 @@ jobs:
         run: PYTHONPATH=tests python -m unittest -v test_content_cache_regressions.ServiceIntegrationTests test_legacy_footnotes_postgres.LegacyFootnotesPostgresTests test_public_sources.PublicSourcesTests
 
   browser:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     env:
       DEBUG: "true"

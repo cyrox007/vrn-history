@@ -2,6 +2,10 @@
 import os
 import unittest
 from uuid import uuid4
+from unittest.mock import patch
+
+from flask import Flask
+from test_content_cache_regressions import MemoryRedis
 
 import sqlalchemy as sa
 from sqlalchemy.orm import Session
@@ -160,6 +164,25 @@ class PublicSourcesTests(unittest.TestCase):
         public_origin.status = "draft"
         self.db.commit()
         self.assertIsNone(get_public_source(self.db, sources[0].id))
+
+    def test_cached_catalogue_and_detail_invalidate_across_citation_updates(self):
+        app = Flask(__name__)
+        app.config["CONTENT_CACHE_ENABLED"] = True
+        source, article = self.source(), self.article()
+        citation = self.cite(article, source)
+        self.db.commit()
+        source_id = source.id
+        cache = MemoryRedis()
+        with app.app_context(), patch("utils.content_cache.redis_client", cache):
+            self.assertEqual(1, get_public_sources(self.db)["total"])
+            self.assertIsNotNone(get_public_source(self.db, source_id))
+            self.assertEqual(2, len(cache.data))
+            self.db.delete(citation)
+            self.db.commit()
+            self.assertEqual(0, get_public_sources(self.db)["total"])
+            self.assertIsNone(get_public_source(self.db, source_id))
+            # The old stored snapshots are never reused in the new generation.
+            self.assertEqual(3, len(cache.data))
 
     def test_many_articles_use_bounded_queries_and_source_updates_change_generation(self):
         source = self.source()
