@@ -314,7 +314,8 @@ Group=www-data
 WorkingDirectory=/var/www/vrn-history
 EnvironmentFile=/var/www/vrn-history/.env
 ExecStart=/var/www/vrn-history/venv/bin/gunicorn \
-  --workers 4 \
+  --env SCIENTIFIC_EXPORT_ROLE=web \
+  --worker-class sync --threads 1 --workers 4 \
   --timeout 60 \
   --bind 127.0.0.1:8000 \
   run_server:app
@@ -484,6 +485,8 @@ static/uploads/us_avatars
 ---
 
 # Как обновлять уже работающий сервер
+
+Для полного выпуска А01.1–А01.5 используйте [единый порядок внедрения](docs/SCIENTIFIC_APPARATUS_ROLLOUT.md): отдельный пул тяжёлых выгрузок, проверка восстановленной копии, пилот и откат. Не запускайте пакетный перенос автоматически при обновлении.
 
 Для выпуска с научным экспортом на Linux нужны шрифты `fonts-dejavu-core`; новые Python-зависимости устанавливаются обычным `pip install -r requirements.txt`. LibreOffice и Poppler нужны только в CI для проверки файлов, не в работающем веб-приложении. [Форматы, ограничения и диагностика](docs/SCIENTIFIC_EXPORT.md).
 

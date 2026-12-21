@@ -74,7 +74,7 @@ def _find_source(db_session, fingerprint: str) -> ResearchSource | None:
     )
 
 
-def get_or_create_source(db_session, source: dict) -> ResearchSource:
+def get_or_create_source(db_session, source: dict, *, legacy_backfill_only=False) -> ResearchSource:
     """Reuse an exact source identity and tolerate a concurrent first insert.
 
     The database unique constraint remains authoritative.  The nested
@@ -95,7 +95,7 @@ def get_or_create_source(db_session, source: dict) -> ResearchSource:
             return legacy
     try:
         with db_session.begin_nested():
-            result = ResearchSource(fingerprint=fingerprint, **canonical)
+            result = ResearchSource(fingerprint=fingerprint, legacy_backfill_only=legacy_backfill_only, **canonical)
             db_session.add(result)
             db_session.flush()
         return result
