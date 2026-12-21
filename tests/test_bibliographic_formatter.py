@@ -140,10 +140,11 @@ class BibliographyRouteTests(unittest.TestCase):
         self.assertEqual(article.citations, [])
         self.assertEqual(article.sources[0].id, legacy.id)
         self.assertIsNotNone(soup.select_one("[data-citation-copy][hidden]"))
-        blank = self.fixture.draft
-        blank.status = "published"
-        self.fixture.db.commit()
-        visible = self.page(blank)
+        blank = self.fixture.orphan
+        visible = BeautifulSoup(self.fixture._get(
+            self.fixture._url("public.article_detail", article_slug=blank.slug)
+        ).get_data(as_text=True), "html.parser")
+        self.assertIn("Материал без раздела", visible.select_one("h1").get_text())
         self.assertIsNone(visible.select_one("#sources-heading, #footnotes-heading"))
         self.assertIsNotNone(visible.select_one("#article-citation-text"))
 

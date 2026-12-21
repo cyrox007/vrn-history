@@ -46,7 +46,7 @@ jobs:
       AVATARS_FOLDER: /tmp/vrn-history-acceptance/avatars
       FIXTURE_PORT: '48983'
       PYTHONPATH: .:tests
-      CANDIDATE_SHA: c2b9f831dc2370dc18052aadd0dc3765d95c3175
+      CANDIDATE_SHA: 6a93027e08056ba10db249c99ef9846670663b80
     strategy:
       fail-fast: false
       matrix:
@@ -57,6 +57,7 @@ jobs:
           fetch-depth: 0
       - name: Verify exact candidate product tree
         run: |
+          if git grep -n -F 'public/^macros/author/index.html' "$CANDIDATE_SHA" -- .; then exit 1; else test "$?" -eq 1; fi
           git cat-file -t "$CANDIDATE_SHA"
           git diff --exit-code "$CANDIDATE_SHA" -- . ':(exclude).github/workflows/a012-final-acceptance.yml' ':(exclude).verification/a012'
       - uses: actions/setup-python@v5
