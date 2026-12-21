@@ -25,6 +25,7 @@ from components.models.historical_relation import HistoricalRelation, Historical
 from components.models.research import ArticleProfile, ArticleSource
 from database import SessionFactory, engine
 from services.research_sources import CANONICAL_SOURCE_FIELDS
+from setting import config
 from utils.content_cache import redis_client
 
 
@@ -258,8 +259,8 @@ def browser_matrix(origin, hot):
             browser.close()
 
 
-def document_profiles(app, origin, hot):
-    folder = Path(app.config["UPLOAD_FOLDER"])
+def document_profiles(origin, hot):
+    folder = Path(config.UPLOAD_FOLDER)
     folder.mkdir(parents=True, exist_ok=True)
     for i in range(8):
         Image.new("RGB", (580, 280), color=(209, 195, 110 + i)).save(folder / f"export-ci-{i}.png")
@@ -328,7 +329,7 @@ def main():
         profile(app, origin, hot, prefix)
         app.config["CACHE_KEY_PREFIX"] = prefix + ":browser:"
         browser_matrix(origin, hot)
-        document_profiles(app, origin, hot)
+        document_profiles(origin, hot)
     finally:
         server.shutdown()
         server.server_close()
