@@ -18,6 +18,7 @@ from playwright.sync_api import sync_playwright
 from werkzeug.serving import make_server
 
 from app import create_app
+from browser_quill_integration import check_quill_browser
 from browser_scientific_integration import check_scientific_integration
 from components.models import Article, ArticleCitation, ResearchSource
 from components.models.historical_entity import HistoricalEntity
@@ -352,6 +353,7 @@ def main():
         app.config["CACHE_KEY_PREFIX"] = prefix + ":browser:"
         browser_matrix(origin, hot)
         check_scientific_integration(origin, OUT)
+        check_quill_browser(app, origin, OUT)
         document_profiles(origin, hot)
     finally:
         server.shutdown()
