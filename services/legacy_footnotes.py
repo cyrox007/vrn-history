@@ -17,11 +17,16 @@ PERIODICAL = re.compile(r"\(\s*(?:ВорЕВ|ЦВ)\b[^()]{0,180}\)", re.I)
 # У «ВорЕВ» есть отдельные приложения, страницы которых совпадают
 # со страницами других частей того же выпуска. Часть не угадываем.
 PART = r"(?:ч\.\s*(?P<part>неофиц|офиц)|(?P<supplement>приложение))"
+ISSUE = r"(?P<issue>\d+(?:[-–/]\d+)?)"
+PERIODICAL_NAME = r"\(\s*(?P<publication>ВорЕВ|ЦВ)"
+PERIODICAL_LOCATOR = rf"\s*{PART}\.\s*с\.\s*(?P<pages>\d+(?:[-–]\d+)?)\s*\)"
 PERIODICAL_DETAILS = re.compile(
-    r"\(\s*(?P<publication>ВорЕВ|ЦВ),\s*(?P<year>\d{4})\.\s*№\s*(?P<issue>\d+(?:[-–]\d+)?)\."
-    rf"\s*{PART}\.\s*с\.\s*(?P<pages>\d+(?:[-–]\d+)?)\s*\)", re.I,
+    rf"{PERIODICAL_NAME},\s*(?P<year>\d{{4}})\.\s*№\s*{ISSUE}\.{PERIODICAL_LOCATOR}", re.I,
 )
-CATALOG_ISSUE = re.compile(rf"(?:№\s*)?(?P<issue>\d+(?:-\d+)?)\s*[.,;]?\s*{PART}\.?")
+PERIODICAL_NUMBER_FIRST = re.compile(
+    rf"{PERIODICAL_NAME}\s+№\s*{ISSUE},\s*(?P<year>\d{{4}})\.{PERIODICAL_LOCATOR}", re.I,
+)
+CATALOG_ISSUE = re.compile(rf"(?:№\s*)?{ISSUE}\s*[.,;]?\s*{PART}\.?")
 NUMBER = re.compile(r"\[\d{1,4}\]")
 ARCHIVE = re.compile(r"\([^()]{0,100}\b(?:ГАВО|ГАРФ|РГИА|РГАДА)\b[^()]{0,160}\)", re.I)
 EXACT = re.compile(r"\([^()]{4,220}\b[Сс]\.\s*\d+(?:[-–]\d+)?\s*\)")
@@ -142,7 +147,9 @@ def plan(article):
                     continue
                 literal = _norm(label[1:-1])
                 keys = set(index.get(("literal", literal), ()))
-                details = PERIODICAL_DETAILS.fullmatch(_norm(label))
+                normalized = _norm(label)
+                details = (PERIODICAL_DETAILS.fullmatch(normalized)
+                           or PERIODICAL_NUMBER_FIRST.fullmatch(normalized))
                 if details:
                     keys.update(index.get(_periodical_identity(details), ()))
                 if kind == "literal" and not keys:
