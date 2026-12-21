@@ -1,5 +1,7 @@
 """Conservative, explicit backfill of pre-A01.1 citations; never rewrites prose."""
+from bisect import bisect_left
 from collections import Counter, defaultdict
+from dataclasses import dataclass
 from uuid import uuid4
 from urllib.parse import urlsplit
 from html import unescape
@@ -15,7 +17,7 @@ from components.models.research import ArticleSource
 from components.models.source import ArticleCitation, ResearchSource
 from services.article_revisions import record_revision, snapshot_article
 from services.research_extraction import content_hash
-from services.research_sources import get_or_create_source
+from services.research_sources import CANONICAL_SOURCE_FIELDS, get_or_create_source
 from utils.html_sanitizer import CITATION_KEY_RE
 
 PUBLICATIONS = {
@@ -42,13 +44,14 @@ CATALOG_ISSUE = re.compile(rf"(?:№\s*)?{ISSUE}\s*[.,;]?\s*{PART}\.?")
 PART_LABELS = {"офиц": "Ч. офиц.", "неофиц": "Ч. неофиц.", "приложение": "Приложение"}
 INLINE_BOUNDARY = re.compile(
     r"(?:\s|&(?:nbsp|#160|#x[aA]0|#8239|#x202[fF]);|"
-    r"</?(?:b|strong|em|i|u|s|span)(?:\s[^<>]*)?>)*", re.I,
+    r"</?(?:b|strong|em|i|u|s|span|small|mark)(?:\s[^<>]*)?>)*", re.I,
 )
 NUMBER = re.compile(r"\[\d{1,4}\]")
 ARCHIVE = re.compile(r"\([^()]{0,100}\b(?:ГАВО|ГАРФ|РГИА|РГАДА)\b[^()]{0,160}\)", re.I)
 EXACT = re.compile(r"\([^()]{4,220}\b[Сс]\.\s*\d+(?:[-–]\d+)?\s*\)")
+INLINE = frozenset({"a", "b", "strong", "em", "i", "u", "s", "span", "small", "mark"})
 VOID = frozenset("area base br col embed hr img input link meta param source track wbr".split())
-SKIP = frozenset({"a", "pre", "code", "script", "style", "template", "textarea", "sup"})
+SKIP = frozenset({"pre", "code", "script", "style", "template", "textarea", "sup"})
 VERSION = "legacy-footnotes-v1"
 BEFORE, AFTER = "legacy_notes_before", "legacy_notes_after"
 
@@ -58,66 +61,104 @@ def _norm(s):
 
 
 class _Scan(HTMLParser):
+    """Project inline text with character-to-source offsets; never serialize legacy HTML."""
+
     def __init__(self, html):
         super().__init__(convert_charrefs=False)
         self.html = html
         self.lines = [0] + [m.end() for m in re.finditer("\n", html)]
         self.stack = []
         self.segments = []
+        self.pieces = []
+        self.runs = []
+        self.text_length = 0
         self.baseline = []
-        self.linked_labels = []
+        self.links = []
         self.markers = {}
         self.feed(html)
         self.close()
+        self._break()
+        self.links.extend((start, len(html), "") for tag, _, start, _ in self.stack if tag == "a")
+
+    def _offset(self):
+        line, col = self.getpos()
+        return self.lines[line - 1] + col
+
+    def _break(self):
+        if self.pieces:
+            self.segments.append(("".join(self.pieces), self.runs))
+            self.pieces, self.runs = [], []
+            self.text_length = 0
 
     def handle_starttag(self, name, attrs):
+        if name not in INLINE:
+            self._break()
         if name not in VOID:
-            line, col = self.getpos()
-            start = self.lines[line - 1] + col
+            start = self._offset()
             attrs = dict(attrs)
             if name == "sup" and attrs.get("data-citation-key"):
                 self.markers[start] = attrs["data-citation-key"]
             self.stack.append((name, attrs, start, []))
 
     def handle_startendtag(self, name, attrs):
-        pass
+        if name not in INLINE:
+            self._break()
 
     def handle_endtag(self, name):
+        if name not in INLINE:
+            self._break()
         for i in range(len(self.stack) - 1, -1, -1):
             tag, attrs, start, pieces = self.stack[i]
             if tag != name:
                 continue
             if tag in {"a", "sup"} and not attrs.get("data-citation-key"):
-                label = unescape("".join(pieces)).strip()
-                line, col = self.getpos()
-                end = self.html.index(">", self.lines[line - 1] + col) + 1
+                label = "".join(pieces).strip()
+                end = self.html.index(">", self._offset()) + 1
                 href = attrs.get("href") or ""
                 if (tag == "sup" or href.startswith("#")) and re.fullmatch(r"\[?\d{1,4}\]?", label):
-                    self.baseline.append((start, end, label, "superscript" if tag == "sup" else "anchor"))
-                elif tag == "a" and PERIODICAL.fullmatch(label):
-                    self.linked_labels.append((end, label, href))
+                    self.baseline.append((end, label, "superscript" if tag == "sup" else "anchor"))
+                if tag == "a":
+                    self.links.append((start, end, href))
             del self.stack[i:]
             break
 
+    def handle_comment(self, data):
+        self._break()
+
     def handle_data(self, data):
+        self._text(data, decoded=data)
+
+    def _text(self, data, *, decoded):
         blocked = False
         for tag, _, _, pieces in self.stack:
-            if tag in SKIP:
-                pieces.append(data)
-                blocked = True
+            if tag in SKIP or tag == "a":
+                pieces.append(decoded)
+            blocked = blocked or tag in SKIP
         if not blocked:
-            line, col = self.getpos()
-            offset = self.lines[line - 1] + col
-            if self.segments and self.segments[-1][0] + len(self.segments[-1][1]) == offset:
-                self.segments[-1] = (self.segments[-1][0], self.segments[-1][1] + data)
-            else:
-                self.segments.append((offset, data))
+            offset = self._offset()
+            if decoded:
+                self.text_length += len(decoded)
+                self.pieces.append(decoded)
+                self.runs.append((self.text_length, offset, offset + len(data), decoded == data))
 
     def handle_entityref(self, name):
-        self.handle_data("&" + name + ";")
+        self._entity("&" + name)
 
     def handle_charref(self, name):
-        self.handle_data("&#" + name + ";")
+        self._entity("&#" + name)
+
+    def _entity(self, entity):
+        raw = entity + ";" if self.html.startswith(entity + ";", self._offset()) else entity
+        self._text(raw, decoded=unescape(raw))
+
+
+def _source_offset(runs, index, *, after=False):
+    run = bisect_left(runs, (index + 1,))
+    _, start, end, unchanged = runs[run]
+    if not unchanged:
+        return end if after else start
+    previous = runs[run - 1][0] if run else 0
+    return start + index - previous + int(after)
 
 
 def _identities(citation):
@@ -152,7 +193,7 @@ def _safe_origin_url(href):
         return None
     try:
         parts = urlsplit(href)
-        if parts.scheme in {"http", "https"} and parts.hostname and not parts.username and not parts.password:
+        if parts.scheme in {"http", "https"} and parts.hostname and parts.username is None and parts.password is None:
             return href
     except ValueError:
         pass
@@ -162,6 +203,13 @@ def _safe_origin_url(href):
 def _periodical_identity(details):
     return ("periodical", PUBLICATION_ALIASES[details["publication"]], details["year"],
             details["issue"], details["part"] or details["supplement"], details["pages"])
+
+
+@dataclass
+class _CatalogEntry:
+    fields: dict
+    stat_key: tuple
+    source_id: int | None = None
 
 
 def _catalog_candidates(db, identity, cache):
@@ -174,9 +222,21 @@ def _catalog_candidates(db, identity, cache):
         for row in rows:
             key = _catalog_identity(row)
             if key:
-                index[key].append(row)
+                fields = {name: getattr(row, name) for name in CANONICAL_SOURCE_FIELDS}
+                index[key].append(_CatalogEntry(fields, ("source", row.id), row.id))
         cache[year] = index
-    return cache[year].get(identity, [])
+    return cache[year][identity]
+
+
+def _pick_catalog_source(candidates, url):
+    if url is None:
+        return (candidates[0], False) if len(candidates) == 1 else (None, len(candidates) > 1)
+    exact = [entry for entry in candidates if entry.fields["url"] == url]
+    if len(exact) == 1:
+        return exact[0], False
+    # A URL-less catalogue entry is not evidence that a different explicit URL
+    # is equivalent. Keep existing catalogue rows untouched.
+    return None, bool(exact or any(entry.fields["url"] for entry in candidates))
 
 
 def _append_markers(html, matches):
@@ -189,87 +249,80 @@ def _scan_article(article, resolve=None, reviewed=frozenset(), *, only_review=Fa
     html = article.content or ""
     scan = _Scan(html)
     index = defaultdict(set)
-    valid_keys = {citation.citation_key for citation in article.citations}
-    for citation in article.citations:
-        key = citation.citation_key
+    own = {citation.citation_key: citation for citation in article.citations}
+    for key, citation in own.items():
         if key and CITATION_KEY_RE.fullmatch(key):
             for identity in _identities(citation):
                 index[identity].add(key)
 
     def already_linked(offset):
         boundary = INLINE_BOUNDARY.match(html, offset).end()
-        return scan.markers.get(boundary) in valid_keys
-    matches = []
-    candidates = []
+        return scan.markers.get(boundary) in own
+
+    matches, origins = [], defaultdict(set)
     review = Counter()
-    for _, end, label, kind in scan.baseline:
-        if not already_linked(end):
-            candidates.append((end, kind, label))
-            review[kind, label] += 1
-    for start, data in scan.segments:
+    refs = [(end, label, kind, ()) for end, label, kind in scan.baseline]
+    for data, runs in scan.segments:
         occupied = []
-        # Character references for whitespace are common in legacy HTML. Keep
-        # the source offsets so insertion does not reserialize the old article.
-        scan_text = re.sub(r"&(?:nbsp|#160|#x[aA]0|#8239|#x202[fF]);",
-                           lambda match: " " * len(match[0]), data, flags=re.I)
+        searchable = re.sub(r"\s", " ", data)
         for pattern, kind in ((PERIODICAL, "periodical"), (ARCHIVE, "archive"),
                               (EXACT, "literal"), (NUMBER, "bracket")):
-            for hit in pattern.finditer(scan_text):
+            for hit in pattern.finditer(searchable):
                 if any(hit.start() < right and left < hit.end() for left, right in occupied):
                     continue
-                label = unescape(data[hit.start():hit.end()])
-                offset = start + hit.end()
-                if already_linked(offset):
-                    occupied.append(hit.span())
-                    continue
-                literal = _norm(label[1:-1])
-                keys = set(index.get(("literal", literal), ()))
-                details = _details(label)
-                if details:
-                    keys.update(index.get(_periodical_identity(details), ()))
-                if kind == "literal" and not keys:
-                    # No guess based on an ordinary phrase in parentheses.
-                    continue
+                label = data[hit.start():hit.end()]
+                if kind == "literal" and not index.get(("literal", _norm(label[1:-1]))):
+                    continue  # Do not interpret ordinary parenthesized prose as a reference.
+                offset = _source_offset(runs, hit.end() - 1, after=True)
+                start = _source_offset(runs, hit.start())
+                anchors = [(end, href) for left, end, href in scan.links if left < offset and start < end]
+                if kind == "bracket" and anchors:
+                    continue  # Numeric anchor hints were already collected above.
+                # Move a marker which would be inside a link behind that
+                # element; published render then never nests interactive links.
+                offset = max((offset, *(end for end, _ in anchors)))
+                refs.append((offset, label, kind, tuple(href for _, href in anchors)))
                 occupied.append(hit.span())
-                if len(keys) == 1 and kind != "bracket" and not only_review:
-                    matches.append((offset, next(iter(keys))))
-                    continue
-                review_kind = "conflict" if len(keys) > 1 else kind
-                if any(_fingerprint(k, label) in reviewed for k in {review_kind, kind, "conflict"}):
-                    continue
-                if not keys and details and resolve is not None:
-                    key, ambiguous = resolve(_periodical_identity(details), label, None)
-                    if key is not None:
-                        matches.append((offset, key))
-                        continue
-                    if ambiguous:
-                        review_kind = "conflict"
-                candidates.append((offset, review_kind, label))
-                review[review_kind, label] += 1
-    for offset, label, href in scan.linked_labels:
+
+    known_urls = defaultdict(set)
+    parsed = []
+    for offset, label, kind, hrefs in sorted(refs, key=lambda ref: ref[0]):
+        details = _details(label) if kind == "periodical" else None
+        identity = _periodical_identity(details) if details else None
+        urls = {_safe_origin_url(href) for href in hrefs}
+        invalid_url = None in urls
+        urls.discard(None)
+        if identity:
+            known_urls[identity[1:-1]].update(urls)
+        parsed.append((offset, label, kind, invalid_url, urls, identity))
+
+    for offset, label, kind, invalid_url, urls, identity in parsed:
         if already_linked(offset):
             continue
-        details = _details(label)
-        origin_url = _safe_origin_url(href)
-        keys = set(index.get(("literal", _norm(label[1:-1])), ()))
-        if details:
-            keys.update(index.get(_periodical_identity(details), ()))
-        kind = "conflict" if len(keys) > 1 else "periodical"
-        if any(_fingerprint(k, label) in reviewed for k in {kind, "periodical", "conflict"}):
+        compatible_urls = known_urls.get(identity[1:-1], set()) if identity else set()
+        effective_url = next(iter(compatible_urls), None) if len(compatible_urls) == 1 else None
+        keys = set(index.get(("literal", _norm(label[1:-1])), ())) if kind != "bracket" else set()
+        if identity:
+            keys.update(index.get(identity, ()))
+        if effective_url:
+            keys = {key for key in keys if own[key].source.url == effective_url}
+        conflict = len(keys) > 1 or len(compatible_urls) > 1 or len(urls) > 1
+        decision_kind = "conflict" if conflict else kind
+        if any(_fingerprint(k, label) in reviewed for k in {decision_kind, kind, "conflict"}):
             continue
-        if origin_url and len(keys) == 1 and not only_review:
-            matches.append((offset, next(iter(keys))))
-            continue
-        if origin_url and not keys and details and resolve is not None:
-            key, ambiguous = resolve(_periodical_identity(details), label, origin_url)
-            if key is not None:
-                matches.append((offset, key))
+        if not conflict and not invalid_url:
+            if len(keys) == 1 and not only_review:
+                matches.append((offset, next(iter(keys))))
                 continue
-            if ambiguous:
-                kind = "conflict"
-        candidates.append((offset, kind, label))
-        review[kind, label] += 1
-    return matches, candidates, review
+            if not keys and identity and resolve is not None:
+                key, conflict = resolve(identity, label, effective_url, next(iter(urls), None))
+                if key is not None:
+                    matches.append((offset, key))
+                    continue
+        decision_kind = "conflict" if conflict else kind
+        review[decision_kind, label] += 1
+        origins[decision_kind, label].update(urls)
+    return matches, origins, review
 
 
 def plan(article):
@@ -290,12 +343,15 @@ def _suggestions(db, article_id):
     ))}
 
 
-def _update_suggestions(db, article, review, rows, *, run_id=None):
+def _update_suggestions(db, article, review, rows, *, run_id=None, origins=None):
     current_hash = content_hash(article.content)
     grouped = {}
     for (kind, label), count in review.items():
         key = _fingerprint(kind, label)
         grouped[key] = (kind, label, grouped.get(key, (None, None, 0))[2] + count)
+    origin_groups = defaultdict(set)
+    for (kind, label), urls in (origins or {}).items():
+        origin_groups[_fingerprint(kind, label)].update(urls)
     active = set()
     for fingerprint, (kind, label, count) in grouped.items():
         row = rows.get(fingerprint)
@@ -303,6 +359,8 @@ def _update_suggestions(db, article, review, rows, *, run_id=None):
             continue
         active.add(fingerprint)
         payload = {"occurrences": count}
+        if origin_groups[fingerprint]:
+            payload["origin_urls"] = sorted(origin_groups[fingerprint])
         if row:
             previous = json.loads(row.payload_json)
             if "run" in previous:
@@ -327,8 +385,15 @@ def _update_suggestions(db, article, review, rows, *, run_id=None):
 
 def refresh_article_citation_suggestions(db, article):
     """Refresh only unresolved hints; the editor GET never links or creates sources."""
-    _, _, review = _scan_article(article, only_review=True)
-    _update_suggestions(db, article, review, _suggestions(db, article.id))
+    catalog = {}
+
+    def inspect_source(identity, _label, effective_url, _origin_url):
+        candidates = _catalog_candidates(db, identity[1:-1], catalog)
+        _, ambiguous = _pick_catalog_source(candidates, effective_url)
+        return None, ambiguous
+
+    _, origins, review = _scan_article(article, resolve=inspect_source, only_review=True)
+    _update_suggestions(db, article, review, _suggestions(db, article.id), origins=origins)
     db.flush()
 
 
@@ -340,46 +405,42 @@ def process_article(db, article, *, run_id=None, catalog=None, source_stats=None
     reviewed = {key for key, row in rows.items() if row.status in {"accepted", "rejected"}}
     planned = {}
 
-    def resolve(identity, label, origin_url):
+    def resolve(identity, label, effective_url, origin_url):
         _, publication, year, issue, part, pages = identity
         if not 1 <= int(year) <= 2100:
             return None, False
-        if identity in planned:
-            item = planned[identity]
-            if origin_url and item["origin_url"] and item["origin_url"] != origin_url:
-                return None, True
-            return item["key"], False
+        key = (identity, effective_url)
+        if key in planned:
+            entry = planned[key]
+            entry["origins"].add((label, origin_url or ""))
+            return entry["key"], False
         if len(article.sources) + len(planned) >= 200:
             return None, False
-        existing = _catalog_candidates(db, identity[1:-1], catalog)
-        if len(existing) > 1 and origin_url:
-            existing = [source for source in existing if source.url == origin_url]
-            if len(existing) != 1:
-                return None, True
-        elif len(existing) > 1:
+        source_identity = identity[1:-1]
+        candidates = _catalog_candidates(db, source_identity, catalog)
+        source, ambiguous = _pick_catalog_source(candidates, effective_url)
+        if ambiguous:
             return None, True
-        source = existing[0] if existing else None
-        name = PUBLICATIONS[publication]
-        fields = dict(title=name, publication=name, publication_year=int(year),
-                      issue=f"{issue}. {PART_LABELS[part]}", archive_code=None, url=origin_url)
-        provenance = f"Из исходной ссылки в статье: {label}"
-        if origin_url:
-            provenance += f" — {origin_url}"
-        planned[identity] = dict(key=str(uuid4()), source=source, fields=fields, origin_url=origin_url,
-                                 pages=pages, note=provenance)
-        return planned[identity]["key"], False
+        if source is None:
+            name = PUBLICATIONS[publication]
+            fields = dict(title=name, publication=name, publication_year=int(year),
+                          issue=f"{issue}. {PART_LABELS[part]}", archive_code=None, url=effective_url)
+            source = _CatalogEntry(fields, ("planned", *source_identity, effective_url))
+            # Both dry-run and apply see the same planned catalogue for later
+            # articles; only apply persists its entries.
+            candidates.append(source)
+            source_stats.setdefault(source.stat_key, "created")
+        else:
+            source_stats.setdefault(source.stat_key, "reused")
+        planned[key] = dict(key=str(uuid4()), source=source,
+                            pages=pages, origins={(label, origin_url or "")})
+        return planned[key]["key"], False
 
-    matches, _, review = _scan_article(article, resolve=resolve, reviewed=reviewed)
+    matches, origins, review = _scan_article(article, resolve=resolve, reviewed=reviewed)
     used_keys = {key for _, key in matches}
     own_citations = {citation.citation_key: citation for citation in article.citations}
     for key in used_keys.intersection(own_citations):
         source_stats.setdefault(("source", own_citations[key].source_id), "reused")
-    for identity, entry in planned.items():
-        source = entry["source"]
-        if source:
-            source_stats.setdefault(("source", source.id), "reused")
-        else:
-            source_stats.setdefault(("planned", *identity[1:-1]), "created")
     pending = {(kind, label): count for (kind, label), count in review.items()
                if _fingerprint(kind, label) not in reviewed}
     if run_id is not None:
@@ -388,27 +449,22 @@ def process_article(db, article, *, run_id=None, catalog=None, source_stats=None
             record_revision(db, article, username=username, reason=BEFORE, skip_if_unchanged=False)
             last_position = max((-1, *(item.position for item in article.sources),
                                  *(item.position for item in article.citations)))
-            for position, (identity, entry) in enumerate(planned.items(), last_position + 1):
+            for position, entry in enumerate(planned.values(), last_position + 1):
                 source = entry["source"]
-                if source is None:
-                    source_identity = identity[1:-1]
-                    existing = _catalog_candidates(db, source_identity, catalog)
-                    source = existing[0] if existing else get_or_create_source(db, entry["fields"])
-                    if not existing:
-                        catalog[source_identity[1]][source_identity].append(source)
-                    # Later article citations reuse the canonical source created in this run.
-                    kind = source_stats.pop(("planned", *source_identity), "created")
-                    source_stats.setdefault(("source", source.id), kind)
-                fields = {name: getattr(source, name) for name in entry["fields"]}
+                if source.source_id is None:
+                    source.source_id = get_or_create_source(db, source.fields).id
+                provenance = "\n".join(f"{label} — {url}" if url else label
+                                       for label, url in sorted(entry["origins"]))
+                note = f"Из исходных ссылок статьи:\n{provenance}"
                 article.sources.append(ArticleSource(
-                    position=position, pages=entry["pages"], note=entry["note"], **fields))
+                    position=position, pages=entry["pages"], note=note, **source.fields))
                 article.citations.append(ArticleCitation(
-                    source=source, position=position, pages=entry["pages"], note=entry["note"],
+                    source_id=source.source_id, position=position, pages=entry["pages"], note=note,
                     citation_key=entry["key"]))
             article.content = _append_markers(article.content or "", matches)
             db.flush()
             record_revision(db, article, username=username, reason=AFTER, skip_if_unchanged=False)
-        _update_suggestions(db, article, pending, rows, run_id=run_id)
+        _update_suggestions(db, article, pending, rows, run_id=run_id, origins=origins)
     formats = Counter()
     for (kind, _), count in pending.items():
         formats[kind] += count

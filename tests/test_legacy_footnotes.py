@@ -83,6 +83,88 @@ class LegacyFootnotesTests(unittest.TestCase):
         self.assertIn(raw.split(";")[0] + f'<sup data-citation-key="{citation.citation_key}">[]</sup>',
                       article.content)
 
+    def test_merge_plain_and_anchor_keeps_url_and_both_labels_in_either_order(self):
+        for order, year in enumerate((1903, 1904)):
+            with self.subTest(order=order):
+                plain = REF.replace("1901", str(year))
+                label = plain.replace("ВорЕВ", S["publication"])
+                href = f"https://archive.example.test/issue-{year}"
+                linked = f'<a href="{href}">{label}</a>'
+                entries = [plain, linked] if order == 0 else [linked, plain]
+                original = "<p>" + "; ".join(entries) + "</p>"
+                article = Article(title="Одинаковые ссылки", slug=f"shared-reference-{year}",
+                                  content=original, status="published")
+                self.db.add(article)
+                self.db.commit()
+                dry = run(self.db, article_id=article.id, emit=lambda _: None)
+                journal = []
+                applied = run(self.db, article_id=article.id, emit=journal.append, apply=True)
+                self.assertEqual(dry, applied)
+                self.assertEqual(applied["sources"], {"created": 1, "reused": 0})
+                self.assertEqual(applied["total"]["links"], 2)
+                citation = article.citations[0]
+                self.assertEqual(len(article.citations), 1)
+                self.assertEqual(citation.source.url, href)
+                self.assertIn(f"{label} — {href}", citation.note)
+                self.assertIn(plain, citation.note)
+                marker = f'<sup data-citation-key="{citation.citation_key}">[]</sup>'
+                self.assertEqual(article.content.count(marker), 2)
+                self.assertEqual(article.content.replace(marker, ""), original)
+                self.assertEqual(self.execute(article_id=article.id, apply=True)[0]["links"], 0)
+                self.execute(rollback=UUID(json.loads(journal[0])["run_id"]), article_id=article.id)
+                self.assertEqual(article.content, original)
+                self.assertEqual(article.citations, [])
+
+    def test_conflicting_urls_remain_review_with_origin_urls_and_no_choice(self):
+        first, second = "https://archive.example.test/copy-a", "https://digital.example.test/copy-b"
+        original = f"<p>{REF}; <a href='{first}'>{REF}</a>; <a href='{second}'>{REF}</a></p>"
+        article = self.article(original)
+        dry = run(self.db, emit=lambda _: None)
+        applied = run(self.db, apply=True, emit=lambda _: None)
+        self.assertEqual(dry, applied)
+        self.assertEqual(dry["review_formats"], {"conflict": 3})
+        self.assertEqual(dry["sources"], {"created": 0, "reused": 0})
+        self.assertEqual(article.content, original)
+        self.assertEqual(article.citations, [])
+        row = self.db.query(ResearchSuggestion).one()
+        self.assertEqual(json.loads(row.payload_json)["origin_urls"], [first, second])
+        refresh_article_citation_suggestions(self.db, article)
+        self.assertEqual(json.loads(row.payload_json)["origin_urls"], [first, second])
+
+    def test_conflicting_url_against_catalogue_in_another_batch_is_not_overwritten(self):
+        original = f"<p><a href='https://archive.example.test/original'>{REF}</a></p>"
+        first = self.article(original)
+        other = Article(title="Второй цифровой экземпляр", slug="conflicting-href", status="published",
+                        content=f"<p><a href='https://archive.example.test/other'>{REF}</a></p>")
+        self.db.add(other)
+        self.db.commit()
+        dry = run(self.db, batch_size=1, emit=lambda _: None)
+        applied = run(self.db, batch_size=1, apply=True, emit=lambda _: None)
+        self.assertEqual(dry, applied)
+        self.assertEqual(applied["sources"], {"created": 1, "reused": 0})
+        self.assertEqual(applied["review_formats"], {"conflict": 1})
+        self.assertEqual(first.citations[0].source.url, "https://archive.example.test/original")
+        self.assertEqual(other.citations, [])
+        self.assertIn("https://archive.example.test/other",
+                      json.loads(self.db.query(ResearchSuggestion).one().payload_json)["origin_urls"])
+
+    def test_inline_split_reference_retains_exact_html_and_does_not_cross_a_block(self):
+        url = "https://archives.example.test/17"
+        original = ("<P class='mixed'>(<strong>ВорЕВ</strong>, <em>1901</em>.&nbsp;"
+                    f"<a href='{url}'><span>№ 17</span></a>. <b>Ч. офиц.</b> С. <i>314</i>)</P>"
+                    "<p>(ВорЕВ, 1901.</p><p>№ 18. Ч. офиц. С. 315)</p>")
+        article = self.article(original)
+        dry = run(self.db, emit=lambda _: None)
+        applied = run(self.db, apply=True, emit=lambda _: None)
+        self.assertEqual(dry, applied)
+        self.assertEqual(applied["total"]["links"], 1)
+        citation = article.citations[0]
+        self.assertEqual(citation.source.url, url)
+        self.assertEqual(citation.pages, "314")
+        marker = f'<sup data-citation-key="{citation.citation_key}">[]</sup>'
+        self.assertEqual(article.content.replace(marker, ""), original)
+        self.assertEqual(self.execute(apply=True)[0]["links"], 0)
+
     def test_refuses_unsafe_or_unresolved_hyperlink(self):
         article = self.article(f"<p><a href='javascript:alert(1)'>{REF}</a></p>")
         before = article.content

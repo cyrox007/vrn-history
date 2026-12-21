@@ -2,6 +2,35 @@
 window.initArticleFootnotes = function (Quill, form) {
     const Embed = Quill.import('blots/embed');
     const Delta = Quill.import('delta');
+    const History = Quill.import('modules/history');
+    // Keep bibliography patches on Quill's own undo entries, so keyboard,
+    // native beforeinput and the History API all replay one ordered operation.
+    class CitationHistory extends History {
+        commitCitation(delta, citation) {
+            this.cutoff();
+            if (delta) {
+                this.quill.updateContents(delta, 'user');
+                const entry = this.stack.undo.at(-1);
+                if (entry && citation) entry.citation = citation;
+            } else if (citation) {
+                this.stack.redo = [];
+                this.stack.undo.push({delta: new Delta(), range: this.currentRange, citation});
+                if (this.stack.undo.length > this.options.maxStack) this.stack.undo.shift();
+            }
+            this.cutoff();
+        }
+        change(source, destination) {
+            const citation = this.stack[source].at(-1)?.citation;
+            if (citation) citation.apply(source === 'undo' ? citation.before : citation.after);
+            super.change(source, destination);
+            if (citation) {
+                this.stack[destination].at(-1).citation = citation;
+                citation.changed();
+            }
+        }
+    }
+    Quill.register('modules/history', CitationHistory, true);
+
     const valid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/;
     const markerSelector = 'sup[data-citation-key]';
     const selector = 'sup.ql-article-footnote[data-citation-key]';
@@ -23,7 +52,8 @@ window.initArticleFootnotes = function (Quill, form) {
     const choices = dialog.querySelector('[name="footnote_choice"]');
     const fields = Object.fromEntries([...dialog.querySelectorAll('[data-footnote-field]')]
         .map(field => [field.dataset.footnoteField, field]));
-    const allRows = () => [...form.querySelectorAll('#source-rows > .research-source-row')];
+    const sourceRows = form.querySelector('#source-rows');
+    const allRows = () => [...sourceRows.querySelectorAll(':scope > .research-source-row')];
     const field = (row, name) => row.querySelector('[name="source_' + name + '"]');
     const findRow = key => key ? allRows().find(row => field(row, 'citation_key').value === key) : undefined;
     const newKey = () => {
@@ -91,7 +121,8 @@ window.initArticleFootnotes = function (Quill, form) {
             return;
         }
         const duplicate = row && dialog.querySelector('input[data-footnote-duplicate]').checked;
-        if (duplicate || !row) {
+        const isNew = duplicate || !row;
+        if (isNew) {
             const original = row;
             const add = form.querySelector('[data-add-row="source"]');
             const previousCount = allRows().length;
@@ -107,18 +138,34 @@ window.initArticleFootnotes = function (Quill, form) {
             field(row, 'citation_key').value = newKey();
             if (!original) field(row, 'title').value = fields.title.value.trim();
         }
-        for (const name of ['pages', 'quote', 'note']) field(row, name).value = fields[name].value;
+        const bibliographic = ['pages', 'quote', 'note'];
+        const changes = bibliographic.filter(name => field(row, name).value !== fields[name].value);
+        const before = isNew ? null : Object.fromEntries(changes.map(name => [name, field(row, name).value]));
+        for (const name of changes) field(row, name).value = fields[name].value;
+        const after = Object.fromEntries(changes.map(name => [name, field(row, name).value]));
+        const rowPosition = allRows().indexOf(row);
+        const citation = isNew || changes.length ? {
+            before, after,
+            apply(values) {
+                if (!values) {
+                    row.remove(); // Undo of an automatically created row.
+                    return;
+                }
+                if (!row.isConnected) sourceRows.insertBefore(row, sourceRows.children[rowPosition] || null);
+                for (const [name, value] of Object.entries(values)) field(row, name).value = value;
+            },
+            changed() { sourceRows.dispatchEvent(new Event('input', {bubbles: true})); },
+        } : null;
         const key = field(row, 'citation_key').value;
+        let delta = null;
         if (!editing || editor.getContents(range.index, 1).ops[0]?.insert?.articleFootnote !== key) {
             // The selection identifies what is cited, not text to replace.
             const insertion = editing ? range.index : Math.min(range.index + range.length, editor.getLength() - 1);
-            editor.history.cutoff();
-            editor.updateContents(new Delta().retain(insertion).delete(editing ? 1 : 0)
-                .insert({ articleFootnote: key }), 'user');
-            editor.history.cutoff();
+            delta = new Delta().retain(insertion).delete(editing ? 1 : 0).insert({ articleFootnote: key });
             cursor = insertion + 1;
         }
-        row.dispatchEvent(new Event('input', {bubbles: true}));
+        editor.history.commitCitation(delta, citation);
+        citation?.changed();
         dialog.close();
     });
     dialog.addEventListener('close', () => {

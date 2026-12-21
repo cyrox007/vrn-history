@@ -55,6 +55,9 @@ jobs:
           app.py celery_app.py database.py setting.py
           components services tasks utils schemas views alembic tests
 
+      - name: Run citation history regression tests
+        run: node --test tests/test_article_footnote_history.js
+
       - name: Run test suite with coverage
         run: |
           python -m coverage run --branch \

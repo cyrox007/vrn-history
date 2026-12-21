@@ -47,20 +47,23 @@ def canonical_source_data(source: dict) -> dict:
     }
 
 
-def source_fingerprint(source: dict) -> str:
-    """Stable exact-identity key; citation-local pages and notes are excluded."""
-    canonical = canonical_source_data(source)
+def _fingerprint(canonical: dict, *, legacy_url=False) -> str:
     normalized = {
         key: (value.casefold() if isinstance(value, str) else value)
         for key, value in canonical.items()
     }
-    raw = json.dumps(
-        normalized,
-        ensure_ascii=False,
-        sort_keys=True,
-        separators=(",", ":"),
-    )
+    if canonical["url"] and not legacy_url:
+        # A URL path or query can be case-sensitive. Keep the old hash
+        # namespace separate even when every letter in a URL is lowercase.
+        normalized["url"] = canonical["url"]
+        normalized["url_identity"] = "exact-v2"
+    raw = json.dumps(normalized, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()
+
+
+def source_fingerprint(source: dict) -> str:
+    """Stable identity; pages and notes are citation-local."""
+    return _fingerprint(canonical_source_data(source))
 
 
 def _find_source(db_session, fingerprint: str) -> ResearchSource | None:
@@ -79,12 +82,17 @@ def get_or_create_source(db_session, source: dict) -> ResearchSource:
     article edit is not rolled back when another request creates the same source
     between our initial SELECT and INSERT.
     """
-    fingerprint = source_fingerprint(source)
+    canonical = canonical_source_data(source)
+    fingerprint = _fingerprint(canonical)
     existing = _find_source(db_session, fingerprint)
     if existing is not None:
         return existing
-
-    canonical = canonical_source_data(source)
+    if canonical["url"]:
+        # Preserve old source IDs without treating a different URL path as
+        # equivalent, or rewriting a source already referenced by another article.
+        legacy = _find_source(db_session, _fingerprint(canonical, legacy_url=True))
+        if legacy is not None and legacy.url == canonical["url"]:
+            return legacy
     try:
         with db_session.begin_nested():
             result = ResearchSource(fingerprint=fingerprint, **canonical)

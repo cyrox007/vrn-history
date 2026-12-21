@@ -209,6 +209,12 @@
                 card.querySelector('.research-suggestion__confidence').textContent = `${item.confidence || 0}%`;
                 card.querySelector('.research-suggestion__source').textContent = sourceLabel;
                 card.querySelector('.research-suggestion__evidence').textContent = item.evidence_text || '';
+                if (item.suggestion_type === 'citation' && item.payload?.origin_urls?.length) {
+                    const origins = document.createElement('p');
+                    origins.className = 'research-suggestion__source';
+                    origins.textContent = 'Исходные адреса: ' + item.payload.origin_urls.join(' · ');
+                    card.querySelector('.research-suggestion__evidence').after(origins);
+                }
                 const actions = card.querySelector('.research-suggestion__actions');
 
                 const locate = document.createElement('button');
