@@ -156,6 +156,32 @@ class LegacyFootnotesTests(unittest.TestCase):
                 migration.downgrade()
             self.assertEqual(conn.execute(sa.text("SELECT COUNT(*) FROM research_suggestions")).scalar(), 1)
 
+    def test_observed_combined_issue_and_number_before_year(self):
+        combined = "(ЦВ, 1910. № 19/20. Ч. офиц. С. 153)"
+        reversed_order = "(ВорЕВ № 11, 1905. Ч. офиц. С. 206)"
+        missing_part = "(ВорЕВ № 12, 1910. С. 113)"
+        original = f"<p>{combined}</p><p>{reversed_order}</p><p>{missing_part}</p>"
+        article = self.article(
+            original,
+            dict(title="Церковные ведомости", publication="Церковные ведомости", publication_year=1910, issue="19/20. Ч. офиц.", pages="153"),
+            {**S, "publication_year": 1905, "issue": "11. Ч. офиц.", "pages": "206"},
+            {**S, "publication_year": 1910, "issue": "12. Ч. офиц.", "pages": "113"},
+            dict(title="Церковные ведомости", publication="Церковные ведомости", publication_year=1910, issue="19-20. Ч. офиц.", pages="153"),
+        )
+        self.assertEqual(self.execute()[0]["links"], 2)
+        self.assertEqual(article.content, original)
+        totals, run_id = self.execute(apply=True)
+        self.assertEqual((totals["links"], totals["review_cases"]), (2, 1))
+        markers = [f'<sup data-citation-key="{row.citation_key}">[]</sup>' for row in article.citations]
+        self.assertIn(f"{combined}{markers[0]}", article.content)
+        self.assertIn(f"{reversed_order}{markers[1]}", article.content)
+        self.assertNotIn(markers[2], article.content)
+        self.assertNotIn(markers[3], article.content)
+        self.assertEqual(self.db.query(ResearchSuggestion).one().evidence_text, missing_part)
+        self.assertEqual(self.execute(apply=True)[0]["links"], 0)
+        self.assertEqual(self.execute(rollback=UUID(run_id))[0]["restored"], 1)
+        self.assertEqual(article.content, original)
+
     def test_supplement_never_matches_another_part_of_same_issue(self):
         ref = "(ВорЕВ, 1898. № 21. Приложение. С. 1)"
         supplement = {**S, "publication_year": 1898, "issue": "21. Приложение", "pages": "1"}
