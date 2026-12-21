@@ -49,6 +49,12 @@ jobs:
           python -m pip install -r requirements.txt
           python -m pip install coverage==7.6.12
 
+      - name: Install tools for document regressions
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends fonts-dejavu-core poppler-utils
+          python -m pip install bibtexparser==1.4.3 rispy==0.10.0
+
       - name: Compile Python sources
         run: >-
           python -m compileall -q
@@ -121,7 +127,7 @@ jobs:
 
   browser:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 20
     services:
       postgres:
         image: postgres:16
@@ -167,12 +173,38 @@ jobs:
           cache: pip
       - run: python -m pip install -r requirements.txt playwright==1.51.0
       - run: python -m playwright install --with-deps chromium firefox
+      - name: Install document acceptance tools
+        run: sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends fonts-dejavu-core libreoffice-writer poppler-utils
       - name: Apply migrations to isolated PostgreSQL
         run: python -m alembic upgrade head
       - run: PYTHONPATH=. python tests/browser_source_directory.py
+      - name: Verify downloaded DOCX and PDF
+        run: |
+          mkdir -p artifacts/source-directory/roundtrip
+          libreoffice -env:UserInstallation=file:///tmp/vrn-export-lo --headless --convert-to docx --outdir artifacts/source-directory/roundtrip artifacts/source-directory/article.docx
+          test -s artifacts/source-directory/roundtrip/article.docx
+          pdfinfo artifacts/source-directory/article.pdf > artifacts/source-directory/article-pdf-info.txt
+          grep -q A4 artifacts/source-directory/article-pdf-info.txt
+          pdftotext -layout artifacts/source-directory/article.pdf artifacts/source-directory/article-pdf-text.txt
+          grep -q Приёмка artifacts/source-directory/article-pdf-text.txt
+          pdftoppm -r 120 -png artifacts/source-directory/article.pdf artifacts/source-directory/article-pdf
+      - name: Profile Gunicorn scientific exports on the real CI database
+        shell: bash
+        run: |
+          set -euo pipefail
+          baseline=9486d75609acbf8efc1adc6947d42256162a4a32
+          if ! git cat-file -e "$baseline^{commit}"; then
+            git fetch --no-tags --depth=1 origin "$baseline"
+          fi
+          worktree="$(mktemp -d)"
+          trap 'git worktree remove --force "$worktree" >/dev/null 2>&1 || true' EXIT
+          git worktree add --quiet --detach "$worktree" "$baseline"
+          PYTHONPATH=. python tests/scientific_export_load_profile.py
+          SCIENTIFIC_EXPORT_PROFILE_NAME=baseline SCIENTIFIC_EXPORT_PROFILE_APP_ROOT="$worktree" \
+            PYTHONPATH=. python tests/scientific_export_load_profile.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: source-directory-browser-screenshots
+          name: scientific-export-browser-evidence
           path: artifacts/source-directory/
           if-no-files-found: warn

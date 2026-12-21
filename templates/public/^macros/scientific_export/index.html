@@ -1,0 +1,27 @@
+{% macro document_links(article) %}
+<details class="article-research" id="scientific-export">
+    <summary>Скачать / Экспорт</summary>
+    <p><strong>Скачать статью</strong></p>
+    <ul>
+        <li><a href="{{ url_for('public.article_export', article_slug=article.slug, kind='docx') }}">Скачать DOCX</a></li>
+        <li><a href="{{ url_for('public.article_export', article_slug=article.slug, kind='pdf') }}">Скачать PDF</a></li>
+    </ul>
+    <p><strong>Экспорт библиографии</strong></p>
+    <ul>
+        <li><a href="{{ url_for('public.article_export', article_slug=article.slug, kind='cite.bib') }}">BibTeX: цитировать статью</a></li>
+        <li><a href="{{ url_for('public.article_export', article_slug=article.slug, kind='cite.ris') }}">RIS: цитировать статью</a></li>
+        <li><a href="{{ url_for('public.article_export', article_slug=article.slug, kind='sources.bib') }}">BibTeX: источники статьи</a></li>
+        <li><a href="{{ url_for('public.article_export', article_slug=article.slug, kind='sources.ris') }}">RIS: источники статьи</a></li>
+    </ul>
+</details>
+{% endmacro %}
+
+{% macro source_links(source) %}
+<details class="article-research" id="scientific-export">
+    <summary>Экспорт библиографии источника</summary>
+    <ul>
+        <li><a href="{{ url_for('public.source_export', source_id=source.id, kind='bib') }}">Экспорт BibTeX</a></li>
+        <li><a href="{{ url_for('public.source_export', source_id=source.id, kind='ris') }}">Экспорт RIS</a></li>
+    </ul>
+</details>
+{% endmacro %}

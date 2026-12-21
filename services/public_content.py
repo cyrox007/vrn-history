@@ -123,7 +123,7 @@ def _article_schema(article, *, detail=False):
                 note=citation.note,
                 source=ArticleSourceSchema(**{
                     field: getattr(citation.source, field)
-                    for field in ("id", "title", "publication", "publication_year", "issue", "archive_code", "url")
+                    for field in ("id", "title", "source_type", "publication", "publication_year", "issue", "archive_code", "url")
                 }),
             )
             for citation in (article.citations if detail else ())

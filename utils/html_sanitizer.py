@@ -23,6 +23,9 @@ ALLOWED_ATTRIBUTES = {
 CITATION_KEY_RE = re.compile(r"[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}")
 
 
+EXPORT_ANCHOR_RE = re.compile(r"[\w:.-]{1,160}\Z", re.UNICODE)
+
+
 def allowed_attribute(tag, name, value):
     if tag == "sup" and name == "data-citation-key":
         return CITATION_KEY_RE.fullmatch(value) is not None
@@ -35,18 +38,26 @@ CSS_SANITIZER = CSSSanitizer(
         "font-weight", "font-style", "text-decoration",
     ]
 )
-CLEANER = bleach.Cleaner(
-    tags=ALLOWED_TAGS,
-    attributes=allowed_attribute,
-    protocols={"http", "https", "mailto"},
-    css_sanitizer=CSS_SANITIZER,
-    strip=True,
-    strip_comments=True,
-)
+def _make_cleaner(*, preserve_anchors=False):
+    # Bleach parsers hold mutable state; never share them between requests.
+    def export_attribute(tag, name, value):
+        if (name == "id" and tag not in {"thead", "tbody", "tr"}) or (tag == "a" and name == "name"):
+            return EXPORT_ANCHOR_RE.fullmatch(value) is not None
+        return allowed_attribute(tag, name, value)
+
+    return bleach.Cleaner(
+        tags=ALLOWED_TAGS,
+        attributes=export_attribute if preserve_anchors else allowed_attribute,
+        protocols={"http", "https", "mailto"},
+        css_sanitizer=CSS_SANITIZER,
+        strip=True,
+        strip_comments=True,
+    )
 
 
-def sanitize_rich_html(value: str | None) -> str:
-    cleaned = CLEANER.clean(value or "")
+def sanitize_rich_html(value: str | None, *, preserve_anchors: bool = False) -> str:
+    # Preserve validated legacy destinations only in the detached document export.
+    cleaned = _make_cleaner(preserve_anchors=preserve_anchors).clean(value or "")
     soup = BeautifulSoup(cleaned, "html.parser")
     for link in soup.find_all("a", target="_blank"):
         link["rel"] = "noopener noreferrer"

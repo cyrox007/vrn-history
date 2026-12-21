@@ -1,15 +1,19 @@
 """Isolated real Flask/PostgreSQL/Redis acceptance and R05 measurements."""
 import json
 import os
+import resource
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from statistics import median
 from threading import Thread
 from time import perf_counter
-from urllib.parse import parse_qs, urlencode, urlsplit
+from urllib.parse import parse_qs, urlencode, urljoin, urlsplit
 from urllib.request import urlopen
+from urllib.error import HTTPError
 from uuid import uuid4
 
 import sqlalchemy as sa
+from PIL import Image
 from playwright.sync_api import sync_playwright
 from werkzeug.serving import make_server
 
@@ -19,8 +23,10 @@ from components.models.historical_entity import HistoricalEntity
 from components.models.historical_event import EventCitation, HistoricalEvent, HistoricalEventParticipant
 from components.models.historical_relation import HistoricalRelation, HistoricalRelationEvidence
 from components.models.research import ArticleProfile, ArticleSource
+from components.models.user import User
 from database import SessionFactory, engine
 from services.research_sources import CANONICAL_SOURCE_FIELDS
+from setting import config
 from utils.content_cache import redis_client
 
 
@@ -43,6 +49,26 @@ def seed():
                     for i in range(ARTICLES)]
         db.add_all(all_sources + articles)
         hot = all_sources[0]
+
+        # У образца CI есть структурированное имя и смешанная историческая разметка.
+        author = User(username="export-ci-editor", email="export-ci-editor@example.test",
+                      hash_password="fixture-disabled", user_data={
+                          "firstname": "Александр", "middlename": "Иванович",
+                          "surname": "Петров", "church_rank": "priest",
+                          "is_monk": False, "role": "editor",
+                      })
+        db.add(author)
+        articles[126].author = author
+        folder = Path(config.UPLOAD_FOLDER)
+        folder.mkdir(parents=True, exist_ok=True)
+        Image.new("RGB", (580, 280), color=(203, 181, 143)).save(folder / "export-ci-r01.png")
+        articles[126].content += (
+            '<p id="ref1">Рукописная помета: <a href="#note1">1</a>.</p>'
+            '<table><tr><td colspan="2"><p>Первый абзац ячейки.</p>'
+            '<p>До снимка <img src="/media/previews/export-ci-r01.png" alt="Архивная копия"> после снимка.</p>'
+            '<ul><li>Сведения: ѣ, і, ѳ.</li></ul></td></tr></table>'
+            '<p><a name="note1"></a>Старое примечание. <a href="#ref1">Возврат к тексту</a>.</p>'
+        )
 
         def cite(article, source, pages, marker=False):
             key = str(uuid4())
@@ -149,6 +175,49 @@ def profile(app, origin, hot, prefix):
                                                          encoding="utf-8")
 
 
+def check_downloads(page, cases, *, save_samples):
+    pane = page.locator("#scientific-export")
+    pane.locator("summary").focus()
+    page.keyboard.press("Enter")
+    assert pane.get_attribute("open") is not None
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    for label, ext, mime, signature, sample in cases:
+        link = pane.get_by_role("link", name=label, exact=True)
+        link.focus()
+        with page.expect_download() as trigger:
+            page.keyboard.press("Enter")
+        download = trigger.value
+        assert download.failure() is None
+        assert download.suggested_filename.startswith("Приёмка-"), download.suggested_filename
+        assert download.suggested_filename.endswith("." + ext), download.suggested_filename
+        local = Path(download.path())
+        assert local.read_bytes().startswith(signature), (ext, download.suggested_filename)
+        # Separate HTTP client request for HTTP headers, as the browser
+        # download protocol does not expose response headers on all engines.
+        if save_samples:
+            response = page.request.get(urljoin(page.url, link.get_attribute("href")))
+            assert response.ok
+            assert response.headers["content-type"].split(";")[0] == mime
+            assert "attachment" in response.headers["content-disposition"].lower()
+            assert "filename*=utf-8" in response.headers["content-disposition"].lower()
+            assert "no-store" in response.headers["cache-control"].lower()
+            download.save_as(OUT / sample)
+
+
+SOURCE_DOWNLOADS = (
+    ("Экспорт BibTeX", "bib", "application/x-bibtex", b"@", "source.bib"),
+    ("Экспорт RIS", "ris", "application/x-research-info-systems", b"TY  -", "source.ris"),
+)
+ARTICLE_DOWNLOADS = (
+    ("Скачать DOCX", "docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", b"PK", "article.docx"),
+    ("Скачать PDF", "pdf", "application/pdf", b"%PDF-", "article.pdf"),
+    ("BibTeX: цитировать статью", "bib", "application/x-bibtex", b"@", "article.bib"),
+    ("RIS: цитировать статью", "ris", "application/x-research-info-systems", b"TY  -", "article.ris"),
+    ("BibTeX: источники статьи", "bib", "application/x-bibtex", b"@", "article-sources.bib"),
+    ("RIS: источники статьи", "ris", "application/x-research-info-systems", b"TY  -", "article-sources.ris"),
+)
+
+
 def browser_matrix(origin, hot):
     with sync_playwright() as runtime:
         for name in ("chromium", "firefox"):
@@ -185,17 +254,82 @@ def browser_matrix(origin, hot):
                 assert page.get_by_text("Непубличная помета", exact=True).count() == 0
                 assert page.get_by_text("Приватное доказательство", exact=True).count() == 0
                 assert page.locator("#source-relations").count() == 0  # no explicit source relation
+                check_downloads(page, SOURCE_DOWNLOADS, save_samples=name == "chromium" and width == 390)
                 page.screenshot(path=OUT / f"{name}-{width}-detail.png", full_page=True)
                 page.locator("a[href='/article/source-ci-article-127#footnote-1']").click()
                 page.wait_for_url(origin + "/article/source-ci-article-127#footnote-1")
-                page.locator("#footnote-1").get_by_role("link", name="Карточка источника").click()
+                backlink = page.locator("#footnote-1").get_by_role("link", name="Карточка источника")
+                try:
+                    assert backlink.evaluate("""link => {
+                        const header = document.querySelector('.sub_header');
+                        const center = link.getBoundingClientRect().top + link.offsetHeight / 2;
+                        return !header || center >= header.getBoundingClientRect().bottom;
+                    }"""), "Sticky search covers the footnote link after loading its anchor"
+                    backlink.click()
+                except Exception:
+                    page.screenshot(path=OUT / f"{name}-{width}-footnote-diagnostic.png")
+                    raise
                 page.wait_for_url(origin + f"/sources/{hot}/")
                 page.locator("a[href='/article/source-ci-article-126#footnote-1']").click()
                 page.wait_for_url(origin + "/article/source-ci-article-126#footnote-1")
-                print(f"{name} {width}px: keyboard, filters, pagination, event, article/citation, no overflow PASS",
+                check_downloads(page, ARTICLE_DOWNLOADS, save_samples=name == "chromium" and width == 390)
+                page.screenshot(path=OUT / f"{name}-{width}-article-export.png", full_page=True)
+                print(f"{name} {width}px: keyboard, filters, pagination, event, article/citation, 8 downloads, no overflow PASS",
                       flush=True)
                 page.close()
             browser.close()
+
+
+def document_profiles(origin, hot):
+    folder = Path(config.UPLOAD_FOLDER)
+    folder.mkdir(parents=True, exist_ok=True)
+    for i in range(8):
+        Image.new("RGB", (580, 280), color=(209, 195, 110 + i)).save(folder / f"export-ci-{i}.png")
+    text = "Историческое имя и рукопись: ѣ, і, ѳ. " * 7
+    para = "<p>" + text + "</p>"
+    table = "<table>" + "".join("<tr>" + "".join(
+        f"<td>Запись {i}/{j}: {text[:80]}</td>" for j in range(6)) + "</tr>" for i in range(22)) + "</table>"
+    pictures = "".join(f'<p><img src="/media/previews/export-ci-{i}.png" alt="Архивная иллюстрация {i}"></p>'
+                       f'<p>Подпись к изображению {i}.</p>' for i in range(8))
+    scenarios = {"small": para * 2, "medium": para * 22, "large": para * 85,
+                 "images": para * 15 + pictures, "table": para * 8 + table, "notes100": para * 5}
+    with SessionFactory() as db:
+        source = db.get(ResearchSource, hot)
+        for label, content in scenarios.items():
+            article = Article(title=f"Профиль экспорта {label}", slug=f"export-ci-{label}",
+                              status="published", content=content)
+            db.add(article)
+            if label == "notes100":
+                for i in range(100):
+                    key = str(uuid4())
+                    db.add(ArticleCitation(article=article, source=source, citation_key=key,
+                                           pages=str(i + 1), note=f"Научная сноска {i + 1}"))
+                    article.content += f'<p>Текст примечания <sup data-citation-key="{key}">[]</sup></p>'
+        db.commit()
+
+    def request(label, ext):
+        start = perf_counter()
+        try:
+            with urlopen(origin + f"/article/export-ci-{label}/export/{ext}", timeout=60) as response:
+                data = response.read()
+                result = {"status": response.status, "bytes": len(data)}
+        except HTTPError as error:
+            result = {"status": error.code, "bytes": 0}
+        return result | {"http_ms": round((perf_counter() - start) * 1000, 3)}
+
+    results = {label: {ext: request(label, ext) for ext in ("docx", "pdf")} for label in scenarios}
+    for label, docs in results.items():
+        assert all(data["status"] == 200 and data["bytes"] > 0 for data in docs.values()), (label, docs)
+    with ThreadPoolExecutor(max_workers=4) as executor:
+        concurrent = list(executor.map(lambda _: request("notes100", "pdf"), range(4)))
+    assert all(result["status"] in (200, 503) for result in concurrent), concurrent
+    assert any(result["status"] == 200 for result in concurrent), concurrent
+    report = {"fixture": "PG16/Redis7 localhost; synthetic", "requests": results,
+              "concurrent_4_100_notes_pdf": concurrent,
+              "process_self_max_rss_kib": resource.getrusage(resource.RUSAGE_SELF).ru_maxrss}
+    print("A01.4 profile:", json.dumps(report, ensure_ascii=False), flush=True)
+    (OUT / "scientific-export-profile.json").write_text(json.dumps(report, ensure_ascii=False, indent=2),
+                                                         encoding="utf-8")
 
 
 def main():
@@ -207,7 +341,7 @@ def main():
     prefix = "reverse-index-ci:" + uuid4().hex
     app.config.update(TESTING=True, CONTENT_CACHE_ENABLED=True, CACHE_KEY_PREFIX=prefix)
     hot = seed()
-    server = make_server("127.0.0.1", 0, app)
+    server = make_server("127.0.0.1", 0, app, threaded=True)
     origin = f"http://127.0.0.1:{server.server_port}"
     app.config["PUBLIC_BASE_URL"] = origin
     thread = Thread(target=server.serve_forever, daemon=True)
@@ -216,6 +350,7 @@ def main():
         profile(app, origin, hot, prefix)
         app.config["CACHE_KEY_PREFIX"] = prefix + ":browser:"
         browser_matrix(origin, hot)
+        document_profiles(origin, hot)
     finally:
         server.shutdown()
         server.server_close()
