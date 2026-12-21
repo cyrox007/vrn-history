@@ -9,6 +9,7 @@ from components.decorators.auth import login_required
 from components.decorators.db import get_session
 from components.models.article import Article
 from components.models.historical_event import ResearchSuggestion
+from services.legacy_footnotes import refresh_article_citation_suggestions
 from services.relation_extraction import (
     accept_relation_suggestion,
     extract_relation_suggestions,
@@ -100,12 +101,13 @@ class ArticleResearchSuggestionsRefreshView(MethodView):
     @get_session
     def post(self, current_user, db_session, article_id):
         """Re-scan the saved article and update its review queue explicitly."""
-        article = Article.get_by_id(db_session, article_id)
+        article = db_session.get(Article, article_id, with_for_update=True)
         if article is None:
             return jsonify({"error": "Статья не найдена"}), 404
 
         persist_article_suggestions(db_session, article)
         persist_relation_suggestions(db_session, article)
+        refresh_article_citation_suggestions(db_session, article)
         rows = pending_article_suggestions(db_session, article.id)
         visible = []
         for row in rows:

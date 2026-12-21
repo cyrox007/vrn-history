@@ -88,7 +88,10 @@ def is_empty_html(html: str) -> bool:
 def _parse_article_form(db_session, article=None):
     """Use the same validation rules for both write routes."""
     title = request.form.get("title", "").strip()
-    content = sanitize_rich_html(request.form.get("content", "").strip())
+    raw_content = request.form.get("content", "")
+    # Metadata-only edits must not reserialize inherited markup. Changed input
+    # still goes through the normal sanitizer, and public rendering is sanitized.
+    content = raw_content if article is not None and raw_content == article.content else sanitize_rich_html(raw_content.strip())
     slug = request.form.get("slug", "").strip()
     status = request.form.get("status", "published")
     if status not in {"published", "draft", "deleted"}:

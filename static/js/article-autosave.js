@@ -240,7 +240,14 @@
                 if (container.children.length === before) break;
             }
         };
-        grow('source', targetCount(sourceNames));
+        if (sourceNames.length) {
+            const count = Math.max(1, targetCount(sourceNames));
+            grow('source', count);
+            // Restore source rows and body as one draft. Extra rows from the
+            // saved article otherwise silently reappear after an intentional deletion.
+            const container = form.querySelector('#source-rows');
+            while (container && container.children.length > count) container.lastElementChild.remove();
+        }
         grow('relation', targetCount(relationNames));
     }
 

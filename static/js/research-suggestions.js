@@ -124,7 +124,16 @@
         }
 
         function showEvidence(evidence) {
-            const text = quill.getText();
+            let text = '', offset = 0;
+            const editorIndices = [];
+            for (const {insert} of quill.getContents().ops) {
+                if (typeof insert === 'string') {
+                    text += insert;
+                    for (let i = 0; i < insert.length; i++) editorIndices.push(offset++);
+                } else {
+                    offset += 1; // Quill embeds occupy one position but do not appear in getText().
+                }
+            }
             const haystack = normalizedWithMap(text);
             const needle = normalizedWithMap(evidence || '').normalized;
             if (!needle) return;
@@ -132,9 +141,9 @@
             document.querySelector('[data-article-tab="content"]')?.click();
             window.setTimeout(() => {
                 if (normalizedIndex >= 0 && haystack.map.length) {
-                    const start = haystack.map[Math.min(normalizedIndex, haystack.map.length - 1)];
+                    const start = editorIndices[haystack.map[normalizedIndex]];
                     const endNormalized = Math.min(normalizedIndex + needle.length - 1, haystack.map.length - 1);
-                    const end = haystack.map[endNormalized] + 1;
+                    const end = editorIndices[haystack.map[endNormalized]] + 1;
                     quill.focus();
                     quill.setSelection(start, Math.max(1, end - start), 'silent');
                 } else {

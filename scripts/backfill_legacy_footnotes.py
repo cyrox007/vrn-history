@@ -22,6 +22,7 @@ def run(db, *, apply=False, rollback=None, article_id=None, limit=None, batch_si
     total = Counter()
     formats = Counter()
     cursor = 0
+    catalog, source_stats = {}, {}
     while limit is None or total["articles"] < limit:
         remaining = batch_size if limit is None else min(batch_size, limit - total["articles"])
         stmt = select(Article).where(Article.id > cursor)
@@ -47,7 +48,7 @@ def run(db, *, apply=False, rollback=None, article_id=None, limit=None, batch_si
                     total[status] += 1
                     batch.append({"article_id": article.id, "rollback": status})
                 continue
-            row = process_article(db, article, run_id=run_id)
+            row = process_article(db, article, run_id=run_id, catalog=catalog, source_stats=source_stats)
             total["links"] += row["linked"]
             total["review_cases"] += row["review_cases"]
             total["manual_articles"] += bool(row["review_cases"])
@@ -64,6 +65,9 @@ def run(db, *, apply=False, rollback=None, article_id=None, limit=None, batch_si
         for key in ("articles", "links", "review_cases", "manual_articles"):
             total[key] += 0
     summary = {"total": dict(total), "review_formats": dict(formats)}
+    if not rollback:
+        summary["sources"] = {kind: sum(value == kind for value in source_stats.values())
+                              for kind in ("created", "reused")}
     emit(json.dumps(summary, ensure_ascii=False))
     return summary
 

@@ -3,6 +3,7 @@ window.initArticleFootnotes = function (Quill, form) {
     const Embed = Quill.import('blots/embed');
     const Delta = Quill.import('delta');
     const valid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/;
+    const markerSelector = 'sup[data-citation-key]';
     const selector = 'sup.ql-article-footnote[data-citation-key]';
     class Footnote extends Embed {
         static create(key) {
@@ -33,14 +34,21 @@ window.initArticleFootnotes = function (Quill, form) {
         const hex = [...bytes].map(value => value.toString(16).padStart(2, '0')).join('');
         return [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20)].join('-');
     };
-    let editor, range, editing, changedEditor, loading = false;
+    let editor, range, editing, cursor;
     const untouched = new WeakMap();
     const markerNodes = quill => [...quill.root.querySelectorAll(selector)];
+    function repairMarker(marker) {
+        marker.removeAttribute('data-citation-key');
+        marker.classList.remove('ql-article-footnote');
+        const text = marker.textContent.replace(/\uFEFF/g, '').trim();
+        marker.textContent = text && text !== '[]' ? text : '[?]';
+    }
     const open = (quill, index = null) => {
         editor = quill;
         range = quill.getSelection() || editor.lastRange || { index: editor.getLength() - 1, length: 0 };
         editing = index !== null;
         if (editing) range = { index, length: 1 };
+        cursor = range.index;
         choices.replaceChildren(new Option('Новый источник', ''));
         allRows().forEach(row => {
             const name = field(row, 'title').value || field(row, 'publication').value || field(row, 'archive_code').value;
@@ -52,7 +60,6 @@ window.initArticleFootnotes = function (Quill, form) {
         choices.value = editing ? editor.getContents(index, 1).ops[0].insert.articleFootnote : '';
         dialog.querySelector('[data-footnote-delete]').hidden = !editing;
         dialog.querySelector('input[data-footnote-duplicate]').checked = false;
-        changedEditor = false;
         updateFields();
         dialog.showModal();
         choices.focus();
@@ -72,7 +79,6 @@ window.initArticleFootnotes = function (Quill, form) {
         editor.history.cutoff();
         editor.deleteText(range.index, 1, 'user');
         editor.history.cutoff();
-        changedEditor = true;
         dialog.close();
     });
     dialog.querySelector('[data-footnote-save]').addEventListener('click', () => {
@@ -103,17 +109,20 @@ window.initArticleFootnotes = function (Quill, form) {
         }
         for (const name of ['pages', 'quote', 'note']) field(row, name).value = fields[name].value;
         const key = field(row, 'citation_key').value;
-        if (!editing || editor.getContents(range.index, 1).ops[0].insert.articleFootnote !== key) {
+        if (!editing || editor.getContents(range.index, 1).ops[0]?.insert?.articleFootnote !== key) {
+            // The selection identifies what is cited, not text to replace.
+            const insertion = editing ? range.index : Math.min(range.index + range.length, editor.getLength() - 1);
             editor.history.cutoff();
-            editor.updateContents(new Delta().retain(range.index).delete(range.length).insert({ articleFootnote: key }), 'user');
+            editor.updateContents(new Delta().retain(insertion).delete(editing ? 1 : 0)
+                .insert({ articleFootnote: key }), 'user');
             editor.history.cutoff();
+            cursor = insertion + 1;
         }
         row.dispatchEvent(new Event('input', {bubbles: true}));
-        changedEditor = true;
         dialog.close();
     });
     dialog.addEventListener('close', () => {
-        if (editor) editor.setSelection(range.index + (changedEditor && !editing ? 1 : 0), 0);
+        if (editor) editor.setSelection(cursor, 0);
     });
 
     return {
@@ -122,9 +131,11 @@ window.initArticleFootnotes = function (Quill, form) {
             button.textContent = '¹';
             button.title = button.ariaLabel = 'Вставить сноску';
             quill.getModule('toolbar').addHandler('articleFootnote', () => open(quill));
-            quill.clipboard.addMatcher(selector, (node, delta) => {
+            quill.clipboard.addMatcher(markerSelector, node => {
                 const key = node.dataset.citationKey;
-                return valid.test(key) && (loading || findRow(key)) ? new Delta().insert({ articleFootnote: key }) : new Delta();
+                if (valid.test(key) && findRow(key)) return new Delta().insert({ articleFootnote: key });
+                // Keep legible fallback text rather than a dangling embedded key.
+                return new Delta().insert(node.textContent.replace(/\uFEFF/g, '') || '[?]', {script: 'super'});
             });
             quill.root.addEventListener('click', event => {
                 const marker = event.target.closest(selector);
@@ -143,29 +154,41 @@ window.initArticleFootnotes = function (Quill, form) {
             }, true);
         },
         load(quill, html) {
-            loading = true;
-            try { quill.setContents(quill.clipboard.convert({html}), 'silent'); }
-            finally { loading = false; }
+            const original = document.createElement('template');
+            original.innerHTML = html;
+            let repaired = false;
+            for (const marker of original.content.querySelectorAll(markerSelector)) {
+                if (valid.test(marker.dataset.citationKey) && findRow(marker.dataset.citationKey)) continue;
+                repairMarker(marker);
+                repaired = true;
+            }
+            const safeOriginal = repaired ? original.innerHTML : html;
+            quill.setContents(quill.clipboard.convert({html: safeOriginal}), 'silent');
             quill.history.clear();
-            untouched.set(quill, {html, delta: JSON.stringify(quill.getContents())});
+            untouched.set(quill, {html: safeOriginal, delta: JSON.stringify(quill.getContents())});
         },
         serialize(quill) {
+            const original = untouched.get(quill);
+            const markers = markerNodes(quill);
+            const known = new Set(allRows().map(row => field(row, 'citation_key').value));
+            const unchanged = original && original.delta === JSON.stringify(quill.getContents())
+                && markers.every(marker => known.has(marker.dataset.citationKey));
             const numbers = new Map();
-            for (const marker of markerNodes(quill)) {
-                if (!numbers.has(marker.dataset.citationKey)) numbers.set(marker.dataset.citationKey, numbers.size + 1);
+            for (const marker of markers) {
+                const key = marker.dataset.citationKey;
+                if (known.has(key) && !numbers.has(key)) numbers.set(key, numbers.size + 1);
                 // Only update the content of Quill's non-editable embed, not its guard nodes.
                 const display = marker.querySelector('[contenteditable="false"]');
-                const label = '[' + numbers.get(marker.dataset.citationKey) + ']';
+                const label = '[' + (numbers.get(key) || '?') + ']';
                 if (display && display.textContent !== label) display.textContent = label;
             }
-            const original = untouched.get(quill);
-            if (original && !markerNodes(quill).length && original.delta === JSON.stringify(quill.getContents())) {
-                // Preserve old markup on a metadata-only save, including formats
-                // outside Quill's registry. Server validation still sanitizes it.
-                return original.html;
-            }
+            // Metadata-only saves and Undo to the loaded delta retain the exact stored HTML.
+            if (unchanged) return original.html;
             const copy = quill.root.cloneNode(true);
-            for (const marker of copy.querySelectorAll(selector)) marker.textContent = '[]';
+            for (const marker of copy.querySelectorAll(selector)) {
+                if (known.has(marker.dataset.citationKey)) marker.textContent = '[]';
+                else repairMarker(marker);
+            }
             return copy.innerHTML;
         },
         inUse(key) { return key && [...form.querySelectorAll(selector)].some(marker => marker.dataset.citationKey === key); },

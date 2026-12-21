@@ -8,11 +8,13 @@ from sqlalchemy.orm import Session
 
 from components.models import Article, ResearchSuggestion
 from components.models.article_revision import ArticleRevision
+from components.models.source import ResearchSource
 from database import Base
 from scripts.backfill_legacy_footnotes import run
 from services.article_footnotes import render_article_footnotes
-from services.legacy_footnotes import plan
+from services.legacy_footnotes import plan, refresh_article_citation_suggestions
 from services.research_data import sync_article_research
+from services.research_extraction import content_hash, reject_suggestion
 from test_research_sources import payload, source
 
 REF = "(ВорЕВ, 1901. № 17. Ч. офиц. С. 314)"
@@ -43,18 +45,110 @@ class LegacyFootnotesTests(unittest.TestCase):
         summary = run(self.db, emit=log.append, **args)
         return summary["total"], json.loads(log[0])["run_id"]
 
-    def test_no_source_dry_run_and_repeat_no_duplicate(self):
+    def test_new_source_dry_run_repeat_and_rollback(self):
         article = self.article(f"<p>Запись {REF}</p>")
-        self.assertEqual(self.execute()[0],
-                         {"articles": 1, "links": 0, "review_cases": 1, "manual_articles": 1})
+        original = article.content
+        planned = run(self.db, emit=lambda _: None)
+        self.assertEqual(planned["total"],
+                         {"articles": 1, "links": 1, "review_cases": 0, "manual_articles": 0})
+        self.assertEqual(planned["sources"], {"created": 1, "reused": 0})
+        self.assertEqual(self.db.query(ResearchSource).count(), 0)
         self.assertEqual(self.db.query(ResearchSuggestion).count(), 0)
         _, run_id = self.execute(apply=True)
-        self.execute(apply=True)
-        self.assertEqual(self.db.query(ResearchSuggestion).one().evidence_text, REF)
-        self.assertNotIn("data-citation-key", article.content)
-        self.assertEqual(self.db.query(ArticleRevision).count(), 0)
+        citation = article.citations[0]
+        self.assertEqual(citation.source.publication, S["publication"])
+        self.assertEqual(citation.source.publication_year, 1901)
+        self.assertEqual(citation.source.issue, "17. Ч. офиц.")
+        self.assertEqual(citation.pages, "314")
+        self.assertIn(REF, citation.note)
+        self.assertEqual(article.sources[0].note, citation.note)
+        self.assertEqual(self.execute(apply=True)[0]["links"], 0)
+        self.assertEqual(self.db.query(ResearchSource).count(), 1)
+        self.assertEqual(len(article.citations), 1)
+        self.assertEqual(self.db.query(ArticleRevision).count(), 2)
         self.execute(rollback=UUID(run_id))
+        self.assertEqual(article.content, original)
+        self.assertEqual(article.citations, [])
+        self.assertEqual(article.sources, [])
+
+    def test_explicit_hyperlink_retains_raw_markup_and_records_origin(self):
+        href = "https://archive.example.test/issue-17"
+        raw = f"<p><a href='{href}'><b>{REF}</b></a>; <a href='/x'>обычная ссылка</a></p>"
+        article = self.article(raw)
+        result = run(self.db, apply=True, emit=lambda _: None)
+        self.assertEqual(result["total"]["links"], 1)
+        citation = article.citations[0]
+        self.assertEqual(citation.source.url, href)
+        self.assertIn(href, citation.note)
+        self.assertIn(raw.split(";")[0] + f'<sup data-citation-key="{citation.citation_key}">[]</sup>',
+                      article.content)
+
+    def test_refuses_unsafe_or_unresolved_hyperlink(self):
+        article = self.article(f"<p><a href='javascript:alert(1)'>{REF}</a></p>")
+        before = article.content
+        result = run(self.db, apply=True, emit=lambda _: None)
+        self.assertEqual(result["total"]["links"], 0)
+        self.assertEqual(result["total"]["review_cases"], 1)
+        self.assertEqual(article.content, before)
+        self.assertEqual(article.citations, [])
+
+    def test_reuses_catalog_source_across_articles_and_different_page_locators(self):
+        text = f"<p>{REF} {REF.replace('314', '315')}</p>"
+        first = self.article(text)
+        second = Article(title="Соседняя статья", content=text, slug="neighbor", status="published")
+        self.db.add(second)
+        self.db.commit()
+        dry = run(self.db, batch_size=1, emit=lambda _: None)
+        applied = run(self.db, batch_size=1, emit=lambda _: None, apply=True)
+        self.assertEqual(dry, applied)
+        self.assertEqual(applied["sources"], {"created": 1, "reused": 0})
+        self.assertEqual(applied["total"]["links"], 4)
+        self.assertEqual({row.source_id for row in first.citations}, {row.source_id for row in second.citations})
+        self.assertEqual([row.pages for row in second.citations], ["314", "315"])
+
+    def test_reuses_existing_catalog_item_and_does_not_guess_ambiguous_issue(self):
+        other = self.article("<p>Отдельная библиография.</p>", S, status="draft")
+        original_id = other.citations[0].id
+        full_name = REF.replace("ВорЕВ", S["publication"])
+        current = Article(title="Другая", slug="cross-reuse", status="published", content=f"<p>{full_name}</p>")
+        self.db.add(current)
+        self.db.commit()
+        result = run(self.db, apply=True, emit=lambda _: None)
+        self.assertEqual(result["sources"], {"created": 0, "reused": 1})
+        self.assertEqual(current.citations[0].source_id, other.citations[0].source_id)
+        self.assertNotEqual(current.citations[0].id, original_id)
+        self.assertIn(full_name, current.citations[0].note)
+
+    def test_after_quill_class_order_and_inline_formatting_do_not_duplicate(self):
+        article = self.article("<p>Черновик</p>", S)
+        key = article.citations[0].citation_key
+        article.content = (f'<p><strong>{REF}</strong> <sup class="ql-article-footnote" '
+                           f'data-citation-key="{key}">[]</sup></p>')
+        before = article.content
+        self.db.commit()
+        self.assertEqual(self.execute(apply=True)[0]["links"], 0)
+        self.assertEqual(article.content, before)
         self.assertEqual(self.db.query(ResearchSuggestion).count(), 0)
+
+    def test_review_refresh_updates_stales_revives_and_keeps_rejection(self):
+        article = self.article("<p>Старая ссылка [7].</p>")
+        self.execute(apply=True)
+        row = self.db.query(ResearchSuggestion).one()
+        original_run = json.loads(row.payload_json)["run"]
+        article.content = "<p>[7] и [7]</p>"
+        refresh_article_citation_suggestions(self.db, article)
+        self.assertEqual(json.loads(row.payload_json), {"run": original_run, "occurrences": 2})
+        self.assertEqual(row.content_hash, content_hash(article.content))
+        article.content = "<p>Ссылка удалена.</p>"
+        refresh_article_citation_suggestions(self.db, article)
+        self.assertEqual(row.status, "stale")
+        article.content = "<p>Ссылка вернулась [7].</p>"
+        refresh_article_citation_suggestions(self.db, article)
+        self.assertEqual(row.status, "pending")
+        reject_suggestion(self.db, row, None)
+        refresh_article_citation_suggestions(self.db, article)
+        self.assertEqual(row.status, "rejected")
+        self.assertEqual(self.db.query(ResearchSuggestion).count(), 1)
 
     def test_exact_reuse_preservation_repeat_and_rollback(self):
         original = f"<P class='test'><b>Содержание</b>&nbsp;{REF}</P>\n"
@@ -94,9 +188,12 @@ class LegacyFootnotesTests(unittest.TestCase):
             "<p><a href='https://example.test/'>не библиографическая ссылка</a></p>",
             S, {**S, "title": "Другая запись тех же метаданных"},
         )
-        self.assertEqual(self.execute(apply=True)[0]["review_cases"], 3)
+        totals, _ = self.execute(apply=True)
+        self.assertEqual((totals["links"], totals["review_cases"]), (1, 2))
         self.assertEqual(plan(article)[1], 0)
-        self.assertEqual(self.db.query(ResearchSuggestion).count(), 3)
+        self.assertEqual(self.db.query(ResearchSuggestion).count(), 2)
+        self.assertEqual(article.citations[-1].source.issue, "17. Ч. неофиц.")
+        self.assertNotIn(article.citations[-1].source_id, {item.source_id for item in article.citations[:-1]})
 
     def test_secure_against_other_articles_and_subsequent_edits(self):
         article = self.article(f"<p>{REF}</p>", S)
@@ -106,10 +203,11 @@ class LegacyFootnotesTests(unittest.TestCase):
         self.db.commit()
         self.assertEqual(self.execute(rollback=UUID(run_id))[0]["conflict"], 1)
         self.assertIn("Редактор добавил", article.content)
-        other = Article(title="Другая", slug="other", content=f"<p>{REF}</p>")
+        other = Article(title="Другая", slug="other", content=f"<p>{REF}</p>", status="draft")
         self.db.add(other)
         self.db.commit()
         self.assertEqual(self.execute(article_id=other.id)[0]["links"], 0)
+        self.assertEqual(other.citations, [])
 
     def test_drafts_do_not_enter_the_batch(self):
         self.article(f"<p>{REF}</p>", S, status="draft")
@@ -149,7 +247,7 @@ class LegacyFootnotesTests(unittest.TestCase):
             checks = {row["name"]: row["sqltext"] for row in sa.inspect(conn).get_check_constraints("research_suggestions")}
             self.assertNotIn("'citation'", checks[migration.CHECK])
             migration.upgrade()
-        self.article(f"<p>{REF}</p>")
+        self.article("<p>[12]</p>")
         self.execute(apply=True)
         with self.engine.begin() as conn, Operations.context(MigrationContext.configure(conn)):
             with self.assertRaisesRegex(RuntimeError, "Export or roll back"):
