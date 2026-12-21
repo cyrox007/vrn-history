@@ -1,12 +1,11 @@
 {% extends "public/^core/base.html" %}
 {% import 'public/^macros/breadcrumbs/index.html' as breadcrumbs_macro %}
 {% import 'public/^macros/quote/index.html' as quote_macro %}
-{% import 'public/^macros/author/index.html' as author_macro %}
 {% set title = article.title ~ (' — ' ~ article.category.name if article.category else '') %}
 {% set description = (article.title ~ ('. ' ~ article.category.name if article.category else '') ~ '. ' ~ (article.content|striptags))|truncate(160) %}
 {% set canonical_url = article_public_url(article) %}
 {% set image_url = public_url_for('article_preview_media', filename=article.preview_image) if article.preview_image else public_url_for('static', filename='icons/android-chrome-512x512.png') %}
-{% set author_name %}{{ author_macro.format_author(article.author) if article.author else 'Церковная генеалогия' }}{% endset %}
+{% set author_name = article_author_name or 'Церковная генеалогия' %}
 
 {% block meta_description %}{{ description }}{% endblock %}
 
@@ -38,8 +37,8 @@
   "datePublished": {{ article.created_at.isoformat()|tojson }},
   "dateModified": {{ (article.updated_at.isoformat() if article.updated_at else article.created_at.isoformat())|tojson }},
   "author": {
-    "@type": {{ ('Person' if article.author else 'Organization')|tojson }},
-    "name": {{ author_name|trim|tojson }}{% if not article.author %},
+    "@type": {{ ('Person' if article_author_name else 'Organization')|tojson }},
+    "name": {{ author_name|trim|tojson }}{% if not article_author_name %},
     "url": {{ public_base_url()|tojson }}{% endif %}
   },
   "publisher": {
@@ -148,7 +147,7 @@ document.addEventListener('DOMContentLoaded', () => {
 			<time datetime="{{ dt_clean }}{{ '.' + dt_ms if dt_ms else '' }}" class="article__published">
 				<b>Опубликовано:</b> {{ article.created_at|strftime_ru("%d %B %Y") }}
 			</time>
-			<span class="article__author"><b>Автор:</b> {{ author_macro.format_author(article.author) }}</span>
+			{% if article_author_name %}<span class="article__author"><b>Автор:</b> {{ article_author_name }}</span>{% endif %}
 			{% if session and session['user_id'] %}<span><a href="{{ url_for('admin.articles_edit', article_id=article.id) }}" target="_blank" rel="noopener noreferrer">редактировать</a></span>{% endif %}
 		</div>
 	</header>
@@ -195,10 +194,7 @@ document.addEventListener('DOMContentLoaded', () => {
 		</ul>
 	</div>
 
-	<div class="article__forquote" role="note" aria-label="Блок для цитирования" style="margin-top: 20px;">
-		<b>Для цитирования: </b>
-		<p class="article__forquote-text">{{ quote_macro.generate_citation(article, current_date) }}</p>
-	</div>
+	{{ quote_macro.render_citation(article_citation) }}
 </article>
 {% if recommendations %}
 	<div class="container also-read-slider">
@@ -212,6 +208,7 @@ document.addEventListener('DOMContentLoaded', () => {
 		</div>
 	</div>
 {% endif %}
+<script src="{{ url_for('static', filename='js/article-citation-copy.js') }}" defer></script>
 <script>
 let startTime = new Date();
 let scrollDepth = 0;

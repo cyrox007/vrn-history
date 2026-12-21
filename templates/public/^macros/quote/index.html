@@ -1,49 +1,8 @@
-{% macro generate_citation(article, current_date) %}
-  	{% set user_data = article.author.user_data if article.author else {} %}
-	{% set site_name = "Церковная генеалогия" %}
-	{% set article_url = article_public_url(article) %}
-
-  	{% if not user_data %}
-    	{{ article.title }}
-  	{% else %}
-    	{% set surname = user_data.get('surname', '') | default('', true) %}
-    	{% set firstname = user_data.get('firstname', '') | default('', true) %}
-    	{% set middlename = user_data.get('middlename', '') | default('', true) %}
-    	{% set church_rank = user_data.get('church_rank', '') | default('', true) %}
-    	{% set is_monk = user_data.get('is_monk', false) %}
-
-    	{% if is_monk %}
-      		{% set name_part = firstname + ' (' + surname + ')' %}
-    	{% else %}
-      		{% set initials = [] %}
-      		{% if firstname %}{{ initials.append(firstname[0] + '.') or '' }}{% endif %}
-      		{% if middlename %}{{ initials.append(middlename[0] + '.') or '' }}{% endif %}
-      		{% set name_part = surname + ' ' + (initials | join(' ')) %}
-    	{% endif %}
-
-    	{% set rank_part = '' %}
-    	{% if church_rank %}
-      		{% set rank_map = {
-				'reader': 'чт.',
-				'subdeacon': 'ипод.',
-				'deacon': 'диак.',
-				'protodeacon': 'протод.',
-				'priest': 'иер.',
-				'protopriest': 'прот.',
-				'monk': 'монах',
-				'hierodeacon': 'иерод.',
-				'archdeacon': 'архид.',
-				'hieromonk': 'иером.',
-				'abbot': 'игум.',
-				'archimandrite': 'архим.',
-				'bishop': 'еп.',
-				'archbishop': 'архиеп.',
-				'metropolitan': 'митр.'
-			} %}
-      		{% set rank_part = ', ' + rank_map.get(church_rank, '') %}
-    	{% endif %}
-
-  		{% set category_name = article.category.name if article.category else 'Статьи' %}
-  		{{ name_part }}{{ rank_part }}. {{ article.title }}. {{ category_name }} // {{ site_name }}. URL: {{ article_url }}. (Дата обращения: {{ current_date }})
-  	{% endif %}
+{% macro render_citation(citation) %}
+<div class="article__forquote" role="note" aria-labelledby="article-citation-heading" data-article-citation>
+    <b id="article-citation-heading">Для цитирования:</b>
+    <p class="article__forquote-text" id="article-citation-text">{{ citation.text }}</p>
+    <button type="button" class="article__citation-copy" data-citation-copy aria-describedby="article-citation-text" hidden>Скопировать ссылку для цитирования</button>
+    <span role="status" aria-live="polite" data-citation-status></span>
+</div>
 {% endmacro %}

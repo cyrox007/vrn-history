@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 from components.models import Article
 from database import Base
 from services.article_footnotes import render_article_footnotes
+from services.bibliographic_formatter import article_bibliography
 from services.article_revisions import restore_snapshot, snapshot_article
 from services.public_content import get_public_article
 from services.research_data import sync_article_research
@@ -139,7 +140,10 @@ class FootnoteTests(unittest.TestCase):
             sa.event.listen(self.engine, "before_cursor_execute", listener)
             try:
                 with Session(self.engine) as session:
-                    body, notes = render_article_footnotes(get_public_article(session, slug))
+                    article = get_public_article(session, slug)
+                    body, notes = render_article_footnotes(article)
+                    bibliography = article_bibliography(article.sources, article.citations)
+                    self.assertEqual(len(bibliography), len(notes))
             finally:
                 sa.event.remove(self.engine, "before_cursor_execute", listener)
             counts.append(len(statements))

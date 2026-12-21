@@ -5,6 +5,8 @@ from types import SimpleNamespace
 import unittest
 from datetime import date
 
+from services.bibliographic_formatter import article_bibliography
+
 from jinja2 import Environment, FileSystemLoader
 from werkzeug.datastructures import MultiDict
 
@@ -30,11 +32,11 @@ class ResearchCompletionTests(unittest.TestCase):
                 birth_date=date(1887, 8, 6), death_date=None, church_rank="Иерей",
                 secular_name=None, location=None, founded_year=None,
                 closed_year=None, current_state=None, entity=None),
-            sources=[SimpleNamespace(title="ВЕВ", publication=None, publication_year=1909,
+            sources=[SimpleNamespace(id=1, title="ВЕВ", publication=None, publication_year=1909,
                 issue="13", pages="270", archive_code=None, url="javascript:alert(1)", note=None)],
             related_articles=[SimpleNamespace(title="Храм", category_slug=None, slug="temple",
                 relation_type="served_at", note=None)])
-        html = env.get_template("public/articles/research.html").render(article=article)
+        html = env.get_template("public/articles/research.html").render(article=article, bibliography=article_bibliography(article.sources, []))
         self.assertIn("06.08.1887", html)
         self.assertIn("ВЕВ", html)
         self.assertIn("/articles/temple", html)
