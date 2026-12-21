@@ -119,11 +119,21 @@
                 const relation = RELATION_LABELS[item.target_key] || 'Историческая связь';
                 return `${relation}: ${item.payload?.target_name || 'сущность'}`;
             }
+            if (item.suggestion_type === 'citation') return 'Старая ссылка: проверьте источник';
             return EVENT_LABELS[item.target_key] || 'Историческое событие';
         }
 
         function showEvidence(evidence) {
-            const text = quill.getText();
+            let text = '', offset = 0;
+            const editorIndices = [];
+            for (const {insert} of quill.getContents().ops) {
+                if (typeof insert === 'string') {
+                    text += insert;
+                    for (let i = 0; i < insert.length; i++) editorIndices.push(offset++);
+                } else {
+                    offset += 1; // Quill embeds occupy one position but do not appear in getText().
+                }
+            }
             const haystack = normalizedWithMap(text);
             const needle = normalizedWithMap(evidence || '').normalized;
             if (!needle) return;
@@ -131,9 +141,9 @@
             document.querySelector('[data-article-tab="content"]')?.click();
             window.setTimeout(() => {
                 if (normalizedIndex >= 0 && haystack.map.length) {
-                    const start = haystack.map[Math.min(normalizedIndex, haystack.map.length - 1)];
+                    const start = editorIndices[haystack.map[normalizedIndex]];
                     const endNormalized = Math.min(normalizedIndex + needle.length - 1, haystack.map.length - 1);
-                    const end = haystack.map[endNormalized] + 1;
+                    const end = editorIndices[haystack.map[endNormalized]] + 1;
                     quill.focus();
                     quill.setSelection(start, Math.max(1, end - start), 'silent');
                 } else {
@@ -199,6 +209,12 @@
                 card.querySelector('.research-suggestion__confidence').textContent = `${item.confidence || 0}%`;
                 card.querySelector('.research-suggestion__source').textContent = sourceLabel;
                 card.querySelector('.research-suggestion__evidence').textContent = item.evidence_text || '';
+                if (item.suggestion_type === 'citation' && item.payload?.origin_urls?.length) {
+                    const origins = document.createElement('p');
+                    origins.className = 'research-suggestion__source';
+                    origins.textContent = 'Исходные адреса: ' + item.payload.origin_urls.join(' · ');
+                    card.querySelector('.research-suggestion__evidence').after(origins);
+                }
                 const actions = card.querySelector('.research-suggestion__actions');
 
                 const locate = document.createElement('button');
@@ -238,10 +254,12 @@
                         catch (error) { accept.disabled = false; window.alert(error.message); }
                     });
                     actions.appendChild(accept);
-                } else if (item.suggestion_type === 'event' || item.suggestion_type === 'relation') {
+                } else if (item.suggestion_type === 'event' || item.suggestion_type === 'relation' || item.suggestion_type === 'citation') {
                     const note = document.createElement('span');
                     note.className = 'research-suggestion__source';
-                    note.textContent = articleId ? 'Сохраните изменения, затем обновите распознавание.' : 'Сначала создайте статью, затем предложение можно принять.';
+                    note.textContent = item.suggestion_type === 'citation'
+                        ? 'Добавьте сноску из подтверждённого источника вручную. Исходная ссылка сохранена.'
+                        : articleId ? 'Сохраните изменения, затем обновите распознавание.' : 'Сначала создайте статью, затем предложение можно принять.';
                     actions.appendChild(note);
                 }
 

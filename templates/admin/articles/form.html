@@ -181,6 +181,7 @@
 						<div class="research-rows" id="source-rows">
 							{% for source in research.sources %}
 							<div class="research-row research-source-row">
+                                <input name="source_citation_key" type="hidden" value="{{ source.source_citation_key|default('') }}">
 								<div class="research-row__header"><strong>Источник</strong><button type="button" class="research-row__remove" data-remove-row aria-label="Удалить источник">×</button></div>
 								<div class="research-grid">
 									<label class="research-field research-field--wide"><span>Название источника</span><input type="text" name="source_title" maxlength="255" value="{{ source.source_title|default('') }}"></label>
@@ -190,6 +191,7 @@
 									<label class="research-field"><span>Страницы</span><input type="text" name="source_pages" maxlength="80" value="{{ source.source_pages|default('') }}"></label>
 									<label class="research-field research-field--wide"><span>Архивный шифр</span><input type="text" name="source_archive_code" maxlength="160" value="{{ source.source_archive_code|default('') }}"></label>
 									<label class="research-field research-field--wide"><span>Ссылка на цифровую копию</span><input type="url" name="source_url" maxlength="500" value="{{ source.source_url|default('') }}"></label>
+									<label class="research-field research-field--wide"><span>Цитата</span><textarea name="source_quote" maxlength="4000" rows="2">{{ source.source_quote|default('') }}</textarea></label>
 									<label class="research-field research-field--wide"><span>Примечание</span><textarea name="source_note" rows="2">{{ source.source_note|default('') }}</textarea></label>
 								</div>
 							</div>
@@ -259,6 +261,22 @@
 			</a>
 			{{ button('Сохранить статью' if article else 'Создать статью', type='submit', btn_class='primary') }}
 		</div>
+
+        <dialog id="article-footnote-dialog" aria-labelledby="article-footnote-title">
+            <h2 id="article-footnote-title">Сноска</h2>
+            <label>Цитата или источник <select name="footnote_choice"></select></label>
+            <label class="footnote-duplicate"><input type="checkbox" data-footnote-duplicate> Новая цитата из этого источника</label>
+            <label data-footnote-title>Название источника <input data-footnote-field="title" maxlength="255"></label>
+            <label>Страницы <input data-footnote-field="pages" maxlength="80"></label>
+            <label>Цитата <textarea data-footnote-field="quote" maxlength="4000" rows="2"></textarea></label>
+            <label>Примечание <textarea data-footnote-field="note" rows="2"></textarea></label>
+            <p data-footnote-error role="alert" hidden>Укажите название нового источника.</p>
+            <div class="footnote-dialog-actions">
+                <button type="button" class="btn btn-primary" data-footnote-save>Подтвердить</button>
+                <button type="button" class="btn btn-outline" data-footnote-cancel>Отмена</button>
+                <button type="button" class="btn btn-outline" data-footnote-delete>Удалить это вхождение</button>
+            </div>
+        </dialog>
 	</form>
 </div>
 
@@ -266,9 +284,20 @@
 <script src="https://cdn.jsdelivr.net/npm/quill@2.0.3/dist/quill.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/js/select2.min.js"></script>
 
+<script src="{{ url_for('static', filename='js/article-footnotes.js') }}"></script>
+<style>
+#article-footnote-dialog { box-sizing: border-box; width: min(94vw, 36rem); max-height: 92vh; padding: 1.25rem; }
+#article-footnote-dialog::backdrop { background: rgb(0 0 0 / 55%); }
+#article-footnote-dialog label:not([hidden]) { display: grid; gap: .3rem; margin-block: .6rem; }
+#article-footnote-dialog .footnote-duplicate:not([hidden]) { display: flex; align-items: center; }
+#article-footnote-dialog .footnote-dialog-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
+.ql-article-footnote { cursor: pointer; color: #155e9d; }
+</style>
 <script>
 document.addEventListener('DOMContentLoaded', () => {
     const editorForm = document.getElementById('article-editor-form');
+    const footnotes = window.initArticleFootnotes(Quill, editorForm);
+    editorForm.articleFootnotes = footnotes;
     const titleInput = document.getElementById('title');
     const slugInput = document.getElementById('slug');
     const slugFeedback = document.getElementById('slug-feedback');
@@ -324,7 +353,7 @@ document.addEventListener('DOMContentLoaded', () => {
         document.querySelectorAll('.quill-editor-container').forEach(container => {
             const input = document.getElementById(container.id.replace('-editor', '') + '-input');
             const quill = Quill.find(container);
-            if (quill && input) input.value = quill.root.innerHTML;
+            if (quill && input) input.value = footnotes.serialize(quill);
         });
     });
 
@@ -346,12 +375,18 @@ document.addEventListener('DOMContentLoaded', () => {
                     [{ 'color': [] }, { 'background': [] }],
                     [{ 'align': [] }],
                     ['link', 'image', 'video'],
-                    ['clean']
+                    ['clean', 'articleFootnote']
                 ]
             }
         });
-        if (input?.value) quill.root.innerHTML = input.value;
-        quill.on('text-change', () => { if (input) input.value = quill.root.innerHTML; });
+        footnotes.configure(quill);
+        if (input?.value) footnotes.load(quill, input.value);
+        if (input) input.value = footnotes.serialize(quill);
+        quill.on('text-change', () => {
+            if (!input) return;
+            input.value = footnotes.serialize(quill);
+            input.dispatchEvent(new Event('input', {bubbles: true}));
+        });
     });
 
     const ruToEnMap = {
@@ -478,7 +513,7 @@ document.addEventListener('DOMContentLoaded', () => {
     function updateResearchCounts() {
         document.querySelectorAll('.research-rows').forEach(container => {
             const count = [...container.children].filter(row =>
-                [...row.querySelectorAll('input, textarea, select')].some(field => field.value.trim())
+                [...row.querySelectorAll('input:not([type="hidden"]), textarea, select')].some(field => field.value.trim())
             ).length;
             container.closest('.research-panel').querySelector('.research-count').textContent = count;
         });
@@ -493,8 +528,9 @@ document.addEventListener('DOMContentLoaded', () => {
             const template = rowTemplates[kind];
             const container = document.getElementById(kind + '-rows');
             if (!template || !container) return;
-            if (container.children.length >= 50) {
-                window.alert('Допускается не более 50 источников или связей.');
+            const limit = kind === 'source' ? 200 : 50;
+            if (container.children.length >= limit) {
+                window.alert('Максимальное число строк: ' + limit + '.');
                 return;
             }
             const row = template.cloneNode(true);
@@ -512,6 +548,10 @@ document.addEventListener('DOMContentLoaded', () => {
         const row = removeButton.closest('.research-row');
         const container = row?.parentElement;
         if (!row || !container) return;
+        if (footnotes.inUse(row.querySelector('[name="source_citation_key"]')?.value)) {
+            window.alert('Источник используется в тексте. Сначала удалите или замените его сноски.');
+            return;
+        }
         if (container.children.length === 1) {
             row.querySelectorAll('input, textarea, select').forEach(field => {
                 field.value = '';

@@ -1,3 +1,4 @@
+from components.models.source import ArticleCitation
 from datetime import datetime, timedelta
 from typing import List, Dict, Any
 
@@ -198,6 +199,7 @@ class Article(Base):
                 selectinload(cls.tags),
                 joinedload(cls.profile),
                 selectinload(cls.sources),
+                selectinload(cls.citations).joinedload(ArticleCitation.source),
                 selectinload(cls.outgoing_relations)
                     .joinedload(ArticleRelation.related_article)
                     .joinedload(cls.category),

@@ -55,6 +55,9 @@ jobs:
           app.py celery_app.py database.py setting.py
           components services tasks utils schemas views alembic tests
 
+      - name: Run citation history regression tests
+        run: node --test tests/test_article_footnote_history.js
+
       - name: Run test suite with coverage
         run: |
           python -m coverage run --branch \
@@ -114,4 +117,4 @@ jobs:
       - name: Apply migration chain to empty PostgreSQL
         run: python -m alembic upgrade head
       - name: Run real service integration tests
-        run: PYTHONPATH=tests python -m unittest -v test_content_cache_regressions.ServiceIntegrationTests
+        run: PYTHONPATH=tests python -m unittest -v test_content_cache_regressions.ServiceIntegrationTests test_legacy_footnotes_postgres.LegacyFootnotesPostgresTests

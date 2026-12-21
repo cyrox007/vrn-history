@@ -36,11 +36,12 @@
 {% endif %}
 {% endif %}
 
-{% if article.sources %}
+{% set rendered_sources = bibliography|default(article.sources) %}
+{% if rendered_sources %}
 <section class="article-research" aria-labelledby="sources-heading">
     <h2 id="sources-heading">Источники</h2>
     <ol>
-    {% for source in article.sources %}
+    {% for source in rendered_sources %}
         <li>
             <strong>{{ source.title }}</strong>
             {% if source.publication %}<span> — {{ source.publication }}</span>{% endif %}

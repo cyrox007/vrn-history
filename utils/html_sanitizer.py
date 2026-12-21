@@ -1,3 +1,5 @@
+import re
+
 import bleach
 from bs4 import BeautifulSoup
 from bleach.css_sanitizer import CSSSanitizer
@@ -18,6 +20,15 @@ ALLOWED_ATTRIBUTES = {
     "th": ["colspan", "rowspan"],
     "td": ["colspan", "rowspan"],
 }
+CITATION_KEY_RE = re.compile(r"[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}")
+
+
+def allowed_attribute(tag, name, value):
+    if tag == "sup" and name == "data-citation-key":
+        return CITATION_KEY_RE.fullmatch(value) is not None
+    return name in ALLOWED_ATTRIBUTES.get(tag, ()) or name in ALLOWED_ATTRIBUTES["*"]
+
+
 CSS_SANITIZER = CSSSanitizer(
     allowed_css_properties=[
         "color", "background-color", "text-align", "font-size",
@@ -26,7 +37,7 @@ CSS_SANITIZER = CSSSanitizer(
 )
 CLEANER = bleach.Cleaner(
     tags=ALLOWED_TAGS,
-    attributes=ALLOWED_ATTRIBUTES,
+    attributes=allowed_attribute,
     protocols={"http", "https", "mailto"},
     css_sanitizer=CSS_SANITIZER,
     strip=True,

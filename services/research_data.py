@@ -31,6 +31,7 @@ PROFILE_FIELDS = (
 SOURCE_FIELDS = (
     "source_title", "source_publication", "source_year", "source_issue",
     "source_pages", "source_archive_code", "source_url", "source_note",
+    "source_citation_key", "source_quote",
 )
 RELATION_FIELDS = ("relation_target_id", "relation_type", "relation_note")
 _ENTITY_ID_UNSET = object()
@@ -103,14 +104,16 @@ def parse_research_form(form):
         raise ValueError("Год закрытия не может быть раньше года основания.")
 
     sources = []
-    for row in _rows(form, SOURCE_FIELDS):
-        if not any(_clean(value) for value in row.values()):
+    for row in _rows(form, SOURCE_FIELDS, limit=200):
+        if not any(_clean(value) for name, value in row.items() if name != "source_citation_key"):
             continue
         url = _clean(row["source_url"], 500)
         parsed_url = urlparse(url) if url else None
         if parsed_url and (parsed_url.scheme not in {"http", "https"} or not parsed_url.netloc):
             raise ValueError("Ссылка источника должна начинаться с http:// или https://.")
         sources.append({
+            "citation_key": _clean(row["source_citation_key"], 36),
+            "quote": _clean(row["source_quote"], 4000),
             "title": (
                 _clean(row["source_title"], 255)
                 or _clean(row["source_publication"], 255)
@@ -188,7 +191,9 @@ def sync_article_research(db_session, article, payload):
 
     article.sources.clear()
     article.sources.extend(
-        ArticleSource(position=position, **source)
+        ArticleSource(position=position, **{
+            key: value for key, value in source.items() if key not in {"citation_key", "quote"}
+        })
         for position, source in enumerate(payload["sources"])
     )
     # Keep the legacy article_sources projection for current templates while the
@@ -244,8 +249,11 @@ def build_research_form_context(db_session, article=None, form=None):
                 for field in PROFILE_FIELDS if field != "kind"
             },
         }
+        normalized = {citation.position: citation for citation in article.citations} if article else {}
         sources = [
             {
+                "source_citation_key": normalized[source.position].citation_key if source.position in normalized else "",
+                "source_quote": (normalized[source.position].quote or "") if source.position in normalized else "",
                 "source_title": source.title or "",
                 "source_publication": source.publication or "",
                 "source_year": source.publication_year or "",

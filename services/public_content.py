@@ -7,6 +7,7 @@ from schemas.content import (
     ArticleDirectoryItemSchema,
     ArticleDirectorySchema,
     ArticleSchema,
+    ArticleCitationSchema,
     ArticleProfileSchema,
     ArticleSourceSchema,
     RelatedArticleSchema,
@@ -113,6 +114,19 @@ def _article_schema(article, *, detail=False):
                 note=source.note,
             )
             for source in (article.sources if detail else ())
+        ),
+        citations=tuple(
+            ArticleCitationSchema(
+                citation_key=citation.citation_key,
+                pages=citation.pages,
+                quote=citation.quote,
+                note=citation.note,
+                source=ArticleSourceSchema(**{
+                    field: getattr(citation.source, field)
+                    for field in ("id", "title", "publication", "publication_year", "issue", "archive_code", "url")
+                }),
+            )
+            for citation in (article.citations if detail else ())
         ),
         related_articles=tuple(
             RelatedArticleSchema(

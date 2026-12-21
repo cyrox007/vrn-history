@@ -10,7 +10,9 @@ from sqlalchemy.orm import Session
 from components.models import Article, ArticleCitation, ResearchSource
 from database import Base
 from services.research_data import sync_article_research
-from services.research_sources import get_or_create_source, source_fingerprint
+from services.research_sources import (
+    _fingerprint, canonical_source_data, get_or_create_source, source_fingerprint,
+)
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -128,6 +130,30 @@ class ResearchSourceRuntimeTests(unittest.TestCase):
 
         self.assertEqual(source_fingerprint(left), source_fingerprint(right))
 
+    def test_distinct_case_sensitive_urls_do_not_merge_after_editor_save(self):
+        older_data = {**source(), "url": "https://archive.example.test/Scan?folio=A"}
+        updated_data = {**older_data, "url": "https://archive.example.test/scan?folio=a"}
+        legacy = canonical_source_data(older_data)
+        self.assertEqual(_fingerprint(legacy, legacy_url=True),
+                         _fingerprint(canonical_source_data(updated_data), legacy_url=True))
+        old = ResearchSource(**legacy, fingerprint=_fingerprint(legacy, legacy_url=True))
+        self.db.add(old)
+        self.db.flush()
+        self.assertEqual(get_or_create_source(self.db, older_data).id, old.id)
+        self.assertNotEqual(source_fingerprint(older_data), source_fingerprint(updated_data))
+
+        article = self._article("Две ссылки", "case-sensitive-source")
+        sync_article_research(self.db, article, payload(older_data, updated_data))
+        self.db.commit()
+        self.assertEqual([row.source.url for row in article.citations], [older_data["url"], updated_data["url"]])
+        self.assertEqual(article.citations[0].source_id, old.id)
+        self.assertNotEqual(article.citations[1].source_id, old.id)
+        new_source_id = article.citations[1].source_id
+        sync_article_research(self.db, article, payload(older_data, updated_data))
+        self.db.commit()
+        self.assertEqual([row.source_id for row in article.citations], [old.id, new_source_id])
+        self.assertEqual(self.db.query(ResearchSource).count(), 2)
+
     def test_concurrent_fingerprint_collision_reuses_winning_source(self):
         class Nested:
             def __enter__(self):
@@ -145,12 +171,12 @@ class ResearchSourceRuntimeTests(unittest.TestCase):
 
         with patch(
             "services.research_sources._find_source",
-            side_effect=[None, winner],
+            side_effect=[None, None, winner],
         ) as lookup:
             result = get_or_create_source(session, source())
 
         self.assertIs(result, winner)
-        self.assertEqual(lookup.call_count, 2)
+        self.assertEqual(lookup.call_count, 3)
         session.begin_nested.assert_called_once_with()
         session.add.assert_called_once()
 

@@ -118,7 +118,7 @@ class ResearchSuggestion(Base):
 
     __tablename__ = "research_suggestions"
     __table_args__ = (
-        CheckConstraint("suggestion_type IN ('profile','event','relation')", name="ck_research_suggestions_type"),
+        CheckConstraint("suggestion_type IN ('profile','event','relation','citation')", name="ck_research_suggestions_type"),
         CheckConstraint("status IN ('pending','accepted','rejected','stale')", name="ck_research_suggestions_status"),
         UniqueConstraint("article_id", "fingerprint", name="uq_research_suggestions_article_fingerprint"),
         Index("ix_research_suggestions_article_status", "article_id", "status", "id"),

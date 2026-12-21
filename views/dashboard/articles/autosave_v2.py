@@ -15,7 +15,7 @@ from utils.html_sanitizer import sanitize_rich_html
 logger = logging.getLogger(__name__)
 DRAFT_TTL_SECONDS = 30 * 24 * 60 * 60
 MAX_FIELD_COUNT = 220
-MAX_VALUES_PER_FIELD = 60
+MAX_VALUES_PER_FIELD = 200
 MAX_VALUE_LENGTH = 2_000_000
 
 
