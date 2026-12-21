@@ -58,6 +58,7 @@ class ArticleProfileSchema(CacheSchema):
 class ArticleSourceSchema(CacheSchema):
     id: int
     title: str
+    source_type: str | None = None
     publication: str | None = None
     publication_year: int | None = None
     issue: str | None = None

@@ -5,6 +5,7 @@ from components.decorators.db import get_session
 from services.public_content import get_public_category_tree
 from services.public_sources import get_public_sources, get_public_source
 from utils.seo import public_url_for
+from views.public import scientific_export
 
 
 TYPES = {"archive": "Архивный документ", "publication": "Печатное издание",
@@ -64,5 +65,9 @@ class SourceDetail(MethodView):
 
 
 def install(app):
+    app.add_url_rule(
+        "/sources/<int:source_id>/export/<kind>",
+        view_func=scientific_export.SourceExport.as_view("public.source_export"),
+    )
     app.add_url_rule("/sources/", view_func=SourceCatalog.as_view("public.source_catalog"))
     app.add_url_rule("/sources/<int:source_id>/", view_func=SourceDetail.as_view("public.source_detail"))

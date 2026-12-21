@@ -155,6 +155,8 @@ class BibliographyEntry:
     reference: Reference
     locators: dict[tuple[str, str], None] = field(default_factory=dict)
     source_id: int | None = None
+    identity_key: tuple | None = None
+    source: object | None = None
 
     def add(self, pages, note):
         detail = (locator_text(pages), (note or "").strip())
@@ -171,7 +173,7 @@ def article_bibliography(sources, citations, *, legacy_source_ids=None):
         key = ("canonical", source.id)
         identity = _identity(source)
         known.setdefault(identity, set()).add(key)
-        group = candidates.setdefault(key, BibliographyEntry(source_reference(source), source_id=source.id))
+        group = candidates.setdefault(key, BibliographyEntry(source_reference(source), source_id=source.id, identity_key=key, source=source))
         group.add(citation.pages, citation.note)
 
     ordered = {}
@@ -184,7 +186,10 @@ def article_bibliography(sources, citations, *, legacy_source_ids=None):
             group = candidates[key]
         else:
             key = ("legacy", identity) if _identifiable(source) and not matching else ("row", source.id)
-            group = ordered.get(key) or BibliographyEntry(source_reference(source), source_id=(legacy_source_ids or {}).get(source.id))
+            group = ordered.get(key) or BibliographyEntry(
+                source_reference(source), source_id=(legacy_source_ids or {}).get(source.id),
+                identity_key=key, source=source,
+            )
         group.add(source.pages, source.note)
         ordered.setdefault(key, group)
     for key, group in candidates.items():

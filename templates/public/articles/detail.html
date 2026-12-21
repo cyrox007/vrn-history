@@ -1,6 +1,7 @@
 {% extends "public/^core/base.html" %}
 {% import 'public/^macros/breadcrumbs/index.html' as breadcrumbs_macro %}
 {% import 'public/^macros/quote/index.html' as quote_macro %}
+{% import 'public/^macros/scientific_export/index.html' as scientific_export %}
 {% set title = article.title ~ (' — ' ~ article.category.name if article.category else '') %}
 {% set description = (article.title ~ ('. ' ~ article.category.name if article.category else '') ~ '. ' ~ (article.content|striptags))|truncate(160) %}
 {% set canonical_url = article_public_url(article) %}
@@ -195,6 +196,7 @@ document.addEventListener('DOMContentLoaded', () => {
 	</div>
 
 	{{ quote_macro.render_citation(article_citation) }}
+	{{ scientific_export.document_links(article) }}
 </article>
 {% if recommendations %}
 	<div class="container also-read-slider">
