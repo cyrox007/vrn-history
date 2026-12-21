@@ -1,7 +1,6 @@
 """Read-only, plain-text bibliographic formatting shared by article views."""
 from dataclasses import dataclass, field
 import re
-from urllib.parse import urlsplit
 
 
 SITE_NAME = "Церковная генеалогия"
@@ -29,17 +28,42 @@ def _sentences(*values):
     return result
 
 
+# An intentionally conservative HTTP(S) URL policy; exactly the same expression
+# is used in Python and PostgreSQL. Trim only outer ASCII spaces on both paths.
+_URI_OCTET = r"(?:25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])"
+_URI_IPV4 = rf"(?:{_URI_OCTET}\.){{3}}{_URI_OCTET}"
+_URI_HEXTET = r"[0-9A-Fa-f]{1,4}"
+
+
+def _ipv6_forms():
+    """Enumerate RFC 4291 full, compressed, and IPv4-embedded forms."""
+    group = lambda n: ":".join([_URI_HEXTET] * n)
+    yield group(8)
+    yield group(6) + ":" + _URI_IPV4
+    for left in range(8):
+        for right in range(8 - left):
+            yield group(left) + "::" + group(right)
+    for left in range(6):
+        for right in range(6 - left):
+            yield group(left) + "::" + (group(right) + ":" if right else "") + _URI_IPV4
+
+
+_URI_IPV6 = r"\[(?:" + "|".join(_ipv6_forms()) + r")\]"
+_URI_LETTER = r"[A-Za-z0-9À-ÖØ-öø-ÿĀ-ɏΑ-ωЀ-ӿ一-鿿]"
+_URI_LABEL = rf"{_URI_LETTER}(?:(?:{_URI_LETTER}|-){{0,61}}{_URI_LETTER})?"
+# A malformed all-numeric IPv4 lookalike is not treated as a DNS hostname.
+_URI_DNS = rf"(?!(?:[0-9]+\.){{3}}[0-9]+(?=[:/?#]|$)){_URI_LABEL}(?:\.{_URI_LABEL})*\.?"
+_URI_PORT = r"(?:[0-9]{1,4}|[0-5][0-9]{4}|6[0-4][0-9]{3}|65[0-4][0-9]{2}|655[0-2][0-9]|6553[0-5])"
+_URI_SUFFIX = r"(?:[/?#][^\x01-\x20\x7f-\x9f\\   -​ -  ⁠　﻿]*)?"
+DIGITAL_COPY_PATTERN = rf"^[Hh][Tt][Tt][Pp][Ss]?://(?:{_URI_IPV6}|{_URI_IPV4}|{_URI_DNS})(?::{_URI_PORT})?{_URI_SUFFIX}$"
+_DIGITAL_COPY = re.compile(DIGITAL_COPY_PATTERN)
+
+
 def safe_reference_url(value):
-    url = _text(value)
-    if not url or any(c.isspace() or ord(c) < 32 or c == "\\" for c in url):
+    url = str(value).strip(" ") if value is not None else ""
+    if not url or "\x00" in url:
         return None
-    try:
-        split = urlsplit(url)
-        if split.scheme in {"http", "https"} and split.hostname and split.username is None and split.password is None:
-            return url
-    except ValueError:
-        pass
-    return None
+    return url if _DIGITAL_COPY.fullmatch(url) else None
 
 
 def format_author_name(author, *, bibliographic=False):

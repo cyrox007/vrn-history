@@ -8,12 +8,12 @@ from components.models.article import Article
 from components.models.category import Category
 from components.models.historical_entity import HistoricalEntity
 from components.models.historical_event import EventCitation, HistoricalEvent, HistoricalEventParticipant
-from components.models.research import ArticleProfile, ArticleSource
+from components.models.research import ArticleSource
 from components.models.source import ArticleCitation, ResearchSource, SOURCE_TYPES
 from services.article_footnotes import article_markers, citation_marker_numbers
-from services.bibliographic_formatter import locator_text, source_reference
+from services.bibliographic_formatter import DIGITAL_COPY_PATTERN, locator_text, source_reference
 from services.historical_entities import (
-    PUBLIC_ENTITY_ENDPOINTS, format_historical_event_date, public_event_origin,
+    format_historical_event_date, public_event_visibility,
 )
 from services.research_sources import CANONICAL_SOURCE_FIELDS
 from utils.content_cache import get_cached_schema
@@ -98,20 +98,12 @@ _EVENT_LABELS = {
 
 
 def _public_event_citations(*fields):
-    # The existing entity route requires at least one published profile;
-    # possessing an EventCitation alone must not make an editorial event public.
-    entity_is_public = (
-        select(ArticleProfile.article_id).join(Article, Article.id == ArticleProfile.article_id)
-        .where(ArticleProfile.entity_id == HistoricalEntity.id, Article.status == "published")
-        .correlate(HistoricalEntity).exists()
-    )
     return (
         select(*fields).select_from(EventCitation)
         .join(HistoricalEvent, HistoricalEvent.id == EventCitation.event_id)
         .join(HistoricalEventParticipant, HistoricalEventParticipant.event_id == HistoricalEvent.id)
         .join(HistoricalEntity, HistoricalEntity.id == HistoricalEventParticipant.entity_id)
-        .outerjoin(Article, Article.id == HistoricalEvent.origin_article_id)
-        .where(public_event_origin(), HistoricalEntity.kind.in_(tuple(PUBLIC_ENTITY_ENDPOINTS)), entity_is_public)
+        .where(public_event_visibility())
     )
 
 
@@ -177,11 +169,10 @@ def get_public_sources(db_session, page=1, q="", source_type="", year=None, digi
         if year is not None:
             query = query.where(ResearchSource.publication_year == year)
         if digital is not None:
-            # Only HTTP(S) URL candidates with a nonempty host and no userinfo;
-            # formatter still validates every URL rendered, even with no filter.
-            has_copy = func.coalesce(func.trim(ResearchSource.url), "").regexp_match(
-                r"^[Hh][Tt][Tt][Pp][Ss]?://[^/?#@\[\]:\s\\\x01-\x1f]+(?::[0-9]+)?(?:[/?#][^\s\\\x01-\x1f]*)?$"
-            )
+            url = func.coalesce(func.trim(ResearchSource.url), "")
+            if db_session.bind.dialect.name == "postgresql":
+                url = url.collate("C")
+            has_copy = url.regexp_match(DIGITAL_COPY_PATTERN)
             query = query.where(has_copy if digital else ~has_copy)
         total = db_session.scalar(select(func.count()).select_from(query.subquery()))
         current, pages = _page(total, page, per_page)

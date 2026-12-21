@@ -5,7 +5,7 @@ from pathlib import Path
 from statistics import median
 from threading import Thread
 from time import perf_counter
-from urllib.parse import urlencode, urlsplit
+from urllib.parse import parse_qs, urlencode, urlsplit
 from urllib.request import urlopen
 from uuid import uuid4
 
@@ -163,7 +163,7 @@ def browser_matrix(origin, hot):
                 next_link = page.get_by_role("link", name="Следующая", exact=True)
                 next_link.focus()
                 page.keyboard.press("Enter")
-                assert urlsplit(page.url).query == "page=2"
+                page.wait_for_url(lambda url: urlsplit(url).query == "page=2")
                 filters = page.get_by_role("search", name="Поиск источников")
                 filters.get_by_role("searchbox", name="Поиск", exact=True).fill("АРХ-ПРИЁМКА-000")
                 filters.locator("[name=type]").select_option("archive")
@@ -171,11 +171,14 @@ def browser_matrix(origin, hot):
                 filters.locator("[name=digital]").select_option("yes")
                 filters.get_by_role("button", name="Найти", exact=True).focus()
                 page.keyboard.press("Enter")
+                page.wait_for_url(lambda url: parse_qs(urlsplit(url).query).get("q") == ["АРХ-ПРИЁМКА-000"])
                 source = page.locator(f".source-results a[href='/sources/{hot}/']")
+                source.wait_for(state="visible")
                 assert source.count() == 1
                 page.screenshot(path=OUT / f"{name}-{width}-catalog.png", full_page=True)
                 source.focus()
                 page.keyboard.press("Enter")
+                page.wait_for_url(origin + f"/sources/{hot}/")
                 assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
                 assert page.locator("h2#publications-heading").is_visible()
                 assert page.locator("#source-events").is_visible()
@@ -184,10 +187,11 @@ def browser_matrix(origin, hot):
                 assert page.locator("#source-relations").count() == 0  # no explicit source relation
                 page.screenshot(path=OUT / f"{name}-{width}-detail.png", full_page=True)
                 page.locator("a[href='/article/source-ci-article-127#footnote-1']").click()
-                assert page.url.endswith("source-ci-article-127#footnote-1")
+                page.wait_for_url(origin + "/article/source-ci-article-127#footnote-1")
                 page.locator("#footnote-1").get_by_role("link", name="Карточка источника").click()
+                page.wait_for_url(origin + f"/sources/{hot}/")
                 page.locator("a[href='/article/source-ci-article-126#footnote-1']").click()
-                assert page.url.endswith("source-ci-article-126#footnote-1")
+                page.wait_for_url(origin + "/article/source-ci-article-126#footnote-1")
                 print(f"{name} {width}px: keyboard, filters, pagination, event, article/citation, no overflow PASS",
                       flush=True)
                 page.close()

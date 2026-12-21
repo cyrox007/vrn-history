@@ -565,7 +565,9 @@ def rollback_article(db, article: Article, run_id):
             record_revision(db, article, username=username, reason="legacy_notes_pre_undo")
             article.content = before.snapshot["core"]["content"]
             previous_keys = {row.get("citation_key") for row in before.snapshot["sources"]}
-            added = [row for row in article.citations if row.citation_key not in previous_keys]
+            recorded_keys = {row.get("citation_key") for row in after.snapshot["sources"]}
+            added = [row for row in article.citations
+                     if row.citation_key in recorded_keys - previous_keys]
             positions = {row.position for row in added}
             for row in added:
                 article.citations.remove(row)

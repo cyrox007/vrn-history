@@ -1,7 +1,7 @@
 """Validation, persistence and public projection for the historical map."""
 from dataclasses import dataclass
 
-from sqlalchemy import or_, select
+from sqlalchemy import select
 from sqlalchemy.orm import joinedload
 
 from components.models.article import Article
@@ -12,6 +12,7 @@ from components.models.historical_geography import (
     HistoricalEntityGeography,
 )
 from components.models.research import ArticleProfile
+from services.historical_entities import public_event_visibility
 
 
 MAPPABLE_ENTITY_KINDS = ("church", "place")
@@ -169,13 +170,9 @@ def get_public_map_points(db_session):
     profiles = _published_profiles(db_session, entity_ids)
     events = (
         db_session.query(HistoricalEvent)
-        .outerjoin(Article, Article.id == HistoricalEvent.origin_article_id)
         .filter(
             HistoricalEvent.place_entity_id.in_(entity_ids),
-            or_(
-                HistoricalEvent.origin_article_id.is_(None),
-                Article.status == "published",
-            ),
+            public_event_visibility(),
         )
         .order_by(HistoricalEvent.place_entity_id, HistoricalEvent.start_year, HistoricalEvent.id)
         .all()
