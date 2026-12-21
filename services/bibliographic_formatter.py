@@ -50,7 +50,7 @@ def format_author_name(author, *, bibliographic=False):
     elif bibliographic and last:
         name = " ".join([last, *(f"{part[0]}." for part in (first, middle) if part)])
     else:
-        name = " ".join(filter(None, (first, middle if not last else "", last)))
+        name = " ".join(filter(None, (first, middle, last)))
     if not name:
         return ""
     rank = _text(data.get("church_rank"))

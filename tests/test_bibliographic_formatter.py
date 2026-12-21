@@ -1,5 +1,6 @@
 from datetime import date, datetime
 from types import SimpleNamespace
+import json
 import unittest
 
 from bs4 import BeautifulSoup
@@ -74,6 +75,28 @@ class FormatTests(unittest.TestCase):
         self.assertTrue(values[1].startswith("Алексий (Петров), иером. О приходской истории"))
         self.assertNotIn("08.06.2025", values[1])
 
+    def test_full_and_bibliographic_author_forms(self):
+        conventional = {"firstname": " Александр ", "middlename": "  Иванович ", "surname": " Петров "}
+        cases = (
+            (conventional, "Александр Иванович Петров", "Петров А. И."),
+            (conventional | {"church_rank": "priest"}, "Александр Иванович Петров, иер.", "Петров А. И., иер."),
+            (conventional | {"middlename": None}, "Александр Петров", "Петров А."),
+            (conventional | {"surname": None}, "Александр Иванович", "Александр Иванович"),
+            ({"surname": "Петров"}, "Петров", "Петров"),
+            ({"firstname": "Алексий", "middlename": "Иванович", "surname": "Петров",
+              "is_monk": True, "church_rank": "hieromonk"}, "Алексий (Петров), иером.", "Алексий (Петров), иером."),
+            ({"firstname": "Иона", "is_monk": True, "church_rank": "monk"}, "Иона, монах", "Иона, монах"),
+            ({"firstname": "Иона", "church_rank": " неизвестный сан "}, "Иона, неизвестный сан", "Иона, неизвестный сан"),
+            ({"firstname": " ", "church_rank": "monk", "is_monk": True}, "", ""),
+            ({}, "", ""),
+            (None, "", ""),
+        )
+        for profile, full, bibliography in cases:
+            with self.subTest(profile=profile):
+                author = SimpleNamespace(user_data=profile) if profile is not None else None
+                self.assertEqual(format_author_name(author), full)
+                self.assertEqual(format_author_name(author, bibliographic=True), bibliography)
+
     def test_deduplicates_identity_not_edition_part_or_files_and_keeps_locators(self):
         first = ref_source(101, publication="ВорЕВ", publication_year=1901, issue="17. Ч. офиц.",
                            url="https://example.test/Scan")
@@ -117,6 +140,23 @@ class BibliographyRouteTests(unittest.TestCase):
         result = self.fixture._get(path)
         self.assertEqual(result.status_code, 200)
         return BeautifulSoup(result.get_data(as_text=True), "html.parser")
+
+    def test_visible_full_author_matches_json_ld_and_not_bibliographic_author(self):
+        article = self.fixture.article
+        article.author.user_data = {
+            "firstname": "Александр", "middlename": "Иванович", "surname": "Петров",
+            "church_rank": "priest",
+        }
+        self.fixture.db.commit()
+        soup = self.page(article)
+        visible = soup.select_one(".article__author").get_text(" ", strip=True)
+        data = [json.loads(node.string) for node in soup.select('script[type="application/ld+json"]')]
+        structured = next(item for item in data if isinstance(item, dict) and item.get("@type") == "Article")
+        self.assertEqual(visible, "Автор: Александр Иванович Петров, иер.")
+        self.assertEqual(structured["author"], {"@type": "Person", "name": visible.removeprefix("Автор: ")})
+        citation = soup.select_one("#article-citation-text").get_text()
+        self.assertTrue(citation.startswith("Петров А. И., иер. " + article.title))
+        self.assertNotIn("Иванович", citation)
 
     def test_old_legacy_article_and_article_without_sources_are_read_only(self):
         article = self.fixture.article

@@ -195,6 +195,33 @@ async function check(browser, engine, viewport, fixture, id) {
     checks.push('legacy archive/book/periodical/incomplete and no-source/no-author articles; literal markup escaped, different files retained');
 
 
+    const names=[
+      ['with-patronymic','Александр Иванович Петров, иер.','Петров А. И., иер.'],
+      ['without-patronymic','Александр Петров','Петров А.'],
+      ['without-surname','Александр Иванович','Александр Иванович'],
+      ['monk-without-surname','Иона, монах','Иона, монах'],
+      ['rank-without-name','',''],
+    ];
+    for (const [slug,full,bib] of names) {
+      await oldPage.goto(host+'/fixture/'+slug,{waitUntil:'domcontentloaded'});
+      const visible=oldPage.locator('.article__author');
+      const ld=await oldPage.locator('script[type="application/ld+json"]').evaluateAll(
+        nodes=>nodes.map(node=>JSON.parse(node.textContent)).find(row=>row['@type']==='Article').author);
+      if (full) {
+        assert.equal((await visible.innerText()).replace(/\s+/gu,' ').trim(),'Автор: '+full);
+        assert.equal(ld['@type'],'Person');
+        assert.equal(ld.name,full);
+      } else {
+        assert.equal(await visible.count(),0);
+        assert.equal(ld['@type'],'Organization');
+      }
+      const result=await oldPage.locator('#article-citation-text').innerText();
+      assert.ok(result.startsWith((bib ? bib+' ' : '')+'Проверка имени автора //'),result);
+      if(slug==='with-patronymic') {
+        await visible.screenshot({path:proof(engine+'-'+viewport+'-author-patronymic.png')});
+      }
+    }
+    checks.push('R01: full visible author matches JSON-LD, initials stay in citation; no invented names, patronymic, surname or stand-alone rank');
     const response=await page.request.post(host+'/__acceptance__/repeat/'+id);
     assert.equal(response.status(),200);
     const repeated=await response.json();

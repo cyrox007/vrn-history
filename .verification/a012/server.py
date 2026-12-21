@@ -92,6 +92,20 @@ legacy.sources.extend([
 blank = Article(title="Публикация без источников", slug="no-bibliography", category=category,
                 status="published", content="<p>Самостоятельный текст.</p>",
                 created_at=datetime(1998, 11, 6))
+author_profiles = [
+    ("with-patronymic", {"firstname": "Александр", "middlename": "Иванович", "surname": "Петров",
+                          "church_rank": "priest"}),
+    ("without-patronymic", {"firstname": "Александр", "surname": "Петров"}),
+    ("without-surname", {"firstname": "Александр", "middlename": "Иванович"}),
+    ("monk-without-surname", {"firstname": "Иона", "is_monk": True, "church_rank": "monk"}),
+    ("rank-without-name", {"church_rank": "priest"}),
+]
+for slug, profile in author_profiles:
+    owner = User(username=slug, email=f"{slug}@example.test", hash_password="unused",
+                 user_data={**default_user_data(), **profile})
+    db.add(Article(title="Проверка имени автора", slug=slug, category=category, author=owner,
+                   status="published", content="<p>Самостоятельный текст.</p>",
+                   created_at=datetime(2000, 1, 1)))
 db.add_all([legacy, blank])
 db.commit()
 (work / "batch-initial.json").write_text(json.dumps({
