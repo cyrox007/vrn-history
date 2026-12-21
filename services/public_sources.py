@@ -6,10 +6,15 @@ from sqlalchemy import String, and_, cast, func, or_, select, union
 
 from components.models.article import Article
 from components.models.category import Category
-from components.models.research import ArticleSource
+from components.models.historical_entity import HistoricalEntity
+from components.models.historical_event import EventCitation, HistoricalEvent, HistoricalEventParticipant
+from components.models.research import ArticleProfile, ArticleSource
 from components.models.source import ArticleCitation, ResearchSource, SOURCE_TYPES
 from services.article_footnotes import article_markers, citation_marker_numbers
 from services.bibliographic_formatter import locator_text, source_reference
+from services.historical_entities import (
+    PUBLIC_ENTITY_ENDPOINTS, format_historical_event_date, public_event_origin,
+)
 from services.research_sources import CANONICAL_SOURCE_FIELDS
 from utils.content_cache import get_cached_schema
 from utils.html_sanitizer import sanitize_rich_html
@@ -84,6 +89,54 @@ def _public_uses(source_id=None):
     return union(native, select(legacy.c.source_id, legacy.c.article_id)).subquery()
 
 
+_EVENT_LABELS = {
+    "birth": "Рождение", "death": "Смерть", "ordination": "Рукоположение",
+    "appointment": "Назначение", "service": "Служение", "founded": "Основание",
+    "consecrated": "Освящение", "closed": "Закрытие", "destroyed": "Утрата",
+    "restored": "Восстановление", "other": "Событие",
+}
+
+
+def _public_event_citations(*fields):
+    # The existing entity route requires at least one published profile;
+    # possessing an EventCitation alone must not make an editorial event public.
+    entity_is_public = (
+        select(ArticleProfile.article_id).join(Article, Article.id == ArticleProfile.article_id)
+        .where(ArticleProfile.entity_id == HistoricalEntity.id, Article.status == "published")
+        .correlate(HistoricalEntity).exists()
+    )
+    return (
+        select(*fields).select_from(EventCitation)
+        .join(HistoricalEvent, HistoricalEvent.id == EventCitation.event_id)
+        .join(HistoricalEventParticipant, HistoricalEventParticipant.event_id == HistoricalEvent.id)
+        .join(HistoricalEntity, HistoricalEntity.id == HistoricalEventParticipant.entity_id)
+        .outerjoin(Article, Article.id == HistoricalEvent.origin_article_id)
+        .where(public_event_origin(), HistoricalEntity.kind.in_(tuple(PUBLIC_ENTITY_ENDPOINTS)), entity_is_public)
+    )
+
+
+def _public_events_for_source(db_session, source_id):
+    rows = db_session.execute(
+        _public_event_citations(HistoricalEvent, HistoricalEntity.kind, HistoricalEntity.slug, EventCitation.pages)
+        .where(EventCitation.source_id == source_id)
+        .order_by(HistoricalEvent.start_year.asc().nulls_last(), HistoricalEvent.id,
+                  HistoricalEntity.id, EventCitation.position, EventCitation.id)
+    )
+    events = {}
+    seen = defaultdict(set)
+    for event, kind, slug, pages in rows:
+        item = events.setdefault(event.id, {
+            "event_id": event.id, "title": _EVENT_LABELS.get(event.event_type, "Событие"),
+            "date": format_historical_event_date(event), "entity_kind": kind,
+            "entity_slug": slug, "pages": "",
+        })
+        locator = locator_text(pages)
+        if locator and locator not in seen[event.id]:
+            item["pages"] = " · ".join(filter(None, (item["pages"], locator)))
+            seen[event.id].add(locator)
+    return list(events.values())
+
+
 def _source_data(source, count):
     ref = source_reference(source)
     return {
@@ -107,7 +160,13 @@ def get_public_sources(db_session, page=1, q="", source_type="", year=None, digi
     def load():
         uses = _public_uses()
         counts = select(uses.c.source_id, func.count().label("article_count")).group_by(uses.c.source_id).subquery()
-        query = select(ResearchSource, counts.c.article_count).join(counts, counts.c.source_id == ResearchSource.id)
+        event_sources = _public_event_citations(EventCitation.source_id).distinct().subquery()
+        query = (
+            select(ResearchSource, func.coalesce(counts.c.article_count, 0).label("article_count"))
+            .outerjoin(counts, counts.c.source_id == ResearchSource.id)
+            .outerjoin(event_sources, event_sources.c.source_id == ResearchSource.id)
+            .where(or_(counts.c.source_id.is_not(None), event_sources.c.source_id.is_not(None)))
+        )
         if q:
             query = query.where(or_(*(field.icontains(q, autoescape=True) for field in (
                 ResearchSource.title, ResearchSource.publication, ResearchSource.issue,
@@ -121,7 +180,7 @@ def get_public_sources(db_session, page=1, q="", source_type="", year=None, digi
             # Only HTTP(S) URL candidates with a nonempty host and no userinfo;
             # formatter still validates every URL rendered, even with no filter.
             has_copy = func.coalesce(func.trim(ResearchSource.url), "").regexp_match(
-                r"^[Hh][Tt][Tt][Pp][Ss]?://[^/?#@\[\]:\s\\\x00-\x1f]+(?::[0-9]+)?(?:[/?#][^\s\\\x00-\x1f]*)?$"
+                r"^[Hh][Tt][Tt][Pp][Ss]?://[^/?#@\[\]:\s\\\x01-\x1f]+(?::[0-9]+)?(?:[/?#][^\s\\\x01-\x1f]*)?$"
             )
             query = query.where(has_copy if digital else ~has_copy)
         total = db_session.scalar(select(func.count()).select_from(query.subquery()))
@@ -141,7 +200,8 @@ def get_public_source(db_session, source_id, page=1, per_page=20):
     def load():
         uses = _public_uses(source_id)
         count = db_session.scalar(select(func.count()).select_from(uses))
-        if not count:
+        events = _public_events_for_source(db_session, source_id)
+        if not count and not events:
             return None
         source = db_session.get(ResearchSource, source_id)
         if source is None:
@@ -195,7 +255,7 @@ def get_public_source(db_session, source_id, page=1, per_page=20):
                           "category_slug": article.category_slug, "citations": links})
         return _SourceDetail(
             source=_source_data(source, count), items=items, page=current, pages=pages, total=count,
-            events=[], relations=[],
+            events=events, relations=[],
         )
 
     result = get_cached_schema(db_session, f"source:{source_id}:{page}:{per_page}", _SourceDetail, load)

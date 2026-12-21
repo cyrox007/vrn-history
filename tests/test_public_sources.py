@@ -8,17 +8,22 @@ from sqlalchemy.orm import Session
 
 from components.models import Article, ArticleCitation, ResearchSource
 from components.models.cache_version import get_public_cache_version
-from components.models.research import ArticleSource
+from components.models.historical_entity import HistoricalEntity
+from components.models.historical_event import EventCitation, HistoricalEvent, HistoricalEventParticipant
+from components.models.research import ArticleProfile, ArticleSource
 from database import Base
 from services.article_footnotes import render_article_footnotes
 from services.public_content import get_public_article
 from services.public_sources import get_public_source, get_public_source_ids, get_public_sources
 from services.research_sources import CANONICAL_SOURCE_FIELDS
+from setting import config
 
 
 class PublicSourcesTests(unittest.TestCase):
     def setUp(self):
         target = os.environ.get("TEST_REVERSE_INDEX_POSTGRES")
+        if target is None and os.environ.get("RUN_SERVICE_INTEGRATION") == "1":
+            target = config.database_url()
         self.engine = sa.create_engine(target or "sqlite://")
         if target:
             # Run all tests in a disposable schema in the explicitly supplied test database.
@@ -127,6 +132,35 @@ class PublicSourcesTests(unittest.TestCase):
         self.assertEqual(3, get_public_sources(self.db, q="1901", per_page=2, page=3)["page"])
         self.assertEqual(0, get_public_sources(self.db, q="%")["total"])
 
+    def test_events_require_public_origin_and_a_public_entity_page(self):
+        public_origin, private_origin = self.article(), self.article("draft")
+        published_entity = HistoricalEntity(kind="person", canonical_name="Персона", slug="public-person")
+        private_entity = HistoricalEntity(kind="person", canonical_name="Черновик", slug="private-person")
+        self.db.add_all([
+            ArticleProfile(article=public_origin, entity=published_entity, kind="person"),
+            ArticleProfile(article=private_origin, entity=private_entity, kind="person"),
+        ])
+        sources = [self.source(issue=str(i)) for i in range(3)]
+        for source, origin, entity in zip(sources,
+                                          (public_origin, private_origin, public_origin),
+                                          (published_entity, published_entity, private_entity)):
+            event = HistoricalEvent(event_type="service", title="Отметка редактора", origin_article=origin, start_year=1901)
+            event.participants.append(HistoricalEventParticipant(entity=entity))
+            event.citations.append(EventCitation(source=source, pages="314", note="Внутренняя запись"))
+            self.db.add(event)
+        self.db.commit()
+        self.assertEqual([sources[0].id], [item["id"] for item in get_public_sources(self.db)["items"]])
+        detail = get_public_source(self.db, sources[0].id)
+        self.assertEqual(0, detail["total"])
+        self.assertEqual("public-person", detail["events"][0]["entity_slug"])
+        self.assertEqual("С. 314", detail["events"][0]["pages"])
+        self.assertNotIn("Внутренняя", str(detail))
+        self.assertIsNone(get_public_source(self.db, sources[1].id))
+        self.assertIsNone(get_public_source(self.db, sources[2].id))
+        public_origin.status = "draft"
+        self.db.commit()
+        self.assertIsNone(get_public_source(self.db, sources[0].id))
+
     def test_many_articles_use_bounded_queries_and_source_updates_change_generation(self):
         source = self.source()
         for _ in range(104):
@@ -136,7 +170,7 @@ class PublicSourcesTests(unittest.TestCase):
         statements = []
 
         def capture(conn, cursor, statement, params, context, executemany):
-            statements.append(statement)
+            statements.append((statement, params))
 
         sa.event.listen(self.engine, "before_cursor_execute", capture)
         try:
@@ -144,7 +178,24 @@ class PublicSourcesTests(unittest.TestCase):
         finally:
             sa.event.remove(self.engine, "before_cursor_execute", capture)
         self.assertEqual((104, 6, 20), (result["total"], result["pages"], len(result["items"])))
-        self.assertLessEqual(len(statements), 5, statements)
+        self.assertLessEqual(len(statements), 6, statements)
+        if self.engine.dialect.name == "postgresql":
+            # Inspect the real ORM statements with the real bindings on >100 uses.
+            def describe(statement, params):
+                raw = self.conn.exec_driver_sql("EXPLAIN (FORMAT JSON) " + statement, params).scalar_one()
+                return raw[0]["Plan"]
+            def nodes(plan):
+                return [plan["Node Type"], *(node for child in plan.get("Plans", []) for node in nodes(child))]
+            detail_plans = [nodes(describe(statement, params)) for statement, params in statements]
+            statements.clear()
+            sa.event.listen(self.engine, "before_cursor_execute", capture)
+            try:
+                self.assertEqual(1, get_public_sources(self.db, q="Ведомости")["total"])
+            finally:
+                sa.event.remove(self.engine, "before_cursor_execute", capture)
+            catalogue_plans = [nodes(describe(statement, params)) for statement, params in statements]
+            self.assertEqual(2, len(catalogue_plans))
+            print("PostgreSQL EXPLAIN (100+ uses):", {"detail": detail_plans, "catalogue": catalogue_plans})
         version = get_public_cache_version(self.db)
         source.title = "Изменённое название"
         self.db.commit()

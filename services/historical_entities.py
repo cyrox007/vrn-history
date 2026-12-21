@@ -161,6 +161,11 @@ def format_historical_event_date(event: HistoricalEvent) -> str:
     return start
 
 
+def public_event_origin():
+    """Visibility predicate for a historical event joined to its origin Article."""
+    return or_(HistoricalEvent.origin_article_id.is_(None), Article.status == "published")
+
+
 def _public_events(db_session, entity_id: int) -> tuple[HistoricalEvent, ...]:
     """Return canonical events, excluding facts whose only origin is a draft."""
     events = (
@@ -175,10 +180,7 @@ def _public_events(db_session, entity_id: int) -> tuple[HistoricalEvent, ...]:
         )
         .filter(
             HistoricalEventParticipant.entity_id == entity_id,
-            or_(
-                HistoricalEvent.origin_article_id.is_(None),
-                Article.status == "published",
-            ),
+            public_event_origin(),
         )
         .distinct()
         .all()

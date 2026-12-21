@@ -28,7 +28,14 @@
 </section>
 {% if data.events %}
 <section aria-labelledby="source-events"><h2 id="source-events">Исторические события</h2>
-<ul>{% for event in data.events %}<li>{{ event.title }}{% if event.date %} · {{ event.date }}{% endif %}</li>{% endfor %}</ul></section>
+<ul>
+{% set endpoints = {'person': 'public.person_detail', 'church': 'public.church_detail', 'place': 'public.place_detail'} %}
+{% for event in data.events %}
+<li>{% if event.entity_kind in endpoints and event.entity_slug %}
+<a href="{{ url_for(endpoints[event.entity_kind], entity_slug=event.entity_slug) }}#entity-timeline-heading">{{ event.title }}</a>
+{% else %}{{ event.title }}{% endif %}{% if event.date %} · {{ event.date }}{% endif %}{% if event.pages %} · {{ event.pages }}{% endif %}</li>
+{% endfor %}
+</ul></section>
 {% endif %}
 {% if data.relations %}
 <section aria-labelledby="source-relations"><h2 id="source-relations">Исторические связи</h2>

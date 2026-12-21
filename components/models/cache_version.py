@@ -22,6 +22,7 @@ class ContentCacheVersion(Base):
 CONTENT_TABLES = {
     "articles", "categories", "tags", "article_tags", "users", "article_profiles",
     "article_sources", "article_relations", "research_sources", "article_citations",
+    "historical_entities", "historical_events", "historical_event_participants", "event_citations",
 }
 DIRTY_FLAG = "public_content_changed"
 CACHE_TOKEN_FLAG = "public_cache_token"

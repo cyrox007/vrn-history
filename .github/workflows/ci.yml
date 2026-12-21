@@ -117,4 +117,36 @@ jobs:
       - name: Apply migration chain to empty PostgreSQL
         run: python -m alembic upgrade head
       - name: Run real service integration tests
-        run: PYTHONPATH=tests python -m unittest -v test_content_cache_regressions.ServiceIntegrationTests test_legacy_footnotes_postgres.LegacyFootnotesPostgresTests
+        run: PYTHONPATH=tests python -m unittest -v test_content_cache_regressions.ServiceIntegrationTests test_legacy_footnotes_postgres.LegacyFootnotesPostgresTests test_public_sources.PublicSourcesTests
+
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      DEBUG: "true"
+      SECRET_KEY: ci-only-secret-key-not-for-production
+      CACHE_TYPE: SimpleCache
+      CONTENT_CACHE_ENABLED: "false"
+      REDIS_URL: redis://localhost:6379/0
+      DB_HOST: localhost
+      DB_PORT: "5432"
+      DB_NAME: vrn_history_ci
+      DB_USER: postgres
+      DB_PASSWORD: postgres
+      UPLOAD_FOLDER: /tmp/vrn-history-ci/previews
+      AVATARS_FOLDER: /tmp/vrn-history-ci/avatars
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: python -m pip install -r requirements.txt playwright==1.51.0
+      - run: python -m playwright install --with-deps chromium firefox
+      - run: PYTHONPATH=. python tests/browser_source_directory.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: source-directory-browser-screenshots
+          path: artifacts/source-directory/
+          if-no-files-found: warn
