@@ -250,7 +250,7 @@ class SeoSurfaceTests(unittest.TestCase):
         breadcrumbs = Path("templates/public/^macros/breadcrumbs/index.html").read_text(
             encoding="utf-8"
         )
-        self.assertIn("'Person' if article.author", detail)
+        self.assertIn("'Person' if article_author_name", detail)
         self.assertIn("author_name|trim|tojson", detail)
         self.assertIn('"inLanguage": "ru"', detail)
         self.assertIn('"isAccessibleForFree": true', detail)
