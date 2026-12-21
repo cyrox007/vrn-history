@@ -50,6 +50,8 @@ def run(db, *, apply=False, rollback=None, article_id=None, limit=None, batch_si
                 continue
             row = process_article(db, article, run_id=run_id, catalog=catalog, source_stats=source_stats)
             total["links"] += row["linked"]
+            total["structured_sources"] += row["structured_sources"]
+            total["structured_links"] += row["structured_links"]
             total["review_cases"] += row["review_cases"]
             total["manual_articles"] += bool(row["review_cases"])
             formats.update(row["review_formats"])
@@ -62,7 +64,7 @@ def run(db, *, apply=False, rollback=None, article_id=None, limit=None, batch_si
         for row in batch:
             emit(json.dumps(row, ensure_ascii=False))
     if not rollback:
-        for key in ("articles", "links", "review_cases", "manual_articles"):
+        for key in ("articles", "links", "structured_sources", "structured_links", "review_cases", "manual_articles"):
             total[key] += 0
     summary = {"total": dict(total), "review_formats": dict(formats)}
     if not rollback:

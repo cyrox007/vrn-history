@@ -2,7 +2,7 @@
 from bisect import bisect_left
 from collections import Counter, defaultdict
 from dataclasses import dataclass
-from uuid import uuid4
+from uuid import NAMESPACE_URL, uuid4, uuid5
 from urllib.parse import urlsplit
 from html import unescape
 from html.parser import HTMLParser
@@ -15,9 +15,10 @@ from components.models import Article, ResearchSuggestion
 from components.models.article_revision import ArticleRevision
 from components.models.research import ArticleSource
 from components.models.source import ArticleCitation, ResearchSource
+from services.bibliographic_formatter import safe_reference_url
 from services.article_revisions import record_revision, snapshot_article
 from services.research_extraction import content_hash
-from services.research_sources import CANONICAL_SOURCE_FIELDS, get_or_create_source
+from services.research_sources import CANONICAL_SOURCE_FIELDS, canonical_source_data, get_or_create_source
 from utils.html_sanitizer import CITATION_KEY_RE
 
 PUBLICATIONS = {
@@ -379,7 +380,9 @@ def _update_suggestions(db, article, review, rows, *, run_id=None, origins=None)
                 extractor_version=VERSION, content_hash=current_hash, status="pending",
             ))
     for key, row in rows.items():
-        if key not in active and row.status == "pending":
+        if key not in active and row.status == "pending" and (
+            run_id is not None or not row.target_key.startswith("structured-")
+        ):
             row.status = "stale"
 
 
@@ -395,6 +398,64 @@ def refresh_article_citation_suggestions(db, article):
     _, origins, review = _scan_article(article, resolve=inspect_source, only_review=True)
     _update_suggestions(db, article, review, _suggestions(db, article.id), origins=origins)
     db.flush()
+
+
+def _structured_plan(db, article, catalog, source_stats):
+    planned, review, origins = [], Counter(), defaultdict(set)
+    own = {citation.citation_key for citation in article.citations}
+    own_rows = {
+        (tuple(getattr(citation.source, key) for key in CANONICAL_SOURCE_FIELDS),
+         citation.pages, citation.note)
+        for citation in article.citations
+    }
+    positions = Counter(row.position for row in article.sources)
+    occupied = {citation.position for citation in article.citations}
+    for row in article.sources:
+        raw = {name: getattr(row, name) for name in CANONICAL_SOURCE_FIELDS}
+        fields = canonical_source_data(raw)
+        fields.pop("source_type")
+        key = str(uuid5(NAMESPACE_URL, f"vrn-history:legacy-article-source:{article.id}:{row.id}"))
+        identity = tuple(fields[name] for name in CANONICAL_SOURCE_FIELDS)
+        evidence = (identity, row.pages, row.note)
+        if key in own or evidence in own_rows:
+            continue
+        sufficient = raw["title"] and (
+            fields["archive_code"] or (
+                fields["publication"] and fields["publication_year"] and fields["issue"]
+            ) or safe_reference_url(fields["url"])
+        )
+        candidates = []
+        position_conflict = positions[row.position] != 1 or row.position in occupied
+        if sufficient and not position_conflict and (not fields["url"] or safe_reference_url(fields["url"])):
+            lookup = ("structured", *identity[:-1])
+            if lookup not in catalog:
+                stmt = select(ResearchSource).where(*(
+                    getattr(ResearchSource, name).is_not_distinct_from(fields[name])
+                    for name in CANONICAL_SOURCE_FIELDS[:-1]
+                ))
+                catalog[lookup] = [
+                    _CatalogEntry({name: getattr(item, name) for name in CANONICAL_SOURCE_FIELDS},
+                                  ("source", item.id), item.id)
+                    for item in db.scalars(stmt)
+                ]
+            candidates = catalog[lookup]
+            source, ambiguous = _pick_catalog_source(candidates, fields["url"])
+            if not ambiguous:
+                if source is None:
+                    source = _CatalogEntry(fields, ("structured-new", *identity))
+                    candidates.append(source)
+                    source_stats.setdefault(source.stat_key, "created")
+                else:
+                    source_stats.setdefault(source.stat_key, "reused")
+                planned.append((row, source, key))
+                own_rows.add(evidence)
+                continue
+        label = f"Структурированный источник №{row.id}: {row.title}"
+        reason = "structured-ambiguous" if candidates or position_conflict else "structured-incomplete"
+        review[reason, label] += 1
+        if safe_reference_url(row.url):
+            origins[reason, label].add(row.url)
+    return planned, review, origins
 
 
 def process_article(db, article, *, run_id=None, catalog=None, source_stats=None):
@@ -437,6 +498,10 @@ def process_article(db, article, *, run_id=None, catalog=None, source_stats=None
         return planned[key]["key"], False
 
     matches, origins, review = _scan_article(article, resolve=resolve, reviewed=reviewed)
+    structured, structured_review, structured_origins = _structured_plan(db, article, catalog, source_stats)
+    review.update(structured_review)
+    for key, urls in structured_origins.items():
+        origins.setdefault(key, set()).update(urls)
     used_keys = {key for _, key in matches}
     own_citations = {citation.citation_key: citation for citation in article.citations}
     for key in used_keys.intersection(own_citations):
@@ -445,7 +510,7 @@ def process_article(db, article, *, run_id=None, catalog=None, source_stats=None
                if _fingerprint(kind, label) not in reviewed}
     if run_id is not None:
         username = f"legacy-footnotes:{run_id}"
-        if matches:
+        if matches or structured:
             record_revision(db, article, username=username, reason=BEFORE, skip_if_unchanged=False)
             last_position = max((-1, *(item.position for item in article.sources),
                                  *(item.position for item in article.citations)))
@@ -461,14 +526,24 @@ def process_article(db, article, *, run_id=None, catalog=None, source_stats=None
                 article.citations.append(ArticleCitation(
                     source_id=source.source_id, position=position, pages=entry["pages"], note=note,
                     citation_key=entry["key"]))
-            article.content = _append_markers(article.content or "", matches)
+            for row, source, key in structured:
+                if source.source_id is None:
+                    source.source_id = get_or_create_source(db, source.fields).id
+                article.citations.append(ArticleCitation(
+                    source_id=source.source_id, position=row.position,
+                    pages=row.pages, note=row.note, citation_key=key,
+                ))
+            if matches:
+                article.content = _append_markers(article.content or "", matches)
             db.flush()
             record_revision(db, article, username=username, reason=AFTER, skip_if_unchanged=False)
         _update_suggestions(db, article, pending, rows, run_id=run_id, origins=origins)
     formats = Counter()
     for (kind, _), count in pending.items():
         formats[kind] += count
-    return {"article_id": article.id, "linked": len(matches), "review_cases": sum(formats.values()),
+    return {"article_id": article.id, "linked": len(matches) + len(structured),
+            "structured_sources": len(article.sources) - (len(planned) if run_id is not None and matches else 0),
+            "structured_links": len(structured), "review_cases": sum(formats.values()),
             "review_formats": dict(formats)}
 
 
@@ -494,7 +569,8 @@ def rollback_article(db, article: Article, run_id):
             positions = {row.position for row in added}
             for row in added:
                 article.citations.remove(row)
-            for row in list(article.sources):
+            ordered_sources = sorted(article.sources, key=lambda row: (row.position, row.id or 0))
+            for row in ordered_sources[len(before.snapshot['sources']):]:
                 if row.position in positions:
                     article.sources.remove(row)
             db.flush()
