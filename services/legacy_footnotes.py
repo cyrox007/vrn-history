@@ -2,6 +2,7 @@
 from bisect import bisect_left
 from collections import Counter, defaultdict
 from dataclasses import dataclass
+from types import SimpleNamespace
 from uuid import NAMESPACE_URL, uuid4, uuid5
 from urllib.parse import urlsplit
 from html import unescape
@@ -170,7 +171,7 @@ def _identities(citation):
     if title:
         yield ("literal", title)
     identity = _catalog_identity(source)
-    pages = _norm(citation.pages)
+    pages = re.sub(r"^[сc]\.\s*", "", _norm(citation.pages))
     if identity and re.fullmatch(r"\d+(?:-\d+)?", pages):
         yield ("periodical", *identity, pages)
 
@@ -246,11 +247,13 @@ def _append_markers(html, matches):
     return html
 
 
-def _scan_article(article, resolve=None, reviewed=frozenset(), *, only_review=False):
+def _scan_article(article, resolve=None, reviewed=frozenset(), *, only_review=False, structured=()):
     html = article.content or ""
     scan = _Scan(html)
     index = defaultdict(set)
     own = {citation.citation_key: citation for citation in article.citations}
+    for row, source, key in structured:
+        own[key] = SimpleNamespace(source=SimpleNamespace(**source.fields), pages=row.pages)
     for key, citation in own.items():
         if key and CITATION_KEY_RE.fullmatch(key):
             for identity in _identities(citation):
@@ -400,6 +403,29 @@ def refresh_article_citation_suggestions(db, article):
     db.flush()
 
 
+def _structured_candidates(db, fields, catalog):
+    lookup = ("structured", *(fields[name] for name in CANONICAL_SOURCE_FIELDS[:-1]))
+    if lookup not in catalog:
+        stmt = select(ResearchSource).where(*(
+            getattr(ResearchSource, name).is_not_distinct_from(fields[name])
+            for name in CANONICAL_SOURCE_FIELDS[:-1]
+        ))
+        catalog[lookup] = [
+            _CatalogEntry({name: getattr(item, name) for name in CANONICAL_SOURCE_FIELDS},
+                          ("source", item.id), item.id)
+            for item in db.scalars(stmt)
+        ]
+    return catalog[lookup]
+
+
+def _remember_planned_source(db, source, catalog):
+    """Both planners must see the same unflushed source, including in dry-run."""
+    _structured_candidates(db, source.fields, catalog).append(source)
+    periodical = _catalog_identity(SimpleNamespace(**source.fields))
+    if periodical is not None:
+        _catalog_candidates(db, periodical, catalog).append(source)
+
+
 def _structured_plan(db, article, catalog, source_stats):
     planned, review, origins = [], Counter(), defaultdict(set)
     own = {citation.citation_key for citation in article.citations}
@@ -427,23 +453,12 @@ def _structured_plan(db, article, catalog, source_stats):
         candidates = []
         position_conflict = positions[row.position] != 1 or row.position in occupied
         if sufficient and not position_conflict and (not fields["url"] or safe_reference_url(fields["url"])):
-            lookup = ("structured", *identity[:-1])
-            if lookup not in catalog:
-                stmt = select(ResearchSource).where(*(
-                    getattr(ResearchSource, name).is_not_distinct_from(fields[name])
-                    for name in CANONICAL_SOURCE_FIELDS[:-1]
-                ))
-                catalog[lookup] = [
-                    _CatalogEntry({name: getattr(item, name) for name in CANONICAL_SOURCE_FIELDS},
-                                  ("source", item.id), item.id)
-                    for item in db.scalars(stmt)
-                ]
-            candidates = catalog[lookup]
+            candidates = _structured_candidates(db, fields, catalog)
             source, ambiguous = _pick_catalog_source(candidates, fields["url"])
             if not ambiguous:
                 if source is None:
                     source = _CatalogEntry(fields, ("structured-new", *identity))
-                    candidates.append(source)
+                    _remember_planned_source(db, source, catalog)
                     source_stats.setdefault(source.stat_key, "created")
                 else:
                     source_stats.setdefault(source.stat_key, "reused")
@@ -489,7 +504,7 @@ def process_article(db, article, *, run_id=None, catalog=None, source_stats=None
             source = _CatalogEntry(fields, ("planned", *source_identity, effective_url))
             # Both dry-run and apply see the same planned catalogue for later
             # articles; only apply persists its entries.
-            candidates.append(source)
+            _remember_planned_source(db, source, catalog)
             source_stats.setdefault(source.stat_key, "created")
         else:
             source_stats.setdefault(source.stat_key, "reused")
@@ -497,8 +512,8 @@ def process_article(db, article, *, run_id=None, catalog=None, source_stats=None
                             pages=pages, origins={(label, origin_url or "")})
         return planned[key]["key"], False
 
-    matches, origins, review = _scan_article(article, resolve=resolve, reviewed=reviewed)
     structured, structured_review, structured_origins = _structured_plan(db, article, catalog, source_stats)
+    matches, origins, review = _scan_article(article, resolve=resolve, reviewed=reviewed, structured=structured)
     review.update(structured_review)
     for key, urls in structured_origins.items():
         origins.setdefault(key, set()).update(urls)
@@ -511,13 +526,14 @@ def process_article(db, article, *, run_id=None, catalog=None, source_stats=None
     if run_id is not None:
         username = f"legacy-footnotes:{run_id}"
         if matches or structured:
-            record_revision(db, article, username=username, reason=BEFORE, skip_if_unchanged=False)
+            record_revision(db, article, username=username, reason=BEFORE,
+                            snapshot=_backfill_snapshot(article), skip_if_unchanged=False)
             last_position = max((-1, *(item.position for item in article.sources),
                                  *(item.position for item in article.citations)))
             for position, entry in enumerate(planned.values(), last_position + 1):
                 source = entry["source"]
                 if source.source_id is None:
-                    source.source_id = get_or_create_source(db, source.fields).id
+                    source.source_id = get_or_create_source(db, source.fields, legacy_backfill_only=True).id
                 provenance = "\n".join(f"{label} — {url}" if url else label
                                        for label, url in sorted(entry["origins"]))
                 note = f"Из исходных ссылок статьи:\n{provenance}"
@@ -528,7 +544,7 @@ def process_article(db, article, *, run_id=None, catalog=None, source_stats=None
                     citation_key=entry["key"]))
             for row, source, key in structured:
                 if source.source_id is None:
-                    source.source_id = get_or_create_source(db, source.fields).id
+                    source.source_id = get_or_create_source(db, source.fields, legacy_backfill_only=True).id
                 article.citations.append(ArticleCitation(
                     source_id=source.source_id, position=row.position,
                     pages=row.pages, note=row.note, citation_key=key,
@@ -536,7 +552,8 @@ def process_article(db, article, *, run_id=None, catalog=None, source_stats=None
             if matches:
                 article.content = _append_markers(article.content or "", matches)
             db.flush()
-            record_revision(db, article, username=username, reason=AFTER, skip_if_unchanged=False)
+            record_revision(db, article, username=username, reason=AFTER,
+                            snapshot=_backfill_snapshot(article), skip_if_unchanged=False)
         _update_suggestions(db, article, pending, rows, run_id=run_id, origins=origins)
     formats = Counter()
     for (kind, _), count in pending.items():
@@ -545,6 +562,17 @@ def process_article(db, article, *, run_id=None, catalog=None, source_stats=None
             "structured_sources": len(article.sources) - (len(planned) if run_id is not None and matches else 0),
             "structured_links": len(structured), "review_cases": sum(formats.values()),
             "review_formats": dict(formats)}
+
+
+def _backfill_snapshot(article):
+    snapshot = snapshot_article(article)
+    # The editor snapshot mirrors flat ArticleSource fields. Audit actual
+    # normalized citations too, so a later independent edit is not erased.
+    snapshot["legacy_citation_state"] = [
+        [row.citation_key, row.source_id, row.position, row.pages, row.quote, row.note]
+        for row in sorted(article.citations, key=lambda row: row.citation_key)
+    ]
+    return snapshot
 
 
 def rollback_article(db, article: Article, run_id):
@@ -558,7 +586,8 @@ def rollback_article(db, article: Article, run_id):
         if len(revisions) != 2 or [r.reason for r in revisions] != [BEFORE, AFTER]:
             return "conflict"
         before, after = revisions
-        current = snapshot_article(article)
+        current = (_backfill_snapshot(article) if "legacy_citation_state" in after.snapshot
+                   else snapshot_article(article))
         if current == after.snapshot:
             if (article.updated_at.isoformat() if article.updated_at else None) != after.article_version:
                 return "conflict"

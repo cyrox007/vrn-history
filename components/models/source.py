@@ -3,8 +3,8 @@ from datetime import datetime
 from uuid import uuid4
 
 from sqlalchemy import (
-    CheckConstraint, Column, DateTime, ForeignKey, Index, Integer, String, Text,
-    UniqueConstraint,
+    Boolean, CheckConstraint, Column, DateTime, ForeignKey, Index, Integer, String,
+    Text, UniqueConstraint, false,
 )
 from sqlalchemy.orm import backref, relationship
 
@@ -37,6 +37,7 @@ class ResearchSource(Base):
     archive_code = Column(String(160), nullable=True)
     url = Column(String(500), nullable=True)
     fingerprint = Column(String(64), nullable=False)
+    legacy_backfill_only = Column(Boolean, nullable=False, default=False, server_default=false())
     created_at = Column(DateTime, nullable=False, default=datetime.utcnow)
     updated_at = Column(
         DateTime,

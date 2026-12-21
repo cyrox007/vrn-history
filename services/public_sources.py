@@ -38,6 +38,8 @@ def _legacy_matches(article_id=None, source_id=None):
 
     The canonical ID is selected after ambiguity checking across all sources,
     including sources not presently public. URL equality is case-sensitive.
+    A catalogue row introduced by bulk backfill requires explicit native
+    evidence: otherwise a rolled-back flat row would republish that source.
     """
     def present(field):
         return func.nullif(func.trim(field), "").is_not(None)
@@ -68,7 +70,10 @@ def _legacy_matches(article_id=None, source_id=None):
             ),
         )
         .group_by(ArticleSource.id, ArticleSource.article_id)
-        .having(func.count(ResearchSource.id) == 1)
+        .having(
+            func.count(ResearchSource.id) == 1,
+            func.count(ResearchSource.id).filter(ResearchSource.legacy_backfill_only.is_(False)) == 1,
+        )
     )
     if article_id is not None:
         query = query.where(ArticleSource.article_id == article_id)

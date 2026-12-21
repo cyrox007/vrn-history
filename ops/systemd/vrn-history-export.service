@@ -1,0 +1,20 @@
+[Unit]
+Description=VRN History scientific document downloads
+After=network.target postgresql.service redis-server.service
+
+[Service]
+Type=simple
+User=www-data
+Group=www-data
+WorkingDirectory=/var/www/vrn-history
+EnvironmentFile=/var/www/vrn-history/.env
+ExecStart=/var/www/vrn-history/venv/bin/gunicorn \
+  --env SCIENTIFIC_EXPORT_ROLE=export \
+  --worker-class sync --workers 2 --threads 1 --timeout 18 --graceful-timeout 20 \
+  --backlog 8 --bind 127.0.0.1:8001 run_server:app
+Restart=always
+RestartSec=5
+UMask=0027
+
+[Install]
+WantedBy=multi-user.target

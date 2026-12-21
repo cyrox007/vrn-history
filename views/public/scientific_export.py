@@ -1,5 +1,6 @@
 """Read-only downloads built from the same public snapshots as the pages."""
 from io import BytesIO
+import os
 from threading import BoundedSemaphore
 import unicodedata
 
@@ -62,11 +63,16 @@ class ArticleExport(MethodView):
     def get(self, db_session, article_slug, kind):
         if kind not in ARTICLE_FORMATS:
             abort(404)
+        ext = kind.rsplit(".", 1)[-1]
+        heavy = ext in {"docx", "pdf"}
+        # Не загружаем основной пул генерацией, даже при ошибке маршрута прокси.
+        default_role = "local" if current_app.testing or current_app.debug else "web"
+        role = os.environ.get("SCIENTIFIC_EXPORT_ROLE", default_role)
+        if heavy and role not in {"export", "local"}:
+            return _error("Скачивание документа временно недоступно. Повторите попытку позже.", 503)
         article = get_public_article(db_session, article_slug)
         if article is None:
             abort(404)
-        ext = kind.rsplit(".", 1)[-1]
-        heavy = ext in {"docx", "pdf"}
         if heavy and not DOCUMENT_SLOTS.acquire(blocking=False):
             return _error("Сейчас формируются другие документы. Повторите попытку через несколько секунд.", 503)
         try:

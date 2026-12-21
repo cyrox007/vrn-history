@@ -1,4 +1,6 @@
 """Article-scoped citation markers; numbering belongs to presentation only."""
+from urllib.parse import unquote
+
 from bs4 import BeautifulSoup
 from markupsafe import Markup
 from services.bibliographic_formatter import source_reference
@@ -25,8 +27,43 @@ def validate_markers(html, keys):
         raise ValueError("Сноска ссылается на отсутствующий источник. Сначала исправьте или удалите ссылку в тексте.")
 
 
+def _map_legacy_anchors(soup):
+    """Связать только локальные ссылки и цели в уже очищенном теле статьи."""
+    links = []
+    for link in soup.select('a[href^="#"]'):
+        try:
+            target = unquote(link["href"][1:], errors="strict")
+        except UnicodeError:
+            continue
+        if target:
+            links.append((link, target))
+
+    # Публичная страница не получает произвольные пользовательские id/name:
+    # исторические цели не должны подменять элементы страницы и новые сноски.
+    requested = {target for _, target in links}
+    mapped = {}
+    next_anchor = 1
+    for node in soup.select("a[name], [id]"):
+        names = {node.attrs.pop("id", None)}
+        if node.name == "a":
+            names.add(node.attrs.pop("name", None))
+        selected = (names & requested) - mapped.keys()
+        if not selected:
+            continue
+        ident = f"article-legacy-anchor-{next_anchor}"
+        next_anchor += 1
+        node["id"] = ident
+        for name in selected:
+            mapped[name] = ident
+
+    for link, target in links:
+        if target in mapped:
+            link["href"] = "#" + mapped[target]
+
+
 def render_article_footnotes(article, *, source_href=None):
-    soup = BeautifulSoup(sanitize_rich_html(article.content), "html.parser")
+    soup = BeautifulSoup(sanitize_rich_html(article.content, preserve_anchors=True), "html.parser")
+    _map_legacy_anchors(soup)
     markers = soup.select("sup[data-citation-key]")
     if not markers:
         return Markup(str(soup)), []

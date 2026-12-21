@@ -1,0 +1,155 @@
+"""Проверка настоящего редактора Quill и Redis-черновика через Flask."""
+import json
+from urllib.parse import urlsplit
+from uuid import uuid4
+
+from bs4 import BeautifulSoup
+from flask import url_for
+from playwright.sync_api import expect, sync_playwright
+
+from components.models import Article
+from components.models.user import User
+from database import SessionFactory
+from scripts.backfill_legacy_footnotes import run
+from utils.seo import article_public_path
+
+
+ORIGINAL = (
+    '<p><strong>Архивный</strong> <em>текст</em> '
+    '<a href="https://example.test/scan">архив</a>. '
+    '(ВорЕВ, 1901. № 17. Ч. офиц. С. 314)</p>'
+)
+NEW_SOURCE = 'Рукописный реестр прихода'
+
+
+def _fixture(app):
+    suffix = uuid4().hex[:12]
+    with SessionFactory() as db:
+        user = User(username=f"quill-ci-{suffix}", email=f"quill-ci-{suffix}@example.test",
+                    hash_password="fixture-disabled", user_data={"role": "admin"})
+        article = Article(slug=f"quill-ci-{suffix}", title="Редактор научных сносок",
+                          content=ORIGINAL, status="published", author=user)
+        db.add(article)
+        db.commit()
+        article_id, user_id, username = article.id, user.id, user.username
+        with app.test_request_context():
+            public_path = article_public_path(article)
+        scope = {"article_id": article_id, "emit": lambda _: None}
+        dry = run(db, **scope)
+        assert dry["total"]["links"] == 1
+        assert run(db, apply=True, **scope) == dry
+        article = db.get(Article, article_id)
+        original_key, locator = [(item.citation_key, item.pages) for item in article.citations][0]
+        assert locator == "314"
+
+    with app.test_request_context():
+        edit_path = url_for("admin.articles_edit", article_id=article_id)
+        autosave_path = url_for("admin.article_autosave")
+    # Только подпись тестовой сессии. Права редактора, CSRF, POST, Redis,
+    # запись статьи и выдача материала проходят через штатное приложение.
+    cookie = app.session_interface.get_signing_serializer(app).dumps({
+        "user_id": user_id, "username": username,
+    })
+    return article_id, cookie, edit_path, autosave_path, public_path, original_key
+
+
+def _check_case(app, browser, origin, width, engine, out):
+    article_id, cookie, edit_path, autosave_path, public_path, original_key = _fixture(app)
+    context = browser.new_context(viewport={"width": width, "height": 900})
+    try:
+        context.add_cookies([{"name": app.config["SESSION_COOKIE_NAME"],
+                              "value": cookie, "url": origin}])
+        page = context.new_page()
+        def is_autosave(response):
+            return urlsplit(response.url).path == autosave_path
+        with page.expect_response(lambda r: is_autosave(r) and r.request.method == "GET") as draft_load:
+            assert page.goto(origin + edit_path).ok
+        assert draft_load.value.ok
+        editor = page.locator("#article-editor-form .ql-editor")
+        markers = editor.locator("sup.ql-article-footnote")
+        expect(markers).to_have_count(1)
+        expect(markers.first).to_have_attribute("data-citation-key", str(original_key))
+        # Выбираем первое слово; сама вставка идёт через кнопку и настоящий диалог.
+        editor.evaluate("(el) => Quill.find(el.parentElement).setSelection(0, 8, 'user')")
+        page.get_by_role("button", name="Вставить сноску").click()
+        dialog = page.locator("#article-footnote-dialog")
+        expect(dialog).to_be_visible()
+        dialog.locator('[data-footnote-field="title"]').fill(NEW_SOURCE)
+        dialog.locator('[data-footnote-field="pages"]').fill("22")
+        dialog.locator('[data-footnote-field="note"]').fill("Помета на обороте")
+        dialog.locator("[data-footnote-save]").click()
+        expect(dialog).not_to_be_visible()
+        expect(markers).to_have_count(2)
+        new_key = markers.first.get_attribute("data-citation-key")
+        assert new_key and new_key != str(original_key)
+        new_rows = page.locator('#source-rows input[name="source_title"]')
+
+        def source_row_count():
+            return new_rows.evaluate_all("(els, title) => els.filter(el => el.value === title).length", NEW_SOURCE)
+
+        assert source_row_count() == 1
+        editor.evaluate("(el) => Quill.find(el.parentElement).focus()")
+        page.keyboard.press("Control+z")
+        expect(markers).to_have_count(1)
+        assert source_row_count() == 0
+        with page.expect_response(lambda r: is_autosave(r) and r.request.method == "POST", timeout=25000) as autosaved:
+            page.keyboard.press("Control+Shift+z")
+            expect(markers).to_have_count(2)
+            expect(markers.first).to_have_attribute("data-citation-key", new_key)
+        assert autosaved.value.ok and autosaved.value.json()["saved"]
+        assert source_row_count() == 1
+
+        # Независимый HTTP GET подтверждает содержимое Redis-черновика,
+        # а не только отправку запроса или надпись об успехе.
+        params = dict(page.locator("#article-editor-form").evaluate(
+            """(form) => ['draft_token', 'editor_user_id'].map(n => [n, form.elements[n].value])"""
+        ), article_id=str(article_id))
+        draft = page.request.get(origin + autosave_path, params=params).json()["draft"]["fields"]
+        assert set(draft["source_citation_key"]) == {str(original_key), new_key}
+        assert NEW_SOURCE in draft["source_title"] and "22" in draft["source_pages"]
+        assert BeautifulSoup(draft["content"][0], "html.parser").select_one(
+            f'sup[data-citation-key="{new_key}"]'
+        )
+        page.screenshot(path=out / f"{engine}-{width}-quill-redo.png", full_page=True)
+
+        # Не запускать генерацию обложки, не относящуюся к сохранению сносок.
+        page.locator('input[name="generate_preview"]').evaluate("(el) => { el.checked = false; }")
+        with page.expect_response(
+            lambda r: urlsplit(r.url).path == edit_path and r.request.method == "POST",
+            timeout=15000,
+        ) as publication:
+            page.locator("#save-btn").click()
+        assert publication.value.status == 302, publication.value.status
+        page.wait_for_load_state()
+        assert page.goto(origin + public_path).ok
+        expect(page.locator("#footnote-1")).to_contain_text(NEW_SOURCE)
+        expect(page.locator("#footnote-1")).to_contain_text("22")
+        expect(page.locator("#footnote-2")).to_contain_text("314")
+        expect(page.get_by_text("Архивный", exact=True)).to_be_visible()
+        with SessionFactory() as db:
+            article = db.get(Article, article_id)
+            soup = BeautifulSoup(article.content, "html.parser")
+            assert soup.find("strong", string="Архивный")
+            assert soup.find("em", string="текст")
+            assert soup.find("a", href="https://example.test/scan").get_text() == "архив"
+            normalized = {str(item.citation_key): item.pages for item in article.citations}
+            assert normalized == {new_key: "22", str(original_key): "314"}
+            assert run(db, apply=True, article_id=article_id,
+                       emit=lambda _: None)["total"]["links"] == 0
+        return {"browser": engine, "width": width, "undo": True, "redo": True,
+                "redis_draft": True, "publication": True, "reapply_links": 0}
+    finally:
+        context.close()
+
+
+def check_quill_browser(app, origin, out):
+    checks = []
+    with sync_playwright() as pw:
+        for engine in ("chromium", "firefox"):
+            browser = getattr(pw, engine).launch()
+            try:
+                for width in (390, 1440):
+                    checks.append(_check_case(app, browser, origin, width, engine, out))
+            finally:
+                browser.close()
+    (out / "quill-browser.json").write_text(json.dumps(checks, indent=2), encoding="utf-8")
