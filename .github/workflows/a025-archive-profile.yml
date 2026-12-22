@@ -18,14 +18,15 @@ concurrency:
 
 jobs:
   archive-scale:
-    name: Архив ${{ matrix.size }} статей
+    name: Архив ${{ matrix.size }} статей / пакет ${{ matrix.batch }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     strategy:
       fail-fast: false
-      max-parallel: 2
+      max-parallel: 3
       matrix:
         size: [100, 500, 1500, 5000]
+        batch: [10, 50, 100]
     services:
       postgres:
         image: postgres:16
@@ -71,10 +72,10 @@ jobs:
           cache: pip
       - run: python -m pip install -r requirements.txt
       - run: python -m alembic upgrade head
-      - run: PYTHONPATH=. python tests/a025_archive_scale_profile.py --size ${{ matrix.size }}
+      - run: PYTHONPATH=. python tests/a025_archive_scale_profile.py --size ${{ matrix.size }} --batch-size ${{ matrix.batch }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: a025-scale-${{ matrix.size }}
+          name: a025-scale-${{ matrix.size }}-batch-${{ matrix.batch }}
           path: artifacts/a025-scale/
           if-no-files-found: warn

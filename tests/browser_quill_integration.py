@@ -577,7 +577,11 @@ def _archive_acceptance_case(app,browser,origin,width,engine,out):
         assert repeat["assertion"]["unchanged"]==2
         counts(0,0,"repeat")
         page.get_by_role("button",name="Без изображения",exact=False).click()
-        expect(page.get_by_role("row").filter(has_text=title)).to_be_visible()
+        modal=page.locator("#quality-no_preview")
+        if modal.get_by_role("link",name="Последняя",exact=True).is_visible():
+            modal.get_by_role("link",name="Последняя",exact=True).click()
+        expect(modal).to_have_attribute("aria-hidden","false")
+        expect(modal.get_by_role("row").filter(has_text=title)).to_be_visible()
         with SessionFactory() as db:
             article=db.get(Article,article_id)
             assert (article.content,article.updated_at,article.created_at,article.author_id,article.slug,article.title)==snapshot

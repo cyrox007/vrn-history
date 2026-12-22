@@ -9,6 +9,7 @@ from pathlib import Path
 from statistics import median
 from threading import Thread
 from urllib.request import Request, urlopen
+from unittest.mock import patch
 from uuid import uuid4
 
 import sqlalchemy as sa
@@ -84,9 +85,9 @@ def rss_kib():
     return None
 
 
-def batch_profile(actor,size):
+def batch_profile(actor,size,selected_batch):
     reports=[]
-    for batch_size in (10,50,100):
+    for batch_size in (selected_batch,):
         with SessionFactory() as db:
             # Исключительно синтетическая БД, одинаковая пустая очередь для размера пакета.
             db.query(ResearchSuggestion).delete()
@@ -124,7 +125,7 @@ def batch_profile(actor,size):
             result=json.loads(messages[-1])["outcomes"]
             outcomes[mode]=result
             assert scanned==size,(size,scanned)
-            if mode=="dry-run":assert dml[0]==0
+            if mode in {"dry-run","repeat"}:assert dml[0]==0
             report=dict(size=size,batch=batch_size,mode=mode,articles=scanned,seconds=round(elapsed,3),
                 articles_per_second=round(scanned/elapsed,2),sql=sql[0],dml=dml[0],
                 rss_before_kib=start_rss,rss_after_kib=rss_kib(),process_peak_rss_kib=resource.getrusage(resource.RUSAGE_SELF).ru_maxrss,
@@ -164,9 +165,21 @@ def http_profile(anchors,size):
     routes={"article":(article,False),"person_chronology_relations_assertions":(person,False),
         "church":(church,False),"place":(place,False),"source":(source,False),"queue_dashboard":(dashboard,True),
         "queue_filter":(dashboard+"?research_type=assertion&research_status=pending&research_page=1",True),
-        "queue_page":(dashboard+"?research_page=2",True),"question_page":(api+"&limit=2",True),
+        "queue_page":(dashboard+"?research_page=2",True),
+        "quality_page":(dashboard+"?quality_kind=no_preview&quality_page=2",True),"question_page":(api+"&limit=2",True),
         "question_history":(api+"&status=resolved",True),"historical_editor":(api+"&mode=historical",True),
         "article_editor":(edit,True)}
+    def memory_probe(path,auth):
+        headers={"Cookie":cookie_header} if auth else {}
+        before=rss_kib();tracemalloc.start();begin=time.perf_counter()
+        try:
+            with urlopen(Request(origin+path,headers=headers),timeout=30) as resp:
+                assert resp.status==200
+                data=resp.read()
+            _,peak=tracemalloc.get_traced_memory()
+            return {"bytes":len(data),"traced_ms":round((time.perf_counter()-begin)*1000,3),
+                "python_peak_bytes":peak,"rss_before_kib":before,"rss_after_kib":rss_kib()}
+        finally:tracemalloc.stop()
     try:
         results={}
         for scenario,(path,auth) in routes.items():
@@ -189,6 +202,18 @@ def http_profile(anchors,size):
                     samples[mode].append({"sql":count[0],"ms":round((time.perf_counter()-started)*1000,3),"bytes":len(payload)})
             results[scenario]={mode:{"samples":rows,"median":{k:median(r[k] for r in rows) for k in rows[0]}}
                                for mode,rows in samples.items()}
+            results[scenario]["memory_probe"]=memory_probe(path,auth)
+        # Диагностический контроль в том же процессе: прежняя неограниченная
+        # выборка только в синтетическом HTTP-запросе, не путь приложения.
+        original=Article.get_problematic_articles
+        def unbounded(*args,**kwargs):
+            kwargs["quality_offsets"]=None
+            return original(*args,**kwargs)
+        with patch.object(Article,"get_problematic_articles",side_effect=unbounded):
+            old=memory_probe(dashboard,True)
+        new=results["queue_dashboard"]["memory_probe"]
+        assert new["bytes"]<old["bytes"],(size,new,old)
+        print("A02.5_DASHBOARD_DIAGNOSTIC "+json.dumps({"size":size,"bounded":new,"unbounded":old}),flush=True)
         print("A02.5_HTTP "+json.dumps({"size":size,"metrics":results},ensure_ascii=False),flush=True)
         return results
     finally:
@@ -198,15 +223,17 @@ def http_profile(anchors,size):
 def main():
     parser=argparse.ArgumentParser()
     parser.add_argument("--size",type=int,choices=(100,500,1500,5000),required=True)
-    size=parser.parse_args().size
+    parser.add_argument("--batch-size",type=int,choices=(10,50,100),required=True)
+    args=parser.parse_args()
+    size,batch_size=args.size,args.batch_size
     if os.getenv("RUN_A025_PROFILE")!="1" or engine.url.get_backend_name()!="postgresql" or engine.url.database!="vrn_history_a025_profile" or engine.url.host!="localhost":
         raise RuntimeError("Разрешена только отдельная локальная синтетическая БД профиля А02.5")
     anchors,mixed=seed(size)
     result={"fixture":{"published":size,"mixed":mixed,"draft_deleted_excluded":2,
         "postgres":16,"redis":7,"memory":"RSS KiB / Python tracemalloc bytes; lock window is upper bound"},
-        "batch":batch_profile(anchors["admin_id"],size),"http":http_profile(anchors,size)}
+        "batch":batch_profile(anchors["admin_id"],size,batch_size),"http":http_profile(anchors,size) if batch_size==10 else None}
     OUT.mkdir(parents=True,exist_ok=True)
-    (OUT/f"scale-{size}.json").write_text(json.dumps(result,ensure_ascii=False,indent=2),encoding="utf-8")
+    (OUT/f"scale-{size}-batch-{batch_size}.json").write_text(json.dumps(result,ensure_ascii=False,indent=2),encoding="utf-8")
 
 
 if __name__=="__main__":

@@ -115,6 +115,46 @@ class AdminRuntimeRouteTests(unittest.TestCase):
                 )
                 self.assertEqual(response.status_code, 200, response.data[:500])
 
+    def test_quality_modals_are_bounded_and_all_records_remain_reachable(self):
+        from bs4 import BeautifulSoup
+        stamp=datetime(2026,1,1)
+        self.db.add_all([Article(title=f"Проверка {i}",slug=f"quality-{i}",status="draft" if i%3==0 else "published",
+            content="" if i%2 else "<p>Текст</p>",created_at=stamp,author_id=self.admin_id)
+            for i in range(90)])
+        self.db.commit()
+        full=Article.get_problematic_articles(self.db,self.admin_id)
+        totals=Article.content_quality_stats(self.db,self.admin_id)
+        url=self._url("admin.dashboard")
+        keys={"empty_content":"empty","no_preview":"no_preview","no_category":"no_category","draft":"draft"}
+        for kind,count_key in keys.items():
+            expected=[article.id for article in full[kind]]
+            self.assertEqual(len(expected),totals[count_key])
+            result=[]
+            pages=max(1,(len(expected)+24)//25)
+            for index in range(1,pages+1):
+                response=self.client.get(url,query_string={"quality_kind":kind,"quality_page":index,
+                    "research_page":1,"research_type":"assertion","research_status":"pending"})
+                self.assertEqual(response.status_code,200)
+                page=BeautifulSoup(response.data,"html.parser")
+                modal=page.select_one("#quality-"+kind)
+                self.assertIn(f"· {len(expected)}",modal.select_one("h2").get_text())
+                ids=[int(row.select_one('td[data-label="ID"]').get_text()) for row in modal.select("tbody tr")]
+                self.assertLessEqual(len(ids),25)
+                self.assertEqual(ids,expected[(index-1)*25:index*25])
+                result.extend(ids)
+                if index<pages:
+                    link=next(a for a in modal.select("a[href]") if a.get_text(strip=True)=="Далее")
+                    self.assertIn("research_type=assertion",link["href"])
+                    self.assertIn("research_status=pending",link["href"])
+            self.assertEqual(result,expected)
+            self.assertEqual(len(result),len(set(result)))
+        response=self.client.get(url,query_string={"quality_kind":"no_preview","quality_page":999999})
+        page=BeautifulSoup(response.data,"html.parser")
+        modal=page.select_one("#quality-no_preview")
+        ids=[int(row.select_one('td[data-label="ID"]').get_text()) for row in modal.select("tbody tr")]
+        self.assertEqual(ids,[row.id for row in full["no_preview"]][((totals["no_preview"]-1)//25)*25:])
+        self.assertEqual(Article.content_quality_stats(self.db,self.admin_id),totals)
+
     def test_research_questions_direct_http_acl_and_version(self):
         from services.legacy_footnotes import refresh_article_citation_suggestions
         self.article.content = "<p>Спорная ссылка [12]</p>"

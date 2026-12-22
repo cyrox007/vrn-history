@@ -118,7 +118,7 @@
 {% if research_page>1 %}<a class="btn" href="?research_page={{ research_page-1 }}&research_type={{ research_type or '' }}&research_status={{ research_status or '' }}">Назад</a>{% endif %}
 {% if research_page<research_pages %}<a class="btn" href="?research_page={{ research_page+1 }}&research_type={{ research_type or '' }}&research_status={{ research_status or '' }}">Далее</a>{% endif %}
 {% endcall %}
-{% if request.args.get('research_page') %}<script>window.addEventListener('load',()=>openModal('quality-research'));</script>{% endif %}
+{% if request.args.get('research_page') and not quality_kind %}<script>window.addEventListener('load',()=>openModal('quality-research'));</script>{% endif %}
 
 {% set problem_titles = {
     'empty_content': 'Пустые опубликованные статьи',
@@ -127,9 +127,10 @@
     'draft': 'Черновики'
 } %}
 {% for key, problem in problematic_articles.items() %}
-    {% call modal("quality-" ~ key, problem_titles.get(key, 'Статьи') ~ " · " ~ problem|length) %}
+    {% call modal("quality-" ~ key, problem_titles.get(key, 'Статьи') ~ " · " ~ quality_totals[key]) %}
         {% if problem %}
             <div class="quality-modal-intro">Выберите статью, чтобы перейти к её редактированию.</div>
+            <p>Статей: {{ quality_totals[key] }} · Страница {{ quality_current[key] }} из {{ quality_pages[key] }}</p>
             <table class="table quality-table">
                 <thead>
                     <tr>
@@ -154,6 +155,8 @@
                     {% endfor %}
                 </tbody>
             </table>
+            {% if quality_current[key]>1 %}<a class="btn" href="{{ url_for('admin.dashboard',quality_kind=key,quality_page=1,research_page=research_page,research_type=research_type or '',research_status=research_status or '') }}">Первая</a><a class="btn" href="{{ url_for('admin.dashboard',quality_kind=key,quality_page=quality_current[key]-1,research_page=research_page,research_type=research_type or '',research_status=research_status or '') }}">Назад</a>{% endif %}
+            {% if quality_current[key]<quality_pages[key] %}<a class="btn" href="{{ url_for('admin.dashboard',quality_kind=key,quality_page=quality_current[key]+1,research_page=research_page,research_type=research_type or '',research_status=research_status or '') }}">Далее</a><a class="btn" href="{{ url_for('admin.dashboard',quality_kind=key,quality_page=quality_pages[key],research_page=research_page,research_type=research_type or '',research_status=research_status or '') }}">Последняя</a>{% endif %}
         {% else %}
             <div class="analytics-empty compact">
                 <i class="far fa-circle-check"></i>
@@ -163,6 +166,7 @@
         {% endif %}
     {% endcall %}
 {% endfor %}
+{% if quality_kind %}<script>window.addEventListener('load',()=>openModal({{ ("quality-" ~ quality_kind)|tojson }}));</script>{% endif %}
 
 <section class="dashboard-section audience-analytics">
     <div class="section-heading">
