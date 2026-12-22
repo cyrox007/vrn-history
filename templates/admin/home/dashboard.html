@@ -91,8 +91,34 @@
             <span class="label">Черновики</span>
             <span class="quality-card__action">{{ 'Открыть список' if quality_stats.draft else 'Черновиков нет' }}</span>
         </button>
+        <button type="button" class="quality-card warning" onclick="openModal('quality-research')">
+            <span class="quality-card__icon"><i class="fas fa-book-open"></i></span>
+            <span class="value">{{ quality_stats.research_articles }}</span>
+            <span class="label">Требуется научная проверка</span>
+            <span class="quality-card__action">{{ quality_stats.research_questions }} вопросов · {{ quality_stats.research_deferred }} отложено</span>
+        </button>
     </div>
 </section>
+{% call modal("quality-research", "Требуется научная проверка") %}
+<form method="get" class="quality-modal-intro">
+    <label>Тип <select name="research_type">
+        {% for val,label in [('','Все'),('assertion','Утверждения'),('citation','Источники'),('event','События'),('relation','Связи'),('profile','Паспорт')] %}
+        <option value="{{ val }}" {% if research_type==val %}selected{% endif %}>{{ label }}</option>{% endfor %}
+    </select></label>
+    <label>Состояние <select name="research_status">
+        {% for val,label in [('','Все нерешённые'),('pending','Ожидают'),('deferred','Отложенные')] %}
+        <option value="{{ val }}" {% if research_status==val %}selected{% endif %}>{{ label }}</option>{% endfor %}
+    </select></label>
+    <input type="hidden" name="research_page" value="1"><button class="btn" type="submit">Применить</button>
+</form>
+<p>Статей: {{ research_total }} · Страница {{ research_page }} из {{ research_pages }}</p>
+<table class="table quality-table"><thead><tr><th>Название</th><th>Действие</th></tr></thead><tbody>
+{% for article in research_queue %}<tr><td data-label="Название">{{ article.title }}</td><td data-label="Действие"><a class="btn" href="{{ url_for('admin.articles_edit',article_id=article.id,research=1) }}">Научная проверка</a></td></tr>{% else %}<tr><td colspan="2">Нет вопросов по фильтру</td></tr>{% endfor %}
+</tbody></table>
+{% if research_page>1 %}<a class="btn" href="?research_page={{ research_page-1 }}&research_type={{ research_type or '' }}&research_status={{ research_status or '' }}">Назад</a>{% endif %}
+{% if research_page<research_pages %}<a class="btn" href="?research_page={{ research_page+1 }}&research_type={{ research_type or '' }}&research_status={{ research_status or '' }}">Далее</a>{% endif %}
+{% endcall %}
+{% if request.args.get('research_page') %}<script>window.addEventListener('load',()=>openModal('quality-research'));</script>{% endif %}
 
 {% set problem_titles = {
     'empty_content': 'Пустые опубликованные статьи',

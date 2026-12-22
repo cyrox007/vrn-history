@@ -1,6 +1,6 @@
 """Проверка настоящего редактора Quill и Redis-черновика через Flask."""
 import json
-from urllib.parse import urljoin, urlsplit
+from urllib.parse import parse_qs, urljoin, urlsplit
 from uuid import uuid4
 
 from bs4 import BeautifulSoup
@@ -207,9 +207,265 @@ def _queue_case(app,browser,origin,width,engine,out):
         context.close()
 
 
+def _historical_case(app,browser,origin,width,engine,out):
+    from components.models import HistoricalEntity,ResearchSource,ArticleCitation,HistoricalAssertion
+    from services.historical_assertions import create_group,create_assertion,add_evidence,link_alternatives
+    suffix=uuid4().hex[:12]
+    html="<p>Первое место: дата 1862</p><p>Второе место: дата 1862 [12]</p>"
+    with SessionFactory() as db:
+        user=User(username=f"history-{suffix}",email=f"history-{suffix}@example.test",
+                  hash_password="fixture-disabled",user_data={"role":"editor"})
+        article=Article(slug=f"history-{suffix}",title="Историческое исследование",status="published",content=html,author=user)
+        db.add(article);db.flush()
+        entity=HistoricalEntity(kind="person",canonical_name="Исследователь",slug=f"entity-{suffix}",primary_article_id=article.id)
+        source=ResearchSource(title="Метрическая книга с длинным названием",source_type="archive",fingerprint=uuid4().hex*2)
+        db.add_all([entity,source]);db.flush()
+        db.add(ArticleCitation(article_id=article.id,source_id=source.id,pages="2"));db.flush()
+        for page_no in range(35):db.add(ArticleCitation(article_id=article.id,source_id=source.id,pages=f"Л. {page_no+30}"))
+        other_sources=[ResearchSource(title=f"Архивный источник {n:02}",source_type="archive",fingerprint=uuid4().hex*2) for n in range(32)]
+        db.add_all(other_sources);db.flush()
+        db.add_all([ArticleCitation(article_id=article.id,source_id=r.id,pages='1') for r in other_sources]);db.flush()
+        group=create_group(db,user.id,entity.id,"birth_date","Рождение")
+        a=create_assertion(db,user.id,group.id,value_kind="date",date={"date_qualifier":"exact","start_year":1862})
+        b=create_assertion(db,user.id,group.id,value_kind="date",date={"date_qualifier":"exact","start_year":1863})
+        add_evidence(db,user.id,a.id,source_id=source.id,character="supports",quote="Архивная запись")
+        link_alternatives(db,user.id,a.id,b.id,"contradiction")
+        from services.research_review import register_assertion_question
+        register_assertion_question(db,user.id,article_id=article.id,group_id=group.id,
+                                    fragment="дата 1862",reason="Противоречие",occurrence=1)
+        refresh_article_citation_suggestions(db,article)
+        db.commit();article_id,user_id,username,aid,source_id=article.id,user.id,user.username,a.id,source.id
+    with app.test_request_context():
+        path=url_for("admin.articles_edit",article_id=article_id,research=1)
+        dashboard=url_for("admin.dashboard")
+    cookie=app.session_interface.get_signing_serializer(app).dumps({"user_id":user_id,"username":username})
+    context=browser.new_context(viewport={"width":width,"height":900})
+    try:
+        context.add_cookies([{"name":app.config["SESSION_COOKIE_NAME"],"value":cookie,"url":origin}])
+        page=context.new_page();assert page.goto(origin+dashboard).ok
+        card=page.get_by_role("button",name="Требуется научная проверка",exact=False)
+        expect(card).to_be_visible();page.screenshot(path=out/f"{engine}-{width}-a022-dashboard.png")
+        card.click();expect(page.get_by_role("link",name="Научная проверка").first).to_be_visible()
+        page.screenshot(path=out/f"{engine}-{width}-a022-queue.png")
+        assert page.goto(origin+path).ok
+        panel=page.locator(".research-suggestions")
+        target=panel.locator(".research-suggestion").filter(has_text="Историческое утверждение:").first
+        expect(target).to_be_visible(timeout=20000)
+        # Ответ локатора вычисляется по старому снимку; изменение Quill до ответа запрещает выделение.
+        def stale_location(route):
+            if route.request.method=="POST" and route.request.post_data_json.get("mode")=="locate":
+                response=route.fetch()
+                page.evaluate("() => Quill.find(document.getElementById('article-content-editor')).insertText(0,'Сдвиг ')")
+                route.fulfill(response=response)
+            else:route.continue_()
+        page.route("**/research-suggestions",stale_location)
+        target.get_by_role("button",name="Показать в тексте").click()
+        expect(page.get_by_text("Текст изменился; повторите поиск фрагмента",exact=True)).to_be_visible()
+        page.unroute("**/research-suggestions",stale_location)
+        page.evaluate("() => Quill.find(document.getElementById('article-content-editor')).deleteText(0,6)")
+        target.get_by_role("button",name="Показать в тексте").click()
+        page.wait_for_function("""() => {const e=document.getElementById('article-content-editor'),q=Quill.find(e),r=q.getSelection();return r&&r.index>q.getText().indexOf('дата 1862')&&q.getText(r.index,r.length)==='дата 1862';}""")
+        page.locator('[data-article-tab="research"]').click()
+        target.get_by_text("Разрешить вопрос",exact=True).click()
+        expect(target.get_by_text("Метрическая книга",exact=False)).to_be_visible()
+        target.get_by_label("Решение").select_option("custom")
+        page.screenshot(path=out/f"{engine}-{width}-a022-custom.png")
+        target.get_by_label("Вид значения").select_option("date")
+        target.get_by_label("Точность даты").select_option("circa")
+        target.get_by_label("Год",exact=True).fill("1864")
+        target.get_by_label("Календарь").select_option("julian")
+        target.get_by_label("Исходная запись даты").fill("Около 1864")
+        target.get_by_label("Происхождение утверждения").fill("Архивная выписка")
+        target.get_by_label("Аргументация").fill("Собственное решение")
+        with SessionFactory() as db:
+            question=db.query(ResearchSuggestion).filter_by(article_id=article_id,suggestion_type="assertion").one()
+            question.version+=1;db.commit()
+        with page.expect_response(lambda r:r.request.method=="POST" and r.status==409):
+            target.get_by_role("button",name="Сохранить решение").click()
+        expect(page.get_by_text("Вопрос изменён другим редактором.",exact=False)).to_be_visible()
+        expect(target.get_by_label("Решение")).to_have_value("custom")
+        expect(target.get_by_label("Год",exact=True)).to_have_value("1864")
+        expect(target.get_by_label("Календарь")).to_have_value("julian")
+        expect(target.get_by_label("Исходная запись даты")).to_have_value("Около 1864")
+        expect(target.get_by_label("Происхождение утверждения")).to_have_value("Архивная выписка")
+        expect(target.get_by_label("Аргументация")).to_have_value("Собственное решение")
+
+        target.get_by_label("Решение").select_option("add_evidence")
+        page.screenshot(path=out/f"{engine}-{width}-a022-evidence.png")
+        target.get_by_label("Решение").select_option("accept")
+        target.get_by_label("Аргументация").fill("Сверено по записи")
+        page.screenshot(path=out/f"{engine}-{width}-a022-question.png")
+        target.get_by_role("button",name="Сохранить решение").click()
+        expect(panel.get_by_text("В архиве:",exact=False)).to_contain_text("1; показано: 1")
+        citation=panel.locator(".research-suggestion").filter(has_text="Старая ссылка:").first
+        citation.get_by_text("Разрешить вопрос",exact=True).click()
+        selector=citation.get_by_label("Источник",exact=True)
+        # Старый запрос остаётся незавершённым, более новый выбор обязан победить.
+        delayed=[]
+        def hold_search(route):
+            q=parse_qs(urlsplit(route.request.url).query).get("q")
+            if q==["Задержанный поиск"]:delayed.append(route)
+            else:route.continue_()
+        page.route("**/research-suggestions?**",hold_search)
+        citation.get_by_label("Источник (поиск)",exact=True).fill("Задержанный поиск")
+        with page.expect_request(lambda r:"kind=source" in r.url and parse_qs(urlsplit(r.url).query).get("q")==["Задержанный поиск"]):
+            citation.get_by_role("button",name="Найти",exact=True).click()
+        citation.get_by_label("Источник (поиск)",exact=True).fill("Метрическая книга с длинным названием")
+        with page.expect_response(lambda r:r.request.method=="GET" and "mode=choices" in r.url and "kind=source" in r.url and parse_qs(urlsplit(r.url).query).get("q")==["Метрическая книга с длинным названием"]) as catalog_response:
+            citation.get_by_role("button",name="Найти",exact=True).click()
+        assert any(row["id"]==source_id for row in catalog_response.value.json()["choices"])
+        # Отменённый старый HTTP-запрос не может перезаписать новые результаты.
+        assert delayed,"Не перехвачен отложенный поисковый запрос"
+        for route in delayed:
+            try:route.fulfill(status=200,content_type="application/json",body='{"choices":[],"next_page":null,"selected":null}')
+            except Exception:pass  # Chromium/Firefox могут уже закрыть отменённый запрос.
+        page.unroute("**/research-suggestions?**",hold_search)
+        expect(selector.locator(f'option[value="{source_id}"]')).to_be_attached(timeout=10000)
+        selector.select_option(value=str(source_id))
+        citation.get_by_label("Источник (поиск)",exact=True).fill("Нет такого источника")
+        with page.expect_response(lambda r:r.request.method=="GET" and parse_qs(urlsplit(r.url).query).get("q")==["Нет такого источника"]):
+            citation.get_by_role("button",name="Найти",exact=True).click()
+        expect(selector).to_have_value(str(source_id))
+        citation.get_by_label("Источник (поиск)",exact=True).fill("Метрическая книга с длинным названием")
+        # Повторный фоновый анализ не закрывает вопрос, не теряет выбор и не сбрасывает поиск.
+        selected_source=selector.input_value()
+        with page.expect_response(lambda r:r.request.method=="POST" and r.url.endswith("/research-suggestions") and r.status==200):
+            page.locator("#profile-kind").dispatch_event("change")
+        page.wait_for_function("""() => document.querySelector('.research-suggestions__head .research-suggestions__state').textContent!=='Анализируем…'""")
+        expect(selector).to_have_value(selected_source)
+        expect(citation.get_by_label("Источник (поиск)",exact=True)).to_have_value("Метрическая книга с длинным названием")
+        citation.get_by_label("Страницы / листы",exact=True).fill("27")
+        citation.get_by_label("Аргументация").fill("Сопоставлено по каталогу")
+        page.screenshot(path=out/f"{engine}-{width}-a022-citation.png")
+        previous_group=page.locator("summary").filter(has_text="Рождение").first.element_handle()
+        with page.expect_response(lambda r:r.request.method=="GET" and "mode=historical" in r.url and r.status==200):
+            citation.get_by_role("button",name="Сохранить решение").click()
+        page.wait_for_function("(old) => !old.isConnected",arg=previous_group)
+        expect(panel.get_by_text("В архиве:",exact=False)).to_contain_text("0; показано: 0")
+        expect(page.get_by_text("Исторические утверждения",exact=True)).to_be_visible()
+        page.locator("summary").filter(has_text="Рождение").first.click()
+        page.screenshot(path=out/f"{engine}-{width}-a022-groups.png")
+        with SessionFactory() as db:
+            assert db.get(HistoricalAssertion,aid).is_primary
+            assert db.get(HistoricalAssertion,aid).status=="unreviewed"
+            assert db.get(Article,article_id).content==html
+            assert any(c.pages=="27" for c in db.get(Article,article_id).citations)
+        primary_panel=page.locator("details").filter(has=page.locator("summary",has_text="1862 год · Не оценено · основной")).last
+        primary_panel.locator("summary").first.click()
+        primary_panel.get_by_label("Аргументация").fill("Сохранённое основание")
+        primary_panel.get_by_label("Научный статус").select_option("tentative")
+        with SessionFactory() as db:
+            from components.models import HistoricalAssertionGroup
+            current=db.get(HistoricalAssertion,aid)
+            db.get(HistoricalAssertionGroup,current.group_id).editor_version+=1; db.commit()
+        with page.expect_response(lambda r:r.request.method=="POST" and r.status==409):
+            primary_panel.get_by_role("button",name="Сохранить оценку").click()
+        # Конфликт сообщает об изменении и сохраняет всю форму, включая выбор статуса.
+        expect(page.get_by_text("Другой редактор изменил группу.",exact=False)).to_be_visible()
+        primary_panel=page.locator("details").filter(has=page.locator("summary",has_text="1862 год · Не оценено · основной")).last
+        expect(primary_panel.get_by_label("Научный статус")).to_have_value("tentative")
+        expect(primary_panel.get_by_label("Аргументация")).to_have_value("Сохранённое основание")
+        primary_panel.get_by_text("История решений",exact=True).click()
+        page.screenshot(path=out/f"{engine}-{width}-a022-history.png")
+        page.screenshot(path=out/f"{engine}-{width}-a022-conflict.png")
+        with page.expect_response(lambda r:r.request.method=="POST" and r.status==200 and "research-suggestions" in r.url):
+            primary_panel.get_by_role("button",name="Сохранить оценку").click()
+        with SessionFactory() as db:
+            assert db.get(HistoricalAssertion,aid).status=="tentative"
+            assert db.get(HistoricalAssertion,aid).is_primary
+            assert db.get(Article,article_id).content==html
+        # Дождаться новой панели после сохранения оценки, а не нажимать старую.
+        expect(page.locator("summary",has_text="1862 год · Предположительно · основной")).to_be_visible(timeout=10000)
+        # Полностью заполненный вариант переживает конфликт на актуальном стенде.
+        group=page.locator("details").filter(has=page.locator("summary",has_text="Рождение")).first
+        if not group.evaluate("(e)=>e.open"):group.locator("summary").first.click()
+        variant=group.locator("details").filter(has=page.locator("summary",has_text="Добавить вариант")).last
+        variant.locator("summary").click()
+        variant.get_by_label("Вид значения").select_option("date")
+        variant.get_by_label("Точность даты").select_option("between")
+        variant.get_by_label("Год",exact=True).fill("1864")
+        variant.get_by_label("Месяц",exact=True).fill("3")
+        variant.get_by_label("День",exact=True).fill("15")
+        variant.get_by_label("Конец: год").fill("1865")
+        variant.get_by_label("Календарь").select_option("julian")
+        variant.get_by_label("Исходная запись даты").fill("В марте 1864 — 1865")
+        variant.get_by_label("Происхождение утверждения").fill("Метрическая книга")
+        with SessionFactory() as db:
+            current=db.get(HistoricalAssertion,aid)
+            db.get(HistoricalAssertionGroup,current.group_id).editor_version+=1;db.commit()
+        with page.expect_response(lambda r:r.request.method=="POST" and r.status==409):
+            variant.get_by_role("button",name="Добавить вариант").click()
+        expect(page.get_by_text("Другой редактор изменил группу.",exact=False)).to_be_visible()
+        expect(variant.get_by_label("Год",exact=True)).to_have_value("1864")
+        expect(variant.get_by_label("День",exact=True)).to_have_value("15")
+        expect(variant.get_by_label("Конец: год")).to_have_value("1865")
+        expect(variant.get_by_label("Календарь")).to_have_value("julian")
+        expect(variant.get_by_label("Исходная запись даты")).to_have_value("В марте 1864 — 1865")
+        expect(variant.get_by_label("Происхождение утверждения")).to_have_value("Метрическая книга")
+        # Явный повтор — только после проверки новой версии: сетевой отказ сохраняет черновик.
+        def abort_once(route):
+            if route.request.method=="POST" and route.request.post_data_json.get("operation")=="variant":
+                route.abort("failed")
+            else:route.continue_()
+        page.route("**/research-suggestions",abort_once)
+        variant.get_by_role("button",name="Добавить вариант").click()
+        expect(page.locator(".history-form > [data-history-notice]")).to_be_visible()
+        page.unroute("**/research-suggestions",abort_once)
+        expect(variant.get_by_label("Год",exact=True)).to_have_value("1864")
+        with page.expect_response(lambda r:r.request.method=="POST" and r.status==200 and "research-suggestions" in r.url):
+            variant.get_by_role("button",name="Добавить вариант").click()
+        # После успешной команды дождаться обновлённого варианта в панели.
+        expect(page.locator("summary",has_text="Между")).to_be_visible(timeout=10000)
+        group=page.locator("details").filter(has=page.locator("summary",has_text="Рождение")).first
+        expect(group.locator("summary").first).to_be_visible()
+        if not group.evaluate("(e)=>e.open"):group.locator("summary").first.click()
+        expect(group.locator("summary",has_text="Между")).to_be_visible()
+        # Источник и конкретная цитата за пределами первой порции.
+        group=page.locator("details").filter(has=page.locator("summary",has_text="Рождение")).first
+        if not group.evaluate("(e)=>e.open"):group.locator("summary").first.click()
+        primary_panel=page.locator("details").filter(has=page.locator("summary",has_text="1862 год · Предположительно · основной")).last
+        if not primary_panel.evaluate("(e)=>e.open"):primary_panel.locator("summary").first.click()
+        evidence=primary_panel.locator("details").filter(has=page.locator("summary",has_text="Добавить доказательство")).last
+        evidence.locator("summary").click()
+        source_select=evidence.get_by_label("Источник",exact=True)
+        evidence.get_by_label("Источник (поиск)").fill("Метрическая книга с длинным названием")
+        evidence.get_by_role("button",name="Найти",exact=True).first.click()
+        expect(source_select.locator(f'option[value="{source_id}"]')).to_be_attached()
+        source_select.select_option(value=str(source_id))
+        evidence.get_by_label("Точная ссылка").select_option("article_citation")
+        cite=evidence.get_by_label("Цитата",exact=True).filter(has=page.locator("option"))
+        expect(evidence.get_by_role("button",name="Следующие результаты").last).to_be_visible()
+        evidence.get_by_role("button",name="Следующие результаты").last.click()
+        expect(cite.locator("option").filter(has_text="Л. 64")).to_be_attached()
+        cite_value=cite.locator("option").filter(has_text="Л. 64").first.get_attribute("value")
+        cite.select_option(value=cite_value)
+        evidence.get_by_label("Страница / лист").fill("Л. 64")
+        evidence.get_by_label("Архивный шифр").fill("Ф. 1. Оп. 2")
+        evidence.locator("textarea").first.fill("Дословная выписка")
+        evidence.get_by_label("Пояснение").fill("Сверено")
+        evidence.get_by_label("Происхождение").fill("Копия архива")
+        with SessionFactory() as db:
+            current=db.get(HistoricalAssertion,aid)
+            db.get(HistoricalAssertionGroup,current.group_id).editor_version+=1;db.commit()
+        with page.expect_response(lambda r:r.request.method=="POST" and r.status==409):
+            evidence.get_by_role("button",name="Добавить доказательство").click()
+        expect(page.get_by_text("Другой редактор изменил группу.",exact=False)).to_be_visible()
+        expect(evidence.get_by_label("Страница / лист")).to_have_value("Л. 64")
+        expect(evidence.get_by_label("Архивный шифр")).to_have_value("Ф. 1. Оп. 2")
+        expect(cite).to_have_value(cite_value)
+        expect(evidence.locator("textarea").first).to_have_value("Дословная выписка")
+        expect(evidence.get_by_label("Пояснение")).to_have_value("Сверено")
+        expect(evidence.get_by_label("Происхождение")).to_have_value("Копия архива")
+        page.screenshot(path=out/f"{engine}-{width}-a022-evidence-conflict.png")
+        assert evidence.evaluate("(e)=>e.scrollWidth<=e.clientWidth+2"),"Переполнение формы доказательства"
+        return {"browser":engine,"width":width,"resolved":True,"html_unchanged":True,"conflict_draft_preserved":True}
+    finally:context.close()
+
+
 def check_quill_browser(app, origin, out):
     checks = []
     queues = []
+    histories=[]
     with sync_playwright() as pw:
         for engine in ("chromium", "firefox"):
             browser = getattr(pw, engine).launch()
@@ -217,7 +473,9 @@ def check_quill_browser(app, origin, out):
                 for width in (390, 1440):
                     checks.append(_check_case(app, browser, origin, width, engine, out))
                     queues.append(_queue_case(app,browser,origin,width,engine,out))
+                for width in (320,390,768,1440,1920):histories.append(_historical_case(app,browser,origin,width,engine,out))
             finally:
                 browser.close()
     (out / "quill-browser.json").write_text(json.dumps(checks, indent=2), encoding="utf-8")
     (out / "r06-queue-browser.json").write_text(json.dumps(queues,indent=2),encoding="utf-8")
+    (out / "a022-browser.json").write_text(json.dumps(histories,indent=2),encoding="utf-8")

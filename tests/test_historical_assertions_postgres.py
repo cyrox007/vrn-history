@@ -101,6 +101,21 @@ class HistoricalAssertionsPostgresTests(unittest.TestCase):
                     a=create_assertion(db,user,group.id,value_kind="date",date={"date_qualifier":"exact","start_year":1900})
                     add_evidence(db,user,a.id,source_id=source,article_citation_id=citation,character="supports")
                     db.commit()
+                with self.assertRaises(RuntimeError):
+                    command.downgrade(cfg,"72ab4d6e8f91")
+                with Session(target) as db:
+                    self.assertEqual(db.query(HistoricalAssertionGroup).count(),1)
+                    self.assertEqual(db.query(AssertionEvidence).count(),1)
+                    # Удаляем исключительно синтетические данные для проверки пустого отката.
+                    db.execute(sa.delete(HistoricalAssertionGroup))
+                    db.execute(sa.update(HistoricalRelationEvidence).where(HistoricalRelationEvidence.id==old).values(source_id=source,article_citation_id=citation))
+                    db.commit()
+                with self.assertRaises(RuntimeError):
+                    command.downgrade(cfg,"72ab4d6e8f91")
+                with Session(target) as db:
+                    self.assertEqual(db.get(HistoricalRelationEvidence,old).source_id,source)
+                    db.execute(sa.update(HistoricalRelationEvidence).where(HistoricalRelationEvidence.id==old).values(source_id=None,article_citation_id=None))
+                    db.commit()
                 command.downgrade(cfg,"72ab4d6e8f91")
                 with target.connect() as conn:
                     self.assertNotIn("historical_assertions",sa.inspect(conn).get_table_names())

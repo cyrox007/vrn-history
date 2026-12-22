@@ -195,6 +195,177 @@ class AdminRuntimeRouteTests(unittest.TestCase):
         self.assertEqual(response.status_code,200,response.data[:200])
         self.assertEqual(self.client.get(url,query_string=base).get_json()["total"],203)
 
+
+    def test_a022_historical_editor_and_dashboard_without_article_save(self):
+        from components.models import HistoricalEntity,ResearchSource,ArticleCitation,HistoricalAssertion
+        from services.historical_assertions import create_group,create_assertion,link_alternatives
+        self.article.content="<p>Первая дата 1862</p><p>Другая дата 1863</p>"
+        entity=HistoricalEntity(kind="person",canonical_name="Исследователь",slug="a022-person",primary_article_id=self.article_id)
+        source=ResearchSource(title="Источник для проверки",source_type="archive",fingerprint="a"*64)
+        self.db.add_all([entity,source]);self.db.flush()
+        self.db.add(ArticleCitation(article_id=self.article_id,source_id=source.id,pages="2"));self.db.flush()
+        g=create_group(self.db,self.admin_id,entity.id,"birth_date","Рождение")
+        a=create_assertion(self.db,self.admin_id,g.id,value_kind="date",date={"date_qualifier":"exact","start_year":1862})
+        b=create_assertion(self.db,self.admin_id,g.id,value_kind="date",date={"date_qualifier":"exact","start_year":1863})
+        link_alternatives(self.db,self.admin_id,a.id,b.id,"contradiction",question_article_id=self.article_id,fragment="Первая дата 1862")
+        self.db.commit()
+        original=(self.article.content,self.article.updated_at,self.article.slug)
+        rule=next(rule for rule in self.app.url_map.iter_rules() if rule.rule.endswith("/research-suggestions") and "GET" in rule.methods)
+        url=rule.rule
+        response=self.client.get(self._url("admin.dashboard"))
+        self.assertIn("Требуется научная проверка".encode(),response.data)
+        state=self.client.get(url,query_string={"article_id":self.article_id,"mode":"historical"}).get_json()
+        self.assertEqual(len(state["groups"][0]["assertions"]),2)
+        same=[ResearchSource(title="Одинаковое издание",publication="Ведомости",publication_year=year,
+              issue="№ 1",url=f"https://example.test/{year}",source_type="publication",fingerprint=f"{year:064x}") for year in (1900,1901)]
+        self.db.add_all(same);self.db.flush();self.db.commit()
+        catalog=self.client.get(url,query_string={"article_id":self.article_id,"mode":"choices","kind":"source","q":"Одинаковое издание"}).get_json()["choices"]
+        self.assertEqual(len(catalog),2)
+        self.assertNotEqual(catalog[0]["label"],catalog[1]["label"])
+        self.assertIn("1900",catalog[0]["label"])
+        self.assertIn("1901",catalog[1]["label"])
+        version=state["groups"][0]["editor_version"]
+        def cmd(**data):return self.client.post(url,json={"mode":"historical","article_id":self.article_id,"group_id":g.id,**data})
+        first=cmd(operation="evidence",expected_version=version,assertion_id=a.id,evidence={"source_id":source.id,"character":"supports","locator":"Л. 2"})
+        self.assertEqual(first.status_code,200,first.data[:500])
+        self.assertEqual(cmd(operation="review",expected_version=version,assertion_id=a.id,status="confirmed",reason="Устарело").status_code,409)
+        ver=first.get_json()["groups"][0]["editor_version"]
+        evidence=first.get_json()["groups"][0]["assertions"][0]["evidence"][0]["id"]
+        result=cmd(operation="review",expected_version=ver,assertion_id=a.id,status="confirmed",primary=False,public=False,reason="Проверено",evidence_ids=[evidence])
+        self.assertEqual(result.status_code,200,result.data[:500])
+        self.db.expire_all()
+        self.assertEqual(self.db.get(HistoricalAssertion,a.id).status,"confirmed")
+        self.assertFalse(self.db.get(HistoricalAssertion,a.id).is_primary)
+        self.assertEqual((self.article.content,self.article.updated_at,self.article.slug),original)
+        old=Article(title="Без паспорта",slug="a022-no-profile",content="<p>Старый текст</p>",status="published",author_id=self.admin_id)
+        self.db.add(old);self.db.commit();unchanged=(old.content,old.updated_at)
+        entity_response=self.client.post(url,json={"mode":"historical","article_id":old.id,"operation":"entity","kind":"person","name":"Историческое имя"})
+        self.assertEqual(entity_response.status_code,200)
+        created=entity_response.get_json()["entity_id"]
+        group_response=self.client.post(url,json={"mode":"historical","article_id":old.id,"operation":"group","entity_id":created,"assertion_type":"name","fact_key":"Имя"})
+        self.assertEqual(group_response.status_code,200)
+        self.db.expire_all();self.assertEqual((old.content,old.updated_at),unchanged)
+        self._login_as(self.editor_id)
+        self.assertEqual(self.client.get(url,query_string={"article_id":self.article_id,"mode":"historical"}).status_code,403)
+    def test_historical_catalog_page_and_selection(self):
+        from components.models import ResearchSource,ArticleCitation
+        sources=[ResearchSource(title=f"Ведомости {i:02}",publication_year=1862,source_type="publication",
+                   fingerprint=f"{i+1000:064x}") for i in range(35)]
+        self.db.add_all(sources);self.db.flush()
+        self.db.add_all([ArticleCitation(article_id=self.article_id,source_id=sources[-1].id,pages=str(i)) for i in range(35)])
+        self.db.commit()
+        url=next(r.rule for r in self.app.url_map.iter_rules() if r.rule.endswith("/research-suggestions") and "GET" in r.methods)
+        def get(kind,**kwargs):
+            result=self.client.get(url,query_string={"article_id":self.article_id,"mode":"choices","kind":kind,**kwargs})
+            self.assertEqual(result.status_code,200,result.data)
+            return result.get_json()
+        first=get("source",q="1862")
+        self.assertEqual(len(first["choices"]),30)
+        self.assertEqual(first["next_page"],2)
+        second=get("source",q="1862",page=2)
+        self.assertEqual(len(second["choices"]),5)
+        self.assertIsNone(second["next_page"])
+        self.assertEqual(get("source",q="Не существует",selected_id=sources[-1].id)["selected"]["id"],sources[-1].id)
+        first=get("article_citation",source_id=sources[-1].id)
+        self.assertEqual(first["next_page"],2)
+        second=get("article_citation",source_id=sources[-1].id,page=2)
+        self.assertEqual(len(second["choices"]),5)
+        chosen=second["choices"][-1]
+        self.assertEqual(get("article_citation",source_id=sources[-1].id,q="Не найдено",selected_id=chosen["id"])["selected"],chosen)
+        self.assertIsNone(get("article_citation",source_id=sources[0].id,selected_id=chosen["id"])["selected"])
+        private=Article(title="Чужой черновик",slug="a022-private-citations",status="draft",content="<p>Закрыто</p>",author_id=self.admin_id)
+        owned=Article(title="Редактор",slug="a022-editor-citations",status="draft",content="<p>Текст</p>",author_id=self.editor_id)
+        self.db.add_all([private,owned]);self.db.flush()
+        hidden=ResearchSource(title="Закрытый источник",source_type="archive",fingerprint="d"*64)
+        self.db.add(hidden);self.db.flush()
+        hidden_cite=ArticleCitation(article_id=private.id,source_id=hidden.id,pages="99")
+        self.db.add(hidden_cite);self.db.commit()
+        self._login_as(self.editor_id)
+        params={"article_id":owned.id,"mode":"choices","kind":"source","selected_id":hidden.id,"q":"Закрытый"}
+        inaccessible=self.client.get(url,query_string=params).get_json()
+        self.assertEqual(inaccessible["choices"],[])
+        self.assertIsNone(inaccessible["selected"])
+        inaccessible=self.client.get(url,query_string={**params,"kind":"article_citation","source_id":hidden.id,"selected_id":hidden_cite.id}).get_json()
+        self.assertEqual(inaccessible["choices"],[])
+        self.assertIsNone(inaccessible["selected"])
+
+
+    def test_editor_state_query_growth(self):
+        import json,time
+        from sqlalchemy import event
+        from components.models import HistoricalEntity,HistoricalAssertionGroup,HistoricalAssertion,AssertionEvidence,AssertionLink,AssertionDecision,ResearchSource,ArticleCitation
+        from services.historical_editor import editor_state
+        from services.historical_assertions import list_links
+        entity=HistoricalEntity(kind="person",canonical_name="Архив",slug="a022-profile",primary_article_id=self.article_id)
+        source=ResearchSource(title="Документы",source_type="archive",fingerprint="f"*64)
+        self.article.author_id=self.editor_id
+        self.db.add_all([entity,source]);self.db.flush()
+        self.db.add(ArticleCitation(article_id=self.article_id,source_id=source.id,pages='1'));self.db.flush()
+        def add_group(i):
+            group=HistoricalAssertionGroup(entity_id=entity.id,assertion_type="other",fact_key=f"Факт {i}")
+            self.db.add(group);self.db.flush()
+            rows=[HistoricalAssertion(group_id=group.id,value_kind="text",value_text=f"Вариант {j}") for j in range(8)]
+            self.db.add_all(rows);self.db.flush()
+            self.db.add_all([AssertionEvidence(assertion_id=a.id,source_id=source.id,character="supports",quote="Доказательство") for a in rows])
+            self.db.add(AssertionLink(group_id=group.id,left_id=rows[0].id,right_id=rows[1].id,kind="alternative"))
+            self.db.add_all([AssertionDecision(assertion_id=a.id,editor_id=self.editor_id,editor_name='Редактор',
+                previous_status='unreviewed',new_status='tentative',previous_primary=False,new_primary=False,
+                previous_public=False,new_public=False,argument='Проверено',evidence_snapshot=[]) for a in rows for _ in range(3)])
+        measured=[]
+        for start,end in ((0,1),(1,20)):
+            for i in range(start,end):add_group(i)
+            self.db.commit();self.db.expire_all()
+            queries=[]
+            def trace(*args):queries.append(args[2])
+            event.listen(self.engine,"before_cursor_execute",trace)
+            try:
+                begin=time.perf_counter()
+                state=editor_state(self.db,self.editor_id,self.article_id)
+                elapsed=(time.perf_counter()-begin)*1000
+                measured.append(len(queries))
+                before=len(queries)
+                for g in state["groups"]:list_links(self.db,self.editor_id,g["id"])
+                legacy=len(queries)-before
+            finally:event.remove(self.engine,"before_cursor_execute",trace)
+            print(f"A022_EDITOR_PROFILE groups={end} queries={measured[-1]} old_link_queries={legacy} ms={elapsed:.2f} bytes={len(json.dumps(state,default=str).encode())}")
+            self.assertEqual(len(state["groups"]),end)
+        self.assertLessEqual(measured[1],measured[0]+2)
+
+    def test_historical_date_format(self):
+        from services.historical_format import format_date
+        cases=[
+            ({"start_year":1862,"start_month":3,"start_day":15},"15 марта 1862 года"),
+            ({"start_year":1862,"start_month":3},"Март 1862 года"),
+            ({"start_year":1862},"1862 год"),
+            ({"date_qualifier":"circa","start_year":1862},"Около 1862 года"),
+            ({"date_qualifier":"before","start_year":1862},"До 1862 года"),
+            ({"date_qualifier":"after","start_year":1862},"После 1862 года"),
+            ({"date_qualifier":"between","start_year":1862,"end_year":1865},"Между 1862 и 1865 годами"),
+            ({"date_qualifier":"unknown"},"Дата неизвестна")]
+        for data,expected in cases:
+            self.assertEqual(format_date(data),expected)
+        self.assertIn("юлианский календарь",format_date({"start_year":1862,"calendar_style":"julian","date_original":"Старая запись"}))
+
+    def test_historical_related_value_labels(self):
+        from components.models import HistoricalEntity,HistoricalEvent,HistoricalRelation,HistoricalRelationEvidence
+        from services.historical_format import labels_for_values
+        self.article.author_id=self.editor_id
+        a=HistoricalEntity(kind="person",canonical_name="Архивист",slug="a022-label-a",primary_article_id=self.article_id)
+        b=HistoricalEntity(kind="place",canonical_name="Воронеж",slug="a022-label-b",primary_article_id=self.article_id)
+        event=HistoricalEvent(event_type="service",title="Служение в приходе",date_qualifier="unknown",origin_article_id=self.article_id)
+        self.db.add_all([a,b,event]);self.db.flush()
+        relation=HistoricalRelation(source_entity_id=a.id,target_entity_id=b.id,relation_type="located_in")
+        self.db.add(relation);self.db.flush()
+        self.db.add(HistoricalRelationEvidence(relation_id=relation.id,origin_article_id=self.article_id))
+        self.db.commit()
+        data=[{"value_kind":"entity","value_entity_id":a.id},{"value_kind":"event","event_id":event.id},
+              {"value_kind":"relation","relation_id":relation.id}]
+        labels_for_values(self.db,data,self.editor)
+        self.assertEqual([x["value_label"] for x in data],["Архивист","Служение в приходе","Архивист — находится в — Воронеж"])
+        self.article.status="draft";self.article.author_id=self.admin_id;self.db.commit()
+        labels_for_values(self.db,data,self.editor)
+        self.assertEqual([x["value_label"] for x in data],["Связанный объект недоступен"]*3)
+
     def test_category_create_edit_duplicate_and_delete_guards(self):
         create_url = self._url("admin.categories_create")
         response = self.client.post(

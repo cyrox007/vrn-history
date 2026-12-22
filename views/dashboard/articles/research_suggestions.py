@@ -5,11 +5,16 @@ import json
 from flask import jsonify, request
 from flask.views import MethodView
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
+from services.historical_editor import editor_state, choices, command, locate_question, refresh_question
 from services.historical_access import HistoricalAccess
+from services.historical_format import labels_for_values
+from services.bibliographic_formatter import source_reference
 
 from components.decorators.auth import login_required
 from components.decorators.db import get_session
 from components.models.article import Article
+from components.models import ResearchSource,HistoricalAssertion
 from components.models.historical_event import ResearchSuggestion
 from services.legacy_footnotes import refresh_article_citation_suggestions
 from services.research_review import article_actor, get_article_questions, question_page, serialize_questions, resolve_question, ReviewConflict, _history
@@ -59,13 +64,26 @@ def _matching_profile_ids(db,article):
 
 def _page(db,actor,article):
     status=request.args.get("status","all")
-    if status not in {"all","pending","deferred"}:raise ValueError("Неизвестный статус")
-    statuses=("pending","deferred") if status=="all" else (status,)
+    if status not in {"all","pending","deferred","resolved"}:raise ValueError("Неизвестный статус")
+    statuses=("pending","deferred") if status=="all" else ("accepted","rejected") if status=="resolved" else (status,)
     rows,total,next_id,queue_token=question_page(db,actor.id,article.id,
         after_id=request.args.get("after_id",type=int),offset=request.args.get("offset",0,type=int),
         limit=request.args.get("limit",100,type=int),statuses=statuses,
         legacy=request.args.get("legacy")=="1",excluded_ids=_matching_profile_ids(db,article))
-    return {"suggestions":serialize_questions(db,actor.id,rows),"total":total,"next_after_id":next_id,"queue_token":queue_token}
+    values=serialize_questions(db,actor.id,rows)
+    evidence=[e for v in values for a in v.get("payload",{}).get("alternatives",[]) for e in a.get("evidence",[]) if e.get("source_id")]
+    ids={e["source_id"] for e in evidence}
+    names={r.id:source_reference(r).text for r in db.scalars(select(ResearchSource).where(ResearchSource.id.in_(ids)))} if ids else {}
+    for e in evidence:e["source_title"]=names.get(e["source_id"])
+    alternatives=[a for v in values for a in v.get("payload",{}).get("alternatives",[]) if a.get("id") and not a.get("restricted")]
+    ids={a["id"] for a in alternatives}
+    states={i:(status,primary,public) for i,status,primary,public in db.execute(select(
+        HistoricalAssertion.id,HistoricalAssertion.status,HistoricalAssertion.is_primary,HistoricalAssertion.is_public).where(HistoricalAssertion.id.in_(ids)))} if ids else {}
+    history_alternatives=[a for v in values for d in v.get('decision_history',[]) for a in ((d.get('basis_payload') or {}).get('alternatives') or []) if a.get('id') and not a.get('restricted')]
+    labels_for_values(db,[*alternatives,*history_alternatives],actor)
+    for a in alternatives:
+        if a["id"] in states:a["status"],a["is_primary"],a["is_public"]=states[a["id"]]
+    return {"suggestions":values,"total":total,"next_after_id":next_id,"queue_token":queue_token}
 
 
 class ArticleResearchSuggestionsView(MethodView):
@@ -81,7 +99,12 @@ class ArticleResearchSuggestionsView(MethodView):
             return jsonify({"error": "Статья не найдена"}), 404
         try:
             article_actor(db_session,current_user.id,article)
-            result=_page(db_session,current_user,article)
+            mode=request.args.get('mode')
+            if mode=='historical':
+                result=editor_state(db_session,current_user.id,article.id,request.args.get('entity_id',type=int))
+            elif mode=='choices':
+                result=choices(db_session,current_user.id,article.id,request.args.get('kind'),request.args.get('q',''),request.args.get('source_id',type=int),request.args.get('page',1,type=int),request.args.get('selected_id',type=int))
+            else:result=_page(db_session,current_user,article)
         except PermissionError:
             return jsonify({"error":"Нет доступа к статье"}),403
         except ValueError as exc:
@@ -93,6 +116,23 @@ class ArticleResearchSuggestionsView(MethodView):
     def post(self, current_user, db_session):
         """Analyze unsaved editor text ephemerally; do not write canonical data."""
         data = request.get_json(silent=True) or {}
+        if data.get("mode") in {"historical","locate","refresh_question"}:
+            try:
+                mode=data["mode"];article_id=int(data["article_id"])
+                if mode=="historical":result=command(db_session,current_user.id,article_id,data)
+                elif mode=="refresh_question":result=refresh_question(db_session,current_user.id,article_id,int(data["question_id"]))
+                else:
+                    html=data.get("content")
+                    if not isinstance(html,str) or len(html)>MAX_CONTENT_CHARS:raise ValueError("Недопустимый текст")
+                    result=locate_question(db_session,current_user.id,article_id,int(data["question_id"]),html)
+                if mode!="locate":db_session.commit()
+                return jsonify(result)
+            except PermissionError:
+                db_session.rollback();return jsonify({"error":"Нет доступа"}),403
+            except (ReviewConflict,IntegrityError):
+                db_session.rollback();return jsonify({"error":"Данные изменились; обновите и повторите решение"}),409
+            except (ValueError,TypeError,KeyError) as exc:
+                db_session.rollback();return jsonify({"error":str(exc)}),400
         content = data.get("content") or ""
         if not isinstance(content, str):
             return jsonify({"error": "content must be a string"}), 400
