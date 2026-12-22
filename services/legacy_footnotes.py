@@ -347,7 +347,7 @@ def _suggestions(db, article_id):
     ))}
 
 
-def _update_suggestions(db, article, review, rows, *, run_id=None, origins=None):
+def _update_suggestions(db, article, review, rows, *, run_id=None, origins=None, include_structured=False):
     current_hash = content_hash(article.content)
     grouped = {}
     for (kind, label), count in review.items():
@@ -411,7 +411,7 @@ def _update_suggestions(db, article, review, rows, *, run_id=None, origins=None)
             ))
     for key, row in rows.items():
         if key not in active and row.status == "pending" and (
-            run_id is not None or not row.target_key.startswith("structured-")
+            run_id is not None or include_structured or not row.target_key.startswith("structured-")
         ):
             row.status = "stale"
 
@@ -456,8 +456,8 @@ def _candidate_source_ids(db, article, label, catalog):
                    ("literal", _norm(label[1:-1])) in _identities(row)})
 
 
-def refresh_article_citation_suggestions(db, article):
-    """Refresh only unresolved hints; the editor GET never links or creates sources."""
+def plan_article_citation_suggestions(db, article, *, include_structured=False):
+    """Только план вопросов: не меняет HTML, источники и цитаты."""
     catalog = {}
 
     def inspect_source(identity, _label, effective_url, _origin_url):
@@ -466,8 +466,21 @@ def refresh_article_citation_suggestions(db, article):
         return None, ambiguous
 
     _, origins, review = _scan_article(article, resolve=inspect_source, only_review=True)
-    _update_suggestions(db, article, review, _suggestions(db, article.id), origins=origins)
+    if include_structured:
+        _, structured_review, structured_origins = _structured_plan(db, article, catalog, {})
+        review.update(structured_review)
+        for key, urls in structured_origins.items():
+            origins.setdefault(key, set()).update(urls)
+    return review, origins
+
+
+def refresh_article_citation_suggestions(db, article, *, include_structured=False):
+    """Обновить вопросы; не связывать и не создавать источники."""
+    review, origins = plan_article_citation_suggestions(db, article, include_structured=include_structured)
+    _update_suggestions(db, article, review, _suggestions(db, article.id), origins=origins,
+                        include_structured=include_structured)
     db.flush()
+    return len(review)
 
 
 def _structured_candidates(db, fields, catalog):

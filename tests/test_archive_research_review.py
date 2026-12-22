@@ -1,0 +1,203 @@
+"""А02.4: план, пакетная очередь, повтор и сохранность опубликованного архива."""
+import json
+import unittest
+from unittest.mock import patch
+
+from sqlalchemy import event, select
+from sqlalchemy.orm import Session
+
+from components.models import (Article, ArticleCitation, ArticleRevision, AssertionDecision,
+    ResearchSource, ResearchSuggestion, ArticleSource, HistoricalEntity, User)
+from services.archive_research_review import plan_assertion_questions, refresh_assertion_questions
+from services.historical_assertions import create_group, create_assertion, add_evidence, link_alternatives
+from services.research_review import question_stats, resolve_question
+from scripts import backfill_research_suggestions as batch
+import test_historical_assertions as fixtures
+
+
+def make_conflict(db, actor, article, entity, source, fact, fragment, *, linked=True):
+    group = create_group(db, actor, entity, "other", fact)
+    a = create_assertion(db, actor, group.id, value_kind="text", value_text="Версия А",
+                         origin_article_id=article)
+    b = create_assertion(db, actor, group.id, value_kind="text", value_text="Версия Б",
+                         origin_article_id=article)
+    if linked:
+        citation = ArticleCitation(article_id=article, source_id=source, quote=fragment)
+        db.add(citation)
+        db.flush()
+        add_evidence(db, actor, a.id, source_id=source, article_citation_id=citation.id,
+                     character="supports", quote=fragment)
+    link_alternatives(db, actor, a.id, b.id, "contradiction", note="Явное решение редактора")
+    return group.id, b.id
+
+
+class ArchiveResearchReviewTests(unittest.TestCase):
+    setUp = fixtures.HistoricalAssertionsTests.setUp
+    tearDown = fixtures.HistoricalAssertionsTests.tearDown
+    user = fixtures.HistoricalAssertionsTests.user
+
+    def execute_batch(self, actor, **kwargs):
+        messages = []
+        with patch.object(batch, "SessionFactory", side_effect=lambda: Session(self.engine)):
+            result = batch.run(actor_id=actor, emit=messages.append, **kwargs)
+        return result, messages
+
+    def test_archive_plan_repeat_material_and_dashboard(self):
+        admin, editor, article, entity, source = (self.admin.id, self.editor.id, self.article.id,
+                                                    self.entity.id, self.source.id)
+        self.article.content = "<p id='one'>Дата 1862 или 1863</p><p><em>Место</em> А или Б</p><p>Повтор</p><p>Повтор</p>"
+        first, target = make_conflict(self.db, editor, article, entity, source, "first", "Дата 1862 или 1863")
+        second, _ = make_conflict(self.db, editor, article, entity, source, "second", "Место А или Б")
+        duplicate, _ = make_conflict(self.db, editor, article, entity, source, "duplicate", "Повтор")
+        missing, _ = make_conflict(self.db, editor, article, entity, source, "missing", None, linked=False)
+        self.db.add(Article(title="Черновик", slug="draft", content="<p>Ссылка [12]</p>", status="draft",
+                            author_id=editor))
+        self.db.commit()
+        original = self.db.get(Article, article)
+        snapshot = (original.content, original.updated_at, original.created_at, original.author_id, original.slug)
+        self.db.rollback()
+
+        statements = []
+        def trace(conn, cursor, statement, params, context, many):
+            statements.append(statement)
+        event.listen(self.engine, "before_cursor_execute", trace)
+        try:
+            result, messages = self.execute_batch(admin, dry_run=True, batch_size=1)
+        finally:
+            event.remove(self.engine, "before_cursor_execute", trace)
+        self.assertEqual(result[0], 1)
+        self.assertFalse(any(s.lstrip().upper().startswith(("INSERT", "UPDATE", "DELETE")) for s in statements))
+        diagnostics = json.loads(messages[-1])["archive_review"]
+        self.assertEqual(diagnostics["assertion_candidates"], 2)
+        self.assertEqual(diagnostics["ambiguous_or_missing_location"], 1)
+        self.assertEqual(diagnostics["missing_fragment"], 1)
+        self.assertEqual(self.db.query(ResearchSuggestion).count(), 0)
+        self.db.rollback()
+        with self.assertRaises(PermissionError):
+            self.execute_batch(editor, dry_run=False)
+        self.execute_batch(admin, dry_run=False, batch_size=1)
+        rows = self.db.scalars(select(ResearchSuggestion).order_by(ResearchSuggestion.id)).all()
+        self.assertEqual({row.assertion_group_id for row in rows}, {first, second})
+        first_row = next(row for row in rows if row.assertion_group_id == first)
+        other_row = next(row for row in rows if row.assertion_group_id == second)
+        first_id, second_id = first_row.id, other_row.id
+        resolve_question(self.db, editor, first_id, expected_version=first_row.version, action="reject",
+                         reason="Сопоставление отклонено")
+        self.db.commit()
+        self.execute_batch(admin, dry_run=False)
+        self.db.expire_all()
+        saved = self.db.get(ResearchSuggestion, first_id)
+        self.assertEqual(saved.status, "rejected")
+        self.assertEqual(len(saved.decision_history), 1)
+        self.assertEqual(self.db.get(ResearchSuggestion, second_id).status, "pending")
+        self.assertEqual(question_stats(self.db, editor)["research_questions"], 1)
+        # На дашборде работают агрегаты существующей очереди, а не парсинг HTML.
+        with (patch("services.research_extraction.extract_research_suggestions", side_effect=AssertionError),
+              patch("services.archive_research_review.plan_assertion_questions", side_effect=AssertionError)):
+            stats = Article.content_quality_stats(self.db, editor)
+            self.assertEqual(stats["research_articles"], 1)
+            self.assertEqual(stats["research_questions"], 1)
+            problems = Article.get_problematic_articles(self.db, editor, research_limit=1)
+            self.assertEqual([row.id for row in problems["research"]], [article])
+            self.assertIn(article, [row.id for row in problems["no_preview"]])
+        add_evidence(self.db, editor, target, source_id=source, character="refutes", quote="Новое свидетельство")
+        self.db.commit()
+        self.execute_batch(admin, dry_run=False)
+        self.db.expire_all()
+        row = self.db.get(ResearchSuggestion, first_id)
+        self.assertEqual(row.status, "pending")
+        self.assertEqual([item["action"] for item in row.decision_history], ["reject", "new_evidence"])
+        self.assertEqual(question_stats(self.db, editor)["research_questions"], 2)
+        self.assertEqual(self.db.query(ResearchSuggestion).count(), 2)
+        self.assertEqual(self.db.query(AssertionDecision).count(), 0)
+        self.assertEqual(self.db.query(ArticleRevision).count(), 0)
+        after = self.db.get(Article, article)
+        self.assertEqual((after.content, after.updated_at, after.created_at, after.author_id, after.slug), snapshot)
+
+    def test_structured_citation_is_only_a_question(self):
+        admin, article = self.admin.id, self.article.id
+        self.db.add(ArticleSource(article_id=article, title="Неполная библиография", position=9))
+        self.db.commit()
+        self.execute_batch(admin, dry_run=True)
+        self.assertEqual(self.db.query(ResearchSuggestion).count(), 0)
+        self.db.rollback()
+        self.execute_batch(admin, dry_run=False)
+        row = self.db.scalar(select(ResearchSuggestion).where(ResearchSuggestion.suggestion_type == "citation"))
+        self.assertIsNotNone(row)
+        self.assertEqual(row.target_key, "structured-incomplete")
+        self.assertEqual(row.status, "pending")
+        self.assertEqual(self.db.query(ArticleCitation).count(), 2)
+        self.assertEqual(self.db.query(ResearchSource).count(), 2)
+        self.assertEqual(self.db.query(ArticleSource).count(), 1)
+        self.assertEqual(self.db.query(ArticleRevision).count(), 0)
+
+    def test_citation_queue_pagination_and_batch_rollback(self):
+        admin, editor, other, article_id = self.admin.id, self.editor.id, self.other.id, self.article.id
+        self.article.content = "<p>Неоднозначная ссылка [12]</p>"
+        article2 = Article(title="Вторая статья", slug="second-archive", content="<p>Ссылка [13]</p>",
+                           status="published", author_id=other)
+        self.db.add(article2)
+        self.db.flush()
+        second_id = article2.id
+        html = {article_id: self.article.content, second_id: article2.content}
+        self.db.commit()
+        def fail_second(db, article, actor):
+            if article.id == second_id:
+                raise RuntimeError("Искусственный сбой внутри пакета")
+            return refresh_assertion_questions(db, article, actor)
+        with patch.object(batch, "refresh_assertion_questions", side_effect=fail_second), self.assertRaises(RuntimeError):
+            self.execute_batch(admin, dry_run=False, batch_size=2)
+        self.assertEqual(self.db.query(ResearchSuggestion).count(), 0)
+        self.db.rollback()
+        result, _ = self.execute_batch(admin, dry_run=False, batch_size=1)
+        self.assertEqual(result[0], 2)
+        self.assertEqual(question_stats(self.db, admin)["research_articles"], 2)
+        self.assertEqual(question_stats(self.db, editor)["research_articles"], 1)
+        self.assertEqual(question_stats(self.db, other)["research_articles"], 1)
+        page1 = Article.get_problematic_articles(self.db, admin, research_limit=1)["research"]
+        page2 = Article.get_problematic_articles(self.db, admin, research_offset=1, research_limit=1)["research"]
+        self.assertEqual({page1[0].id, page2[0].id}, {article_id, second_id})
+        self.assertEqual(self.db.query(ArticleRevision).count(), 0)
+        for key, content in html.items():
+            self.assertEqual(self.db.get(Article, key).content, content)
+        self.db.rollback()
+        self.execute_batch(admin, dry_run=False, batch_size=1)
+        self.assertEqual(self.db.query(ResearchSuggestion).count(), 2)
+
+
+def exercise_postgres_archive(test, target):
+    """Тот же штатный пакет на новой мигрированной PostgreSQL, без внешнего архива."""
+    with Session(target) as db:
+        admin = User(username="archive_admin", email="archive@example.test", hash_password="fixture",
+                     user_data={"role": "admin"})
+        db.add(admin)
+        db.flush()
+        article = Article(title="До обработки", slug="archive-pg", content="<p>Дата 1862 или 1863</p>",
+                          author_id=admin.id, status="published")
+        source = ResearchSource(title="Источник", source_type="archive", fingerprint="c"*64)
+        db.add_all([article, source])
+        db.flush()
+        entity = HistoricalEntity(kind="person", canonical_name="Иоанн", slug="archive-person",
+                                  primary_article_id=article.id)
+        db.add(entity)
+        db.flush()
+        actor_id, article_id = admin.id, article.id
+        group, _ = make_conflict(db, actor_id, article_id, entity.id, source.id, "archive", "Дата 1862 или 1863")
+        db.commit()
+    with patch.object(batch, "SessionFactory", side_effect=lambda: Session(target)):
+        test.assertEqual(batch.run(actor_id=actor_id, article_id=article_id, dry_run=True, emit=lambda line: None)[0], 1)
+        with Session(target) as db:
+            test.assertEqual(db.query(ResearchSuggestion).count(), 0)
+        batch.run(actor_id=actor_id, article_id=article_id, dry_run=False, emit=lambda line: None)
+        with Session(target) as db:
+            row = db.scalar(select(ResearchSuggestion).where(ResearchSuggestion.assertion_group_id == group))
+            test.assertIsNotNone(row)
+            question_id = row.id
+            resolve_question(db, actor_id, row.id, expected_version=row.version, action="reject", reason="Проверено")
+            db.commit()
+        batch.run(actor_id=actor_id, article_id=article_id, dry_run=False, emit=lambda line: None)
+        with Session(target) as db:
+            test.assertEqual(db.query(ResearchSuggestion).count(), 1)
+            test.assertEqual(db.get(ResearchSuggestion, question_id).status, "rejected")
+            test.assertEqual(db.get(Article, article_id).content, "<p>Дата 1862 или 1863</p>")
+            test.assertEqual(db.query(ArticleRevision).count(), 0)
