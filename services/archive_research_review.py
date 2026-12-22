@@ -80,6 +80,7 @@ def plan_assertion_questions(db, article):
         .order_by(AssertionLink.group_id)).all()
     quotes = defaultdict(set)
     inconsistent = set()
+    missing_quotes = set()
     for group_id, citation_id, citation_quote, evidence_quote in linked:
         if group_id in known_groups:
             continue
@@ -92,9 +93,11 @@ def plan_assertion_questions(db, article):
         elif quote:
             group_quotes.add(quote)
         else:
-            diagnostics["missing_exact_quote"] += 1
-            inconsistent.add(group_id)
+            missing_quotes.add(group_id)
     for group_id, fragments in sorted(quotes.items()):
+        if group_id in missing_quotes:
+            diagnostics["missing_exact_quote"] += 1
+            continue
         if group_id in inconsistent or len(fragments) > 1:
             diagnostics["ambiguous_fragment"] += 1
             continue
@@ -147,6 +150,6 @@ def refresh_assertion_questions(db, article, actor_id, *, dry_run=False, outcome
             outcomes[("assertion", key)] += value
         for key, value in diagnostics.items():
             if key not in transitions:
-                category = "invalid_context" if key in {"invalid_context","unlocated_existing"} else "conflicts"
+                category = "invalid_context" if key in {"invalid_context","unlocated_existing","missing_exact_quote","missing_fragment"} else "conflicts"
                 outcomes[("assertion", category)] += value
     return len(candidates), diagnostics
