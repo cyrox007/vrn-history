@@ -1,0 +1,218 @@
+"""Проверка обновления заполненной А01, целостности и отката А02.1."""
+import os
+import unittest
+import time
+from threading import Barrier
+from concurrent.futures import ThreadPoolExecutor
+from unittest.mock import patch
+from uuid import uuid4
+
+import sqlalchemy as sa
+from alembic import command
+from alembic.config import Config
+from sqlalchemy.orm import Session
+
+from database import engine
+from setting import config
+from components.models import (Article, User, HistoricalEntity, ResearchSource, ArticleCitation,
+                               HistoricalRelation, HistoricalRelationEvidence, HistoricalAssertion, AssertionLink, ResearchSuggestion, HistoricalAssertionGroup, AssertionEvidence)
+from services.historical_assertions import create_group, create_assertion, add_evidence, review_assertion, link_alternatives
+from services.research_review import register_assertion_question, resolve_question, ReviewConflict, question_stats
+
+
+@unittest.skipUnless(os.getenv("RUN_SERVICE_INTEGRATION") == "1", "requires isolated PostgreSQL")
+class HistoricalAssertionsPostgresTests(unittest.TestCase):
+    def test_populated_upgrade_and_downgrade(self):
+        self.assertEqual(config.DB_NAME,"vrn_history_integration")
+        name = "vrn_assertions_" + uuid4().hex
+        with engine.connect().execution_options(isolation_level="AUTOCOMMIT") as conn:
+            conn.execute(sa.text(f'CREATE DATABASE "{name}"'))
+        try:
+            self.exercise(name)
+        finally:
+            with engine.connect().execution_options(isolation_level="AUTOCOMMIT") as conn:
+                conn.execute(sa.text(f'DROP DATABASE "{name}"'))
+
+    def exercise(self, name):
+        cfg = Config("alembic.ini")
+        with patch.object(config,"DB_NAME",name):
+            target = sa.create_engine(config.database_url(),poolclass=sa.pool.NullPool)
+            try:
+                command.upgrade(cfg,"72ab4d6e8f91")
+                # До миграции отражаем старую схему (без новых nullable полей).
+                with target.begin() as conn:
+                    md = sa.MetaData()
+                    tables = {n:sa.Table(n,md,autoload_with=conn) for n in
+                              ("users","articles","historical_entities","research_sources","article_citations",
+                               "historical_relations","historical_relation_evidence")}
+                    from datetime import datetime
+                    now=datetime.utcnow()
+                    def insert(name, **values):
+                        t=tables[name]
+                        return conn.scalar(t.insert().values(**values).returning(t.c.id))
+                    user=insert("users",username="testadmin",email="test@example.test",hash_password="fixture",user_data={"role":"admin"})
+                    article=insert("articles",title="До А02",slug="before-a02",content="<p>Исходник</p>",
+                                   status="published",author_id=user,created_at=now,updated_at=now)
+                    entity=insert("historical_entities",kind="person",canonical_name="Иоанн",slug="person-a02",
+                                  primary_article_id=article,created_at=now,updated_at=now)
+                    other=insert("historical_entities",kind="person",canonical_name="Пётр",slug="peter-a02",
+                                 created_at=now,updated_at=now)
+                    source=insert("research_sources",source_type="archive",title="Архив",fingerprint="a"*64,
+                                  created_at=now,updated_at=now)
+                    citation=insert("article_citations",article_id=article,source_id=source,citation_key=str(uuid4()),position=0)
+                    relation=insert("historical_relations",source_entity_id=entity,target_entity_id=other,
+                                    relation_type="parent",created_at=now,updated_at=now)
+                    old=insert("historical_relation_evidence",relation_id=relation,origin_article_id=article,created_at=now)
+                command.upgrade(cfg,"head")
+                with Session(target) as db:
+                    self.assertEqual(db.get(Article,article).content,"<p>Исходник</p>")
+                    self.assertIsNone(db.get(HistoricalRelationEvidence,old).source_id)
+                    group=create_group(db,user,entity,"birth_date","birth")
+                    a=create_assertion(db,user,group.id,value_kind="date",date={"date_qualifier":"exact","start_year":1900})
+                    b=create_assertion(db,user,group.id,value_kind="date",date={"date_qualifier":"exact","start_year":1901})
+                    e=add_evidence(db,user,a.id,source_id=source,article_citation_id=citation,character="supports")
+                    review_assertion(db,user,a.id,status="confirmed",primary=True,argument="Проверено",evidence_ids=[e.id])
+                    review_assertion(db,user,b.id,primary=True,argument="Альтернатива")
+                    self.assertFalse(a.is_primary)
+                    self.assertTrue(b.is_primary)
+                    self.assertEqual(db.query(ResearchSource).count(),1)
+                    link_alternatives(db,user,a.id,b.id,"contradiction")
+                    second=create_group(db,user,entity,"name","name")
+                    c=create_assertion(db,user,second.id,value_kind="text",value_text="Иоанн")
+                    with self.assertRaises(sa.exc.IntegrityError), db.begin_nested():
+                        db.add(AssertionLink(group_id=group.id,left_id=a.id,right_id=c.id,kind="alternative"))
+                        db.flush()
+                    with self.assertRaises(sa.exc.IntegrityError), db.begin_nested():
+                        db.add(HistoricalAssertion(group_id=group.id,value_kind="date",
+                                   date_qualifier="between",start_year=1902,end_year=1901))
+                        db.flush()
+                    db.delete(db.get(ArticleCitation,citation))
+                    db.flush()
+                    db.expire(e)
+                    self.assertIsNone(e.article_citation_id)
+                    self.assertEqual(e.source_id,source)
+                    with self.assertRaises(sa.exc.IntegrityError), db.begin_nested():
+                        db.execute(sa.delete(ResearchSource).where(ResearchSource.id==source))
+                    # Откат пробного удаления ссылки: исходная запись остаётся в БД.
+                    db.rollback()
+                    self.assertEqual(db.get(ArticleCitation,citation).id,citation)
+                    # Повторный запуск в той же БД после отката транзакции.
+                    group=create_group(db,user,entity,"birth_date","birth")
+                    a=create_assertion(db,user,group.id,value_kind="date",date={"date_qualifier":"exact","start_year":1900})
+                    add_evidence(db,user,a.id,source_id=source,article_citation_id=citation,character="supports")
+                    db.commit()
+                command.downgrade(cfg,"72ab4d6e8f91")
+                with target.connect() as conn:
+                    self.assertNotIn("historical_assertions",sa.inspect(conn).get_table_names())
+                    self.assertEqual(conn.scalar(sa.select(tables["articles"].c.content)),"<p>Исходник</p>")
+                    self.assertEqual(conn.scalar(sa.select(tables["article_citations"].c.id)),citation)
+                    self.assertEqual(conn.scalar(sa.select(tables["historical_relation_evidence"].c.id)),old)
+                # Обновление уже заполненной схемы А02.1 без потери прежней истории.
+                command.upgrade(cfg,"f2a02b1c69de")
+                with target.begin() as conn:
+                    md=sa.MetaData()
+                    gs=sa.Table("historical_assertion_groups",md,autoload_with=conn)
+                    assertions=sa.Table("historical_assertions",md,autoload_with=conn)
+                    history=sa.Table("historical_assertion_decisions",md,autoload_with=conn)
+                    old_group=conn.scalar(gs.insert().values(entity_id=entity,assertion_type="name",fact_key="old-a02").returning(gs.c.id))
+                    old_assertion=conn.scalar(assertions.insert().values(group_id=old_group,value_kind="text",value_text="Иоанн").returning(assertions.c.id))
+                    old_decision=conn.scalar(history.insert().values(assertion_id=old_assertion,editor_id=user,editor_name="testadmin",
+                        previous_status="unreviewed",new_status="tentative",previous_primary=False,new_primary=False,
+                        previous_public=False,new_public=False,argument="До миграции",evidence_snapshot=[]).returning(history.c.id))
+                command.upgrade(cfg,"head")
+                with Session(target) as db:
+                    from components.models import AssertionDecision
+                    self.assertEqual(db.get(AssertionDecision,old_decision).argument,"До миграции")
+                    self.assertIsNone(db.get(AssertionDecision,old_decision).transition_context)
+                    self.assertEqual(db.get(HistoricalAssertionGroup,old_group).editor_version,2)
+                # Два настоящих соединения PostgreSQL.
+                with Session(target) as db:
+                    g=create_group(db,user,entity,"birth_date","race")
+                    a=create_assertion(db,user,g.id,value_kind="date",date={"date_qualifier":"exact","start_year":1862})
+                    b=create_assertion(db,user,g.id,value_kind="date",date={"date_qualifier":"exact","start_year":1863})
+                    add_evidence(db,user,a.id,source_id=source,character="supports")
+                    add_evidence(db,user,b.id,source_id=source,character="refutes")
+                    row=register_assertion_question(db,user,article_id=article,group_id=g.id,
+                        fragment="Исходник",reason="Противоречие")
+                    query_id,version,chosen=row.id,row.version,a.id
+                    db.commit()
+                barrier=Barrier(2)
+                def review(action):
+                    with Session(target) as db:
+                        barrier.wait(timeout=10)
+                        try:
+                            resolve_question(db,user,query_id,expected_version=version,action=action,
+                                             reason="Решение",detail={"assertion_id":chosen})
+                            db.commit()
+                            return "success"
+                        except ReviewConflict:
+                            db.rollback()
+                            return "conflict"
+                with ThreadPoolExecutor(max_workers=2) as pool:
+                    self.assertCountEqual(pool.map(review,["accept","reject"]),["success","conflict"])
+                with Session(target) as db:
+                    self.assertEqual(len(db.get(ResearchSuggestion,query_id).decision_history),1)
+                    # Отдельная гонка двух редакторских команд библиографического вопроса.
+                    article_row=db.get(Article,article)
+                    article_row.content="<p>Исходник [12]</p>"
+                    from services.legacy_footnotes import refresh_article_citation_suggestions
+                    refresh_article_citation_suggestions(db,article_row)
+                    citation_question=db.scalar(sa.select(ResearchSuggestion).where(
+                        ResearchSuggestion.article_id==article,ResearchSuggestion.suggestion_type=="citation"))
+                    qid,qversion=citation_question.id,citation_question.version
+                    db.commit()
+                barrier=Barrier(2)
+                def review_citation(_):
+                    with Session(target) as db:
+                        barrier.wait(timeout=10)
+                        try:
+                            resolve_question(db,user,qid,expected_version=qversion,action="accept",
+                                             reason="Сопоставление",detail={"source_id":source})
+                            db.commit()
+                            return "success"
+                        except ReviewConflict:
+                            db.rollback();return "conflict"
+                with ThreadPoolExecutor(max_workers=2) as pool:
+                    self.assertCountEqual(pool.map(review_citation,[1,2]),["success","conflict"])
+                with Session(target) as db:
+                    self.assertEqual(len(db.get(ResearchSuggestion,qid).decision_history),1)
+                    # Лабораторный массив отдельной базы: измеряем агрегат и страницу.
+                    articles=[Article(title="Архив",slug=f"perf-{i}",content="<p>Исходник</p>",
+                                      status="published",author_id=user,preview_image="preview.png") for i in range(1500)]
+                    db.add_all(articles)
+                    db.flush()
+                    db.add_all([ResearchSuggestion(article_id=r.id,suggestion_type="citation",target_key="bracket",
+                        payload_json="{}",evidence_text="[1]",fingerprint=f"{i:064x}",
+                        extractor_version="legacy-footnotes-v1",content_hash="f"*64,
+                        status="deferred" if i%3==0 else "pending") for i,r in enumerate(articles)])
+                    groups=[HistoricalAssertionGroup(entity_id=entity,assertion_type="name",fact_key=f"perf-{i}") for i in range(20)]
+                    db.add_all(groups)
+                    db.flush()
+                    variants=[HistoricalAssertion(group_id=g.id,value_kind="text",value_text="Вариант") for g in groups]
+                    db.add_all(variants)
+                    db.flush()
+                    db.add_all([AssertionEvidence(assertion_id=a.id,source_id=source,character="context")
+                                for i,a in enumerate(variants) for _ in range(i%5+1)])
+                    db.add_all([ResearchSuggestion(article_id=r.id,suggestion_type="assertion" if i<20 else "citation",
+                        assertion_group_id=groups[i].id if i<20 else None,target_key="bracket",
+                        payload_json="{}",evidence_text="[2]",fingerprint=f"{i+2000:064x}",
+                        extractor_version="legacy-footnotes-v1",content_hash="f"*64,status="pending")
+                        for i,r in enumerate(articles[:100])])
+                    db.commit()
+                    statements=[]
+                    def listener(*args):
+                        statements.append(args[2])
+                    sa.event.listen(target,"before_cursor_execute",listener)
+                    try:
+                        start=time.perf_counter()
+                        stats=question_stats(db,user)
+                        page=Article._research_problematic(db,user,0,50,None,None)
+                        print(f"А02.1_PG_QUEUE articles=1500 questions={stats['research_questions']} SQL={len(statements)} ms={(time.perf_counter()-start)*1000:.2f} page={len(page)}")
+                        self.assertEqual(stats["research_articles"],1500)
+                        self.assertEqual(stats["research_questions"],1600)
+                        self.assertEqual(len(page),50)
+                        self.assertLessEqual(len(statements),4)
+                    finally:
+                        sa.event.remove(target,"before_cursor_execute",listener)
+            finally:
+                target.dispose()

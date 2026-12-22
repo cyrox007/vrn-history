@@ -102,10 +102,31 @@
         let live = [];
         let timer = null;
         let requestSerial = 0;
+        let queueSerial = 0;
+        let nextAfterId = null;
+        let queueTotal = 0;
+        let queueToken = null;
+        const queueControls = document.createElement('div');
+        queueControls.className = 'research-suggestions__head';
+        queueControls.style.flexWrap='wrap';
+        queueControls.innerHTML = '<label>Состояние <select aria-label="Состояние вопросов"><option value="all">Все нерешённые</option><option value="pending">Ожидают</option><option value="deferred">Отложенные</option></select></label><span class="research-suggestions__state" aria-live="polite"></span><button type="button" class="btn btn-sm btn-outline" hidden>Показать ещё</button>';
+        list.after(queueControls);
+        const queueFilter = queueControls.querySelector('select');
+        const queueCount = queueControls.querySelector('span');
+        const queueMore = queueControls.querySelector('button');
+        queueControls.hidden = !articleId;
+        queueFilter.addEventListener('change', () => loadPersisted(false));
+        queueMore.addEventListener('click', () => loadPersisted(false,true));
+
+        function renderQueueControls() {
+            queueCount.textContent = `В архиве: ${queueTotal}; показано: ${persisted.length}`;
+            queueMore.hidden = nextAfterId === null;
+            queueMore.style.display=nextAfterId === null ? 'none' : '';
+        }
 
         function mergedSuggestions() {
             const byFingerprint = new Map();
-            [...persisted, ...live].forEach(item => {
+            (queueFilter.value === 'deferred' ? persisted : [...persisted, ...live]).forEach(item => {
                 const key = item.fingerprint || `${item.suggestion_type}:${item.target_key}:${item.evidence_text}`;
                 const existing = byFingerprint.get(key);
                 if (!existing || (!existing.id && item.id)) byFingerprint.set(key, item);
@@ -158,15 +179,24 @@
                 method: 'POST',
                 headers: {'Content-Type': 'application/json', 'X-CSRFToken': csrf},
                 credentials: 'same-origin',
-                body: JSON.stringify({action})
+                body: JSON.stringify({action, expected_version: item.version,
+                    reason: action === 'reopen' ? 'Возвращено к рассмотрению редактором' : undefined})
             });
             const data = await response.json().catch(() => ({}));
-            if (!response.ok) throw new Error(data.error || `HTTP ${response.status}`);
-            persisted = persisted.filter(row => row.id !== item.id);
-            if (action === 'accept_event' || action === 'accept_relation') {
-                live = live.filter(row => row.fingerprint !== item.fingerprint);
+            if (!response.ok) {
+                if (response.status === 409) await loadPersisted(false);
+                throw new Error(data.error || `HTTP ${response.status}`);
             }
+            const stillVisible = action === 'reopen' && queueFilter.value !== 'deferred';
+            if (stillVisible) {
+                persisted = persisted.map(row => row.id === item.id ? {...row,status:data.status,version:data.version} : row);
+            } else {
+                persisted = persisted.filter(row => row.id !== item.id);
+                queueTotal = Math.max(0,queueTotal-1);
+            }
+            live = live.filter(row => row.fingerprint !== item.fingerprint);
             card?.remove();
+            renderQueueControls();
             render();
         }
 
@@ -224,7 +254,17 @@
                 locate.addEventListener('click', () => showEvidence(item.evidence_text));
                 actions.appendChild(locate);
 
-                if (item.suggestion_type === 'profile') {
+                if (item.status === 'deferred') {
+                    const reopen = document.createElement('button');
+                    reopen.type = 'button'; reopen.className = 'btn btn-sm btn-outline';
+                    reopen.textContent = 'Вернуть к рассмотрению';
+                    reopen.addEventListener('click', async () => {
+                        reopen.disabled = true;
+                        try { await review(item,'reopen',card); }
+                        catch(error) { reopen.disabled=false; window.alert(error.message); }
+                    });
+                    actions.appendChild(reopen);
+                } else if (item.suggestion_type === 'profile') {
                     const apply = document.createElement('button');
                     apply.type = 'button';
                     apply.className = 'btn btn-sm btn-secondary';
@@ -279,20 +319,38 @@
             });
         }
 
-        async function loadPersisted() {
-            if (!articleId) return;
+        async function loadPersisted(refresh=true,append=false) {
+            if (!articleId || (append && nextAfterId===null)) return;
+            const serial=++queueSerial;
+            const query=new URLSearchParams({article_id:articleId,legacy:'1',status:queueFilter.value,limit:'100'});
+            if (append) query.set('after_id',String(nextAfterId));
+            queueMore.disabled=true;
             try {
-                const response = await fetch(`${endpoint}/refresh/${articleId}`, {
-                    method: 'POST',
-                    headers: {'X-CSRFToken': csrf},
-                    credentials: 'same-origin'
-                });
-                const data = await response.json();
+                const response=await fetch((refresh ? `${endpoint}/refresh/${articleId}` : endpoint)+'?'+query,
+                    refresh ? {method:'POST',headers:{'X-CSRFToken':csrf},credentials:'same-origin'} :
+                    {credentials:'same-origin'});
+                const data=await response.json();
+                if (serial!==queueSerial)return;
                 if (!response.ok) throw new Error(data.error || `HTTP ${response.status}`);
-                persisted = data.suggestions || [];
+                // Другой редактор мог закрыть элемент уже загруженной страницы.
+                // Не смешиваем разные поколения списка и явно перечитываем начало.
+                if (append && queueToken!==null && data.queue_token!==queueToken) {
+                    await loadPersisted(false,false);
+                    return;
+                }
+                queueToken=data.queue_token ?? null;
+                const page=data.suggestions || [];
+                const rows=new Map((append ? persisted : []).map(item=>[item.id,item]));
+                page.forEach(item=>rows.set(item.id,item));
+                persisted=[...rows.values()];
+                queueTotal=data.total ?? persisted.length;
+                nextAfterId=data.next_after_id ?? null;
+                renderQueueControls();
                 render();
-            } catch (error) {
-                state.textContent = 'Архивные подсказки недоступны';
+            } catch(error) {
+                if(serial===queueSerial) state.textContent='Архивные подсказки недоступны';
+            } finally {
+                if(serial===queueSerial)queueMore.disabled=false;
             }
         }
 

@@ -177,7 +177,7 @@ def persist_relation_suggestions(db_session, article: Article) -> list[ResearchS
                 status="pending",
             )
             db_session.add(row)
-        elif row.status not in {"rejected", "accepted"}:
+        elif row.status not in {"rejected", "accepted", "deferred"}:
             row.payload_json = json.dumps(candidate["payload"], ensure_ascii=False, sort_keys=True)
             row.evidence_text = candidate["evidence_text"]
             row.confidence = candidate["confidence"]

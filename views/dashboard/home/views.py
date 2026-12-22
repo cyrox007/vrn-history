@@ -118,9 +118,11 @@ class DashboardPage(MethodView):
         daily_views = ArticleView.daily_views(db_session, days=7)
         heatmap_data = ArticleView.hourly_activity(db_session, days=7)
         engagement_stats = ArticleView.engagement_stats(db_session, limit=10)
-        quality_stats = Article.content_quality_stats(db_session)
-        problematic_articles = Article.get_problematic_articles(db_session)
+        quality_stats = Article.content_quality_stats(db_session,current_user.id)
+        problematic_articles = Article.get_problematic_articles(db_session,current_user.id)
 
+        # Новая очередь доступна сервису; полноценный визуальный блок относится к А02.2.
+        research_queue = problematic_articles.pop('research', [])
         return render_template(
             "admin/home/dashboard.html",
             current_user=current_user,
@@ -131,6 +133,7 @@ class DashboardPage(MethodView):
             engagement_stats=engagement_stats,
             quality_stats=quality_stats,
             problematic_articles=problematic_articles,
+            research_queue=research_queue,
             analytics_summary=_build_analytics_summary(daily_views, heatmap_data),
         )
 

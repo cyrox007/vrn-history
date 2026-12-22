@@ -14,3 +14,5 @@ from .research import ArticleProfile, ArticleRelation, ArticleSource
 from .source import ArticleCitation, ResearchSource
 from .user_activity import UserActivity
 from .article_revision import ArticleRevision
+
+from .historical_assertion import (HistoricalAssertionGroup, HistoricalAssertion, AssertionEvidence, AssertionDecision, AssertionLink)

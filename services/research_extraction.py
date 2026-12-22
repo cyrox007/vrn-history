@@ -266,6 +266,7 @@ def serialize_suggestion(row: ResearchSuggestion) -> dict:
         "fingerprint": row.fingerprint,
         "status": row.status,
         "extractor_version": row.extractor_version,
+        "version": row.version,
     }
 
 
@@ -278,6 +279,7 @@ def persist_article_suggestions(db_session, article: Article) -> list[ResearchSu
     db_session.query(ResearchSuggestion).filter(
         ResearchSuggestion.article_id == article.id,
         ResearchSuggestion.status == "pending",
+        ResearchSuggestion.suggestion_type.in_(("profile","event")),
         ResearchSuggestion.content_hash != current_hash,
     ).update({ResearchSuggestion.status: "stale"}, synchronize_session=False)
 
@@ -301,7 +303,7 @@ def persist_article_suggestions(db_session, article: Article) -> list[ResearchSu
                 status="pending",
             )
             db_session.add(row)
-        elif row.status != "rejected":
+        elif row.status not in {"rejected","accepted","deferred"}:
             row.payload_json = json.dumps(candidate["payload"], ensure_ascii=False, sort_keys=True)
             row.evidence_text = candidate["evidence_text"]
             row.confidence = candidate["confidence"]

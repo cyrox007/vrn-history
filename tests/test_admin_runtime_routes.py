@@ -13,7 +13,7 @@ from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
 from app import create_app
-from components.models import Article, Category, User
+from components.models import Article, Category, User, ResearchSuggestion
 from components.models.user import default_user_data
 from database import Base
 
@@ -114,6 +114,86 @@ class AdminRuntimeRouteTests(unittest.TestCase):
                     follow_redirects=(endpoint == "admin.articles_edit"),
                 )
                 self.assertEqual(response.status_code, 200, response.data[:500])
+
+    def test_research_questions_direct_http_acl_and_version(self):
+        from services.legacy_footnotes import refresh_article_citation_suggestions
+        self.article.content = "<p>Спорная ссылка [12]</p>"
+        refresh_article_citation_suggestions(self.db,self.article)
+        row=self.db.query(ResearchSuggestion).one()
+        row_id,version=row.id,row.version
+        self.db.commit()
+        rule=next(rule for rule in self.app.url_map.iter_rules()
+                  if rule.rule.endswith("/research-suggestions") and "GET" in rule.methods)
+        url=rule.rule
+        self._login_as(self.editor_id)
+        self.assertEqual(self.client.get(url,query_string={"article_id":self.article_id}).status_code,403)
+        self.assertEqual(self.client.post(f"{url}/{row_id}",json={"action":"reject","expected_version":version,
+                         "reason":"Нет доступа"}).status_code,403)
+        self._login_as(self.admin_id)
+        self.assertEqual(self.client.get(url,query_string={"article_id":self.article_id}).status_code,200)
+        result=self.client.post(f"{url}/{row_id}",json={"action":"reject","expected_version":version,"reason":"Проверено"})
+        self.assertEqual(result.status_code,200,result.data[:500])
+        self.assertEqual(self.client.post(f"{url}/{row_id}",json={"action":"reject","expected_version":version,
+                         "reason":"Старый запрос"}).status_code,409)
+        self.db.expire_all()
+        self.assertEqual(self.db.get(ResearchSuggestion,row_id).decision_history[0]["reason"],"Проверено")
+
+    def test_r06_old_queue_pages_report_total_and_next_cursor(self):
+        for i in range(101):
+            self.db.add(ResearchSuggestion(article_id=self.article_id,suggestion_type="citation",
+                target_key="bracket",payload_json="{}",evidence_text=f"[{i+1}]",fingerprint=f"{i:064x}",
+                extractor_version="legacy-footnotes-v1",content_hash="a"*64,status="pending"))
+        self.db.commit()
+        rule=next(rule for rule in self.app.url_map.iter_rules()
+                  if rule.rule.endswith("/research-suggestions") and "GET" in rule.methods)
+        url=rule.rule
+        first=self.client.get(url,query_string={"article_id":self.article_id,"limit":100}).get_json()
+        self.assertEqual(first["total"],101)
+        self.assertEqual(len(first["suggestions"]),100)
+        second=self.client.get(url,query_string={"article_id":self.article_id,"limit":100,
+                                                "after_id":first["next_after_id"]}).get_json()
+        self.assertEqual(len(second["suggestions"]),1)
+        self.assertIsNone(second["next_after_id"])
+        self.assertNotIn(second["suggestions"][0]["id"],[r["id"] for r in first["suggestions"]])
+
+
+    def test_r06_mixed_legacy_queue_filter_before_limit_and_concurrent_removal(self):
+        from components.models import HistoricalEntity,HistoricalAssertionGroup
+        entity=HistoricalEntity(kind="person",canonical_name="Лицо",slug="r06-entity",primary_article_id=self.article_id)
+        self.db.add(entity);self.db.flush()
+        group=HistoricalAssertionGroup(entity_id=entity.id,assertion_type="name",fact_key="r06")
+        self.db.add(group);self.db.flush()
+        def issue(i,kind,status="pending"):
+            return ResearchSuggestion(article_id=self.article_id,suggestion_type=kind,
+                assertion_group_id=group.id if kind=="assertion" else None,target_key="bracket",
+                payload_json="{}",evidence_text=f"[{i}]",fingerprint=f"{i:064x}",
+                extractor_version="legacy-footnotes-v1",content_hash="a"*64,status=status)
+        self.db.add_all([issue(i,"assertion") for i in range(1,121)])
+        self.db.add_all([issue(i,"citation","deferred" if i%10==0 else "pending") for i in range(121,326)])
+        self.article.content="<p>"+" ".join(f"[{i}]" for i in range(121,326))+"</p>"
+        self.db.commit()
+        rule=next(rule for rule in self.app.url_map.iter_rules()
+                  if rule.rule.endswith("/research-suggestions") and "GET" in rule.methods)
+        url=rule.rule
+        base={"article_id":self.article_id,"legacy":"1","status":"all","limit":100}
+        first=self.client.get(url,query_string=base).get_json()
+        self.assertEqual((first["total"],len(first["suggestions"])),(205,100))
+        self.assertTrue(all(row["suggestion_type"]=="citation" for row in first["suggestions"]))
+        # Первый вопрос разрешён другим редактором между двумя страницами.
+        old=self.db.get(ResearchSuggestion,first["suggestions"][0]["id"])
+        old.status="rejected"; self.db.commit()
+        second=self.client.get(url,query_string={**base,"after_id":first["next_after_id"]}).get_json()
+        third=self.client.get(url,query_string={**base,"after_id":second["next_after_id"]}).get_json()
+        self.assertEqual((second["total"],len(second["suggestions"]),len(third["suggestions"])),(204,100,5))
+        self.assertIsNone(third["next_after_id"])
+        ids=[r["id"] for page in (first,second,third) for r in page["suggestions"]]
+        self.assertEqual(len(set(ids)),205)
+        deferred=self.client.get(url,query_string={**base,"status":"deferred"}).get_json()
+        self.assertEqual(deferred["total"],20)
+        target=third["suggestions"][-1]
+        response=self.client.post(f"{url}/{target['id']}",json={"action":"reject","expected_version":target["version"],"reason":"Проверено"})
+        self.assertEqual(response.status_code,200,response.data[:200])
+        self.assertEqual(self.client.get(url,query_string=base).get_json()["total"],203)
 
     def test_category_create_edit_duplicate_and_delete_guards(self):
         create_url = self._url("admin.categories_create")

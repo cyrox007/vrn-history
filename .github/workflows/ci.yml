@@ -123,7 +123,7 @@ jobs:
       - name: Apply migration chain to empty PostgreSQL
         run: python -m alembic upgrade head
       - name: Run real service integration tests
-        run: PYTHONPATH=tests python -m unittest -v test_content_cache_regressions.ServiceIntegrationTests test_legacy_footnotes_postgres.LegacyFootnotesPostgresTests test_public_sources.PublicSourcesTests test_legacy_structured_sources.StructuredLegacyBackfillTests test_public_source_safety_review.PublicSourceSafetyReviewTests
+        run: PYTHONPATH=tests python -m unittest -v test_content_cache_regressions.ServiceIntegrationTests test_legacy_footnotes_postgres.LegacyFootnotesPostgresTests test_public_sources.PublicSourcesTests test_legacy_structured_sources.StructuredLegacyBackfillTests test_public_source_safety_review.PublicSourceSafetyReviewTests test_historical_assertions_postgres.HistoricalAssertionsPostgresTests
 
   browser:
     runs-on: ubuntu-24.04

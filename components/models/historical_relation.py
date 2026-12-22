@@ -1,7 +1,7 @@
 """Canonical relations between stable historical entities."""
 from datetime import datetime
 
-from sqlalchemy import Column, DateTime, ForeignKey, Index, Integer, String, Text, UniqueConstraint
+from sqlalchemy import CheckConstraint, Column, DateTime, ForeignKey, Index, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import relationship
 
 from database import Base
@@ -34,15 +34,22 @@ class HistoricalRelationEvidence(Base):
     __tablename__ = "historical_relation_evidence"
     __table_args__ = (
         UniqueConstraint("relation_id", "origin_article_id", name="uq_historical_relation_evidence_article"),
+        CheckConstraint("article_citation_id IS NULL OR event_citation_id IS NULL", name="ck_relation_evidence_one_citation"),
         Index("ix_historical_relation_evidence_article", "origin_article_id", "relation_id", "id"),
     )
 
     id = Column(Integer, primary_key=True)
     relation_id = Column(Integer, ForeignKey("historical_relations.id", ondelete="CASCADE"), nullable=False)
     origin_article_id = Column(Integer, ForeignKey("articles.id", ondelete="SET NULL"), nullable=True)
+    source_id = Column(Integer, ForeignKey("research_sources.id", ondelete="SET NULL"), nullable=True)
+    article_citation_id = Column(Integer, ForeignKey("article_citations.id", ondelete="SET NULL"), nullable=True)
+    event_citation_id = Column(Integer, ForeignKey("event_citations.id", ondelete="SET NULL"), nullable=True)
     note = Column(String(255), nullable=True)
     evidence_text = Column(Text, nullable=True)
     created_at = Column(DateTime, nullable=False, default=datetime.utcnow)
 
     relation = relationship("HistoricalRelation", back_populates="evidence")
     origin_article = relationship("Article")
+    source = relationship("ResearchSource")
+    article_citation = relationship("ArticleCitation", primaryjoin="and_(HistoricalRelationEvidence.article_citation_id == ArticleCitation.id, HistoricalRelationEvidence.source_id == ArticleCitation.source_id)", foreign_keys=[article_citation_id], viewonly=True)
+    event_citation = relationship("EventCitation", primaryjoin="and_(HistoricalRelationEvidence.event_citation_id == EventCitation.id, HistoricalRelationEvidence.source_id == EventCitation.source_id)", foreign_keys=[event_citation_id], viewonly=True)
