@@ -8,6 +8,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from services.historical_editor import editor_state, choices, command, locate_question, refresh_question
 from services.historical_access import HistoricalAccess
+from services.historical_format import labels_for_values
 
 from components.decorators.auth import login_required
 from components.decorators.db import get_session
@@ -77,6 +78,7 @@ def _page(db,actor,article):
     ids={a["id"] for a in alternatives}
     states={i:(status,primary,public) for i,status,primary,public in db.execute(select(
         HistoricalAssertion.id,HistoricalAssertion.status,HistoricalAssertion.is_primary,HistoricalAssertion.is_public).where(HistoricalAssertion.id.in_(ids)))} if ids else {}
+    labels_for_values(db,alternatives,actor)
     for a in alternatives:
         if a["id"] in states:a["status"],a["is_primary"],a["is_public"]=states[a["id"]]
     return {"suggestions":values,"total":total,"next_after_id":next_id,"queue_token":queue_token}
@@ -99,7 +101,7 @@ class ArticleResearchSuggestionsView(MethodView):
             if mode=='historical':
                 result=editor_state(db_session,current_user.id,article.id,request.args.get('entity_id',type=int))
             elif mode=='choices':
-                result={'choices':choices(db_session,current_user.id,article.id,request.args.get('kind'),request.args.get('q',''),request.args.get('source_id',type=int))}
+                result=choices(db_session,current_user.id,article.id,request.args.get('kind'),request.args.get('q',''),request.args.get('source_id',type=int),request.args.get('page',1,type=int),request.args.get('selected_id',type=int))
             else:result=_page(db_session,current_user,article)
         except PermissionError:
             return jsonify({"error":"Нет доступа к статье"}),403
