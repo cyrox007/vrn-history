@@ -2,6 +2,7 @@
 from bisect import bisect_left
 from collections import Counter, defaultdict
 from dataclasses import dataclass
+from datetime import datetime
 from types import SimpleNamespace
 from uuid import NAMESPACE_URL, uuid4, uuid5
 from urllib.parse import urlsplit
@@ -361,8 +362,7 @@ def _update_suggestions(db, article, review, rows, *, run_id=None, origins=None)
         row = rows.get(fingerprint)
         if row is None:
             row = next((candidate for candidate in rows.values()
-                if candidate.status in {"accepted","rejected","deferred"}
-                and _norm(candidate.evidence_text)==_norm(label)),None)
+                if _norm(candidate.evidence_text)==_norm(label)),None)
         if row is not None:
             fingerprint = row.fingerprint
         active.add(fingerprint)
@@ -380,8 +380,10 @@ def _update_suggestions(db, article, review, rows, *, run_id=None, origins=None)
                 continue
             row.decision_history = [*(row.decision_history or []), {
                 "action":"new_evidence","previous":row.status,"status":"pending",
+                "actor_id":None,"actor_name":"Система","at":datetime.utcnow().isoformat(),
                 "reason":"Изменились доступные варианты или URL исходной ссылки",
                 "previous_basis":row.basis_hash,"basis_hash":basis_hash,
+                "previous_payload":json.loads(row.payload_json),"basis_payload":payload,
             }]
             row.status = "pending"
         if row:
@@ -389,6 +391,7 @@ def _update_suggestions(db, article, review, rows, *, run_id=None, origins=None)
             if "run" in previous:
                 payload["run"] = previous["run"]
             row.evidence_text = label
+            row.target_key = kind
             row.payload_json = json.dumps(payload)
             row.content_hash = current_hash
             if row.status != "deferred":
@@ -413,17 +416,27 @@ def _update_suggestions(db, article, review, rows, *, run_id=None, origins=None)
 
 
 def current_citation_question(db, article, row):
-    """Проверить конкретный фрагмент, независимо от правки других абзацев."""
+    """Проверить фрагмент и текущие варианты, независимо от правки других абзацев."""
     catalog = {}
     if row.target_key.startswith("structured-"):
-        _, review, _ = _structured_plan(db,article,catalog,{})
+        _, review, origins = _structured_plan(db,article,catalog,{})
     else:
         def inspect_source(identity, _label, effective_url, _origin_url):
             candidates = _catalog_candidates(db,identity[1:-1],catalog)
             _, ambiguous = _pick_catalog_source(candidates,effective_url)
             return None, ambiguous
-        _, _, review = _scan_article(article,resolve=inspect_source,only_review=True)
-    return any(_norm(label)==_norm(row.evidence_text) for kind,label in review)
+        _, origins, review = _scan_article(article,resolve=inspect_source,only_review=True)
+    for kind,label in review:
+        if _norm(label) != _norm(row.evidence_text):
+            continue
+        material = {}
+        candidates = _candidate_source_ids(db,article,label,catalog)
+        if candidates:
+            material["candidate_source_ids"] = candidates
+        if origins.get((kind,label)):
+            material["origin_urls"] = sorted(origins[(kind,label)])
+        return row.basis_hash is None or row.basis_hash == content_hash(json.dumps(material,sort_keys=True))
+    return False
 
 
 def _candidate_source_ids(db, article, label, catalog):
@@ -431,6 +444,13 @@ def _candidate_source_ids(db, article, label, catalog):
     if details:
         return sorted({entry.source_id for entry in _catalog_candidates(
             db,_periodical_identity(details)[1:-1],catalog) if entry.source_id is not None})
+    structured = re.match(r"Структурированный источник №(\d+):",label)
+    if structured:
+        legacy = next((r for r in article.sources if r.id == int(structured[1])),None)
+        if legacy:
+            fields = canonical_source_data({name:getattr(legacy,name) for name in CANONICAL_SOURCE_FIELDS})
+            return sorted({entry.source_id for entry in _structured_candidates(db,fields,catalog)
+                           if entry.source_id is not None})
     return sorted({row.source_id for row in article.citations if
                    ("literal", _norm(label[1:-1])) in _identities(row)})
 

@@ -165,10 +165,13 @@ def create_assertion(db, actor_id, group_id, *, value_kind, value_text=None,
             else:
                 raise ValueError("Неизвестный формат утверждения")
             values["value_text"] = _text(value_text, "Значение", required=True)
-        row = HistoricalAssertion(group_id=group.id, value_kind=value_kind, **values,
-                                  origin_article_id=origin_article_id, provenance=_text(provenance, "Происхождение"))
-        db.add(row)
-        db.flush()
+        identity = dict(group_id=group.id,value_kind=value_kind,**values,
+                        origin_article_id=origin_article_id,provenance=_text(provenance,"Происхождение"))
+        row = db.scalar(select(HistoricalAssertion).filter_by(**identity))
+        if row is None:
+            row = HistoricalAssertion(**identity)
+            db.add(row)
+            db.flush()
     return row
 
 
@@ -206,12 +209,15 @@ def add_evidence(db, actor_id, assertion_id, *, source_id, character,
         if character not in CHARACTERS:
             raise ValueError("Неизвестный характер доказательства")
         _source_refs(db, actor, source_id, article_citation_id, event_citation_id)
-        row = AssertionEvidence(assertion_id=assertion_id, source_id=source_id, character=character,
-                                article_citation_id=article_citation_id, event_citation_id=event_citation_id,
-                                locator=_text(locator,"Локатор",160), archive_code=_text(archive_code,"Архивный шифр",160),
-                                quote=_text(quote,"Цитата"), note=_text(note,"Пояснение"), provenance=_text(provenance,"Происхождение"))
-        db.add(row)
-        db.flush()
+        identity = dict(assertion_id=assertion_id,source_id=source_id,character=character,
+            article_citation_id=article_citation_id,event_citation_id=event_citation_id,
+            locator=_text(locator,"Локатор",160),archive_code=_text(archive_code,"Архивный шифр",160),
+            quote=_text(quote,"Цитата"),note=_text(note,"Пояснение"),provenance=_text(provenance,"Происхождение"))
+        row = db.scalar(select(AssertionEvidence).filter_by(**identity))
+        if row is None:
+            row=AssertionEvidence(**identity)
+            db.add(row)
+            db.flush()
     return row
 
 
@@ -283,6 +289,14 @@ def review_assertion(db, actor_id, assertion_id, *, status=None, primary=None, p
                     AssertionEvidence.id.in_(ids)).order_by(AssertionEvidence.id)).all() if ids else []
         if len(selected) != len(ids):
             raise ValueError("Чужое или отсутствующее доказательство")
+        for evidence in selected:
+            # При смене источника у цитаты исходное доказательство сохраняется;
+            # доступ проверяем по актуальной ссылке или самому источнику.
+            article_citation = db.get(ArticleCitation,evidence.article_citation_id) if evidence.article_citation_id is not None else None
+            event_citation = db.get(EventCitation,evidence.event_citation_id) if evidence.event_citation_id is not None else None
+            _source_refs(db,actor,evidence.source_id,
+                article_citation.id if article_citation is not None and article_citation.source_id==evidence.source_id else None,
+                event_citation.id if event_citation is not None and event_citation.source_id==evidence.source_id else None)
         if status != assertion.status and status == "confirmed" and not any(e.character == "supports" for e in selected):
             raise ValueError("Подтверждение требует подтверждающего доказательства")
         snapshot = [{k: getattr(e, k) for k in ("id","assertion_id","source_id","article_citation_id","event_citation_id","character","locator","archive_code","quote","note","provenance")} for e in selected]

@@ -4,7 +4,7 @@ import unittest
 
 from sqlalchemy import event, select
 from components.models import (Article, ResearchSuggestion, ResearchSource, ArticleCitation,
-                               HistoricalAssertion, AssertionDecision, HistoricalAssertionGroup, AssertionEvidence)
+                               HistoricalAssertion, AssertionDecision, HistoricalAssertionGroup, AssertionEvidence, ArticleRevision)
 from services.historical_assertions import create_group, create_assertion, add_evidence, link_alternatives
 from services.research_review import (register_assertion_question, resolve_question,
                                       get_article_questions, question_stats, ReviewConflict)
@@ -59,6 +59,11 @@ class ResearchReviewTests(unittest.TestCase):
     def test_declined_deferred_changed_fragment_and_new_evidence(self):
         g,a,b,row=self.make_question()
         identity=row.id
+        duplicate=create_assertion(self.db,self.editor.id,g.id,value_kind="date",
+                                   date={"date_qualifier":"exact","start_year":1862})
+        self.assertEqual(duplicate.id,a.id)
+        self.assertEqual(add_evidence(self.db,self.editor.id,a.id,source_id=self.source.id,character="supports").id,
+                         a.evidence[0].id)
         resolve_question(self.db,self.editor.id,row.id,expected_version=row.version,action="reject",reason="Ошибка")
         self.article.content += "<p>Другой абзац</p>"
         repeated=register_assertion_question(self.db,self.editor.id,article_id=self.article.id,group_id=g.id,
@@ -106,12 +111,35 @@ class ResearchReviewTests(unittest.TestCase):
             reason="Сопоставлено по источнику",detail={"source_id":self.source.id})
         self.assertEqual(row.status,"accepted")
         self.assertEqual(self.article.content,original)
+        self.assertEqual(self.db.query(ArticleRevision).filter(ArticleRevision.article_id==self.article.id).count(),2)
         refresh_article_citation_suggestions(self.db,self.article)
         self.assertEqual(question_stats(self.db,self.editor.id)["research_questions"],0)
         self.assertEqual(self.db.query(ResearchSuggestion).count(),1)
         self.assertEqual(self.db.query(ArticleCitation).filter(ArticleCitation.article_id==self.article.id).count(),3)
         self.assertEqual(process_article(self.db,self.article)["review_cases"],0)
         self.assertEqual(self.article.content,original)
+
+    def test_legacy_material_change_rejects_stale_version(self):
+        self.article.content="<p>(ВорЕВ, 1900. № 1. Ч. офиц. С. 12)</p>"
+        self.db.add(ResearchSource(title="Воронежские епархиальные ведомости",
+            publication="Воронежские епархиальные ведомости", publication_year=1900,
+            issue="1. Ч. офиц.",source_type="publication",url="https://example.test/1",
+            fingerprint="c"*64))
+        self.db.flush()
+        refresh_article_citation_suggestions(self.db,self.article)
+        row=self.db.query(ResearchSuggestion).one()
+        version=row.version
+        self.db.add(ResearchSource(title="Воронежские епархиальные ведомости",
+            publication="Воронежские епархиальные ведомости",publication_year=1900,
+            issue="1. Ч. офиц.",source_type="publication",url="https://example.test/2",
+            fingerprint="d"*64))
+        self.db.flush()
+        with self.assertRaises(ReviewConflict):
+            resolve_question(self.db,self.admin.id,row.id,expected_version=version,action="reject",reason="Устарело")
+        refresh_article_citation_suggestions(self.db,self.article)
+        self.assertEqual(self.db.query(ResearchSuggestion).count(),1)
+        self.assertGreater(row.version,version)
+        self.assertEqual(row.status,"pending")
 
     def test_1500_articles_paginated_statistics(self):
         articles=[Article(title="Историческая статья",slug=f"archive-{i}",content="<p>Исходник</p>",

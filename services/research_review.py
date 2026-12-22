@@ -51,6 +51,7 @@ def _history(row, actor, action, reason, *, previous, detail=None):
         "actor_id": actor.id, "actor_name": actor.username,
         "at": datetime.utcnow().isoformat(), "action": action, "reason": reason,
         "previous": previous, "status": row.status, "basis_hash": row.basis_hash,
+        "basis_payload": json.loads(row.payload_json),
         "detail": detail or {},
     }]
     row.version += 1
@@ -103,10 +104,11 @@ def register_assertion_question(db, actor_id, *, article_id, group_id, fragment,
             if row.status in {"accepted","rejected","stale"}:
                 row.status = "pending"
             prior_basis = row.basis_hash
+            prior_payload = json.loads(row.payload_json)
             row.basis_hash = basis_hash
             row.payload_json = json.dumps(payload,ensure_ascii=False)
             _history(row,actor,"new_evidence","Изменился состав вариантов или доказательств",
-                     previous=previous,detail={"previous_basis":prior_basis})
+                     previous=previous,detail={"previous_basis":prior_basis,"previous_payload":prior_payload})
         db.flush()
     return row
 
@@ -206,6 +208,9 @@ def _citation_choice(db, article, actor, row, detail):
                                                          ArticleCitation.citation_key == key))
     if existing is None:
         from services.research_sources import CANONICAL_SOURCE_FIELDS
+        from services.article_revisions import record_revision
+        record_revision(db,article,user_id=actor.id,username=actor.username,
+                        reason="research_source_before")
         position = max([-1]+[c.position for c in article.citations]+[s.position for s in article.sources])+1
         note = "Ручное сопоставление: " + row.evidence_text
         fields = {name:getattr(source,name) for name in CANONICAL_SOURCE_FIELDS}
@@ -213,12 +218,16 @@ def _citation_choice(db, article, actor, row, detail):
         existing = ArticleCitation(source_id=source.id,position=position,pages=pages,note=note,citation_key=key)
         article.citations.append(existing)
         db.flush()
+        record_revision(db,article,user_id=actor.id,username=actor.username,
+                        reason="research_source_after",skip_if_unchanged=False)
     return existing.id
 
 
 def resolve_question(db, actor_id, question_id, *, expected_version, action, reason, detail=None):
     """Версионная команда. Подтверждение факта и публикация остаются отдельными командами."""
     detail = detail or {}
+    if type(expected_version) is not int or expected_version < 1 or not isinstance(detail,dict):
+        raise ValueError("Недопустимая версия или содержимое решения")
     with db.begin_nested():
         initial = _get(db, ResearchSuggestion, question_id)
         article, actor = _article_lock(db, initial.article_id, actor_id)

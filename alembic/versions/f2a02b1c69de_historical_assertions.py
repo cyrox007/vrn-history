@@ -115,6 +115,7 @@ def upgrade():
     op.create_check_constraint("ck_research_suggestions_status","research_suggestions","status IN ('pending','accepted','rejected','stale','deferred')")
     op.add_column("research_suggestions",Column("assertion_group_id",Integer))
     op.create_foreign_key("fk_suggestion_assertion_group","research_suggestions","historical_assertion_groups",["assertion_group_id"],["id"], ondelete="RESTRICT")
+    op.create_check_constraint("ck_research_suggestions_assertion_group","research_suggestions","(suggestion_type = 'assertion' AND assertion_group_id IS NOT NULL) OR (suggestion_type <> 'assertion' AND assertion_group_id IS NULL)")
     op.add_column("research_suggestions",Column("version",Integer,nullable=False,server_default="1"))
     op.add_column("research_suggestions",Column("basis_hash",String(64)))
     op.add_column("research_suggestions",Column("decision_history",JSON))
@@ -126,6 +127,7 @@ def downgrade():
     if op.get_bind().scalar(sa.text("SELECT count(*) FROM research_suggestions WHERE suggestion_type = 'assertion' OR status = 'deferred' OR decision_history IS NOT NULL")):
         raise RuntimeError("Нельзя потерять историю вопросов: восстановите согласованную резервную копию")
     op.drop_index("ix_research_suggestions_queue",table_name="research_suggestions")
+    op.drop_constraint("ck_research_suggestions_assertion_group","research_suggestions",type_="check")
     op.drop_constraint("fk_suggestion_assertion_group","research_suggestions",type_="foreignkey")
     for name in ("assertion_group_id","version","basis_hash","decision_history"):
         op.drop_column("research_suggestions",name)

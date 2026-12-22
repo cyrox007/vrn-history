@@ -225,17 +225,26 @@ class HistoricalAssertionsTests(unittest.TestCase):
         self.db.flush()
         with self.assertRaises(PermissionError):
             add_evidence(self.db,self.editor.id,a.id,source_id=self.source.id,event_citation_id=event_citation.id,character="context")
+        hidden_shared=add_evidence(self.db,self.admin.id,a.id,source_id=self.source.id,article_citation_id=shared.id,character="context")
+        with self.assertRaises(PermissionError):
+            review_assertion(self.db,self.editor.id,a.id,status="tentative",argument="Нет доступа",evidence_ids=[hidden_shared.id])
         article.status = "published"
         self.db.flush()
         e = add_evidence(self.db,self.editor.id,a.id,source_id=source.id,article_citation_id=citation.id,character="context")
         self.assertEqual(e.source_id,source.id)
         article.status = "draft"
         self.db.flush()
-        read = list_groups(self.db,self.editor.id,self.entity.id)[0].assertions[0].evidence[0]
-        self.assertIsNone(read.article_citation)
-        self.assertIsNone(read.source)
-        read = list_groups(self.db,self.admin.id,self.entity.id)[0].assertions[0].evidence[0]
-        self.assertEqual(read.article_citation.pages,"99")
+        read = list_groups(self.db,self.editor.id,self.entity.id)[0].assertions[0].evidence
+        closed = next(item for item in read if item.id==e.id)
+        self.assertIsNone(closed.article_citation)
+        self.assertIsNone(closed.source)
+        shared_read=next(item for item in read if item.id==hidden_shared.id)
+        self.assertIsNone(shared_read.article_citation)
+        self.assertEqual(shared_read.source.id,self.source.id)
+        with self.assertRaises(PermissionError):
+            review_assertion(self.db,self.editor.id,a.id,status="tentative",argument="Нет доступа",evidence_ids=[e.id])
+        read = list_groups(self.db,self.admin.id,self.entity.id)[0].assertions[0].evidence
+        self.assertEqual(next(item for item in read if item.id==e.id).article_citation.pages,"99")
 
     def test_link_group_date_order_and_citation_retarget(self):
         g1 = self.group()

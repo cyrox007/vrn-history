@@ -120,6 +120,7 @@ class ResearchSuggestion(Base):
     __table_args__ = (
         CheckConstraint("suggestion_type IN ('profile','event','relation','citation','assertion')", name="ck_research_suggestions_type"),
         CheckConstraint("status IN ('pending','accepted','rejected','stale','deferred')", name="ck_research_suggestions_status"),
+        CheckConstraint("(suggestion_type = 'assertion' AND assertion_group_id IS NOT NULL) OR (suggestion_type <> 'assertion' AND assertion_group_id IS NULL)",name="ck_research_suggestions_assertion_group"),
         UniqueConstraint("article_id", "fingerprint", name="uq_research_suggestions_article_fingerprint"),
         Index("ix_research_suggestions_article_status", "article_id", "status", "id"),
         Index("ix_research_suggestions_status_confidence", "status", "confidence", "id"),

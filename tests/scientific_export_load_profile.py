@@ -180,7 +180,9 @@ def fetch(origin, label, extension=None, fault=None, barrier=None):
                 "end_ns": header_number(response, "X-CI-Ended"),
                 "before_wsgi_ms": round((int(response.headers["X-CI-Started"]) - client_started) / 1e6, 3)
                 if "X-CI-Started" in response.headers else None,
-                "worker_peak_rss_kib": header_number(response, "X-CI-Peak-RSS-KiB")}
+                "worker_peak_rss_kib": header_number(response, "X-CI-Peak-RSS-KiB"),
+                "admission_status": response.headers.get("X-CI-Limit-Conn"),
+                "retry_after_s": header_number(response, "Retry-After") if response.status == 503 and extension else None}
 
 
 def header_number(response, name):
@@ -398,6 +400,11 @@ def serve_nginx(web, export=None, slots=2):
                     "127.0.0.1:8001", export.removeprefix("http://")))
             server_snippet = (snippets / "scientific-export-server.conf").read_text()
             assert "limit_conn vrn_history_exports 2;" in server_snippet
+            # Только диагностический заголовок стенда: отличаем остаточную
+            # занятость nginx от отказа приложения/воркера, не меняя лимиты.
+            assert "location @vrn_history_export_busy {" in server_snippet
+            server_snippet = server_snippet.replace("location @vrn_history_export_busy {",
+                "location @vrn_history_export_busy {\n    add_header X-CI-Limit-Conn $limit_conn_status always;")
             (root / "server.conf").write_text(server_snippet.replace(
                 "limit_conn vrn_history_exports 2;", f"limit_conn vrn_history_exports {slots};"))
             http_include = f'include "{root}/http.conf";'
@@ -543,6 +550,22 @@ def hard_stop(origin, master, logs, slots):
             "first_successful_retry": first_recovery, "both_new_workers_verified_with_delay": recovered}
 
 
+def oversize_probe(origin, extension, slots):
+    """Проверка 422 вне нагрузки; остаточный отказ admission фиксируется отдельно."""
+    retries = []
+    for attempt in range(3):
+        row = fetch(origin,"load-oversize",extension)
+        if not (slots and row["status"] == 503 and row["admission_status"] == "REJECTED"):
+            break
+        if attempt == 2:
+            break
+        retries.append(row)
+        # Соблюдаем штатный Retry-After (до 10 секунд), не маскируя отказ приложения.
+        sleep(min(10,max(1,row["retry_after_s"] or 1)))
+    row["admission_retries"] = retries
+    return row
+
+
 def run_profile(origin, memories, slots=0, rounds=ROUNDS):
     for memory in memories:
         memory["phase"] = "site_only"
@@ -583,7 +606,7 @@ def run_profile(origin, memories, slots=0, rounds=ROUNDS):
         assert delayed["documents"]["statuses"] == {200: slots * 3, 503: (8 - slots) * 3}, delayed
     for memory in memories:
         memory["phase"] = "oversize"
-    oversize = [fetch(origin, "load-oversize", ext) for ext in ("docx", "pdf")]
+    oversize = [oversize_probe(origin,ext,slots) for ext in ("docx", "pdf")]
     verify_status(oversize, 422)
     report["oversize"] = summary(oversize)
     for memory in memories:
