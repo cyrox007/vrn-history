@@ -36,6 +36,9 @@
 {% endif %}
 {% endif %}
 
+{% set show_assertion_entities = true %}
+{% include "public/^macros/historical_assertions/index.html" %}
+
 {% if bibliography %}
 <section class="article-research" aria-labelledby="sources-heading">
     <h2 id="sources-heading">Источники</h2>

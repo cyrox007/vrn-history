@@ -371,7 +371,9 @@ def resolve_question(db, actor_id, question_id, *, expected_version, action, rea
             row.payload_json=json.dumps(_question_payload(group,payload.get("reason",reason),options,locator),ensure_ascii=False)
             if action in {"accept","alternative","custom","add_evidence"}:
                 if action == "custom":
-                    chosen = create_assertion(db,actor_id,group.id,**detail["value"])
+                    value=dict(detail["value"])
+                    value["origin_article_id"]=article.id
+                    chosen = create_assertion(db,actor_id,group.id,**value)
                     options=_basis(db,group.id)
                     row.basis_hash=_material_hash(db,group.id,options)
                     row.payload_json=json.dumps(_question_payload(group,reason,options,locator),ensure_ascii=False)

@@ -262,3 +262,14 @@ def get_public_source_ids(db_session, article):
     """Legacy bibliography IDs that may link to the public reverse catalogue."""
     matches = _legacy_matches(article_id=article.id)
     return dict(db_session.execute(select(matches.c.legacy_id, matches.c.source_id)).all())
+
+
+def public_research_source_ids(db_session, source_ids):
+    """Проверить порог обратного указателя пакетом, не читая его публичный кеш."""
+    ids=set(source_ids)
+    if not ids:
+        return set()
+    uses=_public_uses()
+    native=select(uses.c.source_id).where(uses.c.source_id.in_(ids))
+    events=_public_event_citations(EventCitation.source_id).where(EventCitation.source_id.in_(ids))
+    return set(db_session.scalars(union(native,events)))

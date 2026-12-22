@@ -10,6 +10,7 @@ from services.historical_entities import (
 from services.historical_map import get_public_map_points
 from services.historical_relations import public_entity_relations
 from services.public_content import get_public_category_tree
+from services.public_historical_assertions import get_public_entity_assertions
 from utils.seo import article_public_url, public_url_for
 
 
@@ -99,6 +100,7 @@ class HistoricalEntityDetail(MethodView):
             profile=bundle.primary_profile,
             articles=bundle.articles,
             events=bundle.events,
+            historical_groups=get_public_entity_assertions(db_session,bundle.entity.id),
             relations=public_entity_relations(db_session, bundle.entity.id),
             geography=bundle.entity.geography,
             format_event_date=format_historical_event_date,

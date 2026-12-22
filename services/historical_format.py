@@ -39,6 +39,16 @@ def format_date(value):
     return result+(" ("+"; ".join(annotations)+")" if annotations else "")
 
 
+def format_value(value, reference_label=None):
+    """Формат значения один для редактора и публичной проекции."""
+    kind=value.get("value_kind")
+    if kind=="date":
+        return format_date(value)
+    if kind in {"entity","event","relation"}:
+        return reference_label or "Связанный объект недоступен"
+    return value.get("value_text") or "Значение не указано"
+
+
 def labels_for_values(db,values,actor):
     """Текущие названия только доступных объектов, одним запросом на вид."""
     access=HistoricalAccess(db,actor,[v for v in values if v.get('value_kind') in {'entity','event','relation'}])
@@ -55,7 +65,5 @@ def labels_for_values(db,values,actor):
     keys={"entity":"value_entity_id","event":"event_id","relation":"relation_id"}
     for v in values:
         kind=v.get("value_kind")
-        if kind=="date":v["value_label"]=format_date(v)
-        elif kind in keys:
-            key=keys[kind];v["value_label"]=names.get(key,{}).get(v.get(key),"Связанный объект недоступен")
-        else:v["value_label"]=v.get("value_text") or "Значение не указано"
+        key=keys.get(kind)
+        v["value_label"]=format_value(v,names.get(key,{}).get(v.get(key)) if key else None)

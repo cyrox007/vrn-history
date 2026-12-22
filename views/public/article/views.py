@@ -8,6 +8,7 @@ from services.article_footnotes import render_article_footnotes
 from services.bibliographic_formatter import article_bibliography, article_reference, format_author_name
 from utils.seo import article_public_url
 from services.public_sources import get_public_source_ids
+from services.public_historical_assertions import get_public_article_assertions
 from services.public_content import (
     get_public_article,
     get_public_category_page,
@@ -102,6 +103,7 @@ class ArticleDetail(MethodView):
             article=article,
             article_body=article_body,
             footnotes=footnotes,
+            historical_groups=get_public_article_assertions(db_session, article.id),
             bibliography=article_bibliography(article.sources, article.citations,
                                              legacy_source_ids=get_public_source_ids(db_session, article)),
             article_citation=article_reference(article, article_public_url(article), today),

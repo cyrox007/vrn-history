@@ -70,6 +70,9 @@
     </section>
     {% endif %}
 
+    {% set show_assertion_entities = false %}
+    {% include "public/^macros/historical_assertions/index.html" %}
+
     {% if events %}
     <section class="article-research" aria-labelledby="entity-timeline-heading">
         <h2 id="entity-timeline-heading">Хронология</h2>
