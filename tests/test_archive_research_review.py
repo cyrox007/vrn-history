@@ -12,7 +12,7 @@ from components.models import (Article, ArticleCitation, ArticleRevision, Assert
     ResearchSource, ResearchSuggestion, ArticleSource, HistoricalEntity, User)
 from services.archive_research_review import plan_assertion_questions, refresh_assertion_questions
 from services.historical_assertions import create_group, create_assertion, add_evidence, link_alternatives
-from services.research_review import question_stats, resolve_question
+from services.research_review import question_stats, resolve_question, register_assertion_question
 from scripts import backfill_research_suggestions as batch
 import test_historical_assertions as fixtures
 
@@ -92,6 +92,36 @@ class ArchiveResearchReviewTests(unittest.TestCase):
         citation.quote = fragment
         self.db.flush()
         self.assertEqual(len(plan_assertion_questions(self.db, self.article)[0]), 1)
+        other_source = self.db.query(ResearchSource).filter(ResearchSource.id != source).first()
+        citation.source_id = other_source.id
+        self.db.flush()
+        self.assertEqual(plan_assertion_questions(self.db, self.article)[0], [])
+        citation.source_id = source
+        other_article = Article(title="Другая", slug="other-exact", status="published",
+                                author_id=editor, content="<p>Точная цитата</p>")
+        self.db.add(other_article)
+        self.db.flush()
+        citation.article_id = other_article.id
+        self.db.flush()
+        self.assertEqual(plan_assertion_questions(self.db, self.article)[0], [])
+        citation.article_id = article
+        self.db.flush()
+        self.article.content = "<p>Точная цитата</p><p>Точная цитата</p>"
+        self.db.flush()
+        self.assertEqual(plan_assertion_questions(self.db, self.article)[0], [])
+        self.article.content = "<p>Точная <em>цитата</em></p>"
+        self.db.flush()
+        row = register_assertion_question(self.db, editor, article_id=article, group_id=group,
+            fragment=fragment, reason="Контекст редактора")
+        citation.quote = None
+        self.db.flush()
+        candidates, _ = plan_assertion_questions(self.db, self.article)
+        self.assertEqual(candidates[0][2], "Контекст редактора")
+        payload = json.loads(row.payload_json)
+        payload["locator"] = {"key": "stale"}
+        row.payload_json = json.dumps(payload)
+        self.db.flush()
+        self.assertEqual(plan_assertion_questions(self.db, self.article)[0], [])
 
     def test_archive_plan_repeat_material_and_dashboard(self):
         admin, editor, article, entity, source = (self.admin.id, self.editor.id, self.article.id,
@@ -272,6 +302,41 @@ def exercise_postgres_archive(test, target):
             test.assertEqual(row.status, "rejected")
             test.assertEqual([entry["action"] for entry in row.decision_history], ["reject"])
 
+
+        # Решения, принятые в отдельной транзакции непосредственно перед
+        # началом блокирующего чтения, не отменяются архивным проходом.
+        for decision, expected_status in (("keep_conflict", "accepted"), ("defer", "deferred"), ("reject", "rejected")):
+            with Session(target) as db:
+                row = db.get(ResearchSuggestion, question_id)
+                if row.status != "pending":
+                    resolve_question(db, actor_id, question_id, expected_version=row.version,
+                        action="reopen", reason="Повторная ручная проверка")
+                    db.commit()
+            entered, changed = Event(), Event()
+            def waiting_decision(db, **kwargs):
+                entered.set()
+                if not changed.wait(15):
+                    raise RuntimeError("Не получено решение редактора")
+                return original_load(db, **kwargs)
+            with patch.object(batch, "_load_batch", side_effect=waiting_decision):
+                with ThreadPoolExecutor(max_workers=1) as pool:
+                    future = pool.submit(batch.run, actor_id=actor_id, article_id=article_id,
+                        dry_run=False, emit=lambda line: None)
+                    test.assertTrue(entered.wait(15))
+                    try:
+                        with Session(target) as db:
+                            row = db.get(ResearchSuggestion, question_id)
+                            resolve_question(db, actor_id, row.id, expected_version=row.version,
+                                action=decision, reason="Независимое решение")
+                            db.commit()
+                    finally:
+                        changed.set()
+                    test.assertEqual(future.result(timeout=30)[0], 1)
+            with Session(target) as db:
+                row = db.get(ResearchSuggestion, question_id)
+                test.assertEqual(row.status, expected_status)
+                test.assertEqual(row.decision_history[-1]["action"], decision)
+
         # Редактор успевает изменить опубликованный фрагмент до блокировки статьи;
         # пакет обязан перечитать HTML и не переносить прежний контекст.
         entered, changed = Event(), Event()
@@ -296,3 +361,84 @@ def exercise_postgres_archive(test, target):
             test.assertEqual(db.query(ResearchSuggestion).count(), 1)
             test.assertEqual(db.get(ResearchSuggestion, question_id).status, "rejected")
             test.assertEqual(db.get(Article, article_id).content, "<p>Новый текст</p>")
+
+        # Предварительный профиль на 100 синтетических статьях в отдельной БД.
+        import time
+        import tracemalloc
+        with Session(target) as db:
+            db.add_all([Article(title="Лабораторный текст", slug=f"lab-archive-{i}",
+                content="<p>Родился в 1862 году. Ссылка [12]</p>",
+                status="published", author_id=actor_id) for i in range(100)])
+            db.commit()
+        for size in (10, 50, 100):
+            # Каждый размер стартует с одной и той же исходной очередью.
+            with Session(target) as db:
+                db.query(ResearchSuggestion).filter(ResearchSuggestion.article_id != article_id).delete()
+                db.commit()
+            forecasts = {}
+            for mode in ("dry-run", "apply", "repeat"):
+                count = [0]
+                opened = {}
+                durations = []
+                first_lock = {}
+                lock_bounds = []
+                def query(conn, cursor, statement, params, context, many):
+                    count[0] += 1
+                    if "FOR UPDATE" in statement.upper():
+                        first_lock.setdefault(id(conn), time.perf_counter())
+                def begin(conn):
+                    opened[id(conn)] = time.perf_counter()
+                def end(conn):
+                    now = time.perf_counter()
+                    start = opened.pop(id(conn), None)
+                    if start is not None:
+                        durations.append(now - start)
+                    start = first_lock.pop(id(conn), None)
+                    if start is not None:
+                        lock_bounds.append(now - start)
+                callbacks = [("before_cursor_execute", query), ("begin", begin), ("commit", end), ("rollback", end)]
+                for name, callback in callbacks:
+                    event.listen(target, name, callback)
+                messages = []
+                tracemalloc.start()
+                start = time.perf_counter()
+                try:
+                    processed, _ = batch.run(actor_id=actor_id, batch_size=size,
+                        dry_run=mode == "dry-run", emit=messages.append)
+                    elapsed = time.perf_counter() - start
+                    _, peak = tracemalloc.get_traced_memory()
+                finally:
+                    tracemalloc.stop()
+                    for name, callback in callbacks:
+                        event.remove(target, name, callback)
+                report = json.loads(messages[-1])["outcomes"]
+                forecasts[mode] = report
+                print("А02.4_PG_BATCH " + json.dumps(dict(
+                    mode=mode, batch_size=size, articles=processed, SQL=count[0], seconds=round(elapsed, 3),
+                    articles_per_second=round(processed / elapsed, 2), peak_python_bytes=peak,
+                    max_transaction_ms=round(max(durations, default=0) * 1000, 2),
+                    max_lock_window_upper_ms=round(max(lock_bounds, default=0) * 1000, 2),
+                    outcomes=report), ensure_ascii=False))
+                test.assertEqual(processed, 101)
+            test.assertEqual(forecasts["dry-run"], forecasts["apply"])
+            test.assertEqual(sum(v["created"] for v in forecasts["repeat"].values()), 0)
+
+        # Отзыв роли между транзакциями: первая страница уже завершена, вторая запрещена.
+        revoked = False
+        def revoke(message):
+            nonlocal revoked
+            if not revoked and message.startswith("Обработано статей:"):
+                with Session(target) as db:
+                    user = db.get(User, actor_id)
+                    user.user_data = {**user.user_data, "role": "editor"}
+                    db.commit()
+                revoked = True
+        try:
+            with test.assertRaises(PermissionError):
+                batch.run(actor_id=actor_id, batch_size=1, limit=2, dry_run=False, emit=revoke)
+            test.assertTrue(revoked)
+        finally:
+            with Session(target) as db:
+                user = db.get(User, actor_id)
+                user.user_data = {**user.user_data, "role": "admin"}
+                db.commit()
