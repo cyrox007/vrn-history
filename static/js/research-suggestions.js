@@ -207,7 +207,7 @@
         }
         function elem(tag,text,cls){const e=document.createElement(tag);if(text!==undefined)e.textContent=text;if(cls)e.className=cls;return e;}
         function field(form,label,tag='input',type='text'){
-            const l=elem('label',label),input=elem(tag);input.setAttribute('aria-label',label);if(tag==='input')input.type=type;if(tag==='select')input.addEventListener('change',()=>delete input.dataset.unavailable);l.append(input);form.append(l);return input;
+            const l=elem('label',label),input=elem(tag);input.setAttribute('aria-label',label);if(tag==='input')input.type=type;if(tag==='select')input.addEventListener('change',()=>{if(!input.selectedOptions[0]?.disabled)delete input.dataset.unavailable;});l.append(input);form.append(l);return input;
         }
         function options(select,values){select.replaceChildren();for(const [v,label] of values){const opt=elem('option',label);opt.value=v;select.append(opt);}return select;}
         function button(label,fn){const b=elem('button',label,'btn btn-sm btn-outline');b.type='button';b.addEventListener('click',fn);return b;}
@@ -222,6 +222,7 @@
                 try{
                     const data=await getMode({mode:'choices',kind,q:q.value,page,...extra(),...(selectedId?{selected_id:selectedId}:{})},controller.signal);
                     if(current!==serial)return;
+                    if(select.value&&select.value!==String(selectedId||'')&&!select.dataset.restoringChoice){await load(1,select.value);return;}
                     selected=data.selected;
                     const rows=new Map(page>1?[...select.options].filter(o=>o.value).map(o=>[o.value,o.textContent]):[]);
                     for(const x of data.choices)rows.set(String(x.id),x.label);
@@ -232,12 +233,12 @@
                     if(selected||!selectedId)delete select.dataset.unavailable;
                     next=data.next_page;feedback.textContent=select.dataset.unavailable?'Выбранный объект удалён или недоступен. Выберите другой.':rows.size?'':'Ничего не найдено';
                 }catch(e){if(current===serial&&e.name!=='AbortError')feedback.textContent='Ошибка поиска: '+e.message;}
-                finally{if(current===serial){more.disabled=false;more.hidden=!next;}}
+                finally{if(current===serial){more.disabled=false;more.hidden=!next;more.style.display=next?'':'none';}}
             };
-            const search=button('Найти',()=>load()),more=button('Следующие результаты',()=>load(next));more.hidden=true;
+            const search=button('Найти',()=>load()),more=button('Следующие результаты',()=>load(next));more.hidden=true;more.style.display='none';
             form.append(search,more,feedback);
-            select.restoreChoice=async(id)=>{await load(1,id);};
-            select.addEventListener('change',()=>delete select.dataset.unavailable);
+            select.restoreChoice=async(id)=>{select.dataset.restoringChoice='1';try{await load(1,id);}finally{delete select.dataset.restoringChoice;}};
+            select.addEventListener('change',()=>{if(!select.selectedOptions[0]?.disabled)delete select.dataset.unavailable;});
             q.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();load();}});
             const owner=form.closest('details');if(!owner||owner.open)load();else owner.addEventListener('toggle',()=>{if(owner.open&&select.options.length===1&&!owner.dataset.restoring)load();});
             return select;
@@ -248,24 +249,24 @@
         function draftKey(root,key){root.dataset.draftKey=key;root.addEventListener('input',e=>{if(e.target.closest('[data-draft-key]')===root)root.dataset.dirty='1';});root.addEventListener('change',e=>{if(e.target.closest('[data-draft-key]')===root&&!root.dataset.restoring)root.dataset.dirty='1';});return root;}
         function capture(root){for(const node of root.querySelectorAll('[data-draft-key]')){
             if(!node.dataset.dirty)continue;
-            formDrafts.set(node.dataset.draftKey,{fields:ownFields(node).map(e=>({label:e.getAttribute('aria-label'),tag:e.tagName,type:e.type,value:e.value,checked:e.type==='checkbox'?e.checked:null})),open:node.open});
+            formDrafts.set(node.dataset.draftKey,{fields:ownFields(node).map(e=>({label:e.getAttribute('aria-label'),key:e.dataset.draftField,tag:e.tagName,type:e.type,value:e.value,checked:e.type==='checkbox'?e.checked:null})),open:node.open});
         }}
         async function restore(root){for(const node of root.querySelectorAll('[data-draft-key]')){
             const saved=formDrafts.get(node.dataset.draftKey);if(!saved)continue;
-            node.dataset.restoring='1';
+            node.dataset.restoring='1';node.inert=true;node.setAttribute('aria-busy','true');
             for(let d=node;d&&d!==root;d=d.parentElement)if(d.tagName==='DETAILS')d.open=true;
             for(const f of saved.fields){
-                const e=ownFields(node).find(x=>x.getAttribute('aria-label')===f.label&&x.tagName===f.tag&&x.type===f.type);if(!e)continue;
+                const e=ownFields(node).find(x=>(f.key?x.dataset.draftField===f.key:x.getAttribute('aria-label')===f.label)&&x.tagName===f.tag&&x.type===f.type);if(!e){if(f.key&&f.checked){node.dataset.unavailable='1';notify('Часть выбранных доказательств недоступна; заново выберите основание.',node);if(!node.querySelector('[data-accept-missing]')){const confirm=button('Подтвердить изменение состава доказательств',()=>{delete node.dataset.unavailable;confirm.remove();});confirm.dataset.acceptMissing='1';node.append(confirm);}}continue;}
                 if(e.restoreChoice&&f.value)await e.restoreChoice(f.value);
                 else if(f.checked!==null)e.checked=f.checked;
                 else if(e.tagName==='SELECT'&&![...e.options].some(o=>o.value===f.value)){const opt=elem('option','Прежний вариант недоступен');opt.value=f.value;opt.disabled=true;e.append(opt);e.value=f.value;e.dataset.unavailable='1';notify('Прежний вариант недоступен; выберите другой.',node);continue;}
                 else e.value=f.value;
                 e.dispatchEvent(new Event('change'));
             }
-            delete node.dataset.restoring;node.dataset.dirty='1';
+            delete node.dataset.restoring;node.inert=false;node.removeAttribute('aria-busy');node.dataset.dirty='1';
         }}
         function forget(node){if(node?.dataset.draftKey){formDrafts.delete(node.dataset.draftKey);delete node.dataset.dirty;}}
-        function unavailable(node){return node?.querySelector('[data-unavailable]');}
+        function unavailable(node){return node?.dataset.unavailable||node?.querySelector('[data-unavailable]');}
         const assertionLabels={name:'Имя',birth_date:'Дата рождения',birth_place:'Место рождения',death_date:'Дата смерти',death_place:'Место смерти',education:'Образование',church_rank:'Сан',ordination:'Рукоположение',appointment:'Назначение',transfer:'Перевод',retirement:'Покой',service:'Служение',award:'Награда',kinship:'Родство',marriage:'Брак',origin:'Происхождение',family:'Семья',construction:'Строительство',consecration:'Освящение',closure:'Закрытие',destruction:'Утрата',parish:'Приход',deanery:'Благочиние',other:'Другое'};
         const statusLabels={unreviewed:'Не оценено',confirmed:'Подтверждено',tentative:'Предположительно',disputed:'Спорно',refuted:'Опровергнуто'};
         const actionLabels={accept:'Принято',alternative:'Выбрана альтернатива',custom:'Собственный вариант',add_evidence:'Добавлено доказательство',keep_conflict:'Сохранено противоречие',reject:'Отклонено',defer:'Отложено',reopen:'Возобновлено',new_evidence:'Новые доказательства'};
@@ -275,10 +276,10 @@
             const text=field(form,'Значение / описание','textarea');const dates=elem('div',undefined,'history-form');form.append(dates);const qualifier=options(field(dates,'Точность даты','select'),[['exact','Точная / неполная'],['circa','Около'],['before','До'],['after','После'],['between','Интервал'],['unknown','Неизвестно']]);
             const date={};for(const [k,l] of [['start_year','Год'],['start_month','Месяц'],['start_day','День'],['end_year','Конец: год'],['end_month','Конец: месяц'],['end_day','Конец: день']])date[k]=field(dates,l,'input','number');
             const style=options(field(dates,'Календарь','select'),[['','Не указан'],['julian','Юлианский'],['gregorian','Григорианский'],['unknown','Неизвестный']]),original=field(dates,'Исходная запись даты');
-            let ref=null;const refs=elem('div',undefined,'history-form');form.append(refs);
+            let ref=null;const refs=elem('div',undefined,'history-form');form.append(refs);const provenance=field(form,'Происхождение утверждения','textarea');
             const visibility=()=>{dates.style.display=kind.value==='date'?'':'none';text.parentElement.style.display=kind.value==='date'?'none':'';refs.replaceChildren();if(['entity','event','relation'].includes(kind.value))ref=catalog(refs,'Связанный объект',kind.value);};kind.addEventListener('change',visibility);visibility();
-            return ()=>kind.value==='date'?{value_kind:'date',date:{date_qualifier:qualifier.value,calendar_style:style.value||null,date_original:original.value||null,...Object.fromEntries(Object.entries(date).map(([k,v])=>[k,v.value===''?null:Number(v.value)]))}}:
-                {value_kind:kind.value,value_text:text.value,...(['entity','event','relation'].includes(kind.value)?{reference_id:Number(ref?.value)}:{})};
+            return ()=>kind.value==='date'?{value_kind:'date',provenance:provenance.value,date:{date_qualifier:qualifier.value,calendar_style:style.value||null,date_original:original.value||null,...Object.fromEntries(Object.entries(date).map(([k,v])=>[k,v.value===''?null:Number(v.value)]))}}:
+                {value_kind:kind.value,value_text:text.value,provenance:provenance.value,...(['entity','event','relation'].includes(kind.value)?{reference_id:Number(ref?.value)}:{})};
         }
         function evidenceFields(form){
             const source=catalog(form,'Источник','source'),kind=options(field(form,'Точная ссылка','select'),[['','Без уточнения'],['article_citation','Цитата статьи'],['event_citation','Цитата события']]);
@@ -323,19 +324,19 @@
             const save=button('Сохранить решение',async()=>{if(busy)return;if(unavailable(details)){feedback.textContent='Выберите доступный объект';return;}if(!reason.value.trim()){feedback.textContent='Укажите основание';return;}
                 busy=true;save.disabled=true;try{const r=await fetch(endpoint+'/'+item.id,{method:'POST',headers:{'Content-Type':'application/json','X-CSRFToken':csrf},credentials:'same-origin',body:JSON.stringify({action:actions.value,expected_version:item.version,reason:reason.value,detail:build()})});
                     const j=await r.json();if(!r.ok)throw Object.assign(Error(j.error),{status:r.status});drafts.delete(item.id);forget(details);await loadPersisted(false);await loadGroups();}
-                catch(e){if(e.status===409){capture(list);await loadPersisted(false);notify('Вопрос изменён другим редактором. Проверьте обновлённые варианты и основание; черновик сохранён.');}else feedback.textContent=e.message;}finally{busy=false;save.disabled=false;}});details.append(save);
+                catch(e){if(e.status===409){capture(list);await loadPersisted(false);const latest=persisted.find(row=>row.id===item.id);notify('Вопрос изменён другим редактором. '+(latest?'Версия '+item.version+' → '+latest.version+'.':'Вопрос недоступен в текущем списке.')+' Проверьте обновлённые варианты и основание; черновик сохранён.');}else feedback.textContent=e.message;}finally{busy=false;save.disabled=false;}});details.append(save);
             if(item.suggestion_type==='assertion')details.append(button('Обновить вопрос',async()=>{try{await postMode({mode:'refresh_question',question_id:item.id});await loadPersisted(false);}catch(e){feedback.textContent=e.message;}}));
             details.append(feedback);
-            if(item.decision_history?.length){const history=elem('details');history.append(elem('summary','История решений'));for(const d of item.decision_history)history.append(elem('p',[d.actor_name,d.at,actionLabels[d.action]||d.action,d.reason].filter(Boolean).join(' · ')));details.append(history);}
+            if(item.decision_history?.length){const history=elem('details');history.append(elem('summary','История решений'));for(const d of item.decision_history){const chosen=d.basis_payload?.alternatives?.find(a=>a.id===d.detail?.chosen_id&&!a.restricted);history.append(elem('p',[d.actor_name,d.at,actionLabels[d.action]||d.action,chosen&&valueLabel(chosen),d.reason].filter(Boolean).join(' · ')));}details.append(history);}
             card.append(details);
         }
         const groupBox=elem('section',undefined,'research-suggestion history-form');box.before(groupBox);
-        let selectedEntity=null,groupSerial=0;
+        let selectedEntity=null,groupSerial=0,lastGroups=[];
         const groupDrafts={};
         async function loadGroups(){
             if(!articleId)return;try{
-                capture(groupBox);const serial=++groupSerial;const state=await getMode({mode:'historical',...(selectedEntity?{entity_id:selectedEntity}:{})});if(serial!==groupSerial)return;
-                selectedEntity=state.entity_id;groupBox.replaceChildren(elem('h3','Исторические утверждения'));
+                capture(groupBox);const serial=++groupSerial;const state=await getMode({mode:'historical',...(selectedEntity?{entity_id:selectedEntity}:{})});if(serial!==groupSerial)return;capture(groupBox);const openGroups=new Set([...groupBox.querySelectorAll('details[data-group-key][open]')].map(d=>d.dataset.groupKey));
+                lastGroups=state.groups;selectedEntity=state.entity_id;groupBox.replaceChildren(elem('h3','Исторические утверждения'));
                 const chooser=catalog(groupBox,'Историческая сущность','editable_entity');
                 groupBox.append(button('Открыть сущность',()=>{selectedEntity=Number(chooser.value);loadGroups();}));
                 const newEntity=draftKey(elem('details',undefined,'history-form'),'new-entity');newEntity.append(elem('summary','Создать сущность для статьи'));
@@ -345,7 +346,7 @@
                 const create=draftKey(elem('details',undefined,'history-form'),'new-group:'+selectedEntity);create.append(elem('summary','Новая группа утверждений'));
                 const type=options(field(create,'Тип','select'),state.types.map(x=>[x,assertionLabels[x]||x]));
                 const fact=field(create,'Название факта');create.append(button('Создать группу',()=>groupCommand({operation:'group',entity_id:selectedEntity,assertion_type:type.value,fact_key:fact.value})));groupBox.append(create);
-                for(const g of state.groups){const panel=elem('details',undefined,'history-form');panel.append(elem('summary',g.fact_key));
+                for(const g of state.groups){const panel=elem('details',undefined,'history-form');panel.dataset.groupKey=String(g.id);panel.open=openGroups.has(panel.dataset.groupKey);panel.append(elem('summary',g.fact_key));
                     const cmd=(data)=>groupCommand({group_id:g.id,expected_version:g.editor_version,...data});
                     const add=draftKey(elem('details',undefined,'history-form'),'variant:'+g.id);add.append(elem('summary','Добавить вариант'));const value=dateFields(add);add.append(button('Добавить вариант',()=>cmd({operation:'variant',value:value()})));panel.append(add);
                     for(const a of g.assertions){const alt=draftKey(elem('details',undefined,'history-form'),'review:'+a.id);alt.append(elem('summary',valueLabel(a)+' · '+(statusLabels[a.status]||a.status)+(a.is_primary?' · основной':'')));
@@ -353,12 +354,12 @@
                         const primary=field(alt,'Основной вариант','input','checkbox');primary.checked=a.is_primary;
                         const pub=field(alt,'Разрешить публичное отображение','input','checkbox');pub.checked=a.is_public;
                         const reason=field(alt,'Аргументация','textarea');reason.value=groupDrafts[a.id]||'';reason.addEventListener('input',()=>groupDrafts[a.id]=reason.value);
-                        const selected=[];for(const e of a.evidence){const check=field(alt,[e.source,e.locator,e.archive_code,e.quote,e.note,e.provenance].filter(Boolean).join(' · ')||'Доказательство','input','checkbox');selected.push([check,e.id]);}
+                        const selected=[];for(const e of a.evidence){const check=field(alt,[e.source,e.locator,e.archive_code,e.quote,e.note,e.provenance].filter(Boolean).join(' · ')||'Доказательство','input','checkbox');check.dataset.draftField='evidence:'+e.id;check.addEventListener('change',()=>delete alt.dataset.unavailable);selected.push([check,e.id]);}
                         alt.append(button('Сохранить оценку',()=>cmd({operation:'review',assertion_id:a.id,status:status.value,primary:primary.checked,public:pub.checked,reason:reason.value,evidence_ids:selected.filter(x=>x[0].checked).map(x=>x[1])})));
                         const evidence=draftKey(elem('details',undefined,'history-form'),'evidence:'+a.id);evidence.append(elem('summary','Добавить доказательство'));const value=evidenceFields(evidence);evidence.append(button('Добавить доказательство',()=>cmd({operation:'evidence',assertion_id:a.id,evidence:value()})));alt.append(evidence);
                         const history=elem('details');history.append(elem('summary','История решений'));for(const d of a.decisions){
                             const record=elem('div',undefined,'research-suggestion');
-                            record.append(elem('p',[d.editor_name,d.created_at,d.argument].filter(Boolean).join(' · ')));
+                            record.append(elem('p',[valueLabel(a),d.editor_name,d.created_at,d.argument].filter(Boolean).join(' · ')));
                             record.append(elem('p',`${statusLabels[d.previous_status]||'—'} → ${statusLabels[d.new_status]||'—'} · основной: ${d.previous_primary?'да':'нет'} → ${d.new_primary?'да':'нет'} · публичность: ${d.previous_public?'да':'нет'} → ${d.new_public?'да':'нет'}`));
                             if(d.transition_context?.role)record.append(elem('p',d.transition_context.role==='selected_primary'?'Выбран основным':'Снят основной признак'));
                             for(const e of d.evidence_snapshot||[])if(!e.restricted)record.append(elem('p',[e.locator,e.archive_code,e.quote,e.note].filter(Boolean).join(' · ')));
@@ -376,16 +377,17 @@
             }catch(e){groupBox.append(elem('p',e.message));}
         }
         let groupBusy=false;
+        function groupChanges(before,after){if(!after)return 'Группа недоступна.';if(!before)return 'Версия: '+after.editor_version;const changes=[];const old=new Map(before.assertions.map(a=>[a.id,a]));for(const a of after.assertions){const b=old.get(a.id);if(!b)changes.push('Новый вариант: '+valueLabel(a));else{if(a.status!==b.status||a.is_primary!==b.is_primary||a.is_public!==b.is_public)changes.push(valueLabel(a)+': '+statusLabels[b.status]+' → '+statusLabels[a.status]+', основной '+(a.is_primary?'да':'нет')+', публичный '+(a.is_public?'да':'нет'));if(a.evidence.length!==b.evidence.length)changes.push(valueLabel(a)+': доказательства '+b.evidence.length+' → '+a.evidence.length);old.delete(a.id);}}if(old.size)changes.push('Часть вариантов больше недоступна.');return 'Версия '+before.editor_version+' → '+after.editor_version+'. '+changes.join('; ');}
         async function groupCommand(data){
             if(groupBusy)return;
             const key=({entity:'new-entity',group:'new-group:'+selectedEntity,variant:'variant:'+data.group_id,
                 review:'review:'+data.assertion_id,evidence:'evidence:'+data.assertion_id,link:'link:'+data.group_id})[data.operation];
             const node=groupBox.querySelector('[data-draft-key="'+key+'"]');
             if(unavailable(node)){notify('Выберите доступный объект',node);return;}
-            groupBusy=true;
+            groupBusy=true;node?.setAttribute('aria-busy','true');
             try{const result=await postMode({mode:'historical',...data});forget(node);if(data.assertion_id)delete groupDrafts[data.assertion_id];selectedEntity=result.entity_id;await loadGroups();await loadPersisted(false);}
-            catch(e){if(e.status===409){capture(groupBox);await loadGroups();notify('Другой редактор изменил группу. Проверьте актуальные варианты, статус и доказательства. Черновик сохранён; повторите команду явно.',groupBox);}else notify(e.message,groupBox);}
-            finally{groupBusy=false;}
+            catch(e){if(e.status===409){const before=lastGroups.find(g=>g.id===data.group_id);capture(groupBox);await loadGroups();const after=lastGroups.find(g=>g.id===data.group_id);notify('Другой редактор изменил группу. '+groupChanges(before,after)+' Проверьте актуальные данные. Черновик сохранён; повторите команду явно.',groupBox);}else notify(e.message,groupBox);}
+            finally{groupBusy=false;node?.removeAttribute('aria-busy');}
         }
 
         async function review(item, action, card) {

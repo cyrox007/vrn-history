@@ -8,6 +8,15 @@ _MONTHS=("январь","февраль","март","апрель","май","и�
 _GENITIVE=("января","февраля","марта","апреля","мая","июня","июля","августа","сентября","октября","ноября","декабря")
 
 
+_RELATIONS={"served_at":"служил в","associated_with":"связан с","relative":"родственник",
+            "dedicated_to":"посвящён","located_in":"находится в","mentioned_with":"упоминается вместе"}
+
+
+def relation_label(relation):
+    kind=_RELATIONS.get(relation.relation_type,"историческая связь")
+    return f"{relation.source_entity.canonical_name} — {kind} — {relation.target_entity.canonical_name}"
+
+
 def format_date(value):
     def part(prefix,genitive=False):
         y,m,d=(value.get(prefix+"_"+key) for key in ("year","month","day"))
@@ -32,7 +41,7 @@ def format_date(value):
 
 def labels_for_values(db,values,actor):
     """Текущие названия только доступных объектов, одним запросом на вид."""
-    access=HistoricalAccess(db,actor,values)
+    access=HistoricalAccess(db,actor,[v for v in values if v.get('value_kind') in {'entity','event','relation'}])
     names={}
     for key,model,column,kind in (("value_entity_id",HistoricalEntity,HistoricalEntity.canonical_name,"entity"),
                                   ("event_id",HistoricalEvent,HistoricalEvent.title,"event")):
@@ -42,7 +51,7 @@ def labels_for_values(db,values,actor):
     if ids:
         rows=db.scalars(select(HistoricalRelation).where(HistoricalRelation.id.in_(ids)).options(
             joinedload(HistoricalRelation.source_entity),joinedload(HistoricalRelation.target_entity)))
-        names["relation_id"]={r.id:f"{r.source_entity.canonical_name} — {r.relation_type} — {r.target_entity.canonical_name}" for r in rows}
+        names["relation_id"]={r.id:relation_label(r) for r in rows}
     keys={"entity":"value_entity_id","event":"event_id","relation":"relation_id"}
     for v in values:
         kind=v.get("value_kind")

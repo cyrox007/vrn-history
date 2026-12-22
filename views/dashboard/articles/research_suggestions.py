@@ -9,6 +9,7 @@ from sqlalchemy.exc import IntegrityError
 from services.historical_editor import editor_state, choices, command, locate_question, refresh_question
 from services.historical_access import HistoricalAccess
 from services.historical_format import labels_for_values
+from services.bibliographic_formatter import source_reference
 
 from components.decorators.auth import login_required
 from components.decorators.db import get_session
@@ -72,13 +73,14 @@ def _page(db,actor,article):
     values=serialize_questions(db,actor.id,rows)
     evidence=[e for v in values for a in v.get("payload",{}).get("alternatives",[]) for e in a.get("evidence",[]) if e.get("source_id")]
     ids={e["source_id"] for e in evidence}
-    names={i:n for i,n in db.execute(select(ResearchSource.id,ResearchSource.title).where(ResearchSource.id.in_(ids)))} if ids else {}
+    names={r.id:source_reference(r).text for r in db.scalars(select(ResearchSource).where(ResearchSource.id.in_(ids)))} if ids else {}
     for e in evidence:e["source_title"]=names.get(e["source_id"])
     alternatives=[a for v in values for a in v.get("payload",{}).get("alternatives",[]) if a.get("id") and not a.get("restricted")]
     ids={a["id"] for a in alternatives}
     states={i:(status,primary,public) for i,status,primary,public in db.execute(select(
         HistoricalAssertion.id,HistoricalAssertion.status,HistoricalAssertion.is_primary,HistoricalAssertion.is_public).where(HistoricalAssertion.id.in_(ids)))} if ids else {}
-    labels_for_values(db,alternatives,actor)
+    history_alternatives=[a for v in values for d in v.get('decision_history',[]) for a in ((d.get('basis_payload') or {}).get('alternatives') or []) if a.get('id') and not a.get('restricted')]
+    labels_for_values(db,[*alternatives,*history_alternatives],actor)
     for a in alternatives:
         if a["id"] in states:a["status"],a["is_primary"],a["is_public"]=states[a["id"]]
     return {"suggestions":values,"total":total,"next_after_id":next_id,"queue_token":queue_token}

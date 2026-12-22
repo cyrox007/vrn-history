@@ -273,16 +273,34 @@ class AdminRuntimeRouteTests(unittest.TestCase):
         chosen=second["choices"][-1]
         self.assertEqual(get("article_citation",source_id=sources[-1].id,q="Не найдено",selected_id=chosen["id"])["selected"],chosen)
         self.assertIsNone(get("article_citation",source_id=sources[0].id,selected_id=chosen["id"])["selected"])
+        private=Article(title="Чужой черновик",slug="a022-private-citations",status="draft",content="<p>Закрыто</p>",author_id=self.admin_id)
+        owned=Article(title="Редактор",slug="a022-editor-citations",status="draft",content="<p>Текст</p>",author_id=self.editor_id)
+        self.db.add_all([private,owned]);self.db.flush()
+        hidden=ResearchSource(title="Закрытый источник",source_type="archive",fingerprint="d"*64)
+        self.db.add(hidden);self.db.flush()
+        hidden_cite=ArticleCitation(article_id=private.id,source_id=hidden.id,pages="99")
+        self.db.add(hidden_cite);self.db.commit()
+        self._login_as(self.editor_id)
+        params={"article_id":owned.id,"mode":"choices","kind":"source","selected_id":hidden.id,"q":"Закрытый"}
+        inaccessible=self.client.get(url,query_string=params).get_json()
+        self.assertEqual(inaccessible["choices"],[])
+        self.assertIsNone(inaccessible["selected"])
+        inaccessible=self.client.get(url,query_string={**params,"kind":"article_citation","source_id":hidden.id,"selected_id":hidden_cite.id}).get_json()
+        self.assertEqual(inaccessible["choices"],[])
+        self.assertIsNone(inaccessible["selected"])
+
 
     def test_editor_state_query_growth(self):
         import json,time
         from sqlalchemy import event
-        from components.models import HistoricalEntity,HistoricalAssertionGroup,HistoricalAssertion,AssertionEvidence,AssertionLink,ResearchSource
+        from components.models import HistoricalEntity,HistoricalAssertionGroup,HistoricalAssertion,AssertionEvidence,AssertionLink,AssertionDecision,ResearchSource,ArticleCitation
         from services.historical_editor import editor_state
         from services.historical_assertions import list_links
         entity=HistoricalEntity(kind="person",canonical_name="Архив",slug="a022-profile",primary_article_id=self.article_id)
         source=ResearchSource(title="Документы",source_type="archive",fingerprint="f"*64)
+        self.article.author_id=self.editor_id
         self.db.add_all([entity,source]);self.db.flush()
+        self.db.add(ArticleCitation(article_id=self.article_id,source_id=source.id,pages='1'));self.db.flush()
         def add_group(i):
             group=HistoricalAssertionGroup(entity_id=entity.id,assertion_type="other",fact_key=f"Факт {i}")
             self.db.add(group);self.db.flush()
@@ -290,6 +308,9 @@ class AdminRuntimeRouteTests(unittest.TestCase):
             self.db.add_all(rows);self.db.flush()
             self.db.add_all([AssertionEvidence(assertion_id=a.id,source_id=source.id,character="supports",quote="Доказательство") for a in rows])
             self.db.add(AssertionLink(group_id=group.id,left_id=rows[0].id,right_id=rows[1].id,kind="alternative"))
+            self.db.add_all([AssertionDecision(assertion_id=a.id,editor_id=self.editor_id,editor_name='Редактор',
+                previous_status='unreviewed',new_status='tentative',previous_primary=False,new_primary=False,
+                previous_public=False,new_public=False,argument='Проверено',evidence_snapshot=[]) for a in rows for _ in range(3)])
         measured=[]
         for start,end in ((0,1),(1,20)):
             for i in range(start,end):add_group(i)
@@ -299,11 +320,11 @@ class AdminRuntimeRouteTests(unittest.TestCase):
             event.listen(self.engine,"before_cursor_execute",trace)
             try:
                 begin=time.perf_counter()
-                state=editor_state(self.db,self.admin_id,self.article_id)
+                state=editor_state(self.db,self.editor_id,self.article_id)
                 elapsed=(time.perf_counter()-begin)*1000
                 measured.append(len(queries))
                 before=len(queries)
-                for g in state["groups"]:list_links(self.db,self.admin_id,g["id"])
+                for g in state["groups"]:list_links(self.db,self.editor_id,g["id"])
                 legacy=len(queries)-before
             finally:event.remove(self.engine,"before_cursor_execute",trace)
             print(f"A022_EDITOR_PROFILE groups={end} queries={measured[-1]} old_link_queries={legacy} ms={elapsed:.2f} bytes={len(json.dumps(state,default=str).encode())}")
@@ -324,6 +345,26 @@ class AdminRuntimeRouteTests(unittest.TestCase):
         for data,expected in cases:
             self.assertEqual(format_date(data),expected)
         self.assertIn("юлианский календарь",format_date({"start_year":1862,"calendar_style":"julian","date_original":"Старая запись"}))
+
+    def test_historical_related_value_labels(self):
+        from components.models import HistoricalEntity,HistoricalEvent,HistoricalRelation,HistoricalRelationEvidence
+        from services.historical_format import labels_for_values
+        self.article.author_id=self.editor_id
+        a=HistoricalEntity(kind="person",canonical_name="Архивист",slug="a022-label-a",primary_article_id=self.article_id)
+        b=HistoricalEntity(kind="place",canonical_name="Воронеж",slug="a022-label-b",primary_article_id=self.article_id)
+        event=HistoricalEvent(event_type="service",title="Служение в приходе",date_qualifier="unknown",origin_article_id=self.article_id)
+        self.db.add_all([a,b,event]);self.db.flush()
+        relation=HistoricalRelation(source_entity_id=a.id,target_entity_id=b.id,relation_type="located_in")
+        self.db.add(relation);self.db.flush()
+        self.db.add(HistoricalRelationEvidence(relation_id=relation.id,origin_article_id=self.article_id))
+        self.db.commit()
+        data=[{"value_kind":"entity","value_entity_id":a.id},{"value_kind":"event","event_id":event.id},
+              {"value_kind":"relation","relation_id":relation.id}]
+        labels_for_values(self.db,data,self.editor)
+        self.assertEqual([x["value_label"] for x in data],["Архивист","Служение в приходе","Архивист — находится в — Воронеж"])
+        self.article.status="draft";self.article.author_id=self.admin_id;self.db.commit()
+        labels_for_values(self.db,data,self.editor)
+        self.assertEqual([x["value_label"] for x in data],["Связанный объект недоступен"]*3)
 
     def test_category_create_edit_duplicate_and_delete_guards(self):
         create_url = self._url("admin.categories_create")

@@ -10,7 +10,7 @@ from services.research_review import article_actor,ReviewConflict,serialize_ques
 from services.research_locator import locate_fragment,fragment_locations
 from services.historical_entities import _find_origin_entity,_unique_entity_slug
 from services.bibliographic_formatter import source_reference
-from services.historical_format import labels_for_values
+from services.historical_format import labels_for_values,relation_label
 import json
 
 
@@ -29,7 +29,7 @@ def choices(db,actor_id,article_id,kind,q="",source_id=None,page=1,selected_id=N
     """Порция справочника и отдельно авторизованное выбранное значение."""
     _,actor=_article(db,actor_id,article_id)
     q=str(q)[:100].strip()
-    if page<1:raise ValueError("Недопустимая страница")
+    if not 1<=page<=100000:raise ValueError("Недопустимая страница")
     sort=None
     if kind in {"entity","editable_entity"}:
         model=HistoricalEntity;sort=model.canonical_name
@@ -55,7 +55,7 @@ def choices(db,actor_id,article_id,kind,q="",source_id=None,page=1,selected_id=N
         model=HistoricalRelation;query=select(model).options(joinedload(model.source_entity),joinedload(model.target_entity))
         if not actor.is_admin:query=query.where(relation_visible(actor))
         filters=[]
-        label=lambda r:f"{r.source_entity.canonical_name} — {r.relation_type} — {r.target_entity.canonical_name}"
+        label=relation_label
     elif kind in {"article_citation","event_citation"}:
         model=ArticleCitation if kind=="article_citation" else EventCitation
         parent=model.article if kind=="article_citation" else model.event
@@ -105,7 +105,7 @@ def editor_state(db,actor_id,article_id,entity_id=None):
                 option={k:getattr(row,k) for k in ("id","value_kind","value_text","value_entity_id","event_id","relation_id","date_qualifier","start_year","start_month","start_day",
                     "end_year","end_month","end_day","date_original","calendar_style","status","is_primary","is_public","provenance")}
                 option["evidence"]=[{**{k:getattr(e,k) for k in ("id","character","locator","archive_code","quote","note","provenance")},
-                    "source":e.source.title if e.source else None} for e in row.evidence]
+                    "source":source_reference(e.source).text if e.source else None} for e in row.evidence]
                 fields=("id","previous_status","new_status","previous_primary","new_primary","previous_public","new_public","argument",
                         "revision_reason","editor_name","created_at","evidence_snapshot","transition_context")
                 option["decisions"]=[{k:getattr(d,k,None) for k in fields} for d in row.decisions]
