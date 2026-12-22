@@ -200,7 +200,7 @@
         }
         function elem(tag,text,cls){const e=document.createElement(tag);if(text!==undefined)e.textContent=text;if(cls)e.className=cls;return e;}
         function field(form,label,tag='input',type='text'){
-            const l=elem('label',label),input=elem(tag);if(tag==='input')input.type=type;l.append(input);form.append(l);return input;
+            const l=elem('label',label),input=elem(tag);input.setAttribute('aria-label',label);if(tag==='input')input.type=type;l.append(input);form.append(l);return input;
         }
         function options(select,values){select.replaceChildren();for(const [v,label] of values){const opt=elem('option',label);opt.value=v;select.append(opt);}return select;}
         function button(label,fn){const b=elem('button',label,'btn btn-sm btn-outline');b.type='button';b.addEventListener('click',fn);return b;}

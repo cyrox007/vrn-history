@@ -1,6 +1,6 @@
 """Проверка настоящего редактора Quill и Redis-черновика через Flask."""
 import json
-from urllib.parse import urljoin, urlsplit
+from urllib.parse import parse_qs, urljoin, urlsplit
 from uuid import uuid4
 
 from bs4 import BeautifulSoup
@@ -230,7 +230,7 @@ def _historical_case(app,browser,origin,width,engine,out):
         register_assertion_question(db,user.id,article_id=article.id,group_id=group.id,
                                     fragment="дата 1862",reason="Противоречие",occurrence=1)
         refresh_article_citation_suggestions(db,article)
-        db.commit();article_id,user_id,username,aid=article.id,user.id,user.username,a.id
+        db.commit();article_id,user_id,username,aid,source_id=article.id,user.id,user.username,a.id,source.id
     with app.test_request_context():
         path=url_for("admin.articles_edit",article_id=article_id,research=1)
         dashboard=url_for("admin.dashboard")
@@ -265,9 +265,11 @@ def _historical_case(app,browser,origin,width,engine,out):
         citation.get_by_text("Разрешить вопрос",exact=True).click()
         selector=citation.get_by_label("Источник",exact=True)
         citation.get_by_label("Источник (поиск)",exact=True).fill("Метрическая книга с длинным названием")
-        citation.get_by_role("button",name="Найти",exact=True).click()
-        expect(selector.locator("option").filter(has_text="Метрическая книга").first).to_be_attached(timeout=10000)
-        selector.select_option(value=selector.locator("option").filter(has_text="Метрическая книга").first.get_attribute("value"))
+        with page.expect_response(lambda r:r.request.method=="GET" and "mode=choices" in r.url and "kind=source" in r.url and parse_qs(urlsplit(r.url).query).get("q")==["Метрическая книга с длинным названием"]) as catalog_response:
+            citation.get_by_role("button",name="Найти",exact=True).click()
+        assert any(row["id"]==source_id for row in catalog_response.value.json()["choices"])
+        expect(selector.locator(f'option[value="{source_id}"]')).to_be_attached(timeout=10000)
+        selector.select_option(value=str(source_id))
         # Повторный фоновый анализ не закрывает вопрос, не теряет выбор и не сбрасывает поиск.
         selected_source=selector.input_value()
         with page.expect_response(lambda r:r.request.method=="POST" and r.url.endswith("/research-suggestions") and r.status==200):
@@ -278,7 +280,10 @@ def _historical_case(app,browser,origin,width,engine,out):
         citation.get_by_label("Страницы / листы",exact=True).fill("27")
         citation.get_by_label("Аргументация").fill("Сопоставлено по каталогу")
         page.screenshot(path=out/f"{engine}-{width}-a022-citation.png")
-        citation.get_by_role("button",name="Сохранить решение").click()
+        previous_group=page.locator("summary").filter(has_text="Рождение").first.element_handle()
+        with page.expect_response(lambda r:r.request.method=="GET" and "mode=historical" in r.url and r.status==200):
+            citation.get_by_role("button",name="Сохранить решение").click()
+        page.wait_for_function("(old) => !old.isConnected",arg=previous_group)
         expect(panel.get_by_text("В архиве:",exact=False)).to_contain_text("0; показано: 0")
         expect(page.get_by_text("Исторические утверждения",exact=True)).to_be_visible()
         page.locator("summary").filter(has_text="Рождение").first.click()
