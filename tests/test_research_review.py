@@ -1,6 +1,7 @@
 """Регрессии единой очереди А01/А02 и неизменности старых материалов."""
 import time
 import unittest
+import json
 
 from sqlalchemy import event, select
 from components.models import (Article, ResearchSuggestion, ResearchSource, ArticleCitation,
@@ -140,6 +141,23 @@ class ResearchReviewTests(unittest.TestCase):
         self.assertEqual(self.db.query(ResearchSuggestion).count(),1)
         self.assertGreater(row.version,version)
         self.assertEqual(row.status,"pending")
+
+    def test_legacy_conflict_reason_change_retains_all_origin_urls(self):
+        label="(ВорЕВ, 1900. № 1. Ч. офиц. С. 12)"
+        first="https://example.test/one"
+        second="https://example.test/two"
+        self.article.content=f'<p><a href="{first}">{label}</a></p>'
+        refresh_article_citation_suggestions(self.db,self.article)
+        row=self.db.query(ResearchSuggestion).one()
+        version=row.version
+        self.article.content+=f'<p><a href="{second}">{label}</a></p>'
+        refresh_article_citation_suggestions(self.db,self.article)
+        self.assertEqual(self.db.query(ResearchSuggestion).count(),1)
+        self.assertEqual(json.loads(row.payload_json)["origin_urls"],[first,second])
+        self.assertGreater(row.version,version)
+        resolve_question(self.db,self.admin.id,row.id,expected_version=row.version,
+                         action="reject",reason="Конфликт URL проверен")
+        self.assertEqual(row.status,"rejected")
 
     def test_1500_articles_paginated_statistics(self):
         articles=[Article(title="Историческая статья",slug=f"archive-{i}",content="<p>Исходник</p>",

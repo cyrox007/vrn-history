@@ -359,6 +359,7 @@ def _update_suggestions(db, article, review, rows, *, run_id=None, origins=None)
     active = set()
     catalog = {}
     for fingerprint, (kind, label, count) in grouped.items():
+        detected_fingerprint = fingerprint
         row = rows.get(fingerprint)
         if row is None:
             row = next((candidate for candidate in rows.values()
@@ -370,8 +371,8 @@ def _update_suggestions(db, article, review, rows, *, run_id=None, origins=None)
         candidates = _candidate_source_ids(db,article,label,catalog)
         if candidates:
             payload["candidate_source_ids"] = candidates
-        if origin_groups[fingerprint]:
-            payload["origin_urls"] = sorted(origin_groups[fingerprint])
+        if origin_groups[detected_fingerprint]:
+            payload["origin_urls"] = sorted(origin_groups[detected_fingerprint])
         material = {key:value for key,value in payload.items() if key != "occurrences"}
         basis_hash = content_hash(json.dumps(material,sort_keys=True))
         if row and row.status in {"accepted","rejected"}:
