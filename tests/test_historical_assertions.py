@@ -249,6 +249,32 @@ class HistoricalAssertionsTests(unittest.TestCase):
         read = list_groups(self.db,self.admin.id,self.entity.id)[0].assertions[0].evidence
         self.assertEqual(next(item for item in read if item.id==e.id).article_citation.pages,"99")
 
+    def test_deleted_exact_reference_does_not_elevate_editor_access(self):
+        survivor=ArticleCitation(article_id=self.article.id,source_id=self.source.id,pages="32")
+        self.db.add(survivor);self.db.flush()
+        group=self.group()
+        a=create_assertion(self.db,self.editor.id,group.id,value_kind="text",value_text="Факт")
+        exact=add_evidence(self.db,self.editor.id,a.id,source_id=self.source.id,character="supports",
+            article_citation_id=self.citation.id,quote="Точный закрытый текст")
+        direct=add_evidence(self.db,self.editor.id,a.id,source_id=self.source.id,character="supports",
+            quote="Явное прямое свидетельство")
+        review_assertion(self.db,self.editor.id,a.id,status="confirmed",
+            argument="Сверено до удаления",evidence_ids=[exact.id])
+        self.db.delete(self.citation);self.db.flush();self.db.expire(exact)
+        self.assertEqual(exact.citation_scope,"article")
+        self.assertIsNone(exact.article_citation_id)
+        evidence=list_groups(self.db,self.editor.id,self.entity.id)[0].assertions[0].evidence
+        old=next(item for item in evidence if item.id==exact.id)
+        self.assertIsNone(old.quote)
+        self.assertEqual(next(item for item in evidence if item.id==direct.id).quote,"Явное прямое свидетельство")
+        history=list_decisions(self.db,self.editor.id,a.id)
+        self.assertNotIn("Точный закрытый текст",str(history[0].evidence_snapshot))
+        with self.assertRaises(PermissionError):
+            review_assertion(self.db,self.editor.id,a.id,argument="Недопустимый обход",evidence_ids=[exact.id])
+        admin_evidence=list_groups(self.db,self.admin.id,self.entity.id)[0].assertions[0].evidence
+        self.assertEqual(next(item for item in admin_evidence if item.id==exact.id).quote,"Точный закрытый текст")
+        self.assertEqual(a.status,"confirmed")
+
     def test_link_group_date_order_and_citation_retarget(self):
         g1 = self.group()
         g2 = self.group("name","second")

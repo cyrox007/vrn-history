@@ -162,6 +162,17 @@ class PublicHistoricalAssertionsTests(unittest.TestCase):
         self.assertIsNone(self._section(article_path))
         self.assertIsNone(self._section(entity_path))
 
+    def test_legacy_unknown_scope_is_not_public(self):
+        unknown=self._assertion("НЕУСТАНОВЛЕННАЯ-СВЯЗЬ",citation=None)
+        self.db.query(AssertionEvidence).filter_by(assertion_id=unknown.id).one().citation_scope="unknown"
+        self._assertion("ЯВНОЕ-ПРЯМОЕ-СВИДЕТЕЛЬСТВО",citation=None)
+        self.db.commit()
+        for path in self._paths():
+            section=self._section(path)
+            self.assertIsNotNone(section)
+            self.assertNotIn("НЕУСТАНОВЛЕННАЯ-СВЯЗЬ",section.get_text())
+            self.assertIn("ЯВНОЕ-ПРЯМОЕ-СВИДЕТЕЛЬСТВО",section.get_text())
+
     def test_event_citation_requires_current_public_event_and_matching_source(self):
         pub=HistoricalEvent(event_type="service",title="Открытое событие",origin_article_id=self.article.id)
         draft=HistoricalEvent(event_type="service",title="Закрытое событие",origin_article_id=self.fixture.draft.id)
