@@ -52,9 +52,9 @@ class MaintenanceScriptTests(unittest.TestCase):
         self.assertIn("Article.id > after_id", inspect.getsource(backfill._load_batch))
 
         with patch.object(backfill, "SessionFactory", self.Session), patch.object(
-            backfill, "persist_article_suggestions", side_effect=lambda db, article: []
+            backfill, "persist_article_suggestions", side_effect=lambda db, article, **kwargs: []
         ):
-            scanned, suggestions = backfill.run(batch_size=100)
+            scanned, suggestions = backfill.run(batch_size=100, dry_run=False)
 
         self.assertEqual(scanned, 205)
         self.assertEqual(suggestions, 0)

@@ -33,6 +33,24 @@ class HistoricalAssertionsPostgresTests(unittest.TestCase):
             with engine.connect().execution_options(isolation_level="AUTOCOMMIT") as conn:
                 conn.execute(sa.text(f'DROP DATABASE "{name}"'))
 
+    def test_archive_review_queue(self):
+        self.assertEqual(config.DB_NAME, "vrn_history_integration")
+        name = "vrn_archive_review_" + uuid4().hex
+        with engine.connect().execution_options(isolation_level="AUTOCOMMIT") as conn:
+            conn.execute(sa.text(f'CREATE DATABASE "{name}"'))
+        try:
+            with patch.object(config, "DB_NAME", name):
+                target = sa.create_engine(config.database_url(), poolclass=sa.pool.NullPool)
+                try:
+                    command.upgrade(Config("alembic.ini"), "head")
+                    from test_archive_research_review import exercise_postgres_archive
+                    exercise_postgres_archive(self, target)
+                finally:
+                    target.dispose()
+        finally:
+            with engine.connect().execution_options(isolation_level="AUTOCOMMIT") as conn:
+                conn.execute(sa.text(f'DROP DATABASE "{name}"'))
+
     def exercise(self, name):
         cfg = Config("alembic.ini")
         with patch.object(config,"DB_NAME",name):
