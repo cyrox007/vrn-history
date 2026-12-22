@@ -188,7 +188,12 @@ def _queue_case(app,browser,origin,width,engine,out):
         expect(more).not_to_be_visible()
         cards=panel.locator(".research-suggestion")
         expect(cards).to_have_count(204)
-        page.screenshot(path=out/f"{engine}-{width}-r06-queue.png",full_page=True)
+        # 204 карточки на мобильном экране превышают максимальный размер bitmap.
+        # Нужны два читаемых снимка реального viewport, не гигантское полотно страницы.
+        cards.first.scroll_into_view_if_needed()
+        page.screenshot(path=out/f"{engine}-{width}-r06-queue-top.png")
+        count.scroll_into_view_if_needed()
+        page.screenshot(path=out/f"{engine}-{width}-r06-queue-controls.png")
         cards.last.get_by_role("button",name="Не использовать").click()
         expect(count).to_contain_text("203; показано: 203")
         panel.get_by_role("combobox",name="Состояние вопросов").select_option("deferred")
