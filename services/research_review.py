@@ -1,5 +1,6 @@
 """Единая очередь вопросов А01/А02: доступ, актуальность и решение без записи статьи."""
 from datetime import datetime
+from types import SimpleNamespace
 import hashlib
 import json
 from uuid import NAMESPACE_URL, uuid5
@@ -167,7 +168,7 @@ def _visible_questions(db, actor_id):
         raise PermissionError("Требуются полномочия редактора")
     groups = select(HistoricalAssertionGroup.id).join(HistoricalEntity,
         HistoricalEntity.id==HistoricalAssertionGroup.entity_id).join(Article,
-        Article.id==HistoricalEntity.primary_article_id).where(Article.author_id==actor.id).correlate(None)
+        Article.id==HistoricalEntity.primary_article_id).where(Article.author_id==actor.id,Article.status!="deleted").correlate(None)
     return (Article.author_id==actor.id) & (Article.status!="deleted") & or_(
         ResearchSuggestion.assertion_group_id.is_(None),ResearchSuggestion.assertion_group_id.in_(groups))
 
@@ -193,9 +194,21 @@ def get_article_questions(db, actor_id, article_id, *, offset=0, limit=50, statu
     article_actor(db, actor_id, article)
     if not 1 <= limit <= 100 or offset < 0:
         raise ValueError("Недопустимая пагинация")
-    return db.scalars(select(ResearchSuggestion).join(Article, Article.id==ResearchSuggestion.article_id).where(
+    rows=db.scalars(select(ResearchSuggestion).join(Article, Article.id==ResearchSuggestion.article_id).where(
         _visible_questions(db,actor_id), ResearchSuggestion.article_id == article.id, ResearchSuggestion.status.in_(statuses))
         .order_by(ResearchSuggestion.id).offset(offset).limit(limit)).all()
+    # Сервисный контракт сохраняет атрибуты, но не возвращает изменяемые JSON/ORM закрытых вопросов.
+    actor=db.get(User,actor_id,populate_existing=True)
+    if actor.is_admin:return rows
+    safe=serialize_questions(db,actor_id,rows)
+    result=[]
+    for row,value in zip(rows,safe):
+        data=scalar_data(row)
+        data["payload_json"]=json.dumps(value.get("payload",{}),ensure_ascii=False)
+        data["decision_history"]=value.get("decision_history",[])
+        data["evidence_text"]=value.get("evidence_text")
+        result.append(SimpleNamespace(**data))
+    return result
 
 
 def question_page(db,actor_id,article_id,*,after_id=None,offset=0,limit=100,statuses=UNRESOLVED,
@@ -209,13 +222,16 @@ def question_page(db,actor_id,article_id,*,after_id=None,offset=0,limit=100,stat
                 ResearchSuggestion.status.in_(statuses)]
     if legacy:predicates.append(ResearchSuggestion.suggestion_type!="assertion")
     if excluded_ids:predicates.append(ResearchSuggestion.id.notin_(excluded_ids))
-    total=db.scalar(select(func.count(ResearchSuggestion.id)).join(Article,Article.id==ResearchSuggestion.article_id)
-                    .where(*predicates))
+    aggregate=db.execute(select(func.count(ResearchSuggestion.id),func.max(ResearchSuggestion.id),
+        func.coalesce(func.sum(ResearchSuggestion.id),0),func.coalesce(func.sum(ResearchSuggestion.version),0))
+        .join(Article,Article.id==ResearchSuggestion.article_id).where(*predicates)).one()
+    total=aggregate[0]
+    queue_token=_digest(list(aggregate))
     query=select(ResearchSuggestion).join(Article,Article.id==ResearchSuggestion.article_id).where(*predicates)
     if after_id is not None:query=query.where(ResearchSuggestion.id>after_id)
     else:query=query.offset(offset)
     rows=db.scalars(query.order_by(ResearchSuggestion.id).limit(limit+1)).all()
-    return rows[:limit],total,rows[limit-1].id if len(rows)>limit else None
+    return rows[:limit],total,(rows[limit-1].id if len(rows)>limit else None),queue_token
 
 
 def serialize_questions(db,actor_id,rows):

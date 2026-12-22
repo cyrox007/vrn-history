@@ -175,6 +175,8 @@ class ResearchReviewTests(unittest.TestCase):
         self.assertNotIn("СЕКРЕТ R01",json.dumps(visible,ensure_ascii=False))
         self.assertNotIn("Закрытая выписка",json.dumps(visible,ensure_ascii=False))
         self.assertIn("СЕКРЕТ R01",json.dumps(serialize_questions(self.db,self.admin.id,[row]),ensure_ascii=False))
+        service_rows=get_article_questions(self.db,self.editor.id,self.article.id)
+        self.assertNotIn("СЕКРЕТ R01",service_rows[0].payload_json)
         self.assertEqual(row.payload_json,raw)
         entries=list_groups(self.db,self.editor.id,self.entity.id)[0].assertions
         self.assertNotIn("СЕКРЕТ R01",[entry.value_text for entry in entries])
@@ -272,6 +274,10 @@ class ResearchReviewTests(unittest.TestCase):
         private.status="published";self.db.flush()
         safe=json.dumps(serialize_questions(self.db,self.editor.id,[row]),ensure_ascii=False)
         self.assertNotIn("Секретная цитата",safe)
+        self.editor.user_data={"role":"viewer"};self.db.flush()
+        with self.assertRaises(PermissionError):
+            serialize_questions(self.db,self.editor.id,[row])
+        self.editor.user_data={"role":"editor"};self.db.flush()
         self.article.author_id=self.other.id;self.db.flush()
         with self.assertRaises(PermissionError):
             serialize_questions(self.db,self.editor.id,[row])
@@ -307,6 +313,8 @@ class ResearchReviewTests(unittest.TestCase):
         revisions=self.db.query(ArticleRevision).count()
         self.assertEqual(reopen_accept(self.second_source.id).citation_key,key)
         self.assertEqual(self.db.query(ArticleRevision).count(),revisions)
+        previous=self.db.query(ArticleRevision).order_by(ArticleRevision.id.desc()).first()
+        self.assertTrue(any(item.get("citation_key")==key and item.get("pages")=="31" for item in previous.snapshot["sources"]))
         self.assertEqual(reopen_accept(self.second_source.id,pages="42").pages,"42")
         self.assertEqual(technical.citation_key,key)
         mirror=next(source for source in self.article.sources if source.position==technical.position)
@@ -314,7 +322,6 @@ class ResearchReviewTests(unittest.TestCase):
         self.assertEqual(mirror.title,self.second_source.title)
         original=self.article.content
         from services.article_revisions import restore_snapshot
-        previous=self.db.query(ArticleRevision).filter(ArticleRevision.reason=="research_source_before").order_by(ArticleRevision.id.desc()).first()
         restore_snapshot(self.db,self.article,previous.snapshot)
         self.db.flush()
         self.assertEqual(next(c for c in self.article.citations if c.citation_key==key).pages,"31")

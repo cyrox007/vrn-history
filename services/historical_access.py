@@ -76,12 +76,12 @@ class HistoricalAccess:
             rows=db.execute(select(ArticleCitation.id,ArticleCitation.source_id).where(
                 or_(ArticleCitation.source_id.in_(self.ids["source"]),ArticleCitation.id.in_(self.ids["article_citation"])),
                 ArticleCitation.article.has(article_visible(actor))))
-            self.article_citations=dict(rows)
+            self.article_citations={key:source for key,source in rows}
         if self.ids["source"] or self.ids["event_citation"]:
             rows=db.execute(select(EventCitation.id,EventCitation.source_id).where(
                 or_(EventCitation.source_id.in_(self.ids["source"]),EventCitation.id.in_(self.ids["event_citation"])),
                 EventCitation.event.has(event_visible(actor))))
-            self.event_citations=dict(rows)
+            self.event_citations={key:source for key,source in rows}
         self.visible["source"]=set(self.article_citations.values())|set(self.event_citations.values())
 
     def _collect(self,value,skip_assertions=False):

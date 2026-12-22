@@ -61,11 +61,11 @@ def _page(db,actor,article):
     status=request.args.get("status","all")
     if status not in {"all","pending","deferred"}:raise ValueError("Неизвестный статус")
     statuses=("pending","deferred") if status=="all" else (status,)
-    rows,total,next_id=question_page(db,actor.id,article.id,
+    rows,total,next_id,queue_token=question_page(db,actor.id,article.id,
         after_id=request.args.get("after_id",type=int),offset=request.args.get("offset",0,type=int),
         limit=request.args.get("limit",100,type=int),statuses=statuses,
         legacy=request.args.get("legacy")=="1",excluded_ids=_matching_profile_ids(db,article))
-    return {"suggestions":serialize_questions(db,actor.id,rows),"total":total,"next_after_id":next_id}
+    return {"suggestions":serialize_questions(db,actor.id,rows),"total":total,"next_after_id":next_id,"queue_token":queue_token}
 
 
 class ArticleResearchSuggestionsView(MethodView):

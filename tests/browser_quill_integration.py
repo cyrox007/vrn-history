@@ -175,23 +175,29 @@ def _queue_case(app,browser,origin,width,engine,out):
         count=panel.get_by_text("В архиве:",exact=False)
         expect(count).to_contain_text("205; показано: 100",timeout=15000)
         more=panel.get_by_role("button",name="Показать ещё")
+        # Другой редактор завершил запись первой страницы после её загрузки.
+        with SessionFactory() as db:
+            changed=db.query(ResearchSuggestion).filter_by(article_id=article_id,status="pending").order_by(ResearchSuggestion.id).first()
+            changed.status="rejected";changed.version+=1;db.commit()
         more.click()
-        expect(count).to_contain_text("205; показано: 200")
+        expect(count).to_contain_text("204; показано: 100")
         more.click()
-        expect(count).to_contain_text("205; показано: 205")
+        expect(count).to_contain_text("204; показано: 200")
+        more.click()
+        expect(count).to_contain_text("204; показано: 204")
         expect(more).not_to_be_visible()
         cards=panel.locator(".research-suggestion")
-        expect(cards).to_have_count(205)
+        expect(cards).to_have_count(204)
         page.screenshot(path=out/f"{engine}-{width}-r06-queue.png",full_page=True)
         cards.last.get_by_role("button",name="Не использовать").click()
-        expect(count).to_contain_text("204; показано: 204")
+        expect(count).to_contain_text("203; показано: 203")
         panel.get_by_role("combobox",name="Состояние вопросов").select_option("deferred")
         expect(count).to_contain_text("1; показано: 1")
         panel.get_by_role("button",name="Вернуть к рассмотрению").click()
         expect(count).to_contain_text("0; показано: 0")
         with SessionFactory() as db:
-            assert db.query(ResearchSuggestion).filter_by(article_id=article_id,status="pending").count()==204
-        return {"browser":engine,"width":width,"questions":205,"resolved":1,"deferred_reopened":1}
+            assert db.query(ResearchSuggestion).filter_by(article_id=article_id,status="pending").count()==203
+        return {"browser":engine,"width":width,"questions":205,"resolved":1,"other_editor_resolved":1,"deferred_reopened":1}
     finally:
         context.close()
 

@@ -105,6 +105,7 @@
         let queueSerial = 0;
         let nextAfterId = null;
         let queueTotal = 0;
+        let queueToken = null;
         const queueControls = document.createElement('div');
         queueControls.className = 'research-suggestions__head';
         queueControls.style.flexWrap='wrap';
@@ -331,6 +332,13 @@
                 const data=await response.json();
                 if (serial!==queueSerial)return;
                 if (!response.ok) throw new Error(data.error || `HTTP ${response.status}`);
+                // Другой редактор мог закрыть элемент уже загруженной страницы.
+                // Не смешиваем разные поколения списка и явно перечитываем начало.
+                if (append && queueToken!==null && data.queue_token!==queueToken) {
+                    await loadPersisted(false,false);
+                    return;
+                }
+                queueToken=data.queue_token ?? null;
                 const page=data.suggestions || [];
                 const rows=new Map((append ? persisted : []).map(item=>[item.id,item]));
                 page.forEach(item=>rows.set(item.id,item));
