@@ -85,7 +85,8 @@ class HistoricalAssertionsTests(unittest.TestCase):
         self.assertEqual(history[0].evidence_snapshot[0]["locator"],"с. 31")
         self.assertEqual(history[1].previous_primary,True)
         self.assertEqual(history[1].new_primary,False)
-        self.assertEqual(history[1].evidence_snapshot[0]["assertion_id"],b.id)
+        self.assertTrue(all(item["assertion_id"]==a.id for item in history[1].evidence_snapshot))
+        self.assertEqual(history[1].transition_context["basis_assertion_id"],b.id)
         self.assertEqual(list_links(self.db,self.editor.id,group.id)[0].kind,"contradiction")
         self.db.commit()
         self.assertEqual(self.db.get(Article,self.article.id).content,"<p>Исходный HTML</p>")
@@ -121,7 +122,9 @@ class HistoricalAssertionsTests(unittest.TestCase):
         self.assertEqual(list_links(self.db,self.editor.id,names.id)[0].kind,"variant")
 
     def test_provenance_event_and_relation_reuse(self):
-        related = HistoricalEntity(kind="person",canonical_name="Пётр",slug="peter")
+        related_article=Article(title="Пётр",slug="peter-article",content="<p>Пётр</p>",status="draft",author_id=self.editor.id)
+        self.db.add(related_article);self.db.flush()
+        related = HistoricalEntity(kind="person",canonical_name="Пётр",slug="peter",primary_article_id=related_article.id)
         existing = HistoricalEvent(event_type="ordination", title="Рукоположение", date_qualifier="exact",start_year=1901, origin_article_id=self.article.id)
         self.db.add_all([related,existing])
         self.db.flush()

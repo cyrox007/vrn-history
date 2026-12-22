@@ -4,13 +4,15 @@ import json
 
 from flask import jsonify, request
 from flask.views import MethodView
+from sqlalchemy import select
+from services.historical_access import HistoricalAccess
 
 from components.decorators.auth import login_required
 from components.decorators.db import get_session
 from components.models.article import Article
 from components.models.historical_event import ResearchSuggestion
 from services.legacy_footnotes import refresh_article_citation_suggestions
-from services.research_review import article_actor, get_article_questions, serialize_questions, resolve_question, ReviewConflict, _history
+from services.research_review import article_actor, get_article_questions, question_page, serialize_questions, resolve_question, ReviewConflict, _history
 from services.relation_extraction import (
     accept_relation_suggestion,
     extract_relation_suggestions,
@@ -48,8 +50,22 @@ def _profile_value_matches(article, row):
     return actual_value == expected
 
 
-def _visible_rows(article, rows):
-    return [row for row in rows if not _profile_value_matches(article, row)]
+def _matching_profile_ids(db,article):
+    # Проверяем только тип паспорта конкретной статьи до LIMIT, не всю очередь и не текст.
+    rows=db.scalars(select(ResearchSuggestion).where(ResearchSuggestion.article_id==article.id,
+        ResearchSuggestion.suggestion_type=="profile",ResearchSuggestion.status=="pending")).all()
+    return [row.id for row in rows if _profile_value_matches(article,row)]
+
+
+def _page(db,actor,article):
+    status=request.args.get("status","all")
+    if status not in {"all","pending","deferred"}:raise ValueError("Неизвестный статус")
+    statuses=("pending","deferred") if status=="all" else (status,)
+    rows,total,next_id=question_page(db,actor.id,article.id,
+        after_id=request.args.get("after_id",type=int),offset=request.args.get("offset",0,type=int),
+        limit=request.args.get("limit",100,type=int),statuses=statuses,
+        legacy=request.args.get("legacy")=="1",excluded_ids=_matching_profile_ids(db,article))
+    return {"suggestions":serialize_questions(db,actor.id,rows),"total":total,"next_after_id":next_id}
 
 
 class ArticleResearchSuggestionsView(MethodView):
@@ -64,13 +80,13 @@ class ArticleResearchSuggestionsView(MethodView):
         if article is None:
             return jsonify({"error": "Статья не найдена"}), 404
         try:
-            rows = _visible_rows(article,get_article_questions(db_session,current_user.id,article.id,
-                offset=request.args.get("offset",0,type=int),limit=request.args.get("limit",100,type=int)))
+            article_actor(db_session,current_user.id,article)
+            result=_page(db_session,current_user,article)
         except PermissionError:
             return jsonify({"error":"Нет доступа к статье"}),403
         except ValueError as exc:
             return jsonify({"error":str(exc)}),400
-        return jsonify({"suggestions": serialize_questions(db_session,current_user.id,rows)})
+        return jsonify(result)
 
     @login_required
     @get_session
@@ -103,7 +119,10 @@ class ArticleResearchSuggestionsView(MethodView):
             if article is not None:
                 suggestions.extend(extract_relation_suggestions(db_session, article, html=content))
                 suggestions.sort(key=lambda row: (-row.get("confidence", 0), row.get("suggestion_type", ""), row.get("target_key", "")))
-        return jsonify({"suggestions": suggestions})
+        actor=db_session.get(type(current_user),current_user.id,populate_existing=True)
+        if actor is None or actor.role not in {"editor","admin"}:return jsonify({"error":"Нет доступа"}),403
+        access=HistoricalAccess(db_session,actor,suggestions)
+        return jsonify({"suggestions":[value for item in suggestions for value,hidden in [access.sanitize(item)] if not hidden]})
 
 
 class ArticleResearchSuggestionsRefreshView(MethodView):
@@ -122,17 +141,14 @@ class ArticleResearchSuggestionsRefreshView(MethodView):
         persist_article_suggestions(db_session, article)
         persist_relation_suggestions(db_session, article)
         refresh_article_citation_suggestions(db_session, article)
-        rows = get_article_questions(db_session,current_user.id,article.id,limit=100)
-        visible = []
-        for row in rows:
-            if _profile_value_matches(article, row):
-                row.status = "accepted"
-                row.reviewed_by = current_user.id
-                row.reviewed_at = datetime.utcnow()
-                continue
-            visible.append(row)
+        for row in db_session.scalars(select(ResearchSuggestion).where(
+            ResearchSuggestion.id.in_(_matching_profile_ids(db_session,article)))):
+            row.status="accepted"
+            row.reviewed_by=current_user.id
+            row.reviewed_at=datetime.utcnow()
         db_session.commit()
-        return jsonify({"suggestions": serialize_questions(db_session,current_user.id,visible)})
+        return jsonify(_page(db_session,current_user,article))
+
 
 
 class ArticleResearchSuggestionReviewView(MethodView):
@@ -152,7 +168,7 @@ class ArticleResearchSuggestionReviewView(MethodView):
             return jsonify({"error":"Нет доступа к статье"}),403
         data = request.get_json(silent=True) or {}
         action = data.get("action")
-        if row.suggestion_type in {"assertion","citation"} or action in {"defer","reopen"}:
+        if row.suggestion_type in {"assertion","citation"} or action in {"defer","reopen"} or (row.status=="deferred" and action=="reject"):
             try:
                 # Старый клиент А01 может отклонить ещё не изменявшийся вопрос.
                 expected = data.get("expected_version",1)

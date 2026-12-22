@@ -107,8 +107,25 @@ class HistoricalAssertionsPostgresTests(unittest.TestCase):
                     self.assertEqual(conn.scalar(sa.select(tables["articles"].c.content)),"<p>Исходник</p>")
                     self.assertEqual(conn.scalar(sa.select(tables["article_citations"].c.id)),citation)
                     self.assertEqual(conn.scalar(sa.select(tables["historical_relation_evidence"].c.id)),old)
-                # Повторное обновление и два настоящих соединения PostgreSQL.
+                # Обновление уже заполненной схемы А02.1 без потери прежней истории.
+                command.upgrade(cfg,"f2a02b1c69de")
+                with target.begin() as conn:
+                    md=sa.MetaData()
+                    gs=sa.Table("historical_assertion_groups",md,autoload_with=conn)
+                    assertions=sa.Table("historical_assertions",md,autoload_with=conn)
+                    history=sa.Table("historical_assertion_decisions",md,autoload_with=conn)
+                    old_group=conn.scalar(gs.insert().values(entity_id=entity,assertion_type="name",fact_key="old-a02").returning(gs.c.id))
+                    old_assertion=conn.scalar(assertions.insert().values(group_id=old_group,value_kind="text",value_text="Иоанн").returning(assertions.c.id))
+                    old_decision=conn.scalar(history.insert().values(assertion_id=old_assertion,editor_id=user,editor_name="testadmin",
+                        previous_status="unreviewed",new_status="tentative",previous_primary=False,new_primary=False,
+                        previous_public=False,new_public=False,argument="До миграции",evidence_snapshot=[]).returning(history.c.id))
                 command.upgrade(cfg,"head")
+                with Session(target) as db:
+                    from components.models import AssertionDecision
+                    self.assertEqual(db.get(AssertionDecision,old_decision).argument,"До миграции")
+                    self.assertIsNone(db.get(AssertionDecision,old_decision).transition_context)
+                    self.assertEqual(db.get(HistoricalAssertionGroup,old_group).editor_version,2)
+                # Два настоящих соединения PostgreSQL.
                 with Session(target) as db:
                     g=create_group(db,user,entity,"birth_date","race")
                     a=create_assertion(db,user,g.id,value_kind="date",date={"date_qualifier":"exact","start_year":1862})
@@ -135,6 +152,30 @@ class HistoricalAssertionsPostgresTests(unittest.TestCase):
                     self.assertCountEqual(pool.map(review,["accept","reject"]),["success","conflict"])
                 with Session(target) as db:
                     self.assertEqual(len(db.get(ResearchSuggestion,query_id).decision_history),1)
+                    # Отдельная гонка двух редакторских команд библиографического вопроса.
+                    article_row=db.get(Article,article)
+                    article_row.content="<p>Исходник [12]</p>"
+                    from services.legacy_footnotes import refresh_article_citation_suggestions
+                    refresh_article_citation_suggestions(db,article_row)
+                    citation_question=db.scalar(sa.select(ResearchSuggestion).where(
+                        ResearchSuggestion.article_id==article,ResearchSuggestion.suggestion_type=="citation"))
+                    qid,qversion=citation_question.id,citation_question.version
+                    db.commit()
+                barrier=Barrier(2)
+                def review_citation(_):
+                    with Session(target) as db:
+                        barrier.wait(timeout=10)
+                        try:
+                            resolve_question(db,user,qid,expected_version=qversion,action="accept",
+                                             reason="Сопоставление",detail={"source_id":source})
+                            db.commit()
+                            return "success"
+                        except ReviewConflict:
+                            db.rollback();return "conflict"
+                with ThreadPoolExecutor(max_workers=2) as pool:
+                    self.assertCountEqual(pool.map(review_citation,[1,2]),["success","conflict"])
+                with Session(target) as db:
+                    self.assertEqual(len(db.get(ResearchSuggestion,qid).decision_history),1)
                     # Лабораторный массив отдельной базы: измеряем агрегат и страницу.
                     articles=[Article(title="Архив",slug=f"perf-{i}",content="<p>Исходник</p>",
                                       status="published",author_id=user,preview_image="preview.png") for i in range(1500)]

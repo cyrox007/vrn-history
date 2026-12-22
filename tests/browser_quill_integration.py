@@ -7,10 +7,11 @@ from bs4 import BeautifulSoup
 from flask import url_for
 from playwright.sync_api import expect, sync_playwright
 
-from components.models import Article
+from components.models import Article, ResearchSuggestion
 from components.models.user import User
 from database import SessionFactory
 from scripts.backfill_legacy_footnotes import run
+from services.legacy_footnotes import refresh_article_citation_suggestions
 from utils.seo import article_public_path
 
 
@@ -145,14 +146,67 @@ def _check_case(app, browser, origin, width, engine, out):
         context.close()
 
 
+def _queue_case(app,browser,origin,width,engine,out):
+    suffix=uuid4().hex[:12]
+    with SessionFactory() as db:
+        user=User(username=f"queue-ci-{suffix}",email=f"queue-ci-{suffix}@example.test",
+                  hash_password="fixture-disabled",user_data={"role":"editor"})
+        article=Article(slug=f"queue-ci-{suffix}",title="Очередь старых ссылок",
+                        content="<p>"+" ".join(f"[{i}]" for i in range(1,206))+"</p>",
+                        status="published",author=user)
+        db.add(article);db.flush()
+        refresh_article_citation_suggestions(db,article)
+        rows=db.query(ResearchSuggestion).filter_by(article_id=article.id).order_by(ResearchSuggestion.id).all()
+        assert len(rows)==205,len(rows)
+        rows[0].status="deferred"
+        db.commit()
+        article_id,user_id,username=article.id,user.id,user.username
+    with app.test_request_context():
+        path=url_for("admin.articles_edit",article_id=article_id)
+    cookie=app.session_interface.get_signing_serializer(app).dumps({"user_id":user_id,"username":username})
+    context=browser.new_context(viewport={"width":width,"height":900})
+    try:
+        context.add_cookies([{"name":app.config["SESSION_COOKIE_NAME"],"value":cookie,"url":origin}])
+        page=context.new_page()
+        assert page.goto(origin+path).ok
+        panel=page.locator(".research-suggestions")
+        expect(panel).to_be_attached(timeout=15000)
+        page.locator('[data-article-tab="research"]').click()
+        count=panel.get_by_text("В архиве:",exact=False)
+        expect(count).to_contain_text("205; показано: 100",timeout=15000)
+        more=panel.get_by_role("button",name="Показать ещё")
+        more.click()
+        expect(count).to_contain_text("205; показано: 200")
+        more.click()
+        expect(count).to_contain_text("205; показано: 205")
+        expect(more).not_to_be_visible()
+        cards=panel.locator(".research-suggestion")
+        expect(cards).to_have_count(205)
+        page.screenshot(path=out/f"{engine}-{width}-r06-queue.png",full_page=True)
+        cards.last.get_by_role("button",name="Не использовать").click()
+        expect(count).to_contain_text("204; показано: 204")
+        panel.get_by_role("combobox",name="Состояние вопросов").select_option("deferred")
+        expect(count).to_contain_text("1; показано: 1")
+        panel.get_by_role("button",name="Вернуть к рассмотрению").click()
+        expect(count).to_contain_text("0; показано: 0")
+        with SessionFactory() as db:
+            assert db.query(ResearchSuggestion).filter_by(article_id=article_id,status="pending").count()==204
+        return {"browser":engine,"width":width,"questions":205,"resolved":1,"deferred_reopened":1}
+    finally:
+        context.close()
+
+
 def check_quill_browser(app, origin, out):
     checks = []
+    queues = []
     with sync_playwright() as pw:
         for engine in ("chromium", "firefox"):
             browser = getattr(pw, engine).launch()
             try:
                 for width in (390, 1440):
                     checks.append(_check_case(app, browser, origin, width, engine, out))
+                    queues.append(_queue_case(app,browser,origin,width,engine,out))
             finally:
                 browser.close()
     (out / "quill-browser.json").write_text(json.dumps(checks, indent=2), encoding="utf-8")
+    (out / "r06-queue-browser.json").write_text(json.dumps(queues,indent=2),encoding="utf-8")

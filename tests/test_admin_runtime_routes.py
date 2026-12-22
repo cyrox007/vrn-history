@@ -156,6 +156,45 @@ class AdminRuntimeRouteTests(unittest.TestCase):
         self.assertIsNone(second["next_after_id"])
         self.assertNotIn(second["suggestions"][0]["id"],[r["id"] for r in first["suggestions"]])
 
+
+    def test_r06_mixed_legacy_queue_filter_before_limit_and_concurrent_removal(self):
+        from components.models import HistoricalEntity,HistoricalAssertionGroup
+        entity=HistoricalEntity(kind="person",canonical_name="Лицо",slug="r06-entity",primary_article_id=self.article_id)
+        self.db.add(entity);self.db.flush()
+        group=HistoricalAssertionGroup(entity_id=entity.id,assertion_type="name",fact_key="r06")
+        self.db.add(group);self.db.flush()
+        def issue(i,kind,status="pending"):
+            return ResearchSuggestion(article_id=self.article_id,suggestion_type=kind,
+                assertion_group_id=group.id if kind=="assertion" else None,target_key="bracket",
+                payload_json="{}",evidence_text=f"[{i}]",fingerprint=f"{i:064x}",
+                extractor_version="legacy-footnotes-v1",content_hash="a"*64,status=status)
+        self.db.add_all([issue(i,"assertion") for i in range(1,121)])
+        self.db.add_all([issue(i,"citation","deferred" if i%10==0 else "pending") for i in range(121,326)])
+        self.article.content="<p>"+" ".join(f"[{i}]" for i in range(121,326))+"</p>"
+        self.db.commit()
+        rule=next(rule for rule in self.app.url_map.iter_rules()
+                  if rule.rule.endswith("/research-suggestions") and "GET" in rule.methods)
+        url=rule.rule
+        base={"article_id":self.article_id,"legacy":"1","status":"all","limit":100}
+        first=self.client.get(url,query_string=base).get_json()
+        self.assertEqual((first["total"],len(first["suggestions"])),(205,100))
+        self.assertTrue(all(row["suggestion_type"]=="citation" for row in first["suggestions"]))
+        # Первый вопрос разрешён другим редактором между двумя страницами.
+        old=self.db.get(ResearchSuggestion,first["suggestions"][0]["id"])
+        old.status="rejected"; self.db.commit()
+        second=self.client.get(url,query_string={**base,"after_id":first["next_after_id"]}).get_json()
+        third=self.client.get(url,query_string={**base,"after_id":second["next_after_id"]}).get_json()
+        self.assertEqual((second["total"],len(second["suggestions"]),len(third["suggestions"])),(204,100,5))
+        self.assertIsNone(third["next_after_id"])
+        ids=[r["id"] for page in (first,second,third) for r in page["suggestions"]]
+        self.assertEqual(len(set(ids)),205)
+        deferred=self.client.get(url,query_string={**base,"status":"deferred"}).get_json()
+        self.assertEqual(deferred["total"],20)
+        target=third["suggestions"][-1]
+        response=self.client.post(f"{url}/{target['id']}",json={"action":"reject","expected_version":target["version"],"reason":"Проверено"})
+        self.assertEqual(response.status_code,200,response.data[:200])
+        self.assertEqual(self.client.get(url,query_string=base).get_json()["total"],203)
+
     def test_category_create_edit_duplicate_and_delete_guards(self):
         create_url = self._url("admin.categories_create")
         response = self.client.post(

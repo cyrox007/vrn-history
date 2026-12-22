@@ -1,4 +1,6 @@
 """Транзакционные административные операции А02.1. Commit выполняет вызывающий код."""
+from types import SimpleNamespace
+from uuid import uuid4
 from sqlalchemy import select, or_
 from sqlalchemy.orm import selectinload, joinedload, with_loader_criteria
 from components.models import (
@@ -8,7 +10,8 @@ from components.models import (
     AssertionDecision, AssertionLink,
 )
 from components.models.historical_event import DATE_QUALIFIERS
-from services.historical_entities import public_event_visibility
+from services.historical_access import (HistoricalAccess, scalar_data, projection, article_visible as _article_visible,
+    event_visible as _event_visible, entity_visible, relation_visible)
 
 ASSERTION_TYPES = {
     "name", "birth_date", "birth_place", "death_date", "death_place",
@@ -25,7 +28,7 @@ DATE_FIELDS = {"date_qualifier", "start_year", "start_month", "start_day",
 
 
 def _get(db, model, key):
-    row = db.get(model, key) if key is not None else None
+    row = db.get(model,key,populate_existing=True) if key is not None else None
     if row is None:
         raise ValueError("Связанная запись не найдена")
     return row
@@ -49,23 +52,18 @@ def _authorize(db, actor_id, entity):
     if actor is None or actor.role not in {"admin", "editor"}:
         raise PermissionError("Требуются полномочия редактора")
     if not actor.is_admin:
+        entity = db.get(HistoricalEntity,entity.id,populate_existing=True)
         article = db.get(Article, entity.primary_article_id, populate_existing=True) if entity.primary_article_id else None
-        if article is None or article.author_id != actor.id:
+        if article is None or article.status=="deleted" or article.author_id != actor.id:
             raise PermissionError("Нет доступа к исторической сущности")
     return actor
 
 
-def _article_visible(actor):
-    return or_(Article.status == "published", Article.author_id == actor.id)
-
-
-def _event_visible(actor):
-    return or_(HistoricalEvent.origin_article.has(Article.author_id == actor.id), public_event_visibility())
-
-
 def _check_article(db, actor, article_id):
-    article = _get(db, Article, article_id)
-    if not actor.is_admin and article.status != "published" and article.author_id != actor.id:
+    article = db.get(Article,article_id,populate_existing=True)
+    if article is None:
+        raise ValueError("Связанная запись не найдена")
+    if not actor.is_admin and (article.status=="deleted" or (article.status != "published" and article.author_id != actor.id)):
         raise PermissionError("Нет доступа к статье")
     return article
 
@@ -75,7 +73,7 @@ def _locked_group(db, actor_id, group_id):
         HistoricalAssertionGroup.id == group_id).with_for_update().execution_options(populate_existing=True))
     if group is None:
         raise ValueError("Группа утверждений не найдена")
-    actor = _authorize(db, actor_id, _get(db, HistoricalEntity, group.entity_id))
+    actor = _authorize(db, actor_id, db.get(HistoricalEntity, group.entity_id,populate_existing=True))
     return group, actor
 
 
@@ -161,6 +159,10 @@ def create_assertion(db, actor_id, group_id, *, value_kind, value_text=None,
                         raise ValueError("Событие не связано с сущностью")
                     if not actor.is_admin and db.scalar(select(HistoricalEvent.id).where(HistoricalEvent.id == target.id, _event_visible(actor))) is None:
                         raise PermissionError("Нет доступа к событию")
+                if not actor.is_admin and value_kind in {"entity","relation"}:
+                    predicate=entity_visible(actor) if value_kind=="entity" else relation_visible(actor)
+                    if db.scalar(select(model.id).where(model.id==target.id,predicate)) is None:
+                        raise PermissionError("Нет доступа к историческим сведениям")
                 values[field] = target.id
             else:
                 raise ValueError("Неизвестный формат утверждения")
@@ -260,11 +262,11 @@ def link_alternatives(db, actor_id, left_id, right_id, kind, note=None, *, quest
     return row
 
 
-def _decision(db, assertion, actor, status, primary, public, argument, revision_reason, evidence):
+def _decision(db, assertion, actor, status, primary, public, argument, revision_reason, evidence, transition=None):
     row = AssertionDecision(assertion_id=assertion.id, editor_id=actor.id, editor_name=actor.username,
         previous_status=assertion.status, new_status=status, previous_primary=assertion.is_primary,
         new_primary=primary, previous_public=assertion.is_public, new_public=public,
-        argument=argument, revision_reason=revision_reason, evidence_snapshot=evidence)
+        argument=argument, revision_reason=revision_reason, evidence_snapshot=evidence,transition_context=transition)
     db.add(row)
     assertion.status, assertion.is_primary, assertion.is_public = status, primary, public
     return row
@@ -277,6 +279,8 @@ def review_assertion(db, actor_id, assertion_id, *, status=None, primary=None, p
         assertion = _get(db, HistoricalAssertion, assertion_id)
         group, actor = _locked_group(db, actor_id, assertion.group_id)
         db.refresh(assertion)
+        if not HistoricalAccess(db,actor,[scalar_data(assertion)]).direct(scalar_data(assertion)):
+            raise PermissionError("Нет доступа к утверждению")
         argument = _text(argument, "Аргументация", required=True)
         reason = _text(revision_reason, "Причина пересмотра")
         status = assertion.status if status is None else status
@@ -299,16 +303,43 @@ def review_assertion(db, actor_id, assertion_id, *, status=None, primary=None, p
                 event_citation.id if event_citation is not None and event_citation.source_id==evidence.source_id else None)
         if status != assertion.status and status == "confirmed" and not any(e.character == "supports" for e in selected):
             raise ValueError("Подтверждение требует подтверждающего доказательства")
-        snapshot = [{k: getattr(e, k) for k in ("id","assertion_id","source_id","article_citation_id","event_citation_id","character","locator","archive_code","quote","note","provenance")} for e in selected]
-        if primary:
-            old = db.scalar(select(HistoricalAssertion).where(HistoricalAssertion.group_id == group.id,
-                      HistoricalAssertion.is_primary.is_(True), HistoricalAssertion.id != assertion.id))
-            if old:
-                _decision(db, old, actor, old.status, False, old.is_public, argument, reason, snapshot)
-                db.flush()
-        result = _decision(db, assertion, actor, status, primary, public, argument, reason, snapshot)
+        def snapshots(rows):
+            return [{k:getattr(e,k) for k in ("id","assertion_id","source_id","article_citation_id","event_citation_id",
+                "character","locator","archive_code","quote","note","provenance")} for e in rows]
+        snapshot=snapshots(selected)
+        old=db.scalar(select(HistoricalAssertion).where(HistoricalAssertion.group_id==group.id,
+                 HistoricalAssertion.is_primary.is_(True),HistoricalAssertion.id!=assertion.id)) if primary else None
+        changed=(status,primary,public)!=(assertion.status,assertion.is_primary,assertion.is_public) or old is not None
+        transition=None
+        if changed:
+            group.editor_version += 1
+        if old is not None or primary!=assertion.is_primary:
+            before=old.id if old else assertion.id if assertion.is_primary else None
+            after=assertion.id if primary else None
+            transition={"transition_id":str(uuid4()),"previous_primary_id":before,"new_primary_id":after,
+                        "basis_assertion_id":assertion.id,"basis_evidence_ids":[e.id for e in selected]}
+        if old is not None:
+            # Снимок прежнего варианта содержит только его собственные свидетельства;
+            # основание выбора находится в связанной записи нового варианта.
+            old_evidence=db.scalars(select(AssertionEvidence).where(AssertionEvidence.assertion_id==old.id)
+                                    .order_by(AssertionEvidence.id)).all()
+            _decision(db,old,actor,old.status,False,old.is_public,argument,reason,snapshots(old_evidence),
+                      {**transition,"role":"removed_primary"})
+            db.flush()
+        result=_decision(db,assertion,actor,status,primary,public,argument,reason,snapshot,
+                         {**transition,"role":"selected_primary" if primary else "removed_primary"} if transition else None)
         db.flush()
     return result
+
+
+def _decision_projection(row,access):
+    data=scalar_data(row)
+    projected,denied=access.sanitize(data)
+    if denied:
+        data={key:projected.get(key) for key in data}
+        data["restricted"]=True
+    else:data=projected
+    return SimpleNamespace(**data)
 
 
 def list_groups(db, actor_id, entity_id):
@@ -323,30 +354,56 @@ def list_groups(db, actor_id, entity_id):
         assertions.selectinload(HistoricalAssertion.evidence).joinedload(AssertionEvidence.article_citation),
         assertions.selectinload(HistoricalAssertion.evidence).joinedload(AssertionEvidence.event_citation),
         assertions.selectinload(HistoricalAssertion.decisions))
-    if not actor.is_admin:
-        # Ссылка, ранее доступная редактору, может стать закрытой после публикации.
-        # Не загружаем закрытые связанные объекты даже из уже имеющейся записи.
-        query = query.options(
-            with_loader_criteria(Article, _article_visible(actor)),
-            with_loader_criteria(ArticleCitation, ArticleCitation.article.has(_article_visible(actor))),
-            with_loader_criteria(HistoricalEvent, _event_visible(actor)),
-            with_loader_criteria(EventCitation, EventCitation.event.has(_event_visible(actor))),
-            with_loader_criteria(ResearchSource, or_(
-                select(ArticleCitation.id).where(ArticleCitation.source_id == ResearchSource.id,
-                    ArticleCitation.article.has(_article_visible(actor))).correlate(ResearchSource).exists(),
-                select(EventCitation.id).where(EventCitation.source_id == ResearchSource.id,
-                    EventCitation.event.has(_event_visible(actor))).correlate(ResearchSource).exists())))
-    return db.scalars(query.order_by(HistoricalAssertionGroup.id).execution_options(populate_existing=True)).all()
+    groups=db.scalars(query.order_by(HistoricalAssertionGroup.id).execution_options(populate_existing=True)).all()
+    if actor.is_admin:return groups
+    payload=[]
+    for group in groups:
+        for assertion in group.assertions:
+            payload.append(scalar_data(assertion))
+            payload.extend(scalar_data(e) for e in assertion.evidence)
+            payload.extend(scalar_data(d) for d in assertion.decisions)
+    access=HistoricalAccess(db,actor,payload)
+    result=[]
+    for group in groups:
+        rows=[]
+        for assertion in group.assertions:
+            data=scalar_data(assertion)
+            if not access.direct(data):continue
+            evidence=[]
+            for e in assertion.evidence:
+                original=scalar_data(e)
+                if access.direct(original):
+                    clean=original
+                else:
+                    clean={key:(value if key in {"id","assertion_id","created_at","character"} else None)
+                           for key,value in original.items()}
+                    if access.allows("source",e.source_id):clean["source_id"]=e.source_id
+                evidence.append(SimpleNamespace(**clean,
+                    source=projection(e.source) if clean.get("source_id") is not None else None,
+                    article_citation=projection(e.article_citation) if access.direct(original) else None,
+                    event_citation=projection(e.event_citation) if access.direct(original) else None))
+            rows.append(SimpleNamespace(**data,
+                value_entity=projection(assertion.value_entity),event=projection(assertion.event),
+                relation=projection(assertion.relation),origin_article=projection(assertion.origin_article),
+                evidence=evidence,decisions=[_decision_projection(d,access) for d in assertion.decisions]))
+        result.append(SimpleNamespace(**scalar_data(group),assertions=rows))
+    return result
 
 
 def list_links(db, actor_id, group_id):
     group = _get(db, HistoricalAssertionGroup, group_id)
-    _authorize(db, actor_id, _get(db, HistoricalEntity, group.entity_id))
-    return db.scalars(select(AssertionLink).where(AssertionLink.group_id == group.id).order_by(AssertionLink.id)).all()
+    actor=_authorize(db, actor_id, db.get(HistoricalEntity, group.entity_id,populate_existing=True))
+    rows=db.scalars(select(AssertionLink).where(AssertionLink.group_id == group.id).order_by(AssertionLink.id)).all()
+    if actor.is_admin:return rows
+    access=HistoricalAccess(db,actor,[{"assertion_id":i} for r in rows for i in (r.left_id,r.right_id)])
+    return [projection(row) for row in rows if access.allows("assertion",row.left_id) and access.allows("assertion",row.right_id)]
 
 
 def list_decisions(db, actor_id, assertion_id):
     assertion = _get(db, HistoricalAssertion, assertion_id)
-    _authorize(db, actor_id, assertion.group.entity)
-    return db.scalars(select(AssertionDecision).where(AssertionDecision.assertion_id == assertion_id)
+    actor=_authorize(db, actor_id, assertion.group.entity)
+    rows=db.scalars(select(AssertionDecision).where(AssertionDecision.assertion_id == assertion_id)
         .order_by(AssertionDecision.id)).all()
+    if actor.is_admin:return rows
+    access=HistoricalAccess(db,actor,[scalar_data(row) for row in rows])
+    return [_decision_projection(row,access) for row in rows]
