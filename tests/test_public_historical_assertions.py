@@ -121,8 +121,8 @@ class PublicHistoricalAssertionsTests(unittest.TestCase):
                 self.assertNotIn(secret,str(section))
             source_path=self.fixture._url("public.source_detail",source_id=self.source.id)
             self.assertTrue(section.select_one(f"a[href='{source_path}']"))
-        self.db.expire_all()
-        self.assertEqual(before,(self.article.content,self.article.updated_at,self.article.slug,self.article.author_id))
+        actual=self.db.get(Article,self.article.id)
+        self.assertEqual(before,(actual.content,actual.updated_at,actual.slug,actual.author_id))
 
     def test_sources_and_origins_fail_closed_and_revocation_is_immediate(self):
         hidden=self._source("ТАЙНЫЙ-ИСТОЧНИК","https://example.test/hidden")
@@ -149,11 +149,16 @@ class PublicHistoricalAssertionsTests(unittest.TestCase):
             self.assertNotIn("ТАЙНЫЙ-ИСТОЧНИК",str(section))
             self.assertIsNone(section.select_one("script,img,[href^='javascript:']"))
         # Разрешение изменяется отдельно от статьи, её ранее прогретый кеш не участвует.
-        just_public.is_public=False
+        # HTTP-декоратор закрывает сессию; меняем заново загруженную ORM-строку.
+        assertion_id=just_public.id
+        self.db.get(HistoricalAssertion,assertion_id).is_public=False
         self.db.commit()
+        self.assertFalse(self.db.get(HistoricalAssertion,assertion_id).is_public)
         self.assertNotIn("ЯВНО-ОТКРЫТОЕ",self._section(article_path).get_text())
-        self.fixture.orphan.status="draft"
+        orphan_id=self.fixture.orphan.id
+        self.db.get(Article,orphan_id).status="draft"
         self.db.commit()
+        self.assertEqual(self.db.get(Article,orphan_id).status,"draft")
         self.assertIsNone(self._section(article_path))
         self.assertIsNone(self._section(entity_path))
 
@@ -176,8 +181,10 @@ class PublicHistoricalAssertionsTests(unittest.TestCase):
         section=self._section(article_path)
         self.assertIn("ОТКРЫТАЯ-ЦИТАТА-СОБЫТИЯ",section.get_text())
         self.assertNotIn("ЗАКРЫТАЯ-ЦИТАТА-СОБЫТИЯ",section.get_text())
-        pub.origin_article_id=self.fixture.draft.id
+        pub_id=pub.id
+        self.db.get(HistoricalEvent,pub_id).origin_article_id=self.fixture.draft.id
         self.db.commit()
+        self.assertEqual(self.db.get(HistoricalEvent,pub_id).origin_article_id,self.fixture.draft.id)
         self.assertIsNone(self._section(article_path))
 
     def test_related_objects_use_current_public_visibility(self):
