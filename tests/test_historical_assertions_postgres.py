@@ -15,6 +15,7 @@ from sqlalchemy.orm import Session
 from database import engine
 from setting import config
 from components.models import (Article, User, HistoricalEntity, ResearchSource, ArticleCitation,
+                               HistoricalEvent, HistoricalEventParticipant, EventCitation, ArticleProfile,
                                HistoricalRelation, HistoricalRelationEvidence, HistoricalAssertion, AssertionLink, ResearchSuggestion, HistoricalAssertionGroup, AssertionEvidence)
 from services.historical_assertions import create_group, create_assertion, add_evidence, review_assertion, link_alternatives
 from services.research_review import register_assertion_question, resolve_question, ReviewConflict, question_stats
@@ -77,23 +78,31 @@ class HistoricalAssertionsPostgresTests(unittest.TestCase):
                         exact = ArticleCitation(article=article, source=source, quote="Исходник", pages="27")
                         survivor = ArticleCitation(article=other, source=source, quote="Другой текст", pages="99")
                         db.add_all([entity, exact, survivor]); db.flush()
+                        db.add(ArticleProfile(article=article,entity=entity,kind="person"));db.flush()
                         group = create_group(db,admin.id,entity.id,"other","Проверка точного свидетельства")
-                        def reviewed(value, citation_id):
+                        event=HistoricalEvent(event_type="other",title="Открытое событие",origin_article_id=article.id)
+                        event.participants.append(HistoricalEventParticipant(entity_id=entity.id))
+                        db.add(event);db.flush()
+                        event_cite=EventCitation(event=event,source=source,pages="44")
+                        db.add(event_cite);db.flush()
+                        def reviewed(value, citation_id=None, event_citation_id=None):
                             row = create_assertion(db,admin.id,group.id,value_kind="text",value_text=value,
                                 origin_article_id=article.id)
                             e = add_evidence(db,admin.id,row.id,source_id=source.id,character="supports",
-                                article_citation_id=citation_id,locator="л. 27")
+                                article_citation_id=citation_id,event_citation_id=event_citation_id,locator="л. 27")
                             review_assertion(db,admin.id,row.id,status="confirmed",public=True,
                                 argument="Проверено",evidence_ids=[e.id])
                             return row.id, e.id
                         exact_id, evidence_id = reviewed("ТОЧНОЕ-СВИДЕТЕЛЬСТВО", exact.id)
-                        direct_id, _ = reviewed("ПРЯМОЕ-СВИДЕТЕЛЬСТВО", None)
-                        article_id, exact_citation_id, survivor_id = article.id, exact.id, survivor.id
+                        direct_id, _ = reviewed("ПРЯМОЕ-СВИДЕТЕЛЬСТВО")
+                        event_id,event_evidence_id=reviewed("СВИДЕТЕЛЬСТВО-СОБЫТИЯ",event_citation_id=event_cite.id)
+                        event_cite_id=event_cite.id
+                        article_id, exact_citation_id, survivor_id, admin_id = article.id, exact.id, survivor.id, admin.id
                         db.commit()
                     def values(db):
                         return {item.value for group in get_public_article_assertions(db,article_id) for item in group.alternatives}
                     with Session(target) as db:
-                        self.assertEqual(values(db), {"ТОЧНОЕ-СВИДЕТЕЛЬСТВО", "ПРЯМОЕ-СВИДЕТЕЛЬСТВО"})
+                        self.assertEqual(values(db), {"ТОЧНОЕ-СВИДЕТЕЛЬСТВО", "ПРЯМОЕ-СВИДЕТЕЛЬСТВО","СВИДЕТЕЛЬСТВО-СОБЫТИЯ"})
                         db.delete(db.get(ArticleCitation,exact_citation_id))
                         db.commit()
                     with Session(target) as db:
@@ -103,8 +112,23 @@ class HistoricalAssertionsPostgresTests(unittest.TestCase):
                         self.assertTrue(db.get(HistoricalAssertion,exact_id).is_public)
                         self.assertEqual(db.get(Article,article_id).content,"<p>Исходник</p>")
                         print("А02.5_DELETED_EXACT", sorted(values(db)), flush=True)
-                        self.assertEqual(values(db), {"ПРЯМОЕ-СВИДЕТЕЛЬСТВО"},
+                        self.assertEqual(db.get(AssertionEvidence,evidence_id).citation_scope,"article")
+                        self.assertEqual(values(db), {"ПРЯМОЕ-СВИДЕТЕЛЬСТВО","СВИДЕТЕЛЬСТВО-СОБЫТИЯ"},
                             "Удалённая точная цитата не должна становиться прямым открытым свидетельством")
+                        db.delete(db.get(EventCitation,event_cite_id))
+                        db.commit()
+                        self.assertEqual(db.get(AssertionEvidence,event_evidence_id).citation_scope,"event")
+                        self.assertIsNone(db.get(AssertionEvidence,event_evidence_id).event_citation_id)
+                        self.assertEqual(values(db), {"ПРЯМОЕ-СВИДЕТЕЛЬСТВО"})
+                        self.assertEqual(db.get(HistoricalAssertion,event_id).status,"confirmed")
+                        # Новая явная прямая запись не переиспользует утраченную точную.
+                        replacement=add_evidence(db,admin_id,exact_id,source_id=db.get(AssertionEvidence,evidence_id).source_id,
+                            character="supports",locator="л. 27")
+                        self.assertNotEqual(replacement.id,evidence_id)
+                        self.assertEqual(replacement.citation_scope,"source")
+                        db.rollback()
+                    from a025_acceptance_fixtures import exercise_mixed_archive_and_restore
+                    exercise_mixed_archive_and_restore(self,target,name)
                 finally:
                     target.dispose()
         finally:
@@ -209,15 +233,26 @@ class HistoricalAssertionsPostgresTests(unittest.TestCase):
                     history=sa.Table("historical_assertion_decisions",md,autoload_with=conn)
                     old_group=conn.scalar(gs.insert().values(entity_id=entity,assertion_type="name",fact_key="old-a02").returning(gs.c.id))
                     old_assertion=conn.scalar(assertions.insert().values(group_id=old_group,value_kind="text",value_text="Иоанн").returning(assertions.c.id))
+                    old_proofs=sa.Table("historical_assertion_evidence",md,autoload_with=conn)
+                    valid_old=conn.scalar(old_proofs.insert().values(assertion_id=old_assertion,source_id=source,article_citation_id=citation,character="supports").returning(old_proofs.c.id))
+                    unknown_old=conn.scalar(old_proofs.insert().values(assertion_id=old_assertion,source_id=source,character="context").returning(old_proofs.c.id))
+                    lost_old=conn.scalar(old_proofs.insert().values(assertion_id=old_assertion,source_id=source,character="refutes").returning(old_proofs.c.id))
+                    old_snapshot=[{"id":lost_old,"assertion_id":old_assertion,"source_id":source,"article_citation_id":999999,"event_citation_id":None}]
                     old_decision=conn.scalar(history.insert().values(assertion_id=old_assertion,editor_id=user,editor_name="testadmin",
                         previous_status="unreviewed",new_status="tentative",previous_primary=False,new_primary=False,
-                        previous_public=False,new_public=False,argument="До миграции",evidence_snapshot=[]).returning(history.c.id))
+                        previous_public=False,new_public=False,argument="До миграции",evidence_snapshot=old_snapshot).returning(history.c.id))
                 command.upgrade(cfg,"head")
                 with Session(target) as db:
                     from components.models import AssertionDecision
                     self.assertEqual(db.get(AssertionDecision,old_decision).argument,"До миграции")
                     self.assertIsNone(db.get(AssertionDecision,old_decision).transition_context)
                     self.assertEqual(db.get(HistoricalAssertionGroup,old_group).editor_version,2)
+                    self.assertEqual(db.get(AssertionDecision,old_decision).evidence_snapshot,old_snapshot)
+                    self.assertEqual(db.get(AssertionEvidence,valid_old).citation_scope,"article")
+                    self.assertEqual(db.get(AssertionEvidence,unknown_old).citation_scope,"unknown")
+                    self.assertEqual(db.get(AssertionEvidence,lost_old).citation_scope,"article")
+                with self.assertRaises(RuntimeError):
+                    command.downgrade(cfg,"a02r01c69e01")
                 # Два настоящих соединения PostgreSQL.
                 with Session(target) as db:
                     g=create_group(db,user,entity,"birth_date","race")

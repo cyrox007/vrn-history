@@ -5,7 +5,7 @@ from uuid import uuid4
 from flask import url_for
 from playwright.sync_api import expect,sync_playwright
 
-from components.models import Article,ArticleCitation,ArticleProfile,HistoricalEntity,ResearchSource,User
+from components.models import Article,ArticleCitation,ArticleProfile,HistoricalEntity,ResearchSource,User,HistoricalAssertion
 from database import SessionFactory
 from services.historical_assertions import create_group,create_assertion,add_evidence,review_assertion
 
@@ -108,6 +108,35 @@ def check_public_historical_assertions(app,origin,out):
                 expect(section.get_by_text("1862 год",exact=False)).to_have_count(0)
                 expect(section.get_by_text("Около 1863 года",exact=False)).to_be_visible()
             page.screenshot(path=out/"chromium-390-a023-revoked.png")
+            # Удаляем точную цитату после прогрева; тот же источник всё ещё
+            # публичен через другой опубликованный материал. Прямое
+            # свидетельство остаётся, утраченное точное не возрождается.
+            with SessionFactory() as db:
+                article=db.get(Article,article_id)
+                exact=article.citations[0]
+                source_id=exact.source_id
+                other=Article(title="Другой открытый материал",slug="a025-other-"+uuid4().hex,
+                    status="published",content="<p>Другая ссылка</p>")
+                db.add(other);db.flush()
+                db.add(ArticleCitation(article=other,source_id=source_id,pages="99"))
+                group_id=db.get(HistoricalAssertion,confirmed).group_id
+                direct=create_assertion(db,admin_id,group_id,value_kind="text",value_text="Прямое свидетельство",
+                    origin_article_id=article.id)
+                evidence=add_evidence(db,admin_id,direct.id,source_id=source_id,character="supports")
+                review_assertion(db,admin_id,direct.id,status="confirmed",public=True,
+                    argument="Явно прямое свидетельство",evidence_ids=[evidence.id])
+                db.delete(exact);db.commit()
+                assert db.get(Article,article_id).content==body
+            for path in paths[:2]:
+                assert page.goto(origin+path).ok
+                section=page.locator('section[aria-labelledby="historical-assertions-heading"]')
+                expect(section.get_by_text("Около 1863 года",exact=False)).to_have_count(0)
+                expect(section.get_by_text("1862 год",exact=False)).to_have_count(0)
+                expect(section.get_by_text("Прямое свидетельство",exact=True)).to_be_visible()
+            assert page.goto(origin+paths[2]).ok
+            page.screenshot(path=out/"chromium-390-a025-citation-deleted.png")
+            results.append({"engine":"chromium","width":390,"deleted_exact_hidden":True,
+                "direct_evidence_visible":True,"public_source_preserved":True})
         finally:browser.close()
     (out/"public-historical-assertions.json").write_text(json.dumps(results,ensure_ascii=False,indent=2),encoding="utf-8")
     print("A02.3 public historical assertion browser checks: ",json.dumps(results,ensure_ascii=False),flush=True)

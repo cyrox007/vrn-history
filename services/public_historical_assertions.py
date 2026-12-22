@@ -84,7 +84,7 @@ def _evidence(db, rows):
     proofs=[e for a in rows for e in a.evidence]
     article_ids={e.article_citation_id for e in proofs if e.article_citation_id is not None}
     event_ids={e.event_citation_id for e in proofs if e.event_citation_id is not None}
-    direct_ids={e.source_id for e in proofs if e.article_citation_id is None and e.event_citation_id is None}
+    direct_ids={e.source_id for e in proofs if e.citation_scope=="source"}
     live_article={}
     live_event={}
     if article_ids:
@@ -99,13 +99,13 @@ def _evidence(db, rows):
     result=defaultdict(list)
     for e in proofs:
         pages=None
-        if e.article_citation_id is not None or e.event_citation_id is not None:
-            citation=(live_article.get(e.article_citation_id) if e.article_citation_id is not None
+        if e.citation_scope in {"article","event"}:
+            citation=(live_article.get(e.article_citation_id) if e.citation_scope=="article"
                       else live_event.get(e.event_citation_id))
             if citation is None or citation[0]!=e.source_id:
                 continue
             pages=citation[1]
-        elif e.source_id not in live_sources:
+        elif e.citation_scope!="source" or e.source_id not in live_sources:
             continue
         if e.source is None:
             continue

@@ -42,7 +42,7 @@ class HistoricalAccess:
     _text_keys={"reason","argument","revision_reason","note","quote","evidence_text","provenance",
                 "value_text","date_original","locator","archive_code","title","description","fragment","context"}
     _safe_strings={"action","status","previous","previous_status","new_status","value_kind","character",
-                   "kind","date_qualifier","calendar_style","at","editor_name","actor_name","suggestion_type","basis_hash","fingerprint","extractor_version","target_key","transition_id","role"}
+                   "kind","citation_scope","date_qualifier","calendar_style","at","editor_name","actor_name","suggestion_type","basis_hash","fingerprint","extractor_version","target_key","transition_id","role"}
     def __init__(self,db,actor,values):
         self.admin=actor.is_admin
         self.ids={key:set() for key in ("article","entity","event","relation","source","article_citation","event_citation","assertion","evidence")}
@@ -56,7 +56,7 @@ class HistoricalAccess:
         self._collect(values)
         if self.ids["evidence"]:
             rows=db.execute(select(AssertionEvidence.id,AssertionEvidence.assertion_id,AssertionEvidence.source_id,
-                                   AssertionEvidence.article_citation_id,AssertionEvidence.event_citation_id)
+                                   AssertionEvidence.article_citation_id,AssertionEvidence.event_citation_id,AssertionEvidence.citation_scope)
                 .where(AssertionEvidence.id.in_(self.ids["evidence"]))).mappings()
             self.evidence={row["id"]:dict(row) for row in rows}
             self._collect(list(self.evidence.values()))
@@ -90,6 +90,8 @@ class HistoricalAccess:
         elif isinstance(value,dict):
             if "value_kind" in value and isinstance(value.get("id"),int) and not skip_assertions:
                 self.ids["assertion"].add(value["id"])
+            if {"source_id","character","article_citation_id","event_citation_id"}.issubset(value) and isinstance(value.get("id"),int):
+                self.ids["evidence"].add(value["id"])
             for key,child in value.items():
                 target=("article" if key in self._article_keys else "entity" if key in self._entity_keys
                     else "assertion" if key in self._assertion_keys else "event" if key=="event_id"
@@ -117,6 +119,12 @@ class HistoricalAccess:
 
     def direct(self,value,check_assertion=True):
         if self.admin:return True
+        if "citation_scope" in value or {"source_id","character","article_citation_id","event_citation_id"}.issubset(value):
+            current=self.evidence.get(value.get("id"),value)
+            scope=current.get("citation_scope")
+            if scope=="unknown" or (scope=="article" and current.get("article_citation_id") is None) or (
+                    scope=="event" and current.get("event_citation_id") is None):
+                return False
         for keys,kind in ((self._article_keys,"article"),(self._entity_keys,"entity"),
                           ({"event_id"},"event"),({"relation_id"},"relation"),({"source_id"},"source")):
             if any(not self.allows(kind,value.get(key)) for key in keys):return False

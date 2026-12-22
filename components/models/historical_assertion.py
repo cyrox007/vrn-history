@@ -69,11 +69,24 @@ class HistoricalAssertion(Base):
     evidence = relationship("AssertionEvidence", back_populates="assertion", order_by="AssertionEvidence.id", cascade="all, delete-orphan")
     decisions = relationship("AssertionDecision", back_populates="assertion", order_by="AssertionDecision.id", cascade="all, delete-orphan")
 
+def _citation_scope_default(context):
+    """Фиксируем способ привязки при создании доказательства, не при чтении."""
+    values = context.get_current_parameters()
+    if values.get("article_citation_id") is not None:
+        return "article"
+    if values.get("event_citation_id") is not None:
+        return "event"
+    return "source"
+
+
 class AssertionEvidence(Base):
     __tablename__ = "historical_assertion_evidence"
     __table_args__ = (
         CheckConstraint("character IN ('supports','refutes','indirect','context')",name="ck_assertion_evidence_character"),
         CheckConstraint("article_citation_id IS NULL OR event_citation_id IS NULL",name="ck_assertion_evidence_one_citation"),
+        CheckConstraint("citation_scope IN ('source','article','event','unknown') AND "
+            "(article_citation_id IS NULL OR citation_scope = 'article') AND "
+            "(event_citation_id IS NULL OR citation_scope = 'event')",name="ck_assertion_evidence_citation_scope"),
         Index("ix_assertion_evidence_assertion","assertion_id","id"),
         Index("ix_assertion_evidence_source","source_id","assertion_id"),
     )
@@ -83,6 +96,7 @@ class AssertionEvidence(Base):
     source_id = Column(Integer, ForeignKey("research_sources.id", ondelete="RESTRICT"), nullable=False)
     article_citation_id = Column(Integer, ForeignKey("article_citations.id", ondelete="SET NULL"))
     event_citation_id = Column(Integer, ForeignKey("event_citations.id", ondelete="SET NULL"))
+    citation_scope = Column(String(16), nullable=False, default=_citation_scope_default, server_default="unknown")
     character = Column(String(16), nullable=False)
     locator = Column(String(160))
     archive_code = Column(String(160))

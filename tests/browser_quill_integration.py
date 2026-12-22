@@ -462,10 +462,116 @@ def _historical_case(app,browser,origin,width,engine,out):
     finally:context.close()
 
 
+def _archive_acceptance_case(app,browser,origin,width,engine,out):
+    """А02.5: пакет -> штатная панель -> два решения -> повтор."""
+    from components.models import HistoricalEntity,ResearchSource,ArticleCitation
+    from services.historical_assertions import create_group,create_assertion,add_evidence,link_alternatives
+    from scripts.backfill_research_suggestions import run as archive_run
+    suffix=uuid4().hex[:12]
+    title=f"Приёмка старой статьи {suffix}"
+    html='<p><strong>Дата 1862</strong> — спорное место.</p><p><em>Место А</em> — второй фрагмент.</p>'
+    with SessionFactory() as db:
+        admin=User(username="a025-admin-"+suffix,email="admin-"+suffix+"@example.test",
+            hash_password="fixture-disabled",user_data={"role":"admin"})
+        editor=User(username="a025-editor-"+suffix,email="editor-"+suffix+"@example.test",
+            hash_password="fixture-disabled",user_data={"role":"editor"})
+        stranger=User(username="a025-stranger-"+suffix,email="stranger-"+suffix+"@example.test",
+            hash_password="fixture-disabled",user_data={"role":"editor"})
+        article=Article(slug="a025-archive-"+suffix,title=title,content=html,status="published",author=editor)
+        db.add_all([admin,editor,stranger,article]);db.flush()
+        entity=HistoricalEntity(kind="person",canonical_name="Лабораторная персона",slug="a025-entity-"+suffix,
+            primary_article_id=article.id)
+        source=ResearchSource(title="Источник для приёмки",source_type="archive",fingerprint=uuid4().hex*2)
+        db.add_all([entity,source]);db.flush()
+        for idx,fragment in enumerate(("Дата 1862","Место А")):
+            citation=ArticleCitation(article=article,source=source,quote=fragment,pages=str(idx+1))
+            db.add(citation);db.flush()
+            group=create_group(db,admin.id,entity.id,"other",f"Спорное место {idx+1}")
+            a=create_assertion(db,admin.id,group.id,value_kind="text",value_text="Версия А",origin_article_id=article.id)
+            b=create_assertion(db,admin.id,group.id,value_kind="text",value_text="Версия Б",origin_article_id=article.id)
+            add_evidence(db,admin.id,a.id,source_id=source.id,article_citation_id=citation.id,
+                character="supports",quote=fragment)
+            link_alternatives(db,admin.id,a.id,b.id,"contradiction")
+        db.commit()
+        article_id,admin_id,editor_id,stranger_id=article.id,admin.id,editor.id,stranger.id
+        editor_name,stranger_name=editor.username,stranger.username
+        snapshot=(article.content,article.updated_at,article.created_at,article.author_id,article.slug)
+    messages=[]
+    archive_run(actor_id=admin_id,article_id=article_id,emit=messages.append)
+    planned=json.loads(messages[-1])["outcomes"]
+    assert planned["assertion"]["created"]==2
+    messages=[]
+    archive_run(actor_id=admin_id,article_id=article_id,dry_run=False,emit=messages.append)
+    assert json.loads(messages[-1])["outcomes"]==planned
+    with app.test_request_context():
+        path=url_for("admin.articles_edit",article_id=article_id,research=1)
+        dashboard=url_for("admin.dashboard")
+        api=url_for("admin.article_research_suggestions",article_id=article_id)
+    def context_for(user_id,name):
+        context=browser.new_context(viewport={"width":width,"height":900})
+        cookie=app.session_interface.get_signing_serializer(app).dumps({"user_id":user_id,"username":name})
+        context.add_cookies([{"name":app.config["SESSION_COOKIE_NAME"],"value":cookie,"url":origin}])
+        return context
+    stranger_context=context_for(stranger_id,stranger_name)
+    try:
+        assert stranger_context.request.get(origin+api).status==403
+    finally:
+        stranger_context.close()
+    context=context_for(editor_id,editor_name)
+    try:
+        page=context.new_page()
+        def counts(articles,questions,stage):
+            assert page.goto(origin+dashboard).ok
+            research=page.get_by_role("button",name="Требуется научная проверка",exact=False)
+            expect(research.locator(".value")).to_have_text(str(articles))
+            expect(research.locator(".quality-card__action")).to_have_text(f"{questions} вопросов · 0 отложено")
+            preview=page.get_by_role("button",name="Без изображения",exact=False)
+            expect(preview.locator(".value")).to_have_text("1")
+            assert research.evaluate("(e)=>e.scrollWidth<=e.clientWidth+2")
+            page.screenshot(path=out/f"{engine}-{width}-a025-{stage}.png")
+        counts(1,2,"before")
+        page.get_by_role("button",name="Требуется научная проверка",exact=False).click()
+        row=page.get_by_role("row").filter(has_text=title).filter(has=page.get_by_role("link",name="Научная проверка"))
+        expect(row).to_have_count(1)
+        expect(row).to_be_visible()
+        expect(page.get_by_role("link",name="Научная проверка")).to_have_count(1)
+        page.get_by_role("link",name="Научная проверка").click()
+        for remaining in (1,0):
+            if remaining==0:
+                assert page.goto(origin+path).ok
+            panel=page.locator(".research-suggestions")
+            target=panel.locator(".research-suggestion").filter(has_text="Историческое утверждение:").first
+            expect(target).to_be_visible(timeout=20000)
+            target.get_by_text("Разрешить вопрос",exact=True).click()
+            target.get_by_label("Решение").select_option("reject")
+            target.get_by_label("Аргументация").fill("Проверено в лабораторном архиве")
+            page.screenshot(path=out/f"{engine}-{width}-a025-resolve-{remaining}.png")
+            with page.expect_response(lambda r:r.request.method=="POST" and r.status==200 and "research-suggestions" in r.url):
+                target.get_by_role("button",name="Сохранить решение").click()
+            expect(panel.get_by_text("В архиве:",exact=False)).to_contain_text(f"{remaining}; показано: {remaining}")
+            counts(1 if remaining else 0,remaining,f"after-{remaining}")
+        messages=[]
+        archive_run(actor_id=admin_id,article_id=article_id,dry_run=False,emit=messages.append)
+        repeat=json.loads(messages[-1])["outcomes"]
+        assert repeat["assertion"]["created"]==repeat["assertion"]["reopened"]==0
+        assert repeat["assertion"]["unchanged"]==2
+        counts(0,0,"repeat")
+        with SessionFactory() as db:
+            article=db.get(Article,article_id)
+            assert (article.content,article.updated_at,article.created_at,article.author_id,article.slug)==snapshot
+            rows=db.query(ResearchSuggestion).filter_by(article_id=article_id).all()
+            assert len(rows)==2 and all(r.status=="rejected" and len(r.decision_history)==1 for r in rows)
+        return {"engine":engine,"width":width,"articles":[1,1,0],"questions":[2,1,0],
+            "other_attention":True,"repeat_no_duplicates":True,"acl":403,"html_unchanged":True}
+    finally:
+        context.close()
+
+
 def check_quill_browser(app, origin, out):
     checks = []
     queues = []
     histories=[]
+    archives=[]
     with sync_playwright() as pw:
         for engine in ("chromium", "firefox"):
             browser = getattr(pw, engine).launch()
@@ -473,9 +579,12 @@ def check_quill_browser(app, origin, out):
                 for width in (390, 1440):
                     checks.append(_check_case(app, browser, origin, width, engine, out))
                     queues.append(_queue_case(app,browser,origin,width,engine,out))
+                    archives.append(_archive_acceptance_case(app,browser,origin,width,engine,out))
                 for width in (320,390,768,1440,1920):histories.append(_historical_case(app,browser,origin,width,engine,out))
             finally:
                 browser.close()
     (out / "quill-browser.json").write_text(json.dumps(checks, indent=2), encoding="utf-8")
     (out / "r06-queue-browser.json").write_text(json.dumps(queues,indent=2),encoding="utf-8")
     (out / "a022-browser.json").write_text(json.dumps(histories,indent=2),encoding="utf-8")
+    (out / "a025-archive-browser.json").write_text(json.dumps(archives,indent=2),encoding="utf-8")
+    print("A02.5 archive acceptance browser:",json.dumps(archives,ensure_ascii=False),flush=True)

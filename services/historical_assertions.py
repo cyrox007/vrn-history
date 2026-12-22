@@ -212,7 +212,8 @@ def add_evidence(db, actor_id, assertion_id, *, source_id, character,
         if character not in CHARACTERS:
             raise ValueError("Неизвестный характер доказательства")
         _source_refs(db, actor, source_id, article_citation_id, event_citation_id)
-        identity = dict(assertion_id=assertion_id,source_id=source_id,character=character,
+        scope = "article" if article_citation_id is not None else "event" if event_citation_id is not None else "source"
+        identity = dict(assertion_id=assertion_id,source_id=source_id,character=character,citation_scope=scope,
             article_citation_id=article_citation_id,event_citation_id=event_citation_id,
             locator=_text(locator,"Локатор",160),archive_code=_text(archive_code,"Архивный шифр",160),
             quote=_text(quote,"Цитата"),note=_text(note,"Пояснение"),provenance=_text(provenance,"Происхождение"))
@@ -295,6 +296,10 @@ def review_assertion(db, actor_id, assertion_id, *, status=None, primary=None, p
         if len(selected) != len(ids):
             raise ValueError("Чужое или отсутствующее доказательство")
         for evidence in selected:
+            if not actor.is_admin and (evidence.citation_scope=="unknown" or
+                    (evidence.citation_scope=="article" and evidence.article_citation_id is None) or
+                    (evidence.citation_scope=="event" and evidence.event_citation_id is None)):
+                raise PermissionError("Точная связь доказательства больше недоступна")
             # При смене источника у цитаты исходное доказательство сохраняется;
             # доступ проверяем по актуальной ссылке или самому источнику.
             article_citation = db.get(ArticleCitation,evidence.article_citation_id) if evidence.article_citation_id is not None else None
@@ -306,7 +311,7 @@ def review_assertion(db, actor_id, assertion_id, *, status=None, primary=None, p
             raise ValueError("Подтверждение требует подтверждающего доказательства")
         def snapshots(rows):
             return [{k:getattr(e,k) for k in ("id","assertion_id","source_id","article_citation_id","event_citation_id",
-                "character","locator","archive_code","quote","note","provenance")} for e in rows]
+                "character","locator","archive_code","quote","note","provenance","citation_scope")} for e in rows]
         snapshot=snapshots(selected)
         old=db.scalar(select(HistoricalAssertion).where(HistoricalAssertion.group_id==group.id,
                  HistoricalAssertion.is_primary.is_(True),HistoricalAssertion.id!=assertion.id)) if primary else None
