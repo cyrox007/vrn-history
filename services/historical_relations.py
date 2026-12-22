@@ -180,6 +180,17 @@ def backfill_historical_relations(db_session, *, after_article_id: int = 0, limi
     return len(articles), relations
 
 
+def public_relation_visibility():
+    """Один порог публичности отношения и для карточки, и для утверждения."""
+    return (
+        public_entity_has_profile(HistoricalRelation.source_entity_id)
+        & public_entity_has_profile(HistoricalRelation.target_entity_id)
+        & HistoricalRelation.evidence.any(
+            HistoricalRelationEvidence.origin_article.has(Article.status == "published")
+        )
+    )
+
+
 def public_entity_relations(db_session, entity_id: int) -> tuple[PublicRelation, ...]:
     """Return only incident edges backed by public entities and evidence."""
     rows = (
@@ -194,11 +205,7 @@ def public_entity_relations(db_session, entity_id: int) -> tuple[PublicRelation,
                 HistoricalRelation.source_entity_id == entity_id,
                 HistoricalRelation.target_entity_id == entity_id,
             ),
-            public_entity_has_profile(HistoricalRelation.source_entity_id),
-            public_entity_has_profile(HistoricalRelation.target_entity_id),
-            HistoricalRelation.evidence.any(
-                HistoricalRelationEvidence.origin_article.has(Article.status == "published")
-            ),
+            public_relation_visibility(),
         )
         .order_by(HistoricalRelation.relation_type.asc(), HistoricalRelation.id.asc())
         .all()

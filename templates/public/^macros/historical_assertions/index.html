@@ -1,0 +1,43 @@
+{% if historical_groups %}
+<section class="article-research" aria-labelledby="historical-assertions-heading">
+    <h2 id="historical-assertions-heading">Исторические сведения по источникам</h2>
+    <dl class="article-research__facts">
+        {% for group in historical_groups %}
+        <div>
+            <dt>{{ group.label }}{% if show_assertion_entities %} — {{ group.entity_name }}{% endif %}</dt>
+            <dd>
+                <ul>
+                    {% for variant in group.alternatives %}
+                    <li>
+                        <p>
+                            <strong>
+                                {% if variant.entity_kind and variant.entity_slug %}
+                                {% set endpoint = 'public.person_detail' if variant.entity_kind == 'person' else 'public.church_detail' if variant.entity_kind == 'church' else 'public.place_detail' %}
+                                <a href="{{ url_for(endpoint, entity_slug=variant.entity_slug) }}">{{ variant.value }}</a>
+                                {% else %}{{ variant.value }}{% endif %}
+                            </strong>
+                            <span> · {{ variant.status }}{% if variant.primary %} · Основной вариант{% endif %}</span>
+                        </p>
+                        <details class="historical-timeline__sources">
+                            <summary>Источники: {{ variant.sources|length }}</summary>
+                            <ol>
+                                {% for source in variant.sources %}
+                                <li>
+                                    <span>{{ source.character }}: {{ source.reference }}</span>
+                                    {% if source.archive_code %}<p>Архивный шифр: {{ source.archive_code }}</p>{% endif %}
+                                    <p><a href="{{ url_for('public.source_detail', source_id=source.source_id) }}">Карточка источника</a>
+                                        {% if source.url %} · <a href="{{ source.url }}" target="_blank" rel="noopener noreferrer">Цифровая копия</a>{% endif %}
+                                    </p>
+                                </li>
+                                {% endfor %}
+                            </ol>
+                        </details>
+                    </li>
+                    {% endfor %}
+                </ul>
+            </dd>
+        </div>
+        {% endfor %}
+    </dl>
+</section>
+{% endif %}
