@@ -127,6 +127,8 @@ class HistoricalAssertionsPostgresTests(unittest.TestCase):
                         self.assertNotEqual(replacement.id,evidence_id)
                         self.assertEqual(replacement.citation_scope,"source")
                         db.rollback()
+                    from a025_scientific_scenarios import exercise_scientific_scenarios
+                    exercise_scientific_scenarios(self,target)
                     from a025_acceptance_fixtures import exercise_mixed_archive_and_restore
                     exercise_mixed_archive_and_restore(self,target,name)
                 finally:

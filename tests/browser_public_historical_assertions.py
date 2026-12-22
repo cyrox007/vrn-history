@@ -1,5 +1,7 @@
 """А02.3: реальные публичные страницы Flask/PostgreSQL с текущими разрешениями."""
 import json
+from concurrent.futures import ThreadPoolExecutor
+from threading import Event
 from uuid import uuid4
 
 from flask import url_for
@@ -93,14 +95,31 @@ def check_public_historical_assertions(app,origin,out):
                         results.append({"engine":engine,"width":width,"article":True,"entity":True,"source":True,"overflow":False})
                     finally:context.close()
             finally:browser.close()
-        # Уже прогретая публичная статья: отзыв разрешения без пересохранения.
-        with SessionFactory() as db:
-            review_assertion(db,admin_id,confirmed,public=False,argument="Проверка отзыва публикации")
-            db.commit()
-            assert db.get(Article,article_id).content==body
+        # Уже прогретая публичная статья, независимые PG-транзакции:
+        # HTTP видит только зафиксированное состояние до и после отзыва.
+        ready,release=Event(),Event()
+        def revoke_publicity():
+            with SessionFactory() as db:
+                review_assertion(db,admin_id,confirmed,public=False,argument="Проверка отзыва публикации")
+                ready.set()
+                if not release.wait(20):
+                    raise RuntimeError("Не получено подтверждение публичного чтения")
+                db.commit()
+                assert db.get(Article,article_id).content==body
         browser=pw.chromium.launch()
         try:
             page=browser.new_page(viewport={"width":390,"height":900})
+            with ThreadPoolExecutor(max_workers=1) as pool:
+                future=pool.submit(revoke_publicity)
+                try:
+                    assert ready.wait(20)
+                    for path in paths[:2]:
+                        assert page.goto(origin+path).ok
+                        section=page.locator('section[aria-labelledby="historical-assertions-heading"]')
+                        expect(section.get_by_text("1862 год",exact=False)).to_be_visible()
+                finally:
+                    release.set()
+                future.result(timeout=30)
             for path in paths[:2]:
                 assert page.goto(origin+path).ok
                 section=page.locator('section[aria-labelledby="historical-assertions-heading"]')
@@ -108,6 +127,38 @@ def check_public_historical_assertions(app,origin,out):
                 expect(section.get_by_text("1862 год",exact=False)).to_have_count(0)
                 expect(section.get_by_text("Около 1863 года",exact=False)).to_be_visible()
             page.screenshot(path=out/"chromium-390-a023-revoked.png")
+            # При переназначении цитаты запросы до COMMIT не смешивают
+            # источник и новую связь; после COMMIT прежнее свидетельство скрыто.
+            ready,release=Event(),Event()
+            def retarget():
+                with SessionFactory() as db:
+                    article=db.get(Article,article_id)
+                    citation=article.citations[0]
+                    replaced=ResearchSource(title="Другой источник",source_type="archive",fingerprint=uuid4().hex*2)
+                    db.add(replaced);db.flush()
+                    original_source_id=citation.source_id
+                    citation.source_id=replaced.id;db.flush()
+                    ready.set()
+                    if not release.wait(20):
+                        raise RuntimeError("Не получено подтверждение HTTP чтения")
+                    id=citation.id
+                    db.commit()
+                    return id,original_source_id
+            with ThreadPoolExecutor(max_workers=1) as pool:
+                future=pool.submit(retarget)
+                try:
+                    assert ready.wait(20)
+                    assert page.goto(origin+paths[0]).ok
+                    expect(page.get_by_text("Около 1863 года",exact=False)).to_be_visible()
+                finally:
+                    release.set()
+                citation_id,original_source_id=future.result(timeout=30)
+            for path in paths[:2]:
+                assert page.goto(origin+path).ok
+                expect(page.get_by_text("Около 1863 года",exact=False)).to_have_count(0)
+            with SessionFactory() as db:
+                db.get(ArticleCitation,citation_id).source_id=original_source_id
+                db.commit()
             # Удаляем точную цитату после прогрева; тот же источник всё ещё
             # публичен через другой опубликованный материал. Прямое
             # свидетельство остаётся, утраченное точное не возрождается.
@@ -136,7 +187,7 @@ def check_public_historical_assertions(app,origin,out):
             assert page.goto(origin+paths[2]).ok
             page.screenshot(path=out/"chromium-390-a025-citation-deleted.png")
             results.append({"engine":"chromium","width":390,"deleted_exact_hidden":True,
-                "direct_evidence_visible":True,"public_source_preserved":True})
+                "direct_evidence_visible":True,"public_source_preserved":True,"concurrent_revoke":True,"concurrent_retarget":True})
         finally:browser.close()
     (out/"public-historical-assertions.json").write_text(json.dumps(results,ensure_ascii=False,indent=2),encoding="utf-8")
     print("A02.3 public historical assertion browser checks: ",json.dumps(results,ensure_ascii=False),flush=True)

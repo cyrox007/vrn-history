@@ -93,6 +93,43 @@ class PublicHistoricalAssertionsTests(unittest.TestCase):
     def _section(self,path):
         return self._page(path).select_one("section[aria-labelledby=historical-assertions-heading]")
 
+    def test_complete_status_permission_evidence_matrix(self):
+        expected=set()
+        all_values=set()
+        for status in ("unreviewed","confirmed","tentative","disputed","refuted"):
+            for public in (False,True):
+                for character in ("supports","refutes","context"):
+                    label=f"МАТРИЦА-{status}-{int(public)}-{character}"
+                    all_values.add(label)
+                    self._assertion(label,status=status,public=public,character=character)
+                    if public and status!="unreviewed" and (status!="confirmed" or character=="supports") and (status!="refuted" or character=="refutes"):
+                        expected.add(label)
+        self.db.commit()
+        for path in self._paths():
+            section=self._section(path)
+            text=section.get_text(" ",strip=True)
+            self.assertEqual({value for value in all_values if value in text},expected)
+            self.assertNotIn("СЛУЖЕБН",str(section))
+
+    def test_removed_origin_and_linked_entity_do_not_leave_public_fallback(self):
+        origin=self._article()
+        linked=self._entity(self._article(),"Открытая связанная персона А025")
+        self._assertion("УТРАЧЕННЫЙ-ИСТОК",origin=origin)
+        self._assertion("ЗАКРЫТЫЙ-ЗАПАСНОЙ-ТЕКСТ",kind="entity",value_entity_id=linked.id)
+        self._assertion("Неизменное открытое свидетельство",citation=None)
+        self.db.commit()
+        for path in self._paths():
+            text=self._section(path).get_text(" ",strip=True)
+            self.assertIn("УТРАЧЕННЫЙ-ИСТОК",text)
+            self.assertIn("Открытая связанная персона А025",text)
+        self.db.delete(origin);self.db.delete(linked);self.db.commit()
+        for path in self._paths():
+            text=self._section(path).get_text(" ",strip=True)
+            self.assertNotIn("УТРАЧЕННЫЙ-ИСТОК",text)
+            self.assertNotIn("Открытая связанная персона А025",text)
+            self.assertNotIn("ЗАКРЫТЫЙ-ЗАПАСНОЙ-ТЕКСТ",text)
+            self.assertIn("Неизменное открытое свидетельство",text)
+
     def test_explicit_permission_is_not_primary_or_scientific_status(self):
         self._assertion(None,kind="date",date_qualifier="circa",start_year=1862,
                         calendar_style="julian",date_original="1862 приблизительно",status="tentative",primary=True)

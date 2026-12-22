@@ -495,7 +495,27 @@ def _archive_acceptance_case(app,browser,origin,width,engine,out):
         db.commit()
         article_id,admin_id,editor_id,stranger_id=article.id,admin.id,editor.id,stranger.id
         editor_name,stranger_name=editor.username,stranger.username
-        snapshot=(article.content,article.updated_at,article.created_at,article.author_id,article.slug)
+        snapshot=(article.content,article.updated_at,article.created_at,article.author_id,article.slug,article.title)
+        citation_snapshot=sorted((r.id,r.citation_key,r.source_id,r.pages,r.quote) for r in article.citations)
+        preview_count=Article.content_quality_stats(db,editor_id)["no_preview"]
+        assert article_id in {r.id for r in Article.get_problematic_articles(db,editor_id)["no_preview"]}
+    with app.test_request_context():
+        public_path=url_for("public.article_detail",article_slug="a025-archive-"+suffix)
+    def seo_snapshot():
+        anonymous=browser.new_context()
+        try:
+            response=anonymous.request.get(origin+public_path)
+            assert response.status==200
+            page=BeautifulSoup(response.text(),"html.parser")
+            canonical=page.select_one("link[rel=canonical]")
+            description=page.select_one("meta[name=description]")
+            meta=(page.title.get_text() if page.title else None,canonical.get("href") if canonical else None,
+                  description.get("content") if description else None)
+            data=[json.loads(tag.string or tag.get_text()) for tag in page.select("script[type=\"application/ld+json\"]")]
+            assert not page.select_one("section[aria-labelledby=historical-assertions-heading]")
+            return response.url,meta,data
+        finally:anonymous.close()
+    public_before=seo_snapshot()
     messages=[]
     archive_run(actor_id=admin_id,article_id=article_id,emit=messages.append)
     planned=json.loads(messages[-1])["outcomes"]
@@ -526,7 +546,7 @@ def _archive_acceptance_case(app,browser,origin,width,engine,out):
             expect(research.locator(".value")).to_have_text(str(articles))
             expect(research.locator(".quality-card__action")).to_have_text(f"{questions} вопросов · 0 отложено")
             preview=page.get_by_role("button",name="Без изображения",exact=False)
-            expect(preview.locator(".value")).to_have_text("1")
+            expect(preview.locator(".value")).to_have_text(str(preview_count))
             assert research.evaluate("(e)=>e.scrollWidth<=e.clientWidth+2")
             page.screenshot(path=out/f"{engine}-{width}-a025-{stage}.png")
         counts(1,2,"before")
@@ -556,13 +576,18 @@ def _archive_acceptance_case(app,browser,origin,width,engine,out):
         assert repeat["assertion"]["created"]==repeat["assertion"]["reopened"]==0
         assert repeat["assertion"]["unchanged"]==2
         counts(0,0,"repeat")
+        page.get_by_role("button",name="Без изображения",exact=False).click()
+        expect(page.get_by_role("row").filter(has_text=title)).to_be_visible()
         with SessionFactory() as db:
             article=db.get(Article,article_id)
-            assert (article.content,article.updated_at,article.created_at,article.author_id,article.slug)==snapshot
+            assert (article.content,article.updated_at,article.created_at,article.author_id,article.slug,article.title)==snapshot
+            assert sorted((r.id,r.citation_key,r.source_id,r.pages,r.quote) for r in article.citations)==citation_snapshot
             rows=db.query(ResearchSuggestion).filter_by(article_id=article_id).all()
             assert len(rows)==2 and all(r.status=="rejected" and len(r.decision_history)==1 for r in rows)
+            assert article_id in {r.id for r in Article.get_problematic_articles(db,editor_id)["no_preview"]}
+        assert seo_snapshot()==public_before
         return {"engine":engine,"width":width,"articles":[1,1,0],"questions":[2,1,0],
-            "other_attention":True,"repeat_no_duplicates":True,"acl":403,"html_unchanged":True}
+            "other_attention":True,"repeat_no_duplicates":True,"acl":403,"html_unchanged":True,"seo_jsonld_unchanged":True}
     finally:
         context.close()
 
