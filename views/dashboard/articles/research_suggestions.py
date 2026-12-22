@@ -12,7 +12,7 @@ from services.historical_access import HistoricalAccess
 from components.decorators.auth import login_required
 from components.decorators.db import get_session
 from components.models.article import Article
-from components.models import ResearchSource
+from components.models import ResearchSource,HistoricalAssertion
 from components.models.historical_event import ResearchSuggestion
 from services.legacy_footnotes import refresh_article_citation_suggestions
 from services.research_review import article_actor, get_article_questions, question_page, serialize_questions, resolve_question, ReviewConflict, _history
@@ -73,6 +73,12 @@ def _page(db,actor,article):
     ids={e["source_id"] for e in evidence}
     names={i:n for i,n in db.execute(select(ResearchSource.id,ResearchSource.title).where(ResearchSource.id.in_(ids)))} if ids else {}
     for e in evidence:e["source_title"]=names.get(e["source_id"])
+    alternatives=[a for v in values for a in v.get("payload",{}).get("alternatives",[]) if a.get("id") and not a.get("restricted")]
+    ids={a["id"] for a in alternatives}
+    states={i:(status,primary,public) for i,status,primary,public in db.execute(select(
+        HistoricalAssertion.id,HistoricalAssertion.status,HistoricalAssertion.is_primary,HistoricalAssertion.is_public).where(HistoricalAssertion.id.in_(ids)))} if ids else {}
+    for a in alternatives:
+        if a["id"] in states:a["status"],a["is_primary"],a["is_public"]=states[a["id"]]
     return {"suggestions":values,"total":total,"next_after_id":next_id,"queue_token":queue_token}
 
 

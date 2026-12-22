@@ -229,6 +229,14 @@ class AdminRuntimeRouteTests(unittest.TestCase):
         self.assertEqual(self.db.get(HistoricalAssertion,a.id).status,"confirmed")
         self.assertFalse(self.db.get(HistoricalAssertion,a.id).is_primary)
         self.assertEqual((self.article.content,self.article.updated_at,self.article.slug),original)
+        old=Article(title="Без паспорта",slug="a022-no-profile",content="<p>Старый текст</p>",status="published",author_id=self.admin_id)
+        self.db.add(old);self.db.commit();unchanged=(old.content,old.updated_at)
+        entity_response=self.client.post(url,json={"mode":"historical","article_id":old.id,"operation":"entity","kind":"person","name":"Историческое имя"})
+        self.assertEqual(entity_response.status_code,200)
+        created=entity_response.get_json()["entity_id"]
+        group_response=self.client.post(url,json={"mode":"historical","article_id":old.id,"operation":"group","entity_id":created,"assertion_type":"name","fact_key":"Имя"})
+        self.assertEqual(group_response.status_code,200)
+        self.db.expire_all();self.assertEqual((old.content,old.updated_at),unchanged)
         self._login_as(self.editor_id)
         self.assertEqual(self.client.get(url,query_string={"article_id":self.article_id,"mode":"historical"}).status_code,403)
     def test_category_create_edit_duplicate_and_delete_guards(self):

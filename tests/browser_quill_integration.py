@@ -211,7 +211,7 @@ def _historical_case(app,browser,origin,width,engine,out):
     from components.models import HistoricalEntity,ResearchSource,ArticleCitation,HistoricalAssertion
     from services.historical_assertions import create_group,create_assertion,add_evidence,link_alternatives
     suffix=uuid4().hex[:12]
-    html="<p>Первое место: дата 1862</p><p>Второе место: дата 1862</p>"
+    html="<p>Первое место: дата 1862</p><p>Второе место: дата 1862 [12]</p>"
     with SessionFactory() as db:
         user=User(username=f"history-{suffix}",email=f"history-{suffix}@example.test",
                   hash_password="fixture-disabled",user_data={"role":"editor"})
@@ -225,7 +225,11 @@ def _historical_case(app,browser,origin,width,engine,out):
         a=create_assertion(db,user.id,group.id,value_kind="date",date={"date_qualifier":"exact","start_year":1862})
         b=create_assertion(db,user.id,group.id,value_kind="date",date={"date_qualifier":"exact","start_year":1863})
         add_evidence(db,user.id,a.id,source_id=source.id,character="supports",quote="Архивная запись")
-        link_alternatives(db,user.id,a.id,b.id,"contradiction",question_article_id=article.id,fragment="Второе место: дата 1862")
+        link_alternatives(db,user.id,a.id,b.id,"contradiction")
+        from services.research_review import register_assertion_question
+        register_assertion_question(db,user.id,article_id=article.id,group_id=group.id,
+                                    fragment="дата 1862",reason="Противоречие",occurrence=1)
+        refresh_article_citation_suggestions(db,article)
         db.commit();article_id,user_id,username,aid=article.id,user.id,user.username,a.id
     with app.test_request_context():
         path=url_for("admin.articles_edit",article_id=article_id,research=1)
@@ -241,8 +245,11 @@ def _historical_case(app,browser,origin,width,engine,out):
         page.screenshot(path=out/f"{engine}-{width}-a022-queue.png")
         assert page.goto(origin+path).ok
         panel=page.locator(".research-suggestions")
-        target=panel.locator(".research-suggestion").filter(has_text="Второе место").first
+        target=panel.locator(".research-suggestion").filter(has_text="Историческое утверждение:").first
         expect(target).to_be_visible(timeout=20000)
+        target.get_by_role("button",name="Показать в тексте").click()
+        page.wait_for_function("""() => {const e=document.getElementById('article-content-editor'),q=Quill.find(e),r=q.getSelection();return r&&r.index>q.getText().indexOf('дата 1862')&&q.getText(r.index,r.length)==='дата 1862';}""")
+        page.locator('[data-article-tab="research"]').click()
         target.get_by_text("Разрешить вопрос",exact=True).click()
         expect(target.get_by_text("Метрическая книга",exact=False)).to_be_visible()
         target.get_by_label("Решение").select_option("custom")
@@ -253,6 +260,18 @@ def _historical_case(app,browser,origin,width,engine,out):
         target.get_by_label("Аргументация").fill("Сверено по записи")
         page.screenshot(path=out/f"{engine}-{width}-a022-question.png")
         target.get_by_role("button",name="Сохранить решение").click()
+        expect(panel.get_by_text("В архиве:",exact=False)).to_contain_text("1; показано: 1")
+        citation=panel.locator(".research-suggestion").filter(has_text="Старая ссылка:").first
+        citation.get_by_text("Разрешить вопрос",exact=True).click()
+        selector=citation.get_by_label("Источник",exact=True)
+        citation.get_by_label("Источник (поиск)",exact=True).fill("Метрическая книга с длинным названием")
+        citation.get_by_role("button",name="Найти",exact=True).click()
+        expect(selector.locator("option").filter(has_text="Метрическая книга").first).to_be_attached(timeout=10000)
+        selector.select_option(label="Метрическая книга с длинным названием")
+        citation.get_by_label("Страницы / листы",exact=True).fill("27")
+        citation.get_by_label("Аргументация").fill("Сопоставлено по каталогу")
+        page.screenshot(path=out/f"{engine}-{width}-a022-citation.png")
+        citation.get_by_role("button",name="Сохранить решение").click()
         expect(panel.get_by_text("В архиве:",exact=False)).to_contain_text("0; показано: 0")
         expect(page.get_by_text("Исторические утверждения",exact=True)).to_be_visible()
         page.locator("summary").filter(has_text="Рождение").first.click()
@@ -261,7 +280,33 @@ def _historical_case(app,browser,origin,width,engine,out):
             assert db.get(HistoricalAssertion,aid).is_primary
             assert db.get(HistoricalAssertion,aid).status=="unreviewed"
             assert db.get(Article,article_id).content==html
-        return {"browser":engine,"width":width,"resolved":True,"html_unchanged":True}
+            assert any(c.pages=="27" for c in db.get(Article,article_id).citations)
+        primary_panel=page.locator("details").filter(has=page.locator("summary",has_text="1862 · Не оценено · основной")).last
+        primary_panel.locator("summary").first.click()
+        primary_panel.get_by_label("Аргументация").fill("Сохранённое основание")
+        primary_panel.get_by_label("Научный статус").select_option("tentative")
+        with SessionFactory() as db:
+            from components.models import HistoricalAssertionGroup
+            current=db.get(HistoricalAssertion,aid)
+            db.get(HistoricalAssertionGroup,current.group_id).editor_version+=1; db.commit()
+        page.once("dialog",lambda dialog:dialog.accept())
+        with page.expect_response(lambda r:r.request.method=="POST" and r.status==409):
+            primary_panel.get_by_role("button",name="Сохранить оценку").click()
+        # Перечитываем открывшуюся новую версию; введённое основание не потеряно.
+        page.wait_for_function("""() => [...document.querySelectorAll('summary')].some(s=>s.textContent==='Рождение'&&!s.parentElement.open)""")
+        page.locator("summary").filter(has_text="Рождение").first.click()
+        primary_panel=page.locator("details").filter(has=page.locator("summary",has_text="1862 · Не оценено · основной")).last
+        primary_panel.locator("summary").first.click()
+        expect(primary_panel.get_by_label("Аргументация")).to_have_value("Сохранённое основание")
+        page.screenshot(path=out/f"{engine}-{width}-a022-history.png")
+        primary_panel.get_by_label("Научный статус").select_option("tentative")
+        with page.expect_response(lambda r:r.request.method=="POST" and r.status==200 and "research-suggestions" in r.url):
+            primary_panel.get_by_role("button",name="Сохранить оценку").click()
+        with SessionFactory() as db:
+            assert db.get(HistoricalAssertion,aid).status=="tentative"
+            assert db.get(HistoricalAssertion,aid).is_primary
+            assert db.get(Article,article_id).content==html
+        return {"browser":engine,"width":width,"resolved":True,"html_unchanged":True,"conflict_draft_preserved":True}
     finally:context.close()
 
 

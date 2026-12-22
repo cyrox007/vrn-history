@@ -8,6 +8,7 @@ from services.historical_assertions import (_locked_group,create_group,create_as
     link_alternatives,list_groups,list_links,ASSERTION_TYPES,STATUSES,CHARACTERS,LINK_KINDS)
 from services.research_review import article_actor,ReviewConflict,serialize_questions,register_assertion_question
 from services.research_locator import locate_fragment,fragment_locations
+from services.historical_entities import _find_origin_entity,_unique_entity_slug
 import json
 
 
@@ -83,6 +84,14 @@ def command(db,actor_id,article_id,data):
     with db.begin_nested():
         article,actor=_article(db,actor_id,article_id,True)
         op=data.get("operation")
+        if op=="entity":
+            kind=data.get("kind");name=str(data.get("name") or "").strip()
+            if kind not in {"person","church","place"} or not name or len(name)>255:raise ValueError("Укажите вид и имя сущности")
+            entity=_find_origin_entity(db,article.id,kind)
+            if entity is None:
+                entity=HistoricalEntity(kind=kind,canonical_name=name,slug=_unique_entity_slug(db,article.slug,kind),primary_article_id=article.id)
+                db.add(entity);db.flush()
+            return editor_state(db,actor.id,article.id,entity.id)
         if op=="group":
             g=create_group(db,actor.id,data["entity_id"],data["assertion_type"],data["fact_key"])
         else:

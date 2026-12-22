@@ -140,6 +140,7 @@
         }
 
         function labelFor(item) {
+            if(item.suggestion_type==='assertion')return 'Историческое утверждение: '+(assertionLabels[item.target_key]||item.target_key);
             if (item.suggestion_type === 'profile') return PROFILE_LABELS[item.target_key] || 'Поле паспорта';
             if (item.suggestion_type === 'relation') {
                 const relation = RELATION_LABELS[item.target_key] || 'Историческая связь';
@@ -205,19 +206,22 @@
         function button(label,fn){const b=elem('button',label,'btn btn-sm btn-outline');b.type='button';b.addEventListener('click',fn);return b;}
         function catalog(form,label,kind,extra=()=>({})){
             const q=field(form,label+' (поиск)'),select=field(form,label,'select');
-            const load=async()=>{try{const data=await getMode({mode:'choices',kind,q:q.value,...extra()});
-                options(select,[['','Выберите'],...data.choices.map(x=>[x.id,x.label])]);}catch(e){window.alert(e.message);}};
+            let serial=0;
+            const load=async()=>{const current=++serial;try{const data=await getMode({mode:'choices',kind,q:q.value,...extra()});
+                if(current===serial)options(select,[['','Выберите'],...data.choices.map(x=>[x.id,x.label])]);}catch(e){if(current===serial)window.alert(e.message);}};
             form.append(button('Найти',load));const owner=form.closest('details');if(!owner||owner.open)load();else owner.addEventListener('toggle',()=>{if(owner.open&&select.options.length===0)load();});return select;
         }
+        const assertionLabels={name:'Имя',birth_date:'Дата рождения',birth_place:'Место рождения',death_date:'Дата смерти',death_place:'Место смерти',education:'Образование',church_rank:'Сан',ordination:'Рукоположение',appointment:'Назначение',transfer:'Перевод',retirement:'Покой',service:'Служение',award:'Награда',kinship:'Родство',marriage:'Брак',origin:'Происхождение',family:'Семья',construction:'Строительство',consecration:'Освящение',closure:'Закрытие',destruction:'Утрата',parish:'Приход',deanery:'Благочиние',other:'Другое'};
         const statusLabels={unreviewed:'Не оценено',confirmed:'Подтверждено',tentative:'Предположительно',disputed:'Спорно',refuted:'Опровергнуто'};
+        const actionLabels={accept:'Принято',alternative:'Выбрана альтернатива',custom:'Собственный вариант',add_evidence:'Добавлено доказательство',keep_conflict:'Сохранено противоречие',reject:'Отклонено',defer:'Отложено',reopen:'Возобновлено',new_evidence:'Новые доказательства'};
         const drafts=new Map();
         function dateFields(form){
             const kind=options(field(form,'Вид значения','select'),[['text','Текст'],['date','Дата'],['entity','Сущность'],['event','Событие'],['relation','Отношение']]);
-            const text=field(form,'Значение / описание','textarea'),qualifier=options(field(form,'Точность даты','select'),[['exact','Точная / неполная'],['circa','Около'],['before','До'],['after','После'],['between','Интервал'],['unknown','Неизвестно']]);
-            const date={};for(const [k,l] of [['start_year','Год'],['start_month','Месяц'],['start_day','День'],['end_year','Конец: год'],['end_month','Конец: месяц'],['end_day','Конец: день']])date[k]=field(form,l,'input','number');
-            const style=options(field(form,'Календарь','select'),[['','Не указан'],['julian','Юлианский'],['gregorian','Григорианский'],['unknown','Неизвестный']]),original=field(form,'Исходная запись даты');
+            const text=field(form,'Значение / описание','textarea');const dates=elem('div',undefined,'history-form');form.append(dates);const qualifier=options(field(dates,'Точность даты','select'),[['exact','Точная / неполная'],['circa','Около'],['before','До'],['after','После'],['between','Интервал'],['unknown','Неизвестно']]);
+            const date={};for(const [k,l] of [['start_year','Год'],['start_month','Месяц'],['start_day','День'],['end_year','Конец: год'],['end_month','Конец: месяц'],['end_day','Конец: день']])date[k]=field(dates,l,'input','number');
+            const style=options(field(dates,'Календарь','select'),[['','Не указан'],['julian','Юлианский'],['gregorian','Григорианский'],['unknown','Неизвестный']]),original=field(dates,'Исходная запись даты');
             let ref=null;const refs=elem('div',undefined,'history-form');form.append(refs);
-            kind.addEventListener('change',()=>{refs.replaceChildren();if(['entity','event','relation'].includes(kind.value))ref=catalog(refs,'Связанный объект',kind.value);});
+            const visibility=()=>{dates.style.display=kind.value==='date'?'':'none';text.parentElement.style.display=kind.value==='date'?'none':'';refs.replaceChildren();if(['entity','event','relation'].includes(kind.value))ref=catalog(refs,'Связанный объект',kind.value);};kind.addEventListener('change',visibility);visibility();
             return ()=>kind.value==='date'?{value_kind:'date',date:{date_qualifier:qualifier.value,calendar_style:style.value||null,date_original:original.value||null,...Object.fromEntries(Object.entries(date).map(([k,v])=>[k,v.value===''?null:Number(v.value)]))}}:
                 {value_kind:kind.value,value_text:text.value,...(['entity','event','relation'].includes(kind.value)?{reference_id:Number(ref?.value)}:{})};
         }
@@ -234,7 +238,7 @@
         function questionForm(item,card){
             const details=elem('details',undefined,'history-form');details.append(elem('summary','Разрешить вопрос'));
             const alternatives=(item.payload?.alternatives||[]).filter(a=>!a.restricted);
-            for(const a of alternatives){const block=elem('article',undefined,'research-suggestion');block.append(elem('strong',valueLabel(a)));
+            for(const a of alternatives){const block=elem('article',undefined,'research-suggestion');block.append(elem('strong',valueLabel(a)+' · '+(statusLabels[a.status]||'Не оценено')+(a.is_primary?' · основной':'')+(a.is_public?' · публичный':'')));
                 for(const e of a.evidence||[])if(!e.restricted)block.append(elem('p',[e.source_title,e.locator,e.archive_code,e.quote,e.note].filter(Boolean).join(' · ')||'Историческое доказательство'));details.append(block);}
             const actions=options(field(details,'Решение','select'),item.status==='accepted'||item.status==='rejected'?[['reopen','Пересмотреть']]:
                 item.suggestion_type==='assertion'?[['accept','Выбрать вариант'],['custom','Собственный вариант'],['add_evidence','Добавить доказательство'],['keep_conflict','Сохранить противоречие'],['reject','Отклонить'],['defer','Отложить']]:
@@ -247,7 +251,14 @@
                     const sel=options(field(extra,'Вариант','select'),alternatives.map(a=>[a.id,valueLabel(a)]));
                     const e=op==='add_evidence'?evidenceFields(extra):null;build=()=>({assertion_id:Number(sel.value),...(e?{evidence:e()}:{})});
                 }else if(op==='custom'){const v=dateFields(extra);build=()=>({value:v()});}
-                else if(item.suggestion_type==='citation'&&op==='accept'){const e=evidenceFields(extra),pages=field(extra,'Страницы');build=()=>{const v=e();return {source_id:v.source_id,pages:pages.value,note:v.note,quote:v.quote,...(v.article_citation_id?{article_citation_id:v.article_citation_id}:{}),...(v.event_citation_id?{event_citation_id:v.event_citation_id}:{})};};}
+                else if(item.suggestion_type==='citation'&&op==='accept'){
+                    const source=catalog(extra,'Источник','source'),kind=options(field(extra,'Уточнить ссылку','select'),[['','Без уточнения'],['article_citation','Цитата статьи'],['event_citation','Цитата события']]);
+                    const slot=elem('div',undefined,'history-form');extra.append(slot);let cite=null;
+                    kind.addEventListener('change',()=>{slot.replaceChildren();if(kind.value)cite=catalog(slot,'Цитата',kind.value,()=>({source_id:source.value}));});
+                    source.addEventListener('change',()=>{kind.value='';slot.replaceChildren();cite=null;});
+                    const pages=field(extra,'Страницы / листы'),quote=field(extra,'Цитата','textarea'),note=field(extra,'Примечание','textarea');
+                    build=()=>({source_id:Number(source.value),...(pages.value?{pages:pages.value}:{}),...(note.value?{note:note.value}:{}),...(quote.value?{quote:quote.value}:{}),...(kind.value&&cite?.value?{[kind.value+'_id']:Number(cite.value)}:{})});
+                }
                 else build=()=>({});
             }
             actions.addEventListener('change',configure);details.addEventListener('toggle',()=>{if(details.open&&!extra.dataset.ready){extra.dataset.ready='1';configure();}});
@@ -258,7 +269,7 @@
                 catch(e){feedback.textContent=e.message;}}));
             if(item.suggestion_type==='assertion')details.append(button('Обновить вопрос',async()=>{try{await postMode({mode:'refresh_question',question_id:item.id});await loadPersisted(false);}catch(e){feedback.textContent=e.message;}}));
             details.append(feedback);
-            if(item.decision_history?.length){const history=elem('details');history.append(elem('summary','История решений'));for(const d of item.decision_history)history.append(elem('p',[d.actor_name,d.at,d.action,d.reason].filter(Boolean).join(' · ')));details.append(history);}
+            if(item.decision_history?.length){const history=elem('details');history.append(elem('summary','История решений'));for(const d of item.decision_history)history.append(elem('p',[d.actor_name,d.at,actionLabels[d.action]||d.action,d.reason].filter(Boolean).join(' · ')));details.append(history);}
             card.append(details);
         }
         const groupBox=elem('section',undefined,'research-suggestion history-form');box.before(groupBox);
@@ -270,9 +281,12 @@
                 selectedEntity=state.entity_id;groupBox.replaceChildren(elem('h3','Исторические утверждения'));
                 const chooser=catalog(groupBox,'Историческая сущность','editable_entity');
                 groupBox.append(button('Открыть сущность',()=>{selectedEntity=Number(chooser.value);loadGroups();}));
+                const newEntity=elem('details',undefined,'history-form');newEntity.append(elem('summary','Создать сущность для статьи'));
+                const entityKind=options(field(newEntity,'Вид','select'),[['person','Персона'],['church','Храм'],['place','Место']]);
+                const entityName=field(newEntity,'Историческое имя');newEntity.append(button('Создать сущность',()=>groupCommand({operation:'entity',kind:entityKind.value,name:entityName.value})));groupBox.append(newEntity);
                 if(!selectedEntity)return;
                 const create=elem('details',undefined,'history-form');create.append(elem('summary','Новая группа утверждений'));
-                const type=options(field(create,'Тип','select'),state.types.map(x=>[x,({birth_date:'Дата рождения',death_date:'Дата смерти',name:'Имя',other:'Другое'})[x]||x]));
+                const type=options(field(create,'Тип','select'),state.types.map(x=>[x,assertionLabels[x]||x]));
                 const fact=field(create,'Название факта');create.append(button('Создать группу',()=>groupCommand({operation:'group',entity_id:selectedEntity,assertion_type:type.value,fact_key:fact.value})));groupBox.append(create);
                 for(const g of state.groups){const panel=elem('details',undefined,'history-form');panel.append(elem('summary',g.fact_key));
                     const cmd=(data)=>groupCommand({group_id:g.id,expected_version:g.editor_version,...data});
@@ -282,19 +296,28 @@
                         const primary=field(alt,'Основной вариант','input','checkbox');primary.checked=a.is_primary;
                         const pub=field(alt,'Разрешить публичное отображение','input','checkbox');pub.checked=a.is_public;
                         const reason=field(alt,'Аргументация','textarea');reason.value=groupDrafts[a.id]||'';reason.addEventListener('input',()=>groupDrafts[a.id]=reason.value);
-                        const selected=[];for(const e of a.evidence){const check=field(alt,[e.source,e.locator,e.quote,e.note].filter(Boolean).join(' · ')||'Доказательство','input','checkbox');selected.push([check,e.id]);}
+                        const selected=[];for(const e of a.evidence){const check=field(alt,[e.source,e.locator,e.archive_code,e.quote,e.note,e.provenance].filter(Boolean).join(' · ')||'Доказательство','input','checkbox');selected.push([check,e.id]);}
                         alt.append(button('Сохранить оценку',()=>cmd({operation:'review',assertion_id:a.id,status:status.value,primary:primary.checked,public:pub.checked,reason:reason.value,evidence_ids:selected.filter(x=>x[0].checked).map(x=>x[1])})));
                         const evidence=elem('details',undefined,'history-form');evidence.append(elem('summary','Добавить доказательство'));const value=evidenceFields(evidence);evidence.append(button('Добавить доказательство',()=>cmd({operation:'evidence',assertion_id:a.id,evidence:value()})));alt.append(evidence);
-                        const history=elem('details');history.append(elem('summary','История решений'));for(const d of a.decisions)history.append(elem('p',[d.editor_name,d.created_at,d.argument,statusLabels[d.new_status]].filter(Boolean).join(' · ')));alt.append(history);panel.append(alt);
+                        const history=elem('details');history.append(elem('summary','История решений'));for(const d of a.decisions){
+                            const record=elem('div',undefined,'research-suggestion');
+                            record.append(elem('p',[d.editor_name,d.created_at,d.argument].filter(Boolean).join(' · ')));
+                            record.append(elem('p',`${statusLabels[d.previous_status]||'—'} → ${statusLabels[d.new_status]||'—'} · основной: ${d.previous_primary?'да':'нет'} → ${d.new_primary?'да':'нет'} · публичность: ${d.previous_public?'да':'нет'} → ${d.new_public?'да':'нет'}`));
+                            if(d.transition_context?.role)record.append(elem('p',d.transition_context.role==='selected_primary'?'Выбран основным':'Снят основной признак'));
+                            for(const e of d.evidence_snapshot||[])if(!e.restricted)record.append(elem('p',[e.locator,e.archive_code,e.quote,e.note].filter(Boolean).join(' · ')));
+                            history.append(record);
+                        }alt.append(history);panel.append(alt);
                     }
                     if(g.assertions.length>1){const links=elem('details',undefined,'history-form');links.append(elem('summary','Связь вариантов'));
+                        const labels={alternative:'Альтернатива',contradiction:'Противоречие',variant:'Вариант',compatible:'Совместимо'};
+                        for(const link of g.links||[]){const l=g.assertions.find(a=>a.id===link.left_id),r=g.assertions.find(a=>a.id===link.right_id);if(l&&r)links.append(elem('p',[valueLabel(l),labels[link.kind],valueLabel(r),link.note].filter(Boolean).join(' · ')));}
                         const values=g.assertions.map(a=>[a.id,valueLabel(a)]),left=options(field(links,'Первый вариант','select'),values),right=options(field(links,'Второй вариант','select'),values),kind=options(field(links,'Характер связи','select'),state.link_kinds.map(x=>[x,({alternative:'Альтернатива',contradiction:'Противоречие',variant:'Вариант',compatible:'Совместимо'})[x]||x]));
                         const note=field(links,'Пояснение');links.append(button('Связать варианты',()=>cmd({operation:'link',left_id:Number(left.value),right_id:Number(right.value),kind:kind.value,note:note.value})));panel.append(links);}
                     groupBox.append(panel);
                 }
             }catch(e){groupBox.append(elem('p',e.message));}
         }
-        async function groupCommand(data){try{await postMode({mode:'historical',...data});await loadGroups();await loadPersisted(false);}
+        async function groupCommand(data){try{const result=await postMode({mode:'historical',...data});selectedEntity=result.entity_id;await loadGroups();await loadPersisted(false);}
             catch(e){window.alert(e.message);await loadGroups();}}
 
         async function review(item, action, card) {
