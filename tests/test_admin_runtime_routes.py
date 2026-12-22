@@ -195,6 +195,42 @@ class AdminRuntimeRouteTests(unittest.TestCase):
         self.assertEqual(response.status_code,200,response.data[:200])
         self.assertEqual(self.client.get(url,query_string=base).get_json()["total"],203)
 
+
+    def test_a022_historical_editor_and_dashboard_without_article_save(self):
+        from components.models import HistoricalEntity,ResearchSource,ArticleCitation,HistoricalAssertion
+        from services.historical_assertions import create_group,create_assertion,link_alternatives
+        self.article.content="<p>Первая дата 1862</p><p>Другая дата 1863</p>"
+        entity=HistoricalEntity(kind="person",canonical_name="Исследователь",slug="a022-person",primary_article_id=self.article_id)
+        source=ResearchSource(title="Источник для проверки",source_type="archive",fingerprint="a"*64)
+        self.db.add_all([entity,source]);self.db.flush()
+        self.db.add(ArticleCitation(article_id=self.article_id,source_id=source.id,pages="2"));self.db.flush()
+        g=create_group(self.db,self.admin_id,entity.id,"birth_date","Рождение")
+        a=create_assertion(self.db,self.admin_id,g.id,value_kind="date",date={"date_qualifier":"exact","start_year":1862})
+        b=create_assertion(self.db,self.admin_id,g.id,value_kind="date",date={"date_qualifier":"exact","start_year":1863})
+        link_alternatives(self.db,self.admin_id,a.id,b.id,"contradiction",question_article_id=self.article_id,fragment="Первая дата 1862")
+        self.db.commit()
+        original=(self.article.content,self.article.updated_at,self.article.slug)
+        rule=next(rule for rule in self.app.url_map.iter_rules() if rule.rule.endswith("/research-suggestions") and "GET" in rule.methods)
+        url=rule.rule
+        response=self.client.get(self._url("admin.dashboard"))
+        self.assertIn("Требуется научная проверка".encode(),response.data)
+        state=self.client.get(url,query_string={"article_id":self.article_id,"mode":"historical"}).get_json()
+        self.assertEqual(len(state["groups"][0]["assertions"]),2)
+        version=state["groups"][0]["editor_version"]
+        def cmd(**data):return self.client.post(url,json={"mode":"historical","article_id":self.article_id,"group_id":g.id,**data})
+        first=cmd(operation="evidence",expected_version=version,assertion_id=a.id,evidence={"source_id":source.id,"character":"supports","locator":"Л. 2"})
+        self.assertEqual(first.status_code,200,first.data[:500])
+        self.assertEqual(cmd(operation="review",expected_version=version,assertion_id=a.id,status="confirmed",reason="Устарело").status_code,409)
+        ver=first.get_json()["groups"][0]["editor_version"]
+        evidence=first.get_json()["groups"][0]["assertions"][0]["evidence"][0]["id"]
+        result=cmd(operation="review",expected_version=ver,assertion_id=a.id,status="confirmed",primary=False,public=False,reason="Проверено",evidence_ids=[evidence])
+        self.assertEqual(result.status_code,200,result.data[:500])
+        self.db.expire_all()
+        self.assertEqual(self.db.get(HistoricalAssertion,a.id).status,"confirmed")
+        self.assertFalse(self.db.get(HistoricalAssertion,a.id).is_primary)
+        self.assertEqual((self.article.content,self.article.updated_at,self.article.slug),original)
+        self._login_as(self.editor_id)
+        self.assertEqual(self.client.get(url,query_string={"article_id":self.article_id,"mode":"historical"}).status_code,403)
     def test_category_create_edit_duplicate_and_delete_guards(self):
         create_url = self._url("admin.categories_create")
         response = self.client.post(

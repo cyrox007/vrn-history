@@ -126,6 +126,12 @@ def downgrade():
     # Откат схемы после ручной проверки требует восстановления согласованной копии.
     if op.get_bind().scalar(sa.text("SELECT count(*) FROM research_suggestions WHERE suggestion_type = 'assertion' OR status = 'deferred' OR decision_history IS NOT NULL")):
         raise RuntimeError("Нельзя потерять историю вопросов: восстановите согласованную резервную копию")
+    for table in ("historical_assertion_groups","historical_assertions","historical_assertion_evidence",
+                  "historical_assertion_links","historical_assertion_decisions"):
+        if op.get_bind().scalar(sa.text(f"SELECT count(*) FROM {table}")):
+            raise RuntimeError("Нельзя удалить исторические данные; восстановите согласованную резервную копию")
+    if op.get_bind().scalar(sa.text("SELECT count(*) FROM historical_relation_evidence WHERE source_id IS NOT NULL OR article_citation_id IS NOT NULL OR event_citation_id IS NOT NULL")):
+        raise RuntimeError("Нельзя удалить явные привязки исторических доказательств")
     op.drop_index("ix_research_suggestions_queue",table_name="research_suggestions")
     op.drop_constraint("ck_research_suggestions_assertion_group","research_suggestions",type_="check")
     op.drop_constraint("fk_suggestion_assertion_group","research_suggestions",type_="foreignkey")

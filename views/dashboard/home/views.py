@@ -4,6 +4,8 @@ from urllib.parse import urlparse
 
 from flask import flash, redirect, render_template, request, session, url_for
 from flask.views import MethodView
+from sqlalchemy import select,func
+from services.research_review import question_article_ids
 
 from components.decorators.auth import login_required
 from components.decorators.db import get_session
@@ -119,7 +121,17 @@ class DashboardPage(MethodView):
         heatmap_data = ArticleView.hourly_activity(db_session, days=7)
         engagement_stats = ArticleView.engagement_stats(db_session, limit=10)
         quality_stats = Article.content_quality_stats(db_session,current_user.id)
-        problematic_articles = Article.get_problematic_articles(db_session,current_user.id)
+        research_type=request.args.get("research_type") or None
+        if research_type not in {None,"assertion","citation","event","relation","profile"}:research_type=None
+        research_status=request.args.get("research_status") or None
+        if research_status not in {None,"pending","deferred"}:research_status=None
+        research_page=max(1,request.args.get("research_page",1,type=int))
+        total=db_session.scalar(select(func.count()).select_from(
+            question_article_ids(db_session,current_user.id,research_type,research_status).subquery()))
+        research_pages=max(1,(total+24)//25)
+        research_page=min(research_page,research_pages)
+        problematic_articles = Article.get_problematic_articles(db_session,current_user.id,
+           research_offset=(research_page-1)*25,research_limit=25,research_type=research_type,research_status=research_status)
 
         # Новая очередь доступна сервису; полноценный визуальный блок относится к А02.2.
         research_queue = problematic_articles.pop('research', [])
@@ -133,7 +145,8 @@ class DashboardPage(MethodView):
             engagement_stats=engagement_stats,
             quality_stats=quality_stats,
             problematic_articles=problematic_articles,
-            research_queue=research_queue,
+            research_queue=research_queue,research_type=research_type,research_status=research_status,
+            research_page=research_page,research_pages=research_pages,research_total=total,
             analytics_summary=_build_analytics_summary(daily_views, heatmap_data),
         )
 

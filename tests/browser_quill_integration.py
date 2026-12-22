@@ -207,9 +207,68 @@ def _queue_case(app,browser,origin,width,engine,out):
         context.close()
 
 
+def _historical_case(app,browser,origin,width,engine,out):
+    from components.models import HistoricalEntity,ResearchSource,ArticleCitation,HistoricalAssertion
+    from services.historical_assertions import create_group,create_assertion,add_evidence,link_alternatives
+    suffix=uuid4().hex[:12]
+    html="<p>Первое место: дата 1862</p><p>Второе место: дата 1862</p>"
+    with SessionFactory() as db:
+        user=User(username=f"history-{suffix}",email=f"history-{suffix}@example.test",
+                  hash_password="fixture-disabled",user_data={"role":"editor"})
+        article=Article(slug=f"history-{suffix}",title="Историческое исследование",status="published",content=html,author=user)
+        db.add(article);db.flush()
+        entity=HistoricalEntity(kind="person",canonical_name="Исследователь",slug=f"entity-{suffix}",primary_article_id=article.id)
+        source=ResearchSource(title="Метрическая книга с длинным названием",source_type="archive",fingerprint=uuid4().hex*2)
+        db.add_all([entity,source]);db.flush()
+        db.add(ArticleCitation(article_id=article.id,source_id=source.id,pages="2"));db.flush()
+        group=create_group(db,user.id,entity.id,"birth_date","Рождение")
+        a=create_assertion(db,user.id,group.id,value_kind="date",date={"date_qualifier":"exact","start_year":1862})
+        b=create_assertion(db,user.id,group.id,value_kind="date",date={"date_qualifier":"exact","start_year":1863})
+        add_evidence(db,user.id,a.id,source_id=source.id,character="supports",quote="Архивная запись")
+        link_alternatives(db,user.id,a.id,b.id,"contradiction",question_article_id=article.id,fragment="Второе место: дата 1862")
+        db.commit();article_id,user_id,username,aid=article.id,user.id,user.username,a.id
+    with app.test_request_context():
+        path=url_for("admin.articles_edit",article_id=article_id,research=1)
+        dashboard=url_for("admin.dashboard")
+    cookie=app.session_interface.get_signing_serializer(app).dumps({"user_id":user_id,"username":username})
+    context=browser.new_context(viewport={"width":width,"height":900})
+    try:
+        context.add_cookies([{"name":app.config["SESSION_COOKIE_NAME"],"value":cookie,"url":origin}])
+        page=context.new_page();assert page.goto(origin+dashboard).ok
+        card=page.get_by_role("button",name="Требуется научная проверка",exact=False)
+        expect(card).to_be_visible();page.screenshot(path=out/f"{engine}-{width}-a022-dashboard.png")
+        card.click();expect(page.get_by_role("link",name="Научная проверка").first).to_be_visible()
+        page.screenshot(path=out/f"{engine}-{width}-a022-queue.png")
+        assert page.goto(origin+path).ok
+        panel=page.locator(".research-suggestions")
+        target=panel.locator(".research-suggestion").filter(has_text="Второе место").first
+        expect(target).to_be_visible(timeout=20000)
+        target.get_by_text("Разрешить вопрос",exact=True).click()
+        expect(target.get_by_text("Метрическая книга",exact=False)).to_be_visible()
+        target.get_by_label("Решение").select_option("custom")
+        page.screenshot(path=out/f"{engine}-{width}-a022-custom.png")
+        target.get_by_label("Решение").select_option("add_evidence")
+        page.screenshot(path=out/f"{engine}-{width}-a022-evidence.png")
+        target.get_by_label("Решение").select_option("accept")
+        target.get_by_label("Аргументация").fill("Сверено по записи")
+        page.screenshot(path=out/f"{engine}-{width}-a022-question.png")
+        target.get_by_role("button",name="Сохранить решение").click()
+        expect(panel.get_by_text("В архиве:",exact=False)).to_contain_text("0; показано: 0")
+        expect(page.get_by_text("Исторические утверждения",exact=True)).to_be_visible()
+        page.locator("summary").filter(has_text="Рождение").first.click()
+        page.screenshot(path=out/f"{engine}-{width}-a022-groups.png")
+        with SessionFactory() as db:
+            assert db.get(HistoricalAssertion,aid).is_primary
+            assert db.get(HistoricalAssertion,aid).status=="unreviewed"
+            assert db.get(Article,article_id).content==html
+        return {"browser":engine,"width":width,"resolved":True,"html_unchanged":True}
+    finally:context.close()
+
+
 def check_quill_browser(app, origin, out):
     checks = []
     queues = []
+    histories=[]
     with sync_playwright() as pw:
         for engine in ("chromium", "firefox"):
             browser = getattr(pw, engine).launch()
@@ -217,7 +276,9 @@ def check_quill_browser(app, origin, out):
                 for width in (390, 1440):
                     checks.append(_check_case(app, browser, origin, width, engine, out))
                     queues.append(_queue_case(app,browser,origin,width,engine,out))
+                for width in (320,390,1440):histories.append(_historical_case(app,browser,origin,width,engine,out))
             finally:
                 browser.close()
     (out / "quill-browser.json").write_text(json.dumps(checks, indent=2), encoding="utf-8")
     (out / "r06-queue-browser.json").write_text(json.dumps(queues,indent=2),encoding="utf-8")
+    (out / "a022-browser.json").write_text(json.dumps(histories,indent=2),encoding="utf-8")
