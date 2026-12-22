@@ -9,6 +9,7 @@ from services.historical_assertions import (_locked_group,create_group,create_as
 from services.research_review import article_actor,ReviewConflict,serialize_questions,register_assertion_question
 from services.research_locator import locate_fragment,fragment_locations
 from services.historical_entities import _find_origin_entity,_unique_entity_slug
+from services.bibliographic_formatter import source_reference
 import json
 
 
@@ -35,6 +36,15 @@ def choices(db,actor_id,article_id,kind,q="",source_id=None):
         model=ResearchSource;label=model.title
         pred=or_(model.id.in_(select(ArticleCitation.source_id).where(ArticleCitation.article.has(article_visible(actor)))),
                  model.id.in_(select(EventCitation.source_id).where(EventCitation.event.has(event_visible(actor)))))
+        query=select(model)
+        if not actor.is_admin:query=query.where(pred)
+        if q:query=query.where(or_(*(getattr(model,k).ilike("%"+q+"%") for k in ("title","publication","issue","archive_code","url"))))
+        result=[]
+        for source in db.scalars(query.order_by(model.title,model.id).limit(30)):
+            ref=source_reference(source)
+            label=ref.text+(" · "+ref.url if ref.url and ref.url not in ref.text else "")
+            result.append({"id":source.id,"label":label})
+        return result
     elif kind=="relation":
         model=HistoricalRelation
         query=select(model).options(joinedload(model.source_entity),joinedload(model.target_entity))

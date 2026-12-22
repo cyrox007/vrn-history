@@ -216,6 +216,14 @@ class AdminRuntimeRouteTests(unittest.TestCase):
         self.assertIn("Требуется научная проверка".encode(),response.data)
         state=self.client.get(url,query_string={"article_id":self.article_id,"mode":"historical"}).get_json()
         self.assertEqual(len(state["groups"][0]["assertions"]),2)
+        same=[ResearchSource(title="Одинаковое издание",publication="Ведомости",publication_year=year,
+              issue="№ 1",url=f"https://example.test/{year}",source_type="publication",fingerprint=f"{year:064x}") for year in (1900,1901)]
+        self.db.add_all(same);self.db.flush();self.db.commit()
+        catalog=self.client.get(url,query_string={"article_id":self.article_id,"mode":"choices","kind":"source","q":"Одинаковое издание"}).get_json()["choices"]
+        self.assertEqual(len(catalog),2)
+        self.assertNotEqual(catalog[0]["label"],catalog[1]["label"])
+        self.assertIn("1900",catalog[0]["label"])
+        self.assertIn("1901",catalog[1]["label"])
         version=state["groups"][0]["editor_version"]
         def cmd(**data):return self.client.post(url,json={"mode":"historical","article_id":self.article_id,"group_id":g.id,**data})
         first=cmd(operation="evidence",expected_version=version,assertion_id=a.id,evidence={"source_id":source.id,"character":"supports","locator":"Л. 2"})

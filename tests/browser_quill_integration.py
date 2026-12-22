@@ -267,7 +267,14 @@ def _historical_case(app,browser,origin,width,engine,out):
         citation.get_by_label("Источник (поиск)",exact=True).fill("Метрическая книга с длинным названием")
         citation.get_by_role("button",name="Найти",exact=True).click()
         expect(selector.locator("option").filter(has_text="Метрическая книга").first).to_be_attached(timeout=10000)
-        selector.select_option(label="Метрическая книга с длинным названием")
+        selector.select_option(value=selector.locator("option").filter(has_text="Метрическая книга").first.get_attribute("value"))
+        # Повторный фоновый анализ не закрывает вопрос, не теряет выбор и не сбрасывает поиск.
+        selected_source=selector.input_value()
+        with page.expect_response(lambda r:r.request.method=="POST" and r.url.endswith("/research-suggestions") and r.status==200):
+            page.locator("#profile-kind").dispatch_event("change")
+        page.wait_for_function("""() => document.querySelector('.research-suggestions__head .research-suggestions__state').textContent!=='Анализируем…'""")
+        expect(selector).to_have_value(selected_source)
+        expect(citation.get_by_label("Источник (поиск)",exact=True)).to_have_value("Метрическая книга с длинным названием")
         citation.get_by_label("Страницы / листы",exact=True).fill("27")
         citation.get_by_label("Аргументация").fill("Сопоставлено по каталогу")
         page.screenshot(path=out/f"{engine}-{width}-a022-citation.png")
@@ -298,6 +305,7 @@ def _historical_case(app,browser,origin,width,engine,out):
         primary_panel=page.locator("details").filter(has=page.locator("summary",has_text="1862 · Не оценено · основной")).last
         primary_panel.locator("summary").first.click()
         expect(primary_panel.get_by_label("Аргументация")).to_have_value("Сохранённое основание")
+        primary_panel.get_by_text("История решений",exact=True).click()
         page.screenshot(path=out/f"{engine}-{width}-a022-history.png")
         primary_panel.get_by_label("Научный статус").select_option("tentative")
         with page.expect_response(lambda r:r.request.method=="POST" and r.status==200 and "research-suggestions" in r.url):

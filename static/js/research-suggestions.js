@@ -363,15 +363,21 @@
             }
         }
 
-        function render() {
+        function render(preservePersisted=false) {
             const items = mergedSuggestions();
-            list.innerHTML = '';
+            const previous=new Map(preservePersisted?[...list.children].filter(card=>card.dataset.questionId).map(card=>[card.dataset.questionId,card]):[]);
+            if(!preservePersisted)list.replaceChildren();
             if (!items.length) {
                 list.innerHTML = '<p class="research-suggestions__empty">В текущем тексте не найдено уверенных структурированных фактов.</p>';
                 return;
             }
+            const desired=[];
             items.forEach(item => {
+                // Фоновый анализ не обновляет сохранённые вопросы и не должен закрывать их формы.
+                const existing=item.id?previous.get(String(item.id)):null;
+                if(existing){desired.push(existing);return;}
                 const card = document.createElement('article');
+                if(item.id)card.dataset.questionId=String(item.id);
                 card.className = 'research-suggestion';
                 const sourceLabel = item.id ? 'сохранённое предложение' : 'текущий текст';
                 card.innerHTML = `
@@ -463,8 +469,11 @@
                     actions.appendChild(reject);
                 }
                 if(item.id&&['assertion','citation'].includes(item.suggestion_type))questionForm(item,card);
-                list.appendChild(card);
+                desired.push(card);
             });
+            const keep=new Set(desired);
+            for(const card of [...list.children])if(!keep.has(card))card.remove();
+            desired.forEach((card,index)=>{if(list.children[index]!==card)list.insertBefore(card,list.children[index]||null);});
         }
 
         async function loadPersisted(refresh=true,append=false) {
@@ -508,7 +517,7 @@
             if ((quill.getText() || '').trim().length < 20) {
                 live = [];
                 state.textContent = 'Недостаточно текста';
-                render();
+                render(true);
                 return;
             }
             state.textContent = 'Анализируем…';
@@ -528,7 +537,7 @@
                 if (serial !== requestSerial) return;
                 live = data.suggestions || [];
                 state.textContent = live.length ? `Найдено: ${live.length}` : 'Совпадений нет';
-                render();
+                render(true);
             } catch (error) {
                 if (serial !== requestSerial) return;
                 state.textContent = 'Анализ временно недоступен';
