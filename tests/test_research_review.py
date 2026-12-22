@@ -6,9 +6,9 @@ import json
 from sqlalchemy import event, select
 from components.models import (Article, ResearchSuggestion, ResearchSource, ArticleCitation,
                                HistoricalAssertion, AssertionDecision, HistoricalAssertionGroup, AssertionEvidence, ArticleRevision)
-from services.historical_assertions import create_group, create_assertion, add_evidence, link_alternatives
+from services.historical_assertions import create_group, create_assertion, add_evidence, link_alternatives, review_assertion, list_groups, list_decisions
 from services.research_review import (register_assertion_question, resolve_question,
-                                      get_article_questions, question_stats, ReviewConflict)
+                                      get_article_questions, question_stats, ReviewConflict, serialize_questions)
 from services.legacy_footnotes import refresh_article_citation_suggestions, process_article
 from services.research_extraction import persist_article_suggestions
 import test_historical_assertions as fixtures
@@ -158,6 +158,69 @@ class ResearchReviewTests(unittest.TestCase):
         resolve_question(self.db,self.admin.id,row.id,expected_version=row.version,
                          action="reject",reason="Конфликт URL проверен")
         self.assertEqual(row.status,"rejected")
+
+
+    def test_r01_saved_private_alternative_is_redacted_without_destroying_history(self):
+        g,a,b,row=self.make_question()
+        private=Article(title="Чужой источник",slug="r01-private",content="<p>Секрет</p>",
+                        status="published",author_id=self.other.id)
+        self.db.add(private); self.db.flush()
+        hidden=create_assertion(self.db,self.admin.id,g.id,value_kind="text",value_text="СЕКРЕТ R01",
+                                origin_article_id=private.id,provenance="Закрытая выписка")
+        row=register_assertion_question(self.db,self.admin.id,article_id=self.article.id,group_id=g.id,
+                                      fragment=row.evidence_text,reason="Новое свидетельство")
+        raw=row.payload_json
+        private.status="draft"; self.db.flush()
+        visible=serialize_questions(self.db,self.editor.id,[row])
+        self.assertNotIn("СЕКРЕТ R01",json.dumps(visible,ensure_ascii=False))
+        self.assertNotIn("Закрытая выписка",json.dumps(visible,ensure_ascii=False))
+        self.assertIn("СЕКРЕТ R01",json.dumps(serialize_questions(self.db,self.admin.id,[row]),ensure_ascii=False))
+        self.assertEqual(row.payload_json,raw)
+        entries=list_groups(self.db,self.editor.id,self.entity.id)[0].assertions
+        self.assertNotIn("СЕКРЕТ R01",[entry.value_text for entry in entries])
+
+    def test_r02_reconsideration_updates_technical_citation(self):
+        self.article.content="<p>Старая спорная ссылка [12]</p>"
+        refresh_article_citation_suggestions(self.db,self.article)
+        row=self.db.scalar(select(ResearchSuggestion).where(ResearchSuggestion.suggestion_type=="citation"))
+        resolve_question(self.db,self.editor.id,row.id,expected_version=row.version,action="accept",
+            reason="Источник А",detail={"source_id":self.source.id,"pages":"7"})
+        key=row.decision_history[-1]["detail"]["citation_id"]
+        old=self.db.get(ArticleCitation,key)
+        uuid=old.citation_key
+        resolve_question(self.db,self.editor.id,row.id,expected_version=row.version,action="reopen",reason="Пересмотр")
+        resolve_question(self.db,self.editor.id,row.id,expected_version=row.version,action="accept",
+            reason="Источник Б",detail={"source_id":self.second_source.id})
+        self.assertEqual(old.source_id,self.second_source.id)
+        self.assertEqual(old.citation_key,uuid)
+        self.assertEqual(old.pages,"7")
+        self.assertEqual(self.article.content,"<p>Старая спорная ссылка [12]</p>")
+
+    def test_r03_external_primary_choice_invalidates_open_question(self):
+        g,a,b,row=self.make_question()
+        version=row.version
+        review_assertion(self.db,self.admin.id,b.id,primary=True,argument="Параллельное решение")
+        with self.assertRaises(ReviewConflict):
+            resolve_question(self.db,self.editor.id,row.id,expected_version=version,action="accept",
+                             reason="Устаревший выбор",detail={"assertion_id":a.id})
+        self.assertTrue(b.is_primary)
+
+    def test_r04_duplicate_fragment_without_context_is_not_implicitly_bound(self):
+        g,a,b,row=self.make_question()
+        self.article.content="<p>Первое место: Дата 1862 или 1863</p><p>Второе место: Дата 1862 или 1863</p>"
+        with self.assertRaises(ReviewConflict):
+            register_assertion_question(self.db,self.editor.id,article_id=self.article.id,group_id=g.id,
+                fragment=row.evidence_text,reason="Невозможно однозначно определить место")
+
+    def test_r05_old_primary_history_keeps_own_evidence(self):
+        g,a,b,row=self.make_question()
+        review_assertion(self.db,self.editor.id,a.id,primary=True,argument="Первый",evidence_ids=[a.evidence[0].id])
+        review_assertion(self.db,self.editor.id,b.id,primary=True,argument="Другой",evidence_ids=[b.evidence[0].id])
+        before=list_decisions(self.db,self.editor.id,a.id)[-1]
+        after=list_decisions(self.db,self.editor.id,b.id)[-1]
+        self.assertTrue(before.evidence_snapshot)
+        self.assertTrue(all(item["assertion_id"]==a.id for item in before.evidence_snapshot))
+        self.assertTrue(all(item["assertion_id"]==b.id for item in after.evidence_snapshot))
 
     def test_1500_articles_paginated_statistics(self):
         articles=[Article(title="Историческая статья",slug=f"archive-{i}",content="<p>Исходник</p>",

@@ -138,6 +138,24 @@ class AdminRuntimeRouteTests(unittest.TestCase):
         self.db.expire_all()
         self.assertEqual(self.db.get(ResearchSuggestion,row_id).decision_history[0]["reason"],"Проверено")
 
+    def test_r06_old_queue_pages_report_total_and_next_cursor(self):
+        for i in range(101):
+            self.db.add(ResearchSuggestion(article_id=self.article_id,suggestion_type="citation",
+                target_key="bracket",payload_json="{}",evidence_text=f"[{i+1}]",fingerprint=f"{i:064x}",
+                extractor_version="legacy-footnotes-v1",content_hash="a"*64,status="pending"))
+        self.db.commit()
+        rule=next(rule for rule in self.app.url_map.iter_rules()
+                  if rule.rule.endswith("/research-suggestions") and "GET" in rule.methods)
+        url=rule.rule
+        first=self.client.get(url,query_string={"article_id":self.article_id,"limit":100}).get_json()
+        self.assertEqual(first["total"],101)
+        self.assertEqual(len(first["suggestions"]),100)
+        second=self.client.get(url,query_string={"article_id":self.article_id,"limit":100,
+                                                "after_id":first["next_after_id"]}).get_json()
+        self.assertEqual(len(second["suggestions"]),1)
+        self.assertIsNone(second["next_after_id"])
+        self.assertNotIn(second["suggestions"][0]["id"],[r["id"] for r in first["suggestions"]])
+
     def test_category_create_edit_duplicate_and_delete_guards(self):
         create_url = self._url("admin.categories_create")
         response = self.client.post(
