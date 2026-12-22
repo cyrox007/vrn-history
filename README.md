@@ -645,7 +645,7 @@ sudo -u www-data ./venv/bin/python -m scripts.backfill_research_suggestions --dr
 sudo -u www-data ./venv/bin/python -m scripts.repair_article_previews --dry-run --limit 20
 ```
 
-Для `backfill_research_suggestions` режим без записи теперь используется по умолчанию; запись требует явного `--apply`. Полная архивная обработка А02.4 с `--actor-id` описана в [docs/ARCHIVE_RESEARCH_REVIEW.md](docs/ARCHIVE_RESEARCH_REVIEW.md). Перед применением любого из скриптов сделайте резервную копию и изучите результат проверки. Все три скрипта поддерживают `--batch-size` и `--limit`; предложения и исправление превью также принимают `--article-id`. Не запускайте массовые операции без необходимости. Подробнее о SEO — [docs/SEO_INDEXING_AI.md](docs/SEO_INDEXING_AI.md).
+Для `backfill_research_suggestions` режим без записи используется по умолчанию и в CLI, и в `run()`; запись требует явного `--apply` или `run(dry_run=False)`. Полная архивная обработка А02.4 с `--actor-id` описана в [docs/ARCHIVE_RESEARCH_REVIEW.md](docs/ARCHIVE_RESEARCH_REVIEW.md). Перед применением любого из скриптов сделайте резервную копию и изучите результат проверки. Все три скрипта поддерживают `--batch-size` и `--limit`; предложения и исправление превью также принимают `--article-id`. Не запускайте массовые операции без необходимости. Подробнее о SEO — [docs/SEO_INDEXING_AI.md](docs/SEO_INDEXING_AI.md).
 
 # Тесты
 

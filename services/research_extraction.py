@@ -270,40 +270,49 @@ def serialize_suggestion(row: ResearchSuggestion) -> dict:
     }
 
 
-def persist_article_suggestions(db_session, article: Article) -> list[ResearchSuggestion]:
-    """Idempotently store current candidates while retaining explicit rejections."""
-    profile_kind = article.profile.kind if article.profile is not None else None
+def review_snapshot(row):
+    """Снимок только скалярных данных вопроса, без ORM instrumentation."""
+    return {col.key: getattr(row, col.key) for col in ResearchSuggestion.__table__.columns}
+
+
+def review_outcome(before, row):
+    if before is None:
+        return "created"
+    if before["status"] in {"accepted", "rejected", "stale"} and row.status == "pending":
+        return "reopened"
+    if before["status"] != "stale" and row.status == "stale":
+        return "stale"
+    if row.status == "deferred" and before == review_snapshot(row):
+        return "deferred"
+    return "unchanged" if before == review_snapshot(row) else "updated"
+
+
+def persist_extracted_suggestions(db_session, article, candidates, kinds, *, dry_run=False, outcomes=None):
+    """Общий переход состояний старых извлекателей; план работает на копиях строк."""
     current_hash = content_hash(article.content)
-    candidates = extract_research_suggestions(article.content, profile_kind=profile_kind)
-
-    db_session.query(ResearchSuggestion).filter(
+    all_rows = db_session.query(ResearchSuggestion).filter(
         ResearchSuggestion.article_id == article.id,
-        ResearchSuggestion.status == "pending",
-        ResearchSuggestion.suggestion_type.in_(("profile","event")),
-        ResearchSuggestion.content_hash != current_hash,
-    ).update({ResearchSuggestion.status: "stale"}, synchronize_session=False)
-
+        ResearchSuggestion.suggestion_type.in_(kinds),
+    ).populate_existing().all()
+    original = {row.fingerprint: review_snapshot(row) for row in all_rows}
+    rows = {row.fingerprint: ResearchSuggestion(**original[row.fingerprint]) if dry_run else row
+            for row in all_rows}
+    for row in rows.values():
+        if row.status == "pending" and row.content_hash != current_hash:
+            row.status = "stale"
     stored = []
     for candidate in candidates:
-        row = db_session.query(ResearchSuggestion).filter(
-            ResearchSuggestion.article_id == article.id,
-            ResearchSuggestion.fingerprint == candidate["fingerprint"],
-        ).one_or_none()
+        key = candidate["fingerprint"]
+        row = rows.get(key)
         if row is None:
             row = ResearchSuggestion(
-                article_id=article.id,
-                suggestion_type=candidate["suggestion_type"],
-                target_key=candidate["target_key"],
-                payload_json=json.dumps(candidate["payload"], ensure_ascii=False, sort_keys=True),
-                evidence_text=candidate["evidence_text"],
-                confidence=candidate["confidence"],
-                fingerprint=candidate["fingerprint"],
-                extractor_version=EXTRACTOR_VERSION,
-                content_hash=current_hash,
-                status="pending",
+                article_id=article.id, suggestion_type=candidate["suggestion_type"],
+                target_key=candidate["target_key"], fingerprint=key, status="pending",
             )
-            db_session.add(row)
-        elif row.status not in {"rejected","accepted","deferred"}:
+            rows[key] = row
+            if not dry_run:
+                db_session.add(row)
+        if row.status not in {"rejected", "accepted", "deferred"}:
             row.payload_json = json.dumps(candidate["payload"], ensure_ascii=False, sort_keys=True)
             row.evidence_text = candidate["evidence_text"]
             row.confidence = candidate["confidence"]
@@ -312,8 +321,27 @@ def persist_article_suggestions(db_session, article: Article) -> list[ResearchSu
             if row.status == "stale":
                 row.status = "pending"
         stored.append(row)
-    db_session.flush()
+    if outcomes is not None:
+        active = {row.fingerprint for row in stored}
+        for key, row in rows.items():
+            state = review_outcome(original.get(key), row)
+            if key in active or state == "stale":
+                outcomes[(row.suggestion_type, state)] += 1
+            else:
+                outcomes[(row.suggestion_type, "deferred" if row.status == "deferred" else "skipped")] += 1
+        for row in stored:
+            outcomes[(row.suggestion_type, "candidates")] += 1
+    if not dry_run:
+        db_session.flush()
     return stored
+
+
+def persist_article_suggestions(db_session, article: Article, *, dry_run=False, outcomes=None) -> list[ResearchSuggestion]:
+    """Идемпотентное извлечение и планирование без отмены решений редактора."""
+    profile_kind = article.profile.kind if article.profile is not None else None
+    candidates = extract_research_suggestions(article.content, profile_kind=profile_kind)
+    return persist_extracted_suggestions(db_session, article, candidates, ("profile", "event"),
+                                         dry_run=dry_run, outcomes=outcomes)
 
 
 def pending_article_suggestions(db_session, article_id: int) -> list[ResearchSuggestion]:

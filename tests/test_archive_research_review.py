@@ -1,5 +1,7 @@
 """А02.4: план, пакетная очередь, повтор и сохранность опубликованного архива."""
 import json
+from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier, Event
 import unittest
 from unittest.mock import patch
 
@@ -42,6 +44,55 @@ class ArchiveResearchReviewTests(unittest.TestCase):
             result = batch.run(actor_id=actor, emit=messages.append, **kwargs)
         return result, messages
 
+    def test_safe_defaults_and_actor(self):
+        admin, editor = self.admin.id, self.editor.id
+        self.article.content = "<p>Родился в 1862 году. Ссылка [12]</p>"
+        self.db.commit()
+        statements = []
+        def trace(conn, cursor, statement, params, context, many):
+            statements.append(statement)
+        event.listen(self.engine, "before_cursor_execute", trace)
+        try:
+            with patch.object(batch, "SessionFactory", side_effect=lambda: Session(self.engine)):
+                batch.run()
+                batch.run(dry_run=True)
+                for args in (["backfill"], ["backfill", "--dry-run"]):
+                    with patch("sys.argv", args):
+                        batch.main()
+                with patch("sys.argv", ["backfill", "--apply", "--dry-run"]), self.assertRaises(SystemExit):
+                    batch.main()
+                for actor in (None, 999999, editor):
+                    with self.assertRaises(PermissionError):
+                        batch.run(archive=True, actor_id=actor)
+                batch.run(archive=True, actor_id=admin)
+        finally:
+            event.remove(self.engine, "before_cursor_execute", trace)
+        self.assertFalse(any(s.lstrip().upper().startswith(("INSERT", "UPDATE", "DELETE")) for s in statements))
+        self.assertEqual(self.db.query(ResearchSuggestion).count(), 0)
+        self.db.rollback()
+        with patch.object(batch, "SessionFactory", side_effect=lambda: Session(self.engine)):
+            batch.run(dry_run=False)
+        self.assertGreater(self.db.query(ResearchSuggestion).count(), 0)
+        self.assertEqual(self.db.query(ResearchSuggestion).filter_by(suggestion_type="citation").count(), 0)
+
+    def test_exact_quote_required_and_manual_context_preserved(self):
+        editor, article, entity, source = self.editor.id, self.article.id, self.entity.id, self.source.id
+        fragment = "Точная цитата"
+        self.article.content = "<p>Точная <em>цитата</em></p>"
+        group, _ = make_conflict(self.db, editor, article, entity, source, "exact", fragment)
+        self.db.commit()
+        citation = self.db.query(ArticleCitation).filter_by(quote=fragment).one()
+        self.assertEqual(len(plan_assertion_questions(self.db, self.article)[0]), 1)
+        for quote in ("", "  ", None, "Другой текст"):
+            citation.quote = quote
+            self.db.flush()
+            candidates, diagnostics = plan_assertion_questions(self.db, self.article)
+            self.assertEqual(candidates, [])
+            self.assertTrue(sum(diagnostics.values()))
+        citation.quote = fragment
+        self.db.flush()
+        self.assertEqual(len(plan_assertion_questions(self.db, self.article)[0]), 1)
+
     def test_archive_plan_repeat_material_and_dashboard(self):
         admin, editor, article, entity, source = (self.admin.id, self.editor.id, self.article.id,
                                                     self.entity.id, self.source.id)
@@ -75,7 +126,8 @@ class ArchiveResearchReviewTests(unittest.TestCase):
         self.db.rollback()
         with self.assertRaises(PermissionError):
             self.execute_batch(editor, dry_run=False)
-        self.execute_batch(admin, dry_run=False, batch_size=1)
+        _, applied = self.execute_batch(admin, dry_run=False, batch_size=1)
+        self.assertEqual(json.loads(messages[-1])["outcomes"], json.loads(applied[-1])["outcomes"])
         rows = self.db.scalars(select(ResearchSuggestion).order_by(ResearchSuggestion.id)).all()
         self.assertEqual({row.assertion_group_id for row in rows}, {first, second})
         first_row = next(row for row in rows if row.assertion_group_id == first)
@@ -141,10 +193,10 @@ class ArchiveResearchReviewTests(unittest.TestCase):
         second_id = article2.id
         html = {article_id: self.article.content, second_id: article2.content}
         self.db.commit()
-        def fail_second(db, article, actor):
+        def fail_second(db, article, actor, **kwargs):
             if article.id == second_id:
                 raise RuntimeError("Искусственный сбой внутри пакета")
-            return refresh_assertion_questions(db, article, actor)
+            return refresh_assertion_questions(db, article, actor, **kwargs)
         with patch.object(batch, "refresh_assertion_questions", side_effect=fail_second), self.assertRaises(RuntimeError):
             self.execute_batch(admin, dry_run=False, batch_size=2)
         self.assertEqual(self.db.query(ResearchSuggestion).count(), 0)
@@ -201,3 +253,46 @@ def exercise_postgres_archive(test, target):
             test.assertEqual(db.get(ResearchSuggestion, question_id).status, "rejected")
             test.assertEqual(db.get(Article, article_id).content, "<p>Дата 1862 или 1863</p>")
             test.assertEqual(db.query(ArticleRevision).count(), 0)
+
+        # Два независимых подключения, одинаковый диапазон, старт до получения блокировки.
+        ready = Barrier(2, timeout=15)
+        original_load = batch._load_batch
+        def simultaneous(db, **kwargs):
+            ready.wait()
+            return original_load(db, **kwargs)
+        with patch.object(batch, "_load_batch", side_effect=simultaneous):
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                futures = [pool.submit(batch.run, actor_id=actor_id, article_id=article_id,
+                    dry_run=False, emit=lambda line: None) for _ in range(2)]
+                for future in futures:
+                    test.assertEqual(future.result(timeout=30)[0], 1)
+        with Session(target) as db:
+            test.assertEqual(db.query(ResearchSuggestion).count(), 1)
+            row = db.get(ResearchSuggestion, question_id)
+            test.assertEqual(row.status, "rejected")
+            test.assertEqual([entry["action"] for entry in row.decision_history], ["reject"])
+
+        # Редактор успевает изменить опубликованный фрагмент до блокировки статьи;
+        # пакет обязан перечитать HTML и не переносить прежний контекст.
+        entered, changed = Event(), Event()
+        def waiting(db, **kwargs):
+            entered.set()
+            if not changed.wait(15):
+                raise RuntimeError("Не получено подтверждение изменения статьи")
+            return original_load(db, **kwargs)
+        with patch.object(batch, "_load_batch", side_effect=waiting):
+            with ThreadPoolExecutor(max_workers=1) as pool:
+                future = pool.submit(batch.run, actor_id=actor_id, article_id=article_id,
+                    dry_run=False, emit=lambda line: None)
+                test.assertTrue(entered.wait(15))
+                try:
+                    with Session(target) as db:
+                        db.get(Article, article_id, with_for_update=True).content = "<p>Новый текст</p>"
+                        db.commit()
+                finally:
+                    changed.set()
+                test.assertEqual(future.result(timeout=30)[0], 1)
+        with Session(target) as db:
+            test.assertEqual(db.query(ResearchSuggestion).count(), 1)
+            test.assertEqual(db.get(ResearchSuggestion, question_id).status, "rejected")
+            test.assertEqual(db.get(Article, article_id).content, "<p>Новый текст</p>")

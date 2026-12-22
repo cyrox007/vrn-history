@@ -11,7 +11,7 @@ from components.models.historical_entity import HistoricalEntity
 from components.models.historical_event import ResearchSuggestion
 from components.models.research import ArticleProfile, ArticleRelation
 from services.historical_relations import add_relation_evidence
-from services.research_extraction import EXTRACTOR_VERSION, content_hash, html_to_text
+from services.research_extraction import EXTRACTOR_VERSION, content_hash, html_to_text, persist_extracted_suggestions
 from utils.search import normalize_text
 
 
@@ -147,47 +147,10 @@ def extract_relation_suggestions(db_session, article: Article, html: str | None 
     return sorted(result, key=lambda row: (-row["confidence"], row["payload"]["target_name"].casefold()))
 
 
-def persist_relation_suggestions(db_session, article: Article) -> list[ResearchSuggestion]:
-    current_hash = content_hash(article.content)
+def persist_relation_suggestions(db_session, article: Article, *, dry_run=False, outcomes=None) -> list[ResearchSuggestion]:
     candidates = extract_relation_suggestions(db_session, article)
-    db_session.query(ResearchSuggestion).filter(
-        ResearchSuggestion.article_id == article.id,
-        ResearchSuggestion.suggestion_type == "relation",
-        ResearchSuggestion.status == "pending",
-        ResearchSuggestion.content_hash != current_hash,
-    ).update({ResearchSuggestion.status: "stale"}, synchronize_session=False)
-
-    stored = []
-    for candidate in candidates:
-        row = db_session.query(ResearchSuggestion).filter(
-            ResearchSuggestion.article_id == article.id,
-            ResearchSuggestion.fingerprint == candidate["fingerprint"],
-        ).one_or_none()
-        if row is None:
-            row = ResearchSuggestion(
-                article_id=article.id,
-                suggestion_type="relation",
-                target_key=candidate["target_key"],
-                payload_json=json.dumps(candidate["payload"], ensure_ascii=False, sort_keys=True),
-                evidence_text=candidate["evidence_text"],
-                confidence=candidate["confidence"],
-                fingerprint=candidate["fingerprint"],
-                extractor_version=EXTRACTOR_VERSION,
-                content_hash=current_hash,
-                status="pending",
-            )
-            db_session.add(row)
-        elif row.status not in {"rejected", "accepted", "deferred"}:
-            row.payload_json = json.dumps(candidate["payload"], ensure_ascii=False, sort_keys=True)
-            row.evidence_text = candidate["evidence_text"]
-            row.confidence = candidate["confidence"]
-            row.extractor_version = EXTRACTOR_VERSION
-            row.content_hash = current_hash
-            if row.status == "stale":
-                row.status = "pending"
-        stored.append(row)
-    db_session.flush()
-    return stored
+    return persist_extracted_suggestions(db_session, article, candidates, ("relation",),
+                                         dry_run=dry_run, outcomes=outcomes)
 
 
 def accept_relation_suggestion(db_session, article: Article, row: ResearchSuggestion, user_id: int | None):

@@ -48,7 +48,7 @@ def plan_assertion_questions(db, article):
             diagnostics["invalid_context"] += 1
             continue
         stored = payload.get("locator")
-        if stored is not None and not isinstance(stored, dict):
+        if not isinstance(stored, dict) or not stored.get("key"):
             diagnostics["invalid_context"] += 1
             continue
         reason = payload.get("reason") or "Противоречащие свидетельства"
@@ -89,8 +89,11 @@ def plan_assertion_questions(db, article):
         quote, evidence = normalized(citation_quote), normalized(evidence_quote)
         if quote and evidence and quote != evidence:
             inconsistent.add(group_id)
-        elif quote or evidence:
-            group_quotes.add(quote or evidence)
+        elif quote:
+            group_quotes.add(quote)
+        else:
+            diagnostics["missing_exact_quote"] += 1
+            inconsistent.add(group_id)
     for group_id, fragments in sorted(quotes.items()):
         if group_id in inconsistent or len(fragments) > 1:
             diagnostics["ambiguous_fragment"] += 1
@@ -114,37 +117,36 @@ def plan_assertion_questions(db, article):
     return candidates, diagnostics
 
 
-def refresh_assertion_questions(db, article, actor_id):
-    """Под блокировкой статьи и групп повторить проверку, не решая вопросы.
-
-    Вызывающий пакет владеет транзакцией и блокировкой статьи. Регистрация,
-    материальный отпечаток, права и сохранение истории остаются в штатном сервисе.
-    """
+def refresh_assertion_questions(db, article, actor_id, *, dry_run=False, outcomes=None, locked_groups=None):
+    """План и применение используют одну регистрацию и правила переходов."""
     archive_admin(db, actor_id)
     candidates, diagnostics = plan_assertion_questions(db, article)
     groups = {item[0] for item in candidates}
-    for group_id in sorted(groups):
-        _locked_group(db, actor_id, group_id)
-    # Связи и свидетельства могли измениться до получения блокировки.
-    candidates, diagnostics = plan_assertion_questions(db, article)
-    prior = {row.id: (row.status, row.version) for row in _existing_questions(db, article.id)}
+    if not dry_run:
+        if locked_groups is None:
+            for group_id in sorted(groups):
+                _locked_group(db, actor_id, group_id)
+        else:
+            groups = locked_groups
+        candidates, diagnostics = plan_assertion_questions(db, article)
+    transitions = Counter()
     for group_id, fragment, reason, occurrence in candidates:
         if group_id not in groups:
             diagnostics["changed_during_plan"] += 1
             continue
         try:
-            row = register_assertion_question(db, actor_id, article_id=article.id,
-                group_id=group_id, fragment=fragment, reason=reason, occurrence=occurrence)
+            register_assertion_question(db, actor_id, article_id=article.id,
+                group_id=group_id, fragment=fragment, reason=reason, occurrence=occurrence,
+                dry_run=dry_run, outcomes=transitions)
         except ReviewConflict:
             diagnostics["context_conflict"] += 1
-            continue
-        old = prior.get(row.id)
-        if old is None:
-            diagnostics["created"] += 1
-        elif old[0] in {"accepted", "rejected", "stale"} and row.status == "pending":
-            diagnostics["reopened"] += 1
-        elif old[1] != row.version:
-            diagnostics["updated"] += 1
-        else:
-            diagnostics["unchanged"] += 1
+    diagnostics.update(transitions)
+    if outcomes is not None:
+        outcomes[("assertion", "candidates")] += len(candidates)
+        for key, value in transitions.items():
+            outcomes[("assertion", key)] += value
+        for key, value in diagnostics.items():
+            if key not in transitions:
+                category = "invalid_context" if key in {"invalid_context","unlocated_existing"} else "conflicts"
+                outcomes[("assertion", category)] += value
     return len(candidates), diagnostics

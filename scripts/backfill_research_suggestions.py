@@ -10,9 +10,10 @@ import json
 from components.models import Article
 from database import SessionFactory
 from services.archive_research_review import archive_admin, plan_assertion_questions, refresh_assertion_questions
-from services.legacy_footnotes import plan_article_citation_suggestions, refresh_article_citation_suggestions
-from services.relation_extraction import extract_relation_suggestions, persist_relation_suggestions
-from services.research_extraction import extract_research_suggestions, persist_article_suggestions
+from services.historical_assertions import _locked_group
+from services.legacy_footnotes import refresh_article_citation_suggestions
+from services.relation_extraction import persist_relation_suggestions
+from services.research_extraction import persist_article_suggestions
 
 
 def _load_batch(db, *, after_id, article_id, remaining, batch_size, published_only=False, lock=False):
@@ -32,15 +33,20 @@ def _load_batch(db, *, after_id, article_id, remaining, batch_size, published_on
     return query.limit(size).all()
 
 
-def run(article_id=None, limit=None, dry_run=False, batch_size=100, *, actor_id=None, emit=print):
+def run(article_id=None, limit=None, dry_run=True, batch_size=100, *, actor_id=None, archive=False, emit=print):
     if batch_size < 1 or (limit is not None and limit < 1):
         raise ValueError("Размер пакета и лимит должны быть положительными")
+    if type(dry_run) is not bool:
+        raise ValueError("Укажите явный логический режим dry_run")
+    if archive and actor_id is None:
+        raise PermissionError("Для обработки архива требуется действующий администратор")
     db = SessionFactory()
     scanned = 0
     created_or_current = 0
     last_id = 0
     remaining = limit
     archive_stats = Counter()
+    outcomes = Counter()
     try:
         # Совместимость с прежним извлечением: без actor_id выполняется только
         # старый проход profile/event/relation. Полная архивная обработка А02.4
@@ -48,6 +54,8 @@ def run(article_id=None, limit=None, dry_run=False, batch_size=100, *, actor_id=
         if actor_id is not None:
             archive_admin(db, actor_id)
         while remaining is None or remaining > 0:
+            if actor_id is not None:
+                archive_admin(db, actor_id)
             articles = _load_batch(
                 db, after_id=last_id, article_id=article_id, remaining=remaining,
                 batch_size=batch_size, published_only=actor_id is not None, lock=not dry_run,
@@ -57,26 +65,23 @@ def run(article_id=None, limit=None, dry_run=False, batch_size=100, *, actor_id=
             if actor_id is not None:
                 archive_admin(db, actor_id)
             batch_messages = []
+            locked_groups = None
+            if actor_id is not None and not dry_run:
+                locked_groups = {item[0] for article in articles for item in plan_assertion_questions(db, article)[0]}
+                for group_id in sorted(locked_groups):
+                    _locked_group(db, actor_id, group_id)
             for article in articles:
-                if dry_run:
-                    profile_kind = article.profile.kind if article.profile is not None else None
-                    rows = extract_research_suggestions(article.content, profile_kind=profile_kind)
-                    relation_rows = extract_relation_suggestions(db, article)
-                else:
-                    rows = persist_article_suggestions(db, article)
-                    relation_rows = persist_relation_suggestions(db, article)
+                rows = persist_article_suggestions(db, article, dry_run=dry_run, outcomes=outcomes)
+                relation_rows = persist_relation_suggestions(db, article, dry_run=dry_run, outcomes=outcomes)
                 scanned += 1
                 created_or_current += len(rows) + len(relation_rows)
                 last_id = max(last_id, article.id)
 
                 if actor_id is not None:
-                    if dry_run:
-                        citation_review, _ = plan_article_citation_suggestions(db, article, include_structured=True)
-                        assertions, diagnostics = plan_assertion_questions(db, article)
-                        citation_count, assertion_count = len(citation_review), len(assertions)
-                    else:
-                        citation_count = refresh_article_citation_suggestions(db, article, include_structured=True)
-                        assertion_count, diagnostics = refresh_assertion_questions(db, article, actor_id)
+                    citation_count = refresh_article_citation_suggestions(db, article, include_structured=True,
+                        dry_run=dry_run, outcomes=outcomes)
+                    assertion_count, diagnostics = refresh_assertion_questions(db, article, actor_id,
+                        dry_run=dry_run, outcomes=outcomes, locked_groups=locked_groups)
                     created_or_current += citation_count + assertion_count
                     archive_stats.update({"citation_candidates": citation_count,
                                           "assertion_candidates": assertion_count})
@@ -101,9 +106,13 @@ def run(article_id=None, limit=None, dry_run=False, batch_size=100, *, actor_id=
             if article_id is not None:
                 break
 
-        if actor_id is not None:
-            emit(json.dumps({"archive_review": dict(archive_stats), "mode": "dry-run" if dry_run else "apply"},
-                            ensure_ascii=False))
+        report = {}
+        for kind in ("profile", "event", "relation", "citation", "assertion"):
+            report[kind] = {state: outcomes[(kind, state)] for state in
+                ("candidates", "created", "updated", "reopened", "unchanged", "deferred", "stale", "skipped", "conflicts", "invalid_context")}
+            emit(f"{kind}: " + ", ".join(f"{key}={value}" for key, value in report[kind].items()))
+        emit(json.dumps({"archive_review": dict(archive_stats), "mode": "dry-run" if dry_run else "apply",
+                         "scanned": scanned, "outcomes": report}, ensure_ascii=False))
         return scanned, created_or_current
     except Exception:
         db.rollback()
@@ -117,6 +126,7 @@ def main():
     parser.add_argument("--article-id", type=int, default=None)
     parser.add_argument("--limit", type=int, default=None)
     parser.add_argument("--batch-size", type=int, default=100)
+    parser.add_argument("--archive", action="store_true", help="Полная обработка А02.4; требуется --actor-id")
     parser.add_argument("--actor-id", type=int, help="Администратор для полной обработки опубликованного архива А02.4")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--dry-run", action="store_true", help="План без записи (по умолчанию)")
@@ -124,7 +134,7 @@ def main():
     args = parser.parse_args()
     scanned, suggestions = run(
         article_id=args.article_id, limit=args.limit, dry_run=not args.apply,
-        batch_size=args.batch_size, actor_id=args.actor_id,
+        batch_size=args.batch_size, actor_id=args.actor_id, archive=args.archive,
     )
     label = "проверка без сохранения" if not args.apply else "сохранено"
     print(f"Готово: {scanned} статей, {suggestions} кандидатов и текущих предложений ({label}).")
