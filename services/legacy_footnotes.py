@@ -19,7 +19,7 @@ from components.models.research import ArticleSource
 from components.models.source import ArticleCitation, ResearchSource
 from services.bibliographic_formatter import safe_reference_url
 from services.article_revisions import record_revision, snapshot_article
-from services.research_extraction import content_hash
+from services.research_extraction import content_hash, review_snapshot, review_outcome
 from services.research_sources import CANONICAL_SOURCE_FIELDS, canonical_source_data, get_or_create_source
 from utils.html_sanitizer import CITATION_KEY_RE
 
@@ -347,7 +347,10 @@ def _suggestions(db, article_id):
     ))}
 
 
-def _update_suggestions(db, article, review, rows, *, run_id=None, origins=None):
+def _update_suggestions(db, article, review, rows, *, run_id=None, origins=None, include_structured=False, dry_run=False, outcomes=None):
+    original = {key: review_snapshot(row) for key, row in rows.items()}
+    if dry_run:
+        rows = {key: ResearchSuggestion(**value) for key, value in original.items()}
     current_hash = content_hash(article.content)
     grouped = {}
     for (kind, label), count in review.items():
@@ -378,6 +381,8 @@ def _update_suggestions(db, article, review, rows, *, run_id=None, origins=None)
         if row and row.status in {"accepted","rejected"}:
             # До А02 прежние решения не имели отпечатка материала; не возвращаем их автоматически.
             if row.basis_hash is None or row.basis_hash == basis_hash:
+                if outcomes is not None:
+                    outcomes[("citation", "unchanged")] += 1
                 continue
             row.decision_history = [*(row.decision_history or []), {
                 "action":"new_evidence","previous":row.status,"status":"pending",
@@ -403,17 +408,30 @@ def _update_suggestions(db, article, review, rows, *, run_id=None, origins=None)
         else:
             if run_id is not None:
                 payload["run"] = str(run_id)
-            db.add(ResearchSuggestion(
+            new = ResearchSuggestion(
                 article_id=article.id, suggestion_type="citation", target_key=kind,
                 evidence_text=label, payload_json=json.dumps(payload),
                 confidence=0, fingerprint=fingerprint,
                 extractor_version=VERSION, content_hash=current_hash, status="pending",basis_hash=basis_hash,
-            ))
+            )
+            if not dry_run:
+                db.add(new)
+            if outcomes is not None:
+                outcomes[("citation", "created")] += 1
+    if outcomes is not None:
+        outcomes[("citation", "candidates")] += len(grouped)
+        for key in active:
+            if key in rows and not (original[key]["status"] in {"accepted", "rejected"} and rows[key].status == original[key]["status"]):
+                outcomes[("citation", review_outcome(original[key], rows[key]))] += 1
     for key, row in rows.items():
         if key not in active and row.status == "pending" and (
-            run_id is not None or not row.target_key.startswith("structured-")
+            run_id is not None or include_structured or not row.target_key.startswith("structured-")
         ):
             row.status = "stale"
+            if outcomes is not None:
+                outcomes[("citation", "stale")] += 1
+        elif key not in active and outcomes is not None:
+            outcomes[("citation", "deferred" if row.status == "deferred" else "skipped")] += 1
 
 
 def current_citation_question(db, article, row):
@@ -456,8 +474,8 @@ def _candidate_source_ids(db, article, label, catalog):
                    ("literal", _norm(label[1:-1])) in _identities(row)})
 
 
-def refresh_article_citation_suggestions(db, article):
-    """Refresh only unresolved hints; the editor GET never links or creates sources."""
+def plan_article_citation_suggestions(db, article, *, include_structured=False):
+    """Только план вопросов: не меняет HTML, источники и цитаты."""
     catalog = {}
 
     def inspect_source(identity, _label, effective_url, _origin_url):
@@ -466,8 +484,22 @@ def refresh_article_citation_suggestions(db, article):
         return None, ambiguous
 
     _, origins, review = _scan_article(article, resolve=inspect_source, only_review=True)
-    _update_suggestions(db, article, review, _suggestions(db, article.id), origins=origins)
-    db.flush()
+    if include_structured:
+        _, structured_review, structured_origins = _structured_plan(db, article, catalog, {})
+        review.update(structured_review)
+        for key, urls in structured_origins.items():
+            origins.setdefault(key, set()).update(urls)
+    return review, origins
+
+
+def refresh_article_citation_suggestions(db, article, *, include_structured=False, dry_run=False, outcomes=None):
+    """Обновить вопросы; не связывать и не создавать источники."""
+    review, origins = plan_article_citation_suggestions(db, article, include_structured=include_structured)
+    _update_suggestions(db, article, review, _suggestions(db, article.id), origins=origins,
+                        include_structured=include_structured, dry_run=dry_run, outcomes=outcomes)
+    if not dry_run:
+        db.flush()
+    return len(review)
 
 
 def _structured_candidates(db, fields, catalog):

@@ -1,4 +1,5 @@
 """Единая очередь вопросов А01/А02: доступ, актуальность и решение без записи статьи."""
+from contextlib import nullcontext
 from datetime import datetime
 from types import SimpleNamespace
 import hashlib
@@ -10,7 +11,7 @@ from sqlalchemy.orm import selectinload
 
 from components.models import (Article, User, ResearchSuggestion, HistoricalAssertionGroup,
     HistoricalAssertion, AssertionEvidence, ResearchSource, ArticleCitation, ArticleSource, HistoricalEntity, HistoricalEvent, EventCitation, AssertionLink)
-from services.research_extraction import content_hash, html_to_text, serialize_suggestion
+from services.research_extraction import content_hash, html_to_text, serialize_suggestion, review_snapshot, review_outcome
 from services.historical_access import HistoricalAccess, scalar_data
 from services.research_locator import locate_fragment
 from services.historical_assertions import (
@@ -101,11 +102,16 @@ def _stored_basis_valid(row,payload,group,options,material):
     return row.basis_hash==(_digest(options) if payload.get("basis_schema")!=2 else material)
 
 
-def register_assertion_question(db, actor_id, *, article_id, group_id, fragment, reason, occurrence=None):
+def register_assertion_question(db, actor_id, *, article_id, group_id, fragment, reason, occurrence=None, dry_run=False, outcomes=None):
     """Идентичность места, материал и версия редакторского состояния независимы."""
-    with db.begin_nested():
-        article, actor = _article_lock(db, article_id, actor_id)
-        group, _ = _locked_group(db, actor_id, group_id)
+    with (nullcontext() if dry_run else db.begin_nested()):
+        if dry_run:
+            article = db.get(Article, article_id, populate_existing=True)
+            actor = article_actor(db, actor_id, article)
+            group, _ = _locked_group(db, actor_id, group_id, lock=False)
+        else:
+            article, actor = _article_lock(db, article_id, actor_id)
+            group, _ = _locked_group(db, actor_id, group_id)
         fragment = _text(fragment,"Исходный фрагмент",required=True)
         reason = _text(reason,"Причина",required=True)
         locator=locate_fragment(article.content,fragment,occurrence=occurrence)
@@ -114,20 +120,31 @@ def register_assertion_question(db, actor_id, *, article_id, group_id, fragment,
         options=_basis(db,group.id)
         if len(options)<2:raise ValueError("Для противоречия требуется не менее двух вариантов")
         basis_hash=_material_hash(db,group.id,options)
-        existing=db.scalars(select(ResearchSuggestion).where(
+        query=select(ResearchSuggestion).where(
             ResearchSuggestion.article_id==article.id,ResearchSuggestion.assertion_group_id==group.id,
-            ResearchSuggestion.suggestion_type=="assertion").with_for_update().execution_options(populate_existing=True)).all()
+            ResearchSuggestion.suggestion_type=="assertion").execution_options(populate_existing=True)
+        existing=db.scalars(query if dry_run else query.with_for_update()).all()
         same=[r for r in existing if _normalized(r.evidence_text)==_normalized(fragment)]
         row=None
         for candidate in same:
-            prior=json.loads(candidate.payload_json)
+            try:
+                prior=json.loads(candidate.payload_json)
+            except (ValueError,TypeError) as exc:
+                raise ReviewConflict("Повреждён контекст прежнего вопроса") from exc
+            if not isinstance(prior,dict):
+                raise ReviewConflict("Повреждён контекст прежнего вопроса")
             stored=prior.get("locator")
+            if stored is not None and not isinstance(stored,dict):
+                raise ReviewConflict("Повреждён локатор прежнего вопроса")
             if stored is None or stored.get("key")==locator["key"]:
                 if row is not None:raise ReviewConflict("Требуется вручную уточнить спорное место")
                 row=candidate
             elif locate_fragment(article.content,candidate.evidence_text,locator=stored) is None:
                 raise ReviewConflict("Контекст прежнего спорного места изменился")
         payload=_question_payload(group,reason,options,locator)
+        before = None if row is None else review_snapshot(row)
+        if dry_run and row is not None:
+            row = ResearchSuggestion(**before)
         if row is None:
             fingerprint=_digest(["assertion",group.id,_normalized(fragment),locator["key"]])
             row=ResearchSuggestion(article_id=article.id,assertion_group_id=group.id,
@@ -135,7 +152,8 @@ def register_assertion_question(db, actor_id, *, article_id, group_id, fragment,
                 payload_json=json.dumps(payload,ensure_ascii=False),fingerprint=fingerprint,basis_hash=basis_hash,
                 extractor_version="historical-assertions-v1",content_hash=content_hash(article.content),
                 status="pending",confidence=0)
-            db.add(row)
+            if not dry_run:
+                db.add(row)
         else:
             prior=json.loads(row.payload_json)
             if not _stored_basis_valid(row,prior,group,options,basis_hash):
@@ -152,7 +170,10 @@ def register_assertion_question(db, actor_id, *, article_id, group_id, fragment,
                     row.version+=1
                 row.basis_hash=basis_hash
                 row.payload_json=json.dumps({**payload,"reason":prior.get("reason",reason)},ensure_ascii=False)
-        db.flush()
+        if outcomes is not None:
+            outcomes[review_outcome(before,row)] += 1
+        if not dry_run:
+            db.flush()
     return row
 
 

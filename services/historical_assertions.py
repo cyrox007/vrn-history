@@ -68,9 +68,10 @@ def _check_article(db, actor, article_id):
     return article
 
 
-def _locked_group(db, actor_id, group_id):
-    group = db.scalar(select(HistoricalAssertionGroup).where(
-        HistoricalAssertionGroup.id == group_id).with_for_update().execution_options(populate_existing=True))
+def _locked_group(db, actor_id, group_id, *, lock=True):
+    query = select(HistoricalAssertionGroup).where(
+        HistoricalAssertionGroup.id == group_id).execution_options(populate_existing=True)
+    group = db.scalar(query.with_for_update() if lock else query)
     if group is None:
         raise ValueError("Группа утверждений не найдена")
     actor = _authorize(db, actor_id, db.get(HistoricalEntity, group.entity_id,populate_existing=True))
