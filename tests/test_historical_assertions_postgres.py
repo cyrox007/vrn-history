@@ -51,6 +51,66 @@ class HistoricalAssertionsPostgresTests(unittest.TestCase):
             with engine.connect().execution_options(isolation_level="AUTOCOMMIT") as conn:
                 conn.execute(sa.text(f'DROP DATABASE "{name}"'))
 
+    def test_deleted_exact_citation_does_not_become_direct_public_evidence(self):
+        """Удаление точной ссылки не должно раскрывать свидетельство как прямое."""
+        self.assertEqual(config.DB_NAME, "vrn_history_integration")
+        name = "vrn_a025_" + uuid4().hex
+        with engine.connect().execution_options(isolation_level="AUTOCOMMIT") as conn:
+            conn.execute(sa.text(f'CREATE DATABASE "{name}"'))
+        try:
+            with patch.object(config, "DB_NAME", name):
+                target = sa.create_engine(config.database_url(), poolclass=sa.pool.NullPool)
+                try:
+                    command.upgrade(Config("alembic.ini"), "head")
+                    from services.public_historical_assertions import get_public_article_assertions
+                    with Session(target) as db:
+                        admin = User(username="a025-admin", email="a025@example.test",
+                            hash_password="fixture-disabled", user_data={"role": "admin"})
+                        article = Article(title="Публикация", slug="a025-article", content="<p>Исходник</p>",
+                            status="published", author=admin)
+                        other = Article(title="Другой открытый материал", slug="a025-other",
+                            content="<p>Ссылка на тот же источник</p>", status="published")
+                        source = ResearchSource(title="Открытый источник", source_type="archive", fingerprint="a"*64)
+                        db.add_all([article, other, source]); db.flush()
+                        entity = HistoricalEntity(kind="person", canonical_name="Исследователь", slug="a025-person",
+                            primary_article_id=article.id)
+                        exact = ArticleCitation(article=article, source=source, quote="Исходник", pages="27")
+                        survivor = ArticleCitation(article=other, source=source, quote="Другой текст", pages="99")
+                        db.add_all([entity, exact, survivor]); db.flush()
+                        group = create_group(db,admin.id,entity.id,"other","Проверка точного свидетельства")
+                        def reviewed(value, citation_id):
+                            row = create_assertion(db,admin.id,group.id,value_kind="text",value_text=value,
+                                origin_article_id=article.id)
+                            e = add_evidence(db,admin.id,row.id,source_id=source.id,character="supports",
+                                article_citation_id=citation_id,locator="л. 27")
+                            review_assertion(db,admin.id,row.id,status="confirmed",public=True,
+                                argument="Проверено",evidence_ids=[e.id])
+                            return row.id, e.id
+                        exact_id, evidence_id = reviewed("ТОЧНОЕ-СВИДЕТЕЛЬСТВО", exact.id)
+                        direct_id, _ = reviewed("ПРЯМОЕ-СВИДЕТЕЛЬСТВО", None)
+                        article_id, exact_citation_id, survivor_id = article.id, exact.id, survivor.id
+                        db.commit()
+                    def values(db):
+                        return {item.value for group in get_public_article_assertions(db,article_id) for item in group.alternatives}
+                    with Session(target) as db:
+                        self.assertEqual(values(db), {"ТОЧНОЕ-СВИДЕТЕЛЬСТВО", "ПРЯМОЕ-СВИДЕТЕЛЬСТВО"})
+                        db.delete(db.get(ArticleCitation,exact_citation_id))
+                        db.commit()
+                    with Session(target) as db:
+                        self.assertIsNotNone(db.get(ArticleCitation,survivor_id))
+                        self.assertIsNone(db.get(AssertionEvidence,evidence_id).article_citation_id)
+                        self.assertEqual(db.get(HistoricalAssertion,exact_id).status,"confirmed")
+                        self.assertTrue(db.get(HistoricalAssertion,exact_id).is_public)
+                        self.assertEqual(db.get(Article,article_id).content,"<p>Исходник</p>")
+                        print("А02.5_DELETED_EXACT", sorted(values(db)), flush=True)
+                        self.assertEqual(values(db), {"ПРЯМОЕ-СВИДЕТЕЛЬСТВО"},
+                            "Удалённая точная цитата не должна становиться прямым открытым свидетельством")
+                finally:
+                    target.dispose()
+        finally:
+            with engine.connect().execution_options(isolation_level="AUTOCOMMIT") as conn:
+                conn.execute(sa.text(f'DROP DATABASE "{name}"'))
+
     def exercise(self, name):
         cfg = Config("alembic.ini")
         with patch.object(config,"DB_NAME",name):
