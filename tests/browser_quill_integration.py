@@ -1,6 +1,6 @@
 """Проверка настоящего редактора Quill и Redis-черновика через Flask."""
 import json
-from urllib.parse import urlsplit
+from urllib.parse import urljoin, urlsplit
 from uuid import uuid4
 
 from bs4 import BeautifulSoup
@@ -120,7 +120,10 @@ def _check_case(app, browser, origin, width, engine, out):
         ) as publication:
             page.locator("#save-btn").click()
         assert publication.value.status == 302, publication.value.status
-        page.wait_for_load_state()
+        # Ответ 302 приходит до навигации. Ждём именно страницу назначения,
+        # чтобы переход к публикации не конкурировал с редиректом формы.
+        redirect_url = urljoin(publication.value.url, publication.value.headers["location"])
+        page.wait_for_url(redirect_url, wait_until="domcontentloaded")
         assert page.goto(origin + public_path).ok
         expect(page.locator("#footnote-1")).to_contain_text(NEW_SOURCE)
         expect(page.locator("#footnote-1")).to_contain_text("22")
