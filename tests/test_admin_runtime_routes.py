@@ -13,7 +13,7 @@ from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
 from app import create_app
-from components.models import Article, Category, User
+from components.models import Article, Category, User, ResearchSuggestion
 from components.models.user import default_user_data
 from database import Base
 
@@ -114,6 +114,29 @@ class AdminRuntimeRouteTests(unittest.TestCase):
                     follow_redirects=(endpoint == "admin.articles_edit"),
                 )
                 self.assertEqual(response.status_code, 200, response.data[:500])
+
+    def test_research_questions_direct_http_acl_and_version(self):
+        from services.legacy_footnotes import refresh_article_citation_suggestions
+        self.article.content = "<p>Спорная ссылка [12]</p>"
+        refresh_article_citation_suggestions(self.db,self.article)
+        row=self.db.query(ResearchSuggestion).one()
+        row_id,version=row.id,row.version
+        self.db.commit()
+        rule=next(rule for rule in self.app.url_map.iter_rules()
+                  if rule.rule.endswith("/research-suggestions") and "GET" in rule.methods)
+        url=rule.rule
+        self._login_as(self.editor_id)
+        self.assertEqual(self.client.get(url,query_string={"article_id":self.article_id}).status_code,403)
+        self.assertEqual(self.client.post(f"{url}/{row_id}",json={"action":"reject","expected_version":version,
+                         "reason":"Нет доступа"}).status_code,403)
+        self._login_as(self.admin_id)
+        self.assertEqual(self.client.get(url,query_string={"article_id":self.article_id}).status_code,200)
+        result=self.client.post(f"{url}/{row_id}",json={"action":"reject","expected_version":version,"reason":"Проверено"})
+        self.assertEqual(result.status_code,200,result.data[:500])
+        self.assertEqual(self.client.post(f"{url}/{row_id}",json={"action":"reject","expected_version":version,
+                         "reason":"Старый запрос"}).status_code,409)
+        self.db.expire_all()
+        self.assertEqual(self.db.get(ResearchSuggestion,row_id).decision_history[0]["reason"],"Проверено")
 
     def test_category_create_edit_duplicate_and_delete_guards(self):
         create_url = self._url("admin.categories_create")

@@ -2,7 +2,7 @@
 from datetime import datetime
 
 from sqlalchemy import (
-    CheckConstraint, Column, DateTime, ForeignKey, Index, Integer, String, Text,
+    CheckConstraint, Column, DateTime, ForeignKey, Index, Integer, JSON, String, Text,
     UniqueConstraint,
 )
 from sqlalchemy.orm import backref, relationship
@@ -15,8 +15,8 @@ EVENT_TYPES = (
     "founded", "consecrated", "closed", "destroyed", "restored", "other",
 )
 DATE_QUALIFIERS = ("exact", "circa", "before", "after", "between", "unknown")
-SUGGESTION_TYPES = ("profile", "event", "relation")
-SUGGESTION_STATUSES = ("pending", "accepted", "rejected", "stale")
+SUGGESTION_TYPES = ("profile", "event", "relation", "citation", "assertion")
+SUGGESTION_STATUSES = ("pending", "accepted", "rejected", "stale", "deferred")
 
 
 class HistoricalEvent(Base):
@@ -118,11 +118,12 @@ class ResearchSuggestion(Base):
 
     __tablename__ = "research_suggestions"
     __table_args__ = (
-        CheckConstraint("suggestion_type IN ('profile','event','relation','citation')", name="ck_research_suggestions_type"),
-        CheckConstraint("status IN ('pending','accepted','rejected','stale')", name="ck_research_suggestions_status"),
+        CheckConstraint("suggestion_type IN ('profile','event','relation','citation','assertion')", name="ck_research_suggestions_type"),
+        CheckConstraint("status IN ('pending','accepted','rejected','stale','deferred')", name="ck_research_suggestions_status"),
         UniqueConstraint("article_id", "fingerprint", name="uq_research_suggestions_article_fingerprint"),
         Index("ix_research_suggestions_article_status", "article_id", "status", "id"),
         Index("ix_research_suggestions_status_confidence", "status", "confidence", "id"),
+        Index("ix_research_suggestions_queue", "status", "suggestion_type", "article_id", "id"),
     )
 
     id = Column(Integer, primary_key=True)
@@ -141,4 +142,9 @@ class ResearchSuggestion(Base):
     reviewed_by = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
 
     article = relationship("Article", backref=backref("research_suggestions", cascade="all, delete-orphan"))
+    assertion_group_id = Column(Integer, ForeignKey("historical_assertion_groups.id", ondelete="RESTRICT"), nullable=True)
+    version = Column(Integer, nullable=False, default=1, server_default="1")
+    basis_hash = Column(String(64), nullable=True)
+    decision_history = Column(JSON, nullable=True)
+    assertion_group = relationship("HistoricalAssertionGroup")
     reviewer = relationship("User")

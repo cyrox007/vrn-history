@@ -158,7 +158,7 @@
                 method: 'POST',
                 headers: {'Content-Type': 'application/json', 'X-CSRFToken': csrf},
                 credentials: 'same-origin',
-                body: JSON.stringify({action})
+                body: JSON.stringify({action, expected_version: item.version})
             });
             const data = await response.json().catch(() => ({}));
             if (!response.ok) throw new Error(data.error || `HTTP ${response.status}`);
@@ -289,7 +289,7 @@
                 });
                 const data = await response.json();
                 if (!response.ok) throw new Error(data.error || `HTTP ${response.status}`);
-                persisted = data.suggestions || [];
+                persisted = (data.suggestions || []).filter(item => item.suggestion_type !== 'assertion' && item.status !== 'deferred');
                 render();
             } catch (error) {
                 state.textContent = 'Архивные подсказки недоступны';

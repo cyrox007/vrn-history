@@ -3,7 +3,7 @@ from datetime import datetime, timedelta
 from typing import List, Dict, Any
 
 from sqlalchemy import Column, Date, Integer, String, Text, DateTime, ForeignKey, Index, extract, func, or_
-from sqlalchemy.orm import relationship, Session, joinedload, selectinload
+from sqlalchemy.orm import relationship, Session, joinedload, selectinload, load_only
 
 from database import Base
 
@@ -228,7 +228,7 @@ class Article(Base):
         return query.count()
     
     @classmethod
-    def content_quality_stats(cls, session: Session) -> dict:
+    def content_quality_stats(cls, session: Session, actor_id=None) -> dict:
         stats = session.query(
             func.count().filter(cls.status == "published").label("published"),
             func.count().filter(cls.status == "draft").label("draft"),
@@ -257,10 +257,15 @@ class Article(Base):
             ).label("no_category"),
         ).one()
 
-        return stats._asdict()
+        result = stats._asdict()
+        from services.research_review import question_stats
+        result.update(question_stats(session,actor_id))
+        return result
     
     @classmethod
-    def get_problematic_articles(cls, session: Session) -> dict:
+    def get_problematic_articles(cls, session: Session, actor_id=None, *,
+                                 research_offset=0, research_limit=50,
+                                 research_type=None, research_status=None) -> dict:
         """Получить все проблемные статьи сгруппированные по типу проблемы"""
         
         # Статьи с пустым контентом
@@ -296,8 +301,21 @@ class Article(Base):
             'empty_content': empty_content,
             'no_preview': no_preview,
             'no_category': no_category,
-            'draft': draft
+            'draft': draft,
+            'research': cls._research_problematic(session,actor_id,research_offset,
+                research_limit,research_type,research_status),
         }
+
+    @classmethod
+    def _research_problematic(cls,session,actor_id,offset,limit,suggestion_type,status):
+        from services.research_review import question_article_ids
+        if not 1 <= limit <= 100 or offset < 0:
+            raise ValueError("Недопустимая пагинация")
+        ids = question_article_ids(session,actor_id,suggestion_type,status)
+        return session.query(cls).filter(cls.id.in_(ids)).options(
+            load_only(cls.id,cls.title,cls.created_at,cls.status,cls.author_id)
+        ).order_by(cls.created_at.asc(),cls.id.asc()).offset(offset).limit(limit).all()
+
 
 class ArticleView(Base):
     __tablename__ = 'article_views'

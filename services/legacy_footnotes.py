@@ -336,14 +336,13 @@ def plan(article):
 
 
 def _fingerprint(kind, label):
-    return content_hash(f"{VERSION}\0{kind}\0{_norm(label)}")
+    return content_hash(f"legacy-footnotes-v1\0{kind}\0{_norm(label)}")
 
 
 def _suggestions(db, article_id):
     return {row.fingerprint: row for row in db.scalars(select(ResearchSuggestion).where(
         ResearchSuggestion.article_id == article_id,
         ResearchSuggestion.suggestion_type == "citation",
-        ResearchSuggestion.extractor_version == VERSION,
     ))}
 
 
@@ -357,14 +356,34 @@ def _update_suggestions(db, article, review, rows, *, run_id=None, origins=None)
     for (kind, label), urls in (origins or {}).items():
         origin_groups[_fingerprint(kind, label)].update(urls)
     active = set()
+    catalog = {}
     for fingerprint, (kind, label, count) in grouped.items():
         row = rows.get(fingerprint)
-        if row and row.status in {"accepted", "rejected"}:
-            continue
+        if row is None:
+            row = next((candidate for candidate in rows.values()
+                if candidate.status in {"accepted","rejected","deferred"}
+                and _norm(candidate.evidence_text)==_norm(label)),None)
+        if row is not None:
+            fingerprint = row.fingerprint
         active.add(fingerprint)
         payload = {"occurrences": count}
+        candidates = _candidate_source_ids(db,article,label,catalog)
+        if candidates:
+            payload["candidate_source_ids"] = candidates
         if origin_groups[fingerprint]:
             payload["origin_urls"] = sorted(origin_groups[fingerprint])
+        material = {key:value for key,value in payload.items() if key != "occurrences"}
+        basis_hash = content_hash(json.dumps(material,sort_keys=True))
+        if row and row.status in {"accepted","rejected"}:
+            # До А02 прежние решения не имели отпечатка материала; не возвращаем их автоматически.
+            if row.basis_hash is None or row.basis_hash == basis_hash:
+                continue
+            row.decision_history = [*(row.decision_history or []), {
+                "action":"new_evidence","previous":row.status,"status":"pending",
+                "reason":"Изменились доступные варианты или URL исходной ссылки",
+                "previous_basis":row.basis_hash,"basis_hash":basis_hash,
+            }]
+            row.status = "pending"
         if row:
             previous = json.loads(row.payload_json)
             if "run" in previous:
@@ -372,7 +391,11 @@ def _update_suggestions(db, article, review, rows, *, run_id=None, origins=None)
             row.evidence_text = label
             row.payload_json = json.dumps(payload)
             row.content_hash = current_hash
-            row.status = "pending"
+            if row.status != "deferred":
+                row.status = "pending"
+            if row.basis_hash != basis_hash:
+                row.version += 1
+                row.basis_hash = basis_hash
         else:
             if run_id is not None:
                 payload["run"] = str(run_id)
@@ -380,13 +403,36 @@ def _update_suggestions(db, article, review, rows, *, run_id=None, origins=None)
                 article_id=article.id, suggestion_type="citation", target_key=kind,
                 evidence_text=label, payload_json=json.dumps(payload),
                 confidence=0, fingerprint=fingerprint,
-                extractor_version=VERSION, content_hash=current_hash, status="pending",
+                extractor_version=VERSION, content_hash=current_hash, status="pending",basis_hash=basis_hash,
             ))
     for key, row in rows.items():
         if key not in active and row.status == "pending" and (
             run_id is not None or not row.target_key.startswith("structured-")
         ):
             row.status = "stale"
+
+
+def current_citation_question(db, article, row):
+    """Проверить конкретный фрагмент, независимо от правки других абзацев."""
+    catalog = {}
+    if row.target_key.startswith("structured-"):
+        _, review, _ = _structured_plan(db,article,catalog,{})
+    else:
+        def inspect_source(identity, _label, effective_url, _origin_url):
+            candidates = _catalog_candidates(db,identity[1:-1],catalog)
+            _, ambiguous = _pick_catalog_source(candidates,effective_url)
+            return None, ambiguous
+        _, _, review = _scan_article(article,resolve=inspect_source,only_review=True)
+    return any(_norm(label)==_norm(row.evidence_text) for kind,label in review)
+
+
+def _candidate_source_ids(db, article, label, catalog):
+    details = _details(label)
+    if details:
+        return sorted({entry.source_id for entry in _catalog_candidates(
+            db,_periodical_identity(details)[1:-1],catalog) if entry.source_id is not None})
+    return sorted({row.source_id for row in article.citations if
+                   ("literal", _norm(label[1:-1])) in _identities(row)})
 
 
 def refresh_article_citation_suggestions(db, article):
@@ -616,7 +662,7 @@ def rollback_article(db, article: Article, run_id):
         ResearchSuggestion.extractor_version == VERSION,
         ResearchSuggestion.status.in_(("pending", "stale")),
     )):
-        if json.loads(row.payload_json).get("run") == str(run_id):
+        if not row.decision_history and json.loads(row.payload_json).get("run") == str(run_id):
             db.delete(row)
             removed += 1
     return "restored" if revisions else "review_only" if removed else "untouched"

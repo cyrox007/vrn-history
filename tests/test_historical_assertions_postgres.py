@@ -1,6 +1,9 @@
 """Проверка обновления заполненной А01, целостности и отката А02.1."""
 import os
 import unittest
+import time
+from threading import Barrier
+from concurrent.futures import ThreadPoolExecutor
 from unittest.mock import patch
 from uuid import uuid4
 
@@ -12,8 +15,9 @@ from sqlalchemy.orm import Session
 from database import engine
 from setting import config
 from components.models import (Article, User, HistoricalEntity, ResearchSource, ArticleCitation,
-                               HistoricalRelation, HistoricalRelationEvidence)
-from services.historical_assertions import create_group, create_assertion, add_evidence, review_assertion
+                               HistoricalRelation, HistoricalRelationEvidence, HistoricalAssertion, AssertionLink, ResearchSuggestion, HistoricalAssertionGroup, AssertionEvidence)
+from services.historical_assertions import create_group, create_assertion, add_evidence, review_assertion, link_alternatives
+from services.research_review import register_assertion_question, resolve_question, ReviewConflict, question_stats
 
 
 @unittest.skipUnless(os.getenv("RUN_SERVICE_INTEGRATION") == "1", "requires isolated PostgreSQL")
@@ -72,6 +76,30 @@ class HistoricalAssertionsPostgresTests(unittest.TestCase):
                     self.assertFalse(a.is_primary)
                     self.assertTrue(b.is_primary)
                     self.assertEqual(db.query(ResearchSource).count(),1)
+                    link_alternatives(db,user,a.id,b.id,"contradiction")
+                    second=create_group(db,user,entity,"name","name")
+                    c=create_assertion(db,user,second.id,value_kind="text",value_text="Иоанн")
+                    with self.assertRaises(sa.exc.IntegrityError), db.begin_nested():
+                        db.add(AssertionLink(group_id=group.id,left_id=a.id,right_id=c.id,kind="alternative"))
+                        db.flush()
+                    with self.assertRaises(sa.exc.IntegrityError), db.begin_nested():
+                        db.add(HistoricalAssertion(group_id=group.id,value_kind="date",
+                                   date_qualifier="between",start_year=1902,end_year=1901))
+                        db.flush()
+                    db.delete(db.get(ArticleCitation,citation))
+                    db.flush()
+                    db.expire(e)
+                    self.assertIsNone(e.article_citation_id)
+                    self.assertEqual(e.source_id,source)
+                    with self.assertRaises(sa.exc.IntegrityError), db.begin_nested():
+                        db.execute(sa.delete(ResearchSource).where(ResearchSource.id==source))
+                    # Откат пробного удаления ссылки: исходная запись остаётся в БД.
+                    db.rollback()
+                    self.assertEqual(db.get(ArticleCitation,citation).id,citation)
+                    # Повторный запуск в той же БД после отката транзакции.
+                    group=create_group(db,user,entity,"birth_date","birth")
+                    a=create_assertion(db,user,group.id,value_kind="date",date={"date_qualifier":"exact","start_year":1900})
+                    add_evidence(db,user,a.id,source_id=source,article_citation_id=citation,character="supports")
                     db.commit()
                 command.downgrade(cfg,"72ab4d6e8f91")
                 with target.connect() as conn:
@@ -79,5 +107,71 @@ class HistoricalAssertionsPostgresTests(unittest.TestCase):
                     self.assertEqual(conn.scalar(sa.select(tables["articles"].c.content)),"<p>Исходник</p>")
                     self.assertEqual(conn.scalar(sa.select(tables["article_citations"].c.id)),citation)
                     self.assertEqual(conn.scalar(sa.select(tables["historical_relation_evidence"].c.id)),old)
+                # Повторное обновление и два настоящих соединения PostgreSQL.
+                command.upgrade(cfg,"head")
+                with Session(target) as db:
+                    g=create_group(db,user,entity,"birth_date","race")
+                    a=create_assertion(db,user,g.id,value_kind="date",date={"date_qualifier":"exact","start_year":1862})
+                    b=create_assertion(db,user,g.id,value_kind="date",date={"date_qualifier":"exact","start_year":1863})
+                    add_evidence(db,user,a.id,source_id=source,character="supports")
+                    add_evidence(db,user,b.id,source_id=source,character="refutes")
+                    row=register_assertion_question(db,user,article_id=article,group_id=g.id,
+                        fragment="Исходник",reason="Противоречие")
+                    query_id,version,chosen=row.id,row.version,a.id
+                    db.commit()
+                barrier=Barrier(2)
+                def review(action):
+                    with Session(target) as db:
+                        barrier.wait(timeout=10)
+                        try:
+                            resolve_question(db,user,query_id,expected_version=version,action=action,
+                                             reason="Решение",detail={"assertion_id":chosen})
+                            db.commit()
+                            return "success"
+                        except ReviewConflict:
+                            db.rollback()
+                            return "conflict"
+                with ThreadPoolExecutor(max_workers=2) as pool:
+                    self.assertCountEqual(pool.map(review,["accept","reject"]),["success","conflict"])
+                with Session(target) as db:
+                    self.assertEqual(len(db.get(ResearchSuggestion,query_id).decision_history),1)
+                    # Лабораторный массив отдельной базы: измеряем агрегат и страницу.
+                    articles=[Article(title="Архив",slug=f"perf-{i}",content="<p>Исходник</p>",
+                                      status="published",author_id=user,preview_image="preview.png") for i in range(1500)]
+                    db.add_all(articles)
+                    db.flush()
+                    db.add_all([ResearchSuggestion(article_id=r.id,suggestion_type="citation",target_key="bracket",
+                        payload_json="{}",evidence_text="[1]",fingerprint=f"{i:064x}",
+                        extractor_version="legacy-footnotes-v1",content_hash="f"*64,
+                        status="deferred" if i%3==0 else "pending") for i,r in enumerate(articles)])
+                    groups=[HistoricalAssertionGroup(entity_id=entity,assertion_type="name",fact_key=f"perf-{i}") for i in range(20)]
+                    db.add_all(groups)
+                    db.flush()
+                    variants=[HistoricalAssertion(group_id=g.id,value_kind="text",value_text="Вариант") for g in groups]
+                    db.add_all(variants)
+                    db.flush()
+                    db.add_all([AssertionEvidence(assertion_id=a.id,source_id=source,character="context")
+                                for i,a in enumerate(variants) for _ in range(i%5+1)])
+                    db.add_all([ResearchSuggestion(article_id=r.id,suggestion_type="assertion" if i<20 else "citation",
+                        assertion_group_id=groups[i].id if i<20 else None,target_key="bracket",
+                        payload_json="{}",evidence_text="[2]",fingerprint=f"{i+2000:064x}",
+                        extractor_version="legacy-footnotes-v1",content_hash="f"*64,status="pending")
+                        for i,r in enumerate(articles[:100])])
+                    db.commit()
+                    statements=[]
+                    def listener(*args):
+                        statements.append(args[2])
+                    sa.event.listen(target,"before_cursor_execute",listener)
+                    try:
+                        start=time.perf_counter()
+                        stats=question_stats(db,user)
+                        page=Article._research_problematic(db,user,0,50,None,None)
+                        print(f"А02.1_PG_QUEUE articles=1500 questions={stats['research_questions']} SQL={len(statements)} ms={(time.perf_counter()-start)*1000:.2f} page={len(page)}")
+                        self.assertEqual(stats["research_articles"],1500)
+                        self.assertEqual(stats["research_questions"],1600)
+                        self.assertEqual(len(page),50)
+                        self.assertLessEqual(len(statements),4)
+                    finally:
+                        sa.event.remove(target,"before_cursor_execute",listener)
             finally:
                 target.dispose()

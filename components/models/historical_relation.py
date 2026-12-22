@@ -51,5 +51,5 @@ class HistoricalRelationEvidence(Base):
     relation = relationship("HistoricalRelation", back_populates="evidence")
     origin_article = relationship("Article")
     source = relationship("ResearchSource")
-    article_citation = relationship("ArticleCitation")
-    event_citation = relationship("EventCitation")
+    article_citation = relationship("ArticleCitation", primaryjoin="and_(HistoricalRelationEvidence.article_citation_id == ArticleCitation.id, HistoricalRelationEvidence.source_id == ArticleCitation.source_id)", foreign_keys=[article_citation_id], viewonly=True)
+    event_citation = relationship("EventCitation", primaryjoin="and_(HistoricalRelationEvidence.event_citation_id == EventCitation.id, HistoricalRelationEvidence.source_id == EventCitation.source_id)", foreign_keys=[event_citation_id], viewonly=True)

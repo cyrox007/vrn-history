@@ -1,12 +1,12 @@
 import unittest
 
-from sqlalchemy import create_engine, event, select
+from sqlalchemy import create_engine, event, select, delete
 from sqlalchemy.orm import Session
 from sqlalchemy.exc import IntegrityError
 
 from components.models import (Article, User, HistoricalEntity, HistoricalEvent,
     HistoricalEventParticipant, HistoricalRelation, HistoricalRelationEvidence,
-    ResearchSource, ArticleCitation, EventCitation, HistoricalAssertion, AssertionDecision)
+    ResearchSource, ArticleCitation, EventCitation, HistoricalAssertion, AssertionDecision, AssertionLink)
 from database import Base
 from services.historical_assertions import (
     create_group, create_assertion, add_evidence, review_assertion,
@@ -39,7 +39,7 @@ class HistoricalAssertionsTests(unittest.TestCase):
         self.db.add_all([self.entity, self.source, self.second_source])
         self.db.flush()
         self.citation = ArticleCitation(article_id=self.article.id, source_id=self.source.id, pages="31")
-        self.db.add(self.citation)
+        self.db.add_all([self.citation, ArticleCitation(article_id=self.article.id, source_id=self.second_source.id, pages="2")])
         self.db.commit()
 
     def user(self, name, role):
@@ -85,6 +85,7 @@ class HistoricalAssertionsTests(unittest.TestCase):
         self.assertEqual(history[0].evidence_snapshot[0]["locator"],"с. 31")
         self.assertEqual(history[1].previous_primary,True)
         self.assertEqual(history[1].new_primary,False)
+        self.assertEqual(history[1].evidence_snapshot[0]["assertion_id"],b.id)
         self.assertEqual(list_links(self.db,self.editor.id,group.id)[0].kind,"contradiction")
         self.db.commit()
         self.assertEqual(self.db.get(Article,self.article.id).content,"<p>Исходный HTML</p>")
@@ -121,7 +122,7 @@ class HistoricalAssertionsTests(unittest.TestCase):
 
     def test_provenance_event_and_relation_reuse(self):
         related = HistoricalEntity(kind="person",canonical_name="Пётр",slug="peter")
-        existing = HistoricalEvent(event_type="ordination", title="Рукоположение", date_qualifier="exact",start_year=1901)
+        existing = HistoricalEvent(event_type="ordination", title="Рукоположение", date_qualifier="exact",start_year=1901, origin_article_id=self.article.id)
         self.db.add_all([related,existing])
         self.db.flush()
         self.db.add(HistoricalEventParticipant(event_id=existing.id,entity_id=self.entity.id))
@@ -197,3 +198,70 @@ class HistoricalAssertionsTests(unittest.TestCase):
             add(i)
         self.db.commit()
         self.assertEqual(count(),one)
+
+    def test_closed_citations_are_not_visible_to_other_editors(self):
+        article = Article(title="Чужой черновик", slug="private", status="draft",
+                          content="Закрытый текст", author_id=self.other.id)
+        source = ResearchSource(title="Закрытый источник", source_type="publication", fingerprint="c"*64)
+        self.db.add_all([article, source])
+        self.db.flush()
+        citation = ArticleCitation(article_id=article.id, source_id=source.id, pages="99")
+        shared = ArticleCitation(article_id=article.id, source_id=self.source.id, pages="100")
+        self.db.add_all([citation, shared])
+        self.db.flush()
+        group = self.group()
+        a = create_assertion(self.db,self.editor.id,group.id,value_kind="text",value_text="Факт")
+        for source_id, citation_id in [(source.id,None),(source.id,citation.id),(self.source.id,shared.id)]:
+            with self.assertRaises(PermissionError):
+                add_evidence(self.db,self.editor.id,a.id,source_id=source_id,article_citation_id=citation_id,character="context")
+        with self.assertRaises(PermissionError):
+            create_assertion(self.db,self.editor.id,group.id,value_kind="text",value_text="Факт",origin_article_id=article.id)
+        hidden_event = HistoricalEvent(event_type="ordination", title="Закрытое событие", date_qualifier="unknown", origin_article_id=article.id)
+        self.db.add(hidden_event)
+        self.db.flush()
+        self.db.add(HistoricalEventParticipant(event_id=hidden_event.id,entity_id=self.entity.id))
+        event_citation = EventCitation(event_id=hidden_event.id,source_id=self.source.id,pages="101")
+        self.db.add(event_citation)
+        self.db.flush()
+        with self.assertRaises(PermissionError):
+            add_evidence(self.db,self.editor.id,a.id,source_id=self.source.id,event_citation_id=event_citation.id,character="context")
+        article.status = "published"
+        self.db.flush()
+        e = add_evidence(self.db,self.editor.id,a.id,source_id=source.id,article_citation_id=citation.id,character="context")
+        self.assertEqual(e.source_id,source.id)
+        article.status = "draft"
+        self.db.flush()
+        read = list_groups(self.db,self.editor.id,self.entity.id)[0].assertions[0].evidence[0]
+        self.assertIsNone(read.article_citation)
+        self.assertIsNone(read.source)
+        read = list_groups(self.db,self.admin.id,self.entity.id)[0].assertions[0].evidence[0]
+        self.assertEqual(read.article_citation.pages,"99")
+
+    def test_link_group_date_order_and_citation_retarget(self):
+        g1 = self.group()
+        g2 = self.group("name","second")
+        a = create_assertion(self.db,self.editor.id,g1.id,value_kind="text",value_text="Первый")
+        b = create_assertion(self.db,self.editor.id,g2.id,value_kind="text",value_text="Второй")
+        with self.assertRaises(ValueError):
+            link_alternatives(self.db,self.editor.id,a.id,b.id,"alternative")
+        with self.assertRaises(IntegrityError), self.db.begin_nested():
+            self.db.add(AssertionLink(group_id=g1.id,left_id=a.id,right_id=b.id,kind="alternative"))
+            self.db.flush()
+        with self.assertRaises(IntegrityError), self.db.begin_nested():
+            self.db.add(HistoricalAssertion(group_id=g1.id,value_kind="date",
+                        date_qualifier="between",start_year=1901,end_year=1900))
+            self.db.flush()
+        e = add_evidence(self.db,self.editor.id,a.id,source_id=self.source.id,
+                         article_citation_id=self.citation.id,character="context",quote="Исходный текст")
+        self.citation.source_id = self.second_source.id
+        self.db.flush()
+        self.db.expire(e)
+        self.assertIsNone(e.article_citation)
+        self.assertEqual(e.source_id,self.source.id)
+        self.db.delete(self.citation)
+        self.db.flush()
+        self.db.expire(e)
+        self.assertIsNone(e.article_citation_id)
+        self.assertEqual(e.quote,"Исходный текст")
+        with self.assertRaises(IntegrityError), self.db.begin_nested():
+            self.db.execute(delete(ResearchSource).where(ResearchSource.id == self.source.id))

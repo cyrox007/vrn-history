@@ -1,7 +1,7 @@
 """Редакторские утверждения: отдельный слой над историческими объектами и источниками."""
 from datetime import datetime
 
-from sqlalchemy import (Boolean, CheckConstraint, Column, DateTime, ForeignKey, Index, Integer, JSON, String, Text, UniqueConstraint, false, func, text)
+from sqlalchemy import (Boolean, CheckConstraint, Column, DateTime, ForeignKey, ForeignKeyConstraint, Index, Integer, JSON, String, Text, UniqueConstraint, false, func, text)
 from sqlalchemy.orm import relationship
 from database import Base
 
@@ -24,6 +24,7 @@ class HistoricalAssertionGroup(Base):
 class HistoricalAssertion(Base):
     __tablename__ = "historical_assertions"
     __table_args__ = (
+        UniqueConstraint("group_id","id",name="uq_assertion_group_id"),
         CheckConstraint("status IN ('unreviewed','tentative','confirmed','disputed','refuted')",name="ck_assertion_status"),
         CheckConstraint("value_kind IN ('text','date','entity','event','relation')",name="ck_assertion_value_kind"),
         CheckConstraint("(value_kind = 'date' AND date_qualifier IS NOT NULL AND value_text IS NULL AND value_entity_id IS NULL AND event_id IS NULL AND relation_id IS NULL) OR (value_kind <> 'date' AND date_qualifier IS NULL AND start_year IS NULL AND start_month IS NULL AND start_day IS NULL AND end_year IS NULL AND end_month IS NULL AND end_day IS NULL AND date_original IS NULL AND calendar_style IS NULL AND value_text IS NOT NULL)",name="ck_assertion_value_shape"),
@@ -32,6 +33,7 @@ class HistoricalAssertion(Base):
         CheckConstraint("calendar_style IS NULL OR calendar_style IN ('julian','gregorian','unknown')",name="ck_assertion_calendar"),
         CheckConstraint("(start_month IS NULL OR (start_year IS NOT NULL AND start_month BETWEEN 1 AND 12)) AND (start_day IS NULL OR (start_month IS NOT NULL AND start_day BETWEEN 1 AND 31)) AND (end_month IS NULL OR (end_year IS NOT NULL AND end_month BETWEEN 1 AND 12)) AND (end_day IS NULL OR (end_month IS NOT NULL AND end_day BETWEEN 1 AND 31))",name="ck_assertion_date_parts"),
         CheckConstraint("date_qualifier IS NULL OR ((date_qualifier = 'unknown' AND start_year IS NULL AND end_year IS NULL) OR (date_qualifier = 'between' AND start_year IS NOT NULL AND end_year IS NOT NULL) OR (date_qualifier IN ('exact','circa','before','after') AND start_year IS NOT NULL AND end_year IS NULL))",name="ck_assertion_date_range"),
+        CheckConstraint("end_year IS NULL OR start_year < end_year OR (start_year = end_year AND (coalesce(start_month,1) < coalesce(end_month,12) OR (coalesce(start_month,1) = coalesce(end_month,12) AND coalesce(start_day,1) <= coalesce(end_day,31))))",name="ck_assertion_date_order"),
         Index("ix_assertions_group","group_id","id"),
         Index("uq_assertions_primary","group_id",unique=True,postgresql_where=text("is_primary"),sqlite_where=text("is_primary")),
     )
@@ -89,8 +91,8 @@ class AssertionEvidence(Base):
     created_at = Column(DateTime, nullable=False, default=datetime.utcnow, server_default=func.now())
     assertion = relationship("HistoricalAssertion", back_populates="evidence")
     source = relationship("ResearchSource")
-    article_citation = relationship("ArticleCitation")
-    event_citation = relationship("EventCitation")
+    article_citation = relationship("ArticleCitation", primaryjoin="and_(AssertionEvidence.article_citation_id == ArticleCitation.id, AssertionEvidence.source_id == ArticleCitation.source_id)", foreign_keys=[article_citation_id], viewonly=True)
+    event_citation = relationship("EventCitation", primaryjoin="and_(AssertionEvidence.event_citation_id == EventCitation.id, AssertionEvidence.source_id == EventCitation.source_id)", foreign_keys=[event_citation_id], viewonly=True)
 
 class AssertionDecision(Base):
     __tablename__ = "historical_assertion_decisions"
@@ -118,6 +120,8 @@ class AssertionDecision(Base):
 class AssertionLink(Base):
     __tablename__ = "historical_assertion_links"
     __table_args__ = (
+        ForeignKeyConstraint(["group_id","left_id"],["historical_assertions.group_id","historical_assertions.id"],ondelete="CASCADE",name="fk_assertion_link_left_group"),
+        ForeignKeyConstraint(["group_id","right_id"],["historical_assertions.group_id","historical_assertions.id"],ondelete="CASCADE",name="fk_assertion_link_right_group"),
         CheckConstraint("left_id < right_id",name="ck_assertion_link_order"),
         CheckConstraint("kind IN ('alternative','contradiction','variant','compatible')",name="ck_assertion_link_kind"),
         UniqueConstraint("left_id","right_id",name="uq_assertion_link_pair"),
@@ -125,8 +129,9 @@ class AssertionLink(Base):
     )
 
     id = Column(Integer, primary_key=True)
-    left_id = Column(Integer, ForeignKey("historical_assertions.id", ondelete="CASCADE"), nullable=False)
-    right_id = Column(Integer, ForeignKey("historical_assertions.id", ondelete="CASCADE"), nullable=False)
+    group_id = Column(Integer, nullable=False)
+    left_id = Column(Integer, nullable=False)
+    right_id = Column(Integer, nullable=False)
     kind = Column(String(20), nullable=False)
     note = Column(Text)
 
