@@ -498,7 +498,10 @@ def _archive_acceptance_case(app,browser,origin,width,engine,out):
         snapshot=(article.content,article.updated_at,article.created_at,article.author_id,article.slug,article.title)
         citation_snapshot=sorted((r.id,r.citation_key,r.source_id,r.pages,r.quote) for r in article.citations)
         preview_count=Article.content_quality_stats(db,editor_id)["no_preview"]
-        assert article_id in {r.id for r in Article.get_problematic_articles(db,editor_id)["no_preview"]}
+        preview_ids=[r.id for r in Article.get_problematic_articles(db,editor_id)["no_preview"]]
+        assert len(preview_ids)==preview_count and article_id in preview_ids
+        expected_preview_page=preview_ids.index(article_id)//25+1
+        preview_pages=max(1,(preview_count+24)//25)
     with app.test_request_context():
         public_path=url_for("public.article_detail",article_slug="a025-archive-"+suffix)
     def seo_snapshot():
@@ -578,17 +581,32 @@ def _archive_acceptance_case(app,browser,origin,width,engine,out):
         counts(0,0,"repeat")
         page.get_by_role("button",name="Без изображения",exact=False).click()
         modal=page.locator("#quality-no_preview")
-        if modal.get_by_role("link",name="Последняя",exact=True).is_visible():
-            modal.get_by_role("link",name="Последняя",exact=True).click()
-        expect(modal).to_have_attribute("aria-hidden","false")
+        def verify_preview_page(number):
+            expect(modal).to_have_attribute("aria-hidden","false")
+            expect(modal.get_by_text(f"Статей: {preview_count} · Страница {number} из {preview_pages}",exact=True)).to_be_visible()
+        verify_preview_page(1)
+        if expected_preview_page==preview_pages and preview_pages>1:
+            last=modal.get_by_role("link",name="Последняя",exact=True)
+            expect(last).to_be_visible()
+            last.click()
+            verify_preview_page(expected_preview_page)
+        else:
+            for number in range(2,expected_preview_page+1):
+                next_page=modal.get_by_role("link",name="Далее",exact=True)
+                expect(next_page).to_be_visible()
+                next_page.click()
+                verify_preview_page(number)
+        expect(modal.get_by_role("row").filter(has_text=title)).to_have_count(1)
         expect(modal.get_by_role("row").filter(has_text=title)).to_be_visible()
+        page.screenshot(path=out/f"{engine}-{width}-a025-remaining-quality.png")
         with SessionFactory() as db:
             article=db.get(Article,article_id)
             assert (article.content,article.updated_at,article.created_at,article.author_id,article.slug,article.title)==snapshot
             assert sorted((r.id,r.citation_key,r.source_id,r.pages,r.quote) for r in article.citations)==citation_snapshot
             rows=db.query(ResearchSuggestion).filter_by(article_id=article_id).all()
             assert len(rows)==2 and all(r.status=="rejected" and len(r.decision_history)==1 for r in rows)
-            assert article_id in {r.id for r in Article.get_problematic_articles(db,editor_id)["no_preview"]}
+            final_preview_ids=[r.id for r in Article.get_problematic_articles(db,editor_id)["no_preview"]]
+            assert final_preview_ids==preview_ids
         assert seo_snapshot()==public_before
         return {"engine":engine,"width":width,"articles":[1,1,0],"questions":[2,1,0],
             "other_attention":True,"repeat_no_duplicates":True,"acl":403,"html_unchanged":True,"seo_jsonld_unchanged":True}
