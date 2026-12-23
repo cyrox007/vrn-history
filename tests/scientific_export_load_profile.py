@@ -91,9 +91,13 @@ def instrumented_app():
     def ready():
         return "loopback scientific export fixture"
 
-    @app.before_request
     def request_start():
         g.export_profile_started = monotonic_ns()
+
+    # Измеряем и ранние ответы before_request (включая ролевой отказ 302).
+    # Таймер должен отработать до защитных обработчиков приложения, а не
+    # подменять отсутствие времени фиктивным значением в after_request.
+    app.before_request_funcs.setdefault(None, []).insert(0, request_start)
 
     @app.after_request
     def request_end(response):
