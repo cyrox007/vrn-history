@@ -57,6 +57,37 @@ class ResearchReviewTests(unittest.TestCase):
         self.assertEqual(self.article.content,original)
         self.assertEqual(self.article.updated_at,original_updated)
 
+    def test_a025_r01_question_cannot_use_retargeted_exact_evidence(self):
+        g,a,b,row=self.make_question()
+        survivor=ArticleCitation(article_id=self.article.id,source_id=self.source.id,pages="32")
+        self.db.add(survivor);self.db.flush()
+        proof=add_evidence(self.db,self.editor.id,a.id,source_id=self.source.id,
+                           article_citation_id=self.citation.id,character="supports",quote="Исходная цитата")
+        row=register_assertion_question(self.db,self.editor.id,article_id=self.article.id,group_id=g.id,
+                                       fragment=row.evidence_text,reason="Точная выписка")
+        self.db.commit()
+        self.citation.source_id=self.second_source.id
+        self.db.commit()
+        with self.assertRaises(ReviewConflict):
+            resolve_question(self.db,self.editor.id,row.id,expected_version=row.version,action="accept",
+                             reason="Устаревший вопрос",detail={"assertion_id":a.id,"evidence_ids":[proof.id]})
+        row=register_assertion_question(self.db,self.editor.id,article_id=self.article.id,group_id=g.id,
+                                       fragment=row.evidence_text,reason="Актуальный вопрос")
+        before=(row.version,row.status,row.payload_json,json.dumps(row.decision_history),g.editor_version)
+        # Даже после актуализации материала нельзя подставить ID повреждённой ссылки.
+        for actor in (self.editor.id,self.admin.id):
+            with self.assertRaises(PermissionError):
+                resolve_question(self.db,actor,row.id,expected_version=row.version,action="accept",
+                                 reason="Подмена",detail={"assertion_id":a.id,"evidence_ids":[proof.id]})
+            self.assertEqual((row.version,row.status,row.payload_json,json.dumps(row.decision_history),g.editor_version),before)
+            self.assertFalse(a.is_primary)
+            self.assertEqual(self.db.query(AssertionDecision).count(),0)
+        admin_payload=serialize_questions(self.db,self.admin.id,[row])[0]["payload"]
+        historical=next(e for variant in admin_payload["alternatives"] for e in variant["evidence"] if e["id"]==proof.id)
+        self.assertFalse(historical["admissible"])
+        self.assertEqual(historical["quote"],"Исходная цитата")
+        self.assertEqual(row.payload_json,before[2])
+
     def test_declined_deferred_changed_fragment_and_new_evidence(self):
         g,a,b,row=self.make_question()
         identity=row.id

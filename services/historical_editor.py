@@ -105,7 +105,7 @@ def editor_state(db,actor_id,article_id,entity_id=None):
                 option={k:getattr(row,k) for k in ("id","value_kind","value_text","value_entity_id","event_id","relation_id","date_qualifier","start_year","start_month","start_day",
                     "end_year","end_month","end_day","date_original","calendar_style","status","is_primary","is_public","provenance")}
                 option["evidence"]=[{**{k:getattr(e,k) for k in ("id","character","locator","archive_code","quote","note","provenance")},
-                    "source":source_reference(e.source).text if e.source else None} for e in row.evidence]
+                    "source":source_reference(e.source).text if e.source else None, "admissible":e.admissible} for e in row.evidence]
                 fields=("id","previous_status","new_status","previous_primary","new_primary","previous_public","new_public","argument",
                         "revision_reason","editor_name","created_at","evidence_snapshot","transition_context")
                 option["decisions"]=[{k:getattr(d,k,None) for k in fields} for d in row.decisions]

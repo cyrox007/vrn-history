@@ -129,6 +129,8 @@ class HistoricalAssertionsPostgresTests(unittest.TestCase):
                         db.rollback()
                     from a025_scientific_scenarios import exercise_scientific_scenarios
                     exercise_scientific_scenarios(self,target)
+                    from a025_evidence_concurrency import exercise_evidence_concurrency
+                    exercise_evidence_concurrency(self,target)
                     from a025_acceptance_fixtures import exercise_mixed_archive_and_restore
                     exercise_mixed_archive_and_restore(self,target,name)
                 finally:
