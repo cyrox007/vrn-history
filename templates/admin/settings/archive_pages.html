@@ -1,0 +1,47 @@
+{% extends "admin/^core/base.html" %}
+{% block title %}Страницы источника | Админ-панель{% endblock %}
+{% block content %}
+<div class="admin-page">
+    <header class="admin-page__header"><div class="admin-page__heading">
+        <h1 class="admin-page__title">{{ source.title }}</h1><p class="admin-page__description">{{ reference }}</p>
+        <p><a href="{{ url_for('admin.archive_sources') }}">К источникам</a></p>
+    </div></header>
+    <section class="admin-card">
+        <div class="admin-card__header"><h2 class="admin-card__title">Добавить скан</h2></div>
+        <form method="post" enctype="multipart/form-data" class="admin-card__body admin-form-grid">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="action" value="upload">
+            <label class="form__group"><span class="form__label">Точный локатор, как в цитате</span>
+                <input class="form__input" name="locator" maxlength="96" placeholder="Л. 14 об. или 12" required></label>
+            <label class="form__group"><span class="form__label">Порядок страницы</span>
+                <input class="form__input" type="number" name="position" min="1" max="1000000" value="{{ next_position }}" required></label>
+            <label class="form__group"><span class="form__label">Изображение JPEG, PNG или WebP (до 6 МиБ)</span>
+                <input class="form__input" type="file" name="scan" style="max-width:100%; min-width:0;" accept="image/jpeg,image/png,image/webp" required></label>
+            <p>Загружается закрытая страница. Проверьте скан, метаданные и локатор перед разрешением публикации.</p>
+            <div><button class="btn btn-primary" type="submit">Добавить страницу</button></div>
+        </form>
+    </section>
+    <section class="admin-card">
+        <div class="admin-card__header"><h2 class="admin-card__title">Страницы документа</h2></div>
+        <div class="admin-card__body">
+            {% for row in rows %}
+            <div class="admin-stack">
+                <strong>{{ row.position }}. {{ row.locator }}</strong>
+                <span>{{ row.width }} × {{ row.height }} · {{ row.byte_size }} байт</span>
+                <span>{{ "Публикация разрешена (если источник открыт)" if row.is_public else "Закрыта" }}</span>
+                <a href="{{ url_for('admin.archive_image', source_id=source.id, page_id=row.id) }}">Просмотреть скан</a>
+                <form method="post">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <input type="hidden" name="page_id" value="{{ row.id }}">
+                    <button class="btn btn-secondary" name="action" value="{{ 'withdraw' if row.is_public else 'publish' }}" type="submit">{{ "Отозвать публикацию" if row.is_public else "Разрешить публикацию" }}</button>
+                </form>
+            </div><hr>
+            {% else %}<p>Сканы пока не загружены.</p>{% endfor %}
+            {% if pages > 1 %}<nav aria-label="Страницы документа">
+                {% if page > 1 %}<a href="{{ url_for('admin.archive_source_pages', source_id=source.id, page=page-1) }}">Назад</a>{% endif %}
+                <span>{{ page }} из {{ pages }}</span>
+                {% if page < pages %}<a href="{{ url_for('admin.archive_source_pages', source_id=source.id, page=page+1) }}">Далее</a>{% endif %}</nav>{% endif %}
+        </div>
+    </section>
+</div>
+{% endblock %}

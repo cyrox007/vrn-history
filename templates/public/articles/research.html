@@ -53,7 +53,9 @@
             {% if source.locators %}
             <ul>
                 {% for locator, note in source.locators %}
-                <li>{% if locator %}{{ locator }}{% endif %}{% if note %}{% if locator %} — {% endif %}{{ note }}{% endif %}</li>
+                <li>{% if locator %}{{ locator }}{% endif %}{% if note %}{% if locator %} — {% endif %}{{ note }}{% endif %}
+                {% set scan_id = archive_page_links.get((source.source_id, locator)) if archive_page_links is defined else none %}
+                {% if scan_id %} · <a href="{{ url_for('public.archive_page_detail', source_id=source.source_id, page_id=scan_id) }}">Скан страницы</a>{% endif %}</li>
                 {% endfor %}
             </ul>
             {% endif %}

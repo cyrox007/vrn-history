@@ -90,6 +90,8 @@ class SourceDetail(MethodView):
 
 
 def install(app):
+    from views.public.sources import archive
+    archive.install(app)
     app.add_url_rule(
         "/sources/<int:source_id>/export/<kind>",
         view_func=scientific_export.SourceExport.as_view("public.source_export"),

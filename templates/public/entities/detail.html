@@ -95,6 +95,8 @@
                             {% if citation.source.issue %}<span>, выпуск {{ citation.source.issue }}</span>{% endif %}
                             {% if citation.pages %}<span>, с. {{ citation.pages }}</span>{% endif %}
                             {% if citation.quote %}<blockquote>{{ citation.quote }}</blockquote>{% endif %}
+                            {% set scan_id = archive_page_links.get((citation.source_id, citation.pages)) if archive_page_links is defined else none %}
+                            {% if scan_id %}<p><a href="{{ url_for('public.archive_page_detail', source_id=citation.source_id, page_id=scan_id) }}">Скан страницы</a></p>{% endif %}
                         </li>
                     {% endfor %}
                     </ol>

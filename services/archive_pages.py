@@ -1,0 +1,162 @@
+"""Приватный до явного разрешения скан и точный локатор существующего источника."""
+from hashlib import sha256
+from io import BytesIO
+
+from PIL import Image, UnidentifiedImageError
+from sqlalchemy import select, tuple_
+from sqlalchemy.orm import joinedload
+
+from components.models import ArchivePage, ResearchSource, User
+from services.admin_audit import stage_activity
+from services.bibliographic_formatter import locator_text
+from services.public_sources import public_research_source_query
+
+MAX_SCAN_BYTES = 6 * 1024 * 1024
+MAX_SCAN_PIXELS = 20_000_000
+IMAGE_TYPES = {"JPEG": "image/jpeg", "PNG": "image/png", "WEBP": "image/webp"}
+
+
+def scan_info(stream):
+    """Проверить реальный формат и декодируемость; исходные байты не изменять."""
+    data = stream.read(MAX_SCAN_BYTES + 1)
+    if not data or len(data) > MAX_SCAN_BYTES:
+        raise ValueError("Размер скана должен быть от 1 байта до 6 МиБ.")
+    try:
+        with Image.open(BytesIO(data), formats=list(IMAGE_TYPES)) as image:
+            fmt = image.format
+            width, height = image.size
+            if (fmt not in IMAGE_TYPES or width * height > MAX_SCAN_PIXELS or
+                    getattr(image, "n_frames", 1) != 1):
+                raise ValueError("Допустим один JPEG, PNG или WebP до 20 мегапикселей.")
+            image.verify()
+        with Image.open(BytesIO(data), formats=list(IMAGE_TYPES)) as image:
+            image.load()
+    except (OSError, UnidentifiedImageError, Image.DecompressionBombError, SyntaxError) as exc:
+        raise ValueError("Не удалось прочитать изображение скана.") from exc
+    return dict(scan_data=data, media_type=IMAGE_TYPES[fmt], byte_size=len(data),
+                width=width, height=height, sha256=sha256(data).hexdigest())
+
+
+def _actor(db, actor_id):
+    # FOR SHARE удерживает роль до commit, но совместим с FK KEY SHARE
+    # обычного создания статьи (не требуется глобальная блокировка редакторов).
+    actor = db.scalar(select(User).where(User.id == actor_id).with_for_update(read=True)
+                      .execution_options(populate_existing=True))
+    if actor is None or not actor.has_access or not actor.is_admin:
+        raise PermissionError("Требуются действующие полномочия администратора.")
+    return actor
+
+
+def _audit(db, actor, page, action, description):
+    stage_activity(db_session=db, user_id=actor.id, username=actor.username,
+                   action=action, entity_type="archive_page", entity_id=page.id,
+                   description=description, changes={"source_id": page.source_id,
+                                                     "is_public": page.is_public})
+
+
+def add_page(db, actor_id, source_id, *, locator, position, stream):
+    label = locator_text(locator)
+    if not label or len(label) > 96:
+        raise ValueError("Укажите один точный локатор страницы (до 96 символов).")
+    if type(position) is not int or not 1 <= position <= 1_000_000:
+        raise ValueError("Номер порядка должен быть положительным целым числом.")
+    # Декодирование не удерживает блокировки аккаунта и источника.
+    file_data = scan_info(stream)
+    actor = _actor(db, actor_id)
+    # Не брать FOR UPDATE на источнике: FK и UNIQUE уже защищают запись
+    # и не создают обратный порядок получения блокировки генерации кеша.
+    if db.get(ResearchSource, source_id) is None:
+        raise ValueError("Источник не найден.")
+    page = ArchivePage(source_id=source_id, locator=label, position=position,
+                       is_public=False, **file_data)
+    db.add(page)
+    db.flush()
+    _audit(db, actor, page, "archive.page.create", "Добавление закрытой страницы архива")
+    return page
+
+
+def change_page_visibility(db, actor_id, source_id, page_id, *, public):
+    if type(public) is not bool:
+        raise ValueError("Некорректное состояние публичности.")
+    actor = _actor(db, actor_id)
+    page = db.scalar(select(ArchivePage).where(ArchivePage.id == page_id,
+                     ArchivePage.source_id == source_id).with_for_update()
+                     .execution_options(populate_existing=True))
+    if page is None:
+        raise ValueError("Страница не найдена.")
+    if page.is_public == public:
+        return False
+    page.is_public = public
+    _audit(db, actor, page, "archive.page.publish" if public else "archive.page.withdraw",
+           "Разрешение публикации скана" if public else "Отзыв публикации скана")
+    return True
+
+
+def public_page_filter(source_ids=None):
+    """Публичность скана не расширяет ранее установленный порог источника."""
+    return (ArchivePage.is_public.is_(True) &
+            ArchivePage.source_id.in_(public_research_source_query(source_ids)))
+
+
+def page_links(db, pairs):
+    """Сопоставить только точные пары источник / нормализованный локатор.
+
+    Не интерпретировать диапазоны и не подбирать похожие страницы. Возвращать
+    ID лишь открытых страниц; один запрос на ограниченную порцию пары.
+    """
+    originals = {(source_id, label): locator_text(label) for source_id, label in pairs
+                 if source_id is not None and label and locator_text(label)}
+    if not originals:
+        return {}
+    normalized = sorted({(source_id, label) for (source_id, _), label in originals.items()})
+    result = {}
+    for start in range(0, len(normalized), 400):
+        keys = normalized[start:start+400]
+        rows = db.execute(select(ArchivePage.source_id, ArchivePage.locator, ArchivePage.id)
+                          .where(tuple_(ArchivePage.source_id, ArchivePage.locator).in_(keys),
+                                 public_page_filter({key[0] for key in keys})))
+        result.update({(source_id, label): page_id for source_id, label, page_id in rows})
+    return {key: result[(key[0], label)] for key, label in originals.items()
+            if (key[0], label) in result}
+
+
+def page_metadata(db, source_id, page_id, *, public=True):
+    query = select(ArchivePage).options(joinedload(ArchivePage.source)).where(
+        ArchivePage.source_id == source_id, ArchivePage.id == page_id)
+    if public:
+        query = query.where(public_page_filter({source_id}))
+    return db.scalar(query)
+
+
+def scan_bytes(db, source_id, page_id, *, public=True):
+    # Одна SQL-операция с текущим предикатом видимости, без кеша и
+    # промежуточного чтения файла после отдельно выполненной ACL-проверки.
+    query = select(ArchivePage.media_type, ArchivePage.scan_data).where(
+        ArchivePage.source_id == source_id, ArchivePage.id == page_id)
+    if public:
+        query = query.where(public_page_filter({source_id}))
+    return db.execute(query).one_or_none()
+
+
+def capture_source_archive_pages(db, source_id):
+    """Только изменяемая видимая часть карточки/указателя для IndexNow."""
+    from setting import config
+    if not config.INDEXNOW_KEY:
+        return None
+    from services.bibliographic_formatter import safe_reference_url
+    from utils.seo import public_url_for
+    import logging
+    try:
+        with db.begin_nested():
+            row = db.execute(select(ResearchSource.id, ResearchSource.url).where(
+                ResearchSource.id == source_id,
+                ResearchSource.id.in_(public_research_source_query({source_id})))).one_or_none()
+            if row is None:
+                return {}
+            has_archive = db.scalar(select(ArchivePage.id).where(
+                ArchivePage.source_id == source_id, ArchivePage.is_public.is_(True)).limit(1)) is not None
+            return {public_url_for("public.source_detail", source_id=source_id): has_archive,
+                    public_url_for("public.source_catalog"): has_archive or bool(safe_reference_url(row.url))}
+    except Exception as exc:
+        logging.getLogger(__name__).warning("Не удалось прочитать публичный снимок архива: %s", type(exc).__name__)
+        return None

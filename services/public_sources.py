@@ -5,6 +5,7 @@ from pydantic import BaseModel
 from sqlalchemy import String, and_, cast, func, or_, select, union
 
 from components.models.article import Article
+from components.models.archive_page import ArchivePage
 from components.models.category import Category
 from components.models.historical_entity import HistoricalEntity
 from components.models.historical_event import EventCitation, HistoricalEvent, HistoricalEventParticipant
@@ -134,13 +135,19 @@ def _public_events_for_source(db_session, source_id):
     return list(events.values())
 
 
-def _source_data(source, count):
+def _source_has_archive_pages():
+    # Использовать только в уже ограниченной открытыми источниками выборке.
+    return select(ArchivePage.id).where(ArchivePage.source_id == ResearchSource.id,
+                                       ArchivePage.is_public.is_(True)).exists()
+
+
+def _source_data(source, count, has_archive=False):
     ref = source_reference(source)
     return {
         "id": source.id, "title": source.title, "source_type": source.source_type,
         "publication": source.publication, "publication_year": source.publication_year,
         "issue": source.issue, "archive_code": source.archive_code, "reference": ref.text,
-        "url": ref.url, "article_count": count,
+        "url": ref.url, "article_count": count, "has_archive": bool(has_archive),
     }
 
 
@@ -158,8 +165,10 @@ def get_public_sources(db_session, page=1, q="", source_type="", year=None, digi
         uses = _public_uses()
         counts = select(uses.c.source_id, func.count().label("article_count")).group_by(uses.c.source_id).subquery()
         event_sources = _public_event_citations(EventCitation.source_id).distinct().subquery()
+        has_archive = _source_has_archive_pages()
         query = (
-            select(ResearchSource, func.coalesce(counts.c.article_count, 0).label("article_count"))
+            select(ResearchSource, func.coalesce(counts.c.article_count, 0).label("article_count"),
+                   has_archive.label("has_archive"))
             .outerjoin(counts, counts.c.source_id == ResearchSource.id)
             .outerjoin(event_sources, event_sources.c.source_id == ResearchSource.id)
             .where(or_(counts.c.source_id.is_not(None), event_sources.c.source_id.is_not(None)))
@@ -177,13 +186,13 @@ def get_public_sources(db_session, page=1, q="", source_type="", year=None, digi
             url = func.coalesce(func.trim(ResearchSource.url), "")
             if db_session.bind.dialect.name == "postgresql":
                 url = url.collate("C")
-            has_copy = url.regexp_match(DIGITAL_COPY_PATTERN)
+            has_copy = or_(url.regexp_match(DIGITAL_COPY_PATTERN), has_archive)
             query = query.where(has_copy if digital else ~has_copy)
         total = db_session.scalar(select(func.count()).select_from(query.subquery()))
         current, pages = _page(total, page, per_page)
         rows = db_session.execute(query.order_by(ResearchSource.title, ResearchSource.id)
                                   .offset((current - 1) * per_page).limit(per_page))
-        return _SourcePage(items=[_source_data(src, count) for src, count in rows], page=current, pages=pages, total=total)
+        return _SourcePage(items=[_source_data(src, count, has_archive) for src, count, has_archive in rows], page=current, pages=pages, total=total)
 
     return get_cached_schema(
         db_session, f"sources:{page}:{per_page}:{source_type}:{year}:{digital}:{q}", _SourcePage, load,
@@ -199,9 +208,11 @@ def get_public_source(db_session, source_id, page=1, per_page=20):
         events = _public_events_for_source(db_session, source_id)
         if not count and not events:
             return None
-        source = db_session.get(ResearchSource, source_id)
-        if source is None:
+        source_row = db_session.execute(select(ResearchSource, _source_has_archive_pages())
+                                        .where(ResearchSource.id == source_id)).one_or_none()
+        if source_row is None:
             return None
+        source, has_archive = source_row
         current, pages = _page(count, page, per_page)
         rows = db_session.execute(
             select(Article.id, Article.title, Article.slug, Article.content, Category.slug.label("category_slug"))
@@ -250,7 +261,7 @@ def get_public_source(db_session, source_id, page=1, per_page=20):
             items.append({"id": article.id, "title": article.title, "slug": article.slug,
                           "category_slug": article.category_slug, "citations": links})
         return _SourceDetail(
-            source=_source_data(source, count), items=items, page=current, pages=pages, total=count,
+            source=_source_data(source, count, has_archive), items=items, page=current, pages=pages, total=count,
             events=events, relations=[],
         )
 
@@ -264,7 +275,7 @@ def get_public_source_ids(db_session, article):
     return dict(db_session.execute(select(matches.c.legacy_id, matches.c.source_id)).all())
 
 
-def _public_research_source_query(source_ids=None):
+def public_research_source_query(source_ids=None):
     """Единая выборка источников с открытыми публикациями или событиями."""
     uses = _public_uses()
     articles = select(uses.c.source_id)
@@ -280,12 +291,12 @@ def public_research_source_ids(db_session, source_ids):
     ids = set(source_ids)
     if not ids:
         return set()
-    return set(db_session.scalars(_public_research_source_query(ids)))
+    return set(db_session.scalars(public_research_source_query(ids)))
 
 
 def public_source_sitemap_ids(db_session):
     """Возвращать лишь действующие канонические ID без N+1 и чтения кеша."""
-    visible = _public_research_source_query().subquery()
+    visible = public_research_source_query().subquery()
     return db_session.scalars(
         select(ResearchSource.id).join(visible, visible.c.source_id == ResearchSource.id)
         .order_by(ResearchSource.id)

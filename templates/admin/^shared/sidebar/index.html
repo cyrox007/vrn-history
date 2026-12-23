@@ -33,6 +33,12 @@
 				</a>
 			</li>
 
+			<li class="{{ 'active' if request.endpoint in ['admin.archive_sources', 'admin.archive_source_pages'] }}">
+				<a href="{{ url_for('admin.archive_sources') }}" {% if request.endpoint in ['admin.archive_sources', 'admin.archive_source_pages'] %}aria-current="page"{% endif %}>
+					<i class="fa-solid fa-book-open sidebar-icon" aria-hidden="true"></i>
+					<span>Электронный архив</span>
+				</a>
+			</li>
 			<li class="{{ 'active' if request.endpoint == 'admin.historical_map' }}">
 				<a href="{{ url_for('admin.historical_map') }}" {% if request.endpoint == 'admin.historical_map' %}aria-current="page"{% endif %}>
 					<i class="fa-solid fa-map-location-dot sidebar-icon" aria-hidden="true"></i>

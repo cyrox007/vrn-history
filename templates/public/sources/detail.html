@@ -12,6 +12,7 @@
 </dl>
 {% if source.url %}<p><a href="{{ source.url }}" rel="noopener noreferrer">Открыть цифровую копию</a></p>{% endif %}
 {{ scientific_export.source_links(source) }}
+{% if source.has_archive %}<p><a href="{{ url_for('public.archive_page_list', source_id=source.id) }}">Электронный архив: страницы источника</a></p>{% endif %}
 <section aria-labelledby="publications-heading">
 <h2 id="publications-heading">Связанные публикации ({{ data.total }})</h2>
 {% if data['items'] %}

@@ -9,6 +9,7 @@ from services.citation_templates import active_pattern
 from services.bibliographic_formatter import article_bibliography, article_reference, format_author_name
 from utils.seo import article_public_url, research_citations_for_schema
 from services.public_sources import get_public_source_ids
+from services.archive_pages import page_links
 from services.public_historical_assertions import get_public_article_assertions
 from services.public_content import (
     get_public_article,
@@ -102,8 +103,14 @@ class ArticleDetail(MethodView):
         bibliography = article_bibliography(article.sources, article.citations,
                                              legacy_source_ids=get_public_source_ids(db_session, article))
 
+        page_pairs = [(citation.source.id, citation.pages) for citation in article.citations]
+        page_pairs += [(source.source_id, locator) for source in bibliography
+                       for locator, _ in source.locators if source.source_id]
+        archive_page_links = page_links(db_session, page_pairs)
+
         return render_template(
             "public/articles/detail.html",
+            archive_page_links=archive_page_links,
             nav_categories=category_tree,
             article=article,
             article_body=article_body,
