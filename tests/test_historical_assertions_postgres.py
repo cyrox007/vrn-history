@@ -103,6 +103,97 @@ class HistoricalAssertionsPostgresTests(unittest.TestCase):
             with engine.connect().execution_options(isolation_level="AUTOCOMMIT") as conn:
                 conn.execute(sa.text(f'DROP DATABASE "{name}"'))
 
+    def test_u03_account_lifecycle_migration_and_ordinary_changes(self):
+        self.assertEqual(config.DB_NAME, "vrn_history_integration")
+        name = "vrn_u03_lifecycle_" + uuid4().hex
+        with engine.connect().execution_options(isolation_level="AUTOCOMMIT") as conn:
+            conn.execute(sa.text(f'CREATE DATABASE "{name}"'))
+        try:
+            with patch.object(config, "DB_NAME", name):
+                target = sa.create_engine(config.database_url(), poolclass=sa.pool.NullPool)
+                cfg = Config("alembic.ini")
+                try:
+                    command.upgrade(cfg,"a025c69ref01")
+                    with target.begin() as conn:
+                        md=sa.MetaData()
+                        users=sa.Table("users",md,autoload_with=conn)
+                        articles=sa.Table("articles",md,autoload_with=conn)
+                        from datetime import datetime
+                        now=datetime.utcnow()
+                        author_id=conn.scalar(users.insert().values(username="u03-author",email="author@example.test",
+                            hash_password="fixture-original",user_data={"role":"editor","firstname":"Автор"}).returning(users.c.id))
+                        article_id=conn.scalar(articles.insert().values(title="Архив",slug="u03-archive",content="<p>История</p>",
+                            status="published",author_id=author_id,created_at=now,updated_at=now).returning(articles.c.id))
+                    command.upgrade(cfg,"head")
+                    with Session(target) as db:
+                        author=db.get(User,author_id)
+                        self.assertEqual((author.is_blocked,author.must_change_password,author.session_version), (False,False,0))
+                        self.assertEqual((author.hash_password,author.role,author.user_data["firstname"]),("fixture-original","editor","Автор"))
+                    # Нет изменений нового состояния: допустим пустой откат, затем повторное обновление.
+                    command.downgrade(cfg,"a025c69ref01")
+                    command.upgrade(cfg,"head")
+                    with Session(target) as db:
+                        first=User.create_user(db,"u03-admin-a","admin-a@example.test","fixture-password",role="admin")
+                        second=User.create_user(db,"u03-admin-b","admin-b@example.test","fixture-password",role="admin",temporary=True)
+                        ids=(first.id,second.id)
+                        db.commit()
+                    # Администратор до смены временного пароля ещё не заменяет
+                    # действующего оператора. Проверка выполняется под тем же lock.
+                    with Session(target) as db:
+                        original=db.get(User,ids[0])
+                        state=(original.hash_password,original.session_version)
+                        with self.assertRaises(ValueError):
+                            User.reset_temporary_password(db,ids[0],ids[0],"new-temporary")
+                        db.rollback()
+                        original=db.get(User,ids[0])
+                        self.assertEqual((original.hash_password,original.session_version),state)
+                        self.assertTrue(original.has_access)
+                        self.assertFalse(db.get(User,ids[1]).has_access)
+                        second=db.get(User,ids[1])
+                        second.replace_password("ready-password",temporary=False)
+                        db.commit()
+                    with Session(target) as db:
+                        User.set_blocked(db,ids[0],author_id,True)
+                        db.commit()
+                    with Session(target) as db:
+                        author=db.get(User,author_id)
+                        article=db.get(Article,article_id)
+                        self.assertTrue(author.is_blocked)
+                        self.assertEqual((article.author_id,article.content),(author_id,"<p>История</p>"))
+                        User.set_blocked(db,ids[0],author_id,False)
+                        db.commit()
+                    # Две штатные административные команды одновременно с независимыми транзакциями.
+                    # Общая блокировка жизненного цикла защищает инвариант активного администратора.
+                    barrier=Barrier(2)
+                    def update_account(pair):
+                        with Session(target) as db:
+                            barrier.wait(timeout=10)
+                            try:
+                                User.set_blocked(db,pair[0],pair[1],True)
+                                db.commit()
+                                return "saved"
+                            except (PermissionError,ValueError):
+                                db.rollback()
+                                return "rejected"
+                    with ThreadPoolExecutor(max_workers=2) as pool:
+                        states=list(pool.map(update_account,[ids,tuple(reversed(ids))]))
+                    self.assertEqual(sorted(states),["rejected","saved"])
+                    with Session(target) as db:
+                        admins=db.scalars(sa.select(User).where(User.id.in_(ids))).all()
+                        self.assertEqual(sum(row.has_access and row.is_admin for row in admins),1)
+                        self.assertEqual(db.get(User,author_id).session_version,2)
+                    # После действовавшего состояния откат не должен терять отзыв сессий.
+                    with self.assertRaises(RuntimeError):
+                        command.downgrade(cfg,"a025c69ref01")
+                    with Session(target) as db:
+                        self.assertEqual(db.get(User,author_id).session_version,2)
+                        self.assertEqual(db.get(Article,article_id).author_id,author_id)
+                finally:
+                    target.dispose()
+        finally:
+            with engine.connect().execution_options(isolation_level="AUTOCOMMIT") as conn:
+                conn.execute(sa.text(f'DROP DATABASE "{name}"'))
+
     def test_populated_upgrade_and_downgrade(self):
         self.assertEqual(config.DB_NAME,"vrn_history_integration")
         name = "vrn_assertions_" + uuid4().hex

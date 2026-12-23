@@ -30,3 +30,8 @@ class PasswordForm(FlaskForm):
         EqualTo('password', message='Пароли должны совпадать')
     ])
     submit = SubmitField('Сменить пароль')
+
+class OwnPasswordForm(PasswordForm):
+    current_password = PasswordField('Текущий пароль', validators=[
+        DataRequired(message='Введите текущий пароль')
+    ])

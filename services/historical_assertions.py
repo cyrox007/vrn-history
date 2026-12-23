@@ -49,7 +49,7 @@ def _authorize(db, actor_id, entity):
     # Каноническую сущность редактирует администратор либо редактор
     # её основной публикации; роль и владелец читаются из БД.
     actor = db.get(User, actor_id, populate_existing=True) if actor_id else None
-    if actor is None or actor.role not in {"admin", "editor"}:
+    if actor is None or not actor.has_access:
         raise PermissionError("Требуются полномочия редактора")
     if not actor.is_admin:
         entity = db.get(HistoricalEntity,entity.id,populate_existing=True)

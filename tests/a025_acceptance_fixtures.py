@@ -16,6 +16,8 @@ from uuid import uuid4
 
 from PIL import Image
 import sqlalchemy as sa
+from alembic.config import Config
+from alembic.script import ScriptDirectory
 from sqlalchemy.orm import Session
 
 from components.models import (Article, ArticleProfile, ArticleCitation, ArticleRevision,
@@ -78,7 +80,9 @@ def _copy_database(test, target, name, expected, admin_id, admin_name):
                     with Session(clone) as db:
                         test.assertEqual(_snapshot(db,ALL_MODELS),expected)
                         revisions=list(db.execute(sa.text("SELECT version_num FROM alembic_version")).scalars())
-                        test.assertEqual(revisions,["a025c69ref01"])
+                        # Сохранённая копия должна иметь единственную текущую вершину репозитория.
+                        head = ScriptDirectory.from_config(Config("alembic.ini")).get_current_head()
+                        test.assertEqual(revisions,[head])
                         if simulate_failure:
                             db.query(Article).filter_by(slug="a025-mixed-0").one().title="Искусственное повреждение копии"
                             db.commit()

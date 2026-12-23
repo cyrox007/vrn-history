@@ -18,7 +18,10 @@ _ACTIONS = {
     "admin.categories_delete": ("category.delete", "category", "category_id", "Удаление раздела"),
     "admin.user_edit": ("user.update", "user", "user_id", "Изменение профиля пользователя"),
     "admin.user_change_password": ("user.password", "user", "user_id", "Изменение пароля пользователя"),
-    "admin.user_delete": ("user.delete", "user", "user_id", "Удаление пользователя"),
+    "admin.user_delete": ("user.block", "user", "user_id", "Блокировка пользователя"),
+    "admin.user_block": ("user.block", "user", "user_id", "Блокировка пользователя"),
+    "admin.user_unblock": ("user.unblock", "user", "user_id", "Разблокировка пользователя"),
+    "auth.change_password": ("user.password", "user", None, "Смена собственного пароля"),
     "admin.reindex": ("search.reindex", "search", None, "Запуск переиндексации поиска"),
     "admin.article_revision_restore": ("article.restore", "article", "article_id", "Восстановление версии статьи"),
     "admin.article_research_suggestions_refresh": (
@@ -39,6 +42,12 @@ _SILENT_ENDPOINTS = {
     "admin.debug.db",
 }
 _MUTATING_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
+# Перенаправление после формы не различает commit, отказ и повтор без изменений.
+# Для жизненного цикла аккаунта подтверждение приходит из обработчика после commit.
+_COMMIT_REQUIRED_ENDPOINTS = {
+    "admin.user_account", "admin.user_change_password", "admin.user_delete",
+    "admin.user_block", "admin.user_unblock", "auth.change_password",
+}
 
 
 def _client_ip():
@@ -181,6 +190,8 @@ def install_admin_audit(app):
     def append_admin_audit_event(response):
         endpoint = request.endpoint or ""
         if not _is_admin_mutation(endpoint) or response.status_code >= 400:
+            return response
+        if endpoint in _COMMIT_REQUIRED_ENDPOINTS and not getattr(g, "admin_audit_committed", False):
             return response
         if getattr(g, "admin_audit_recorded", False):
             return response

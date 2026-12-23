@@ -160,7 +160,7 @@ class ArticleResearchSuggestionsView(MethodView):
                 suggestions.extend(extract_relation_suggestions(db_session, article, html=content))
                 suggestions.sort(key=lambda row: (-row.get("confidence", 0), row.get("suggestion_type", ""), row.get("target_key", "")))
         actor=db_session.get(type(current_user),current_user.id,populate_existing=True)
-        if actor is None or actor.role not in {"editor","admin"}:return jsonify({"error":"Нет доступа"}),403
+        if actor is None or not actor.has_access:return jsonify({"error":"Нет доступа"}),403
         access=HistoricalAccess(db_session,actor,suggestions)
         return jsonify({"suggestions":[value for item in suggestions for value,hidden in [access.sanitize(item)] if not hidden]})
 
