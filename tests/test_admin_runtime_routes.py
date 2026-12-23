@@ -1053,7 +1053,14 @@ class AdminRuntimeRouteTests(unittest.TestCase):
         result = first.post(change,data={"current_password":"editor-password","password":"new-editor-password","confirm_password":"new-editor-password"})
         self.assertEqual(result.status_code,302)
         self.assertEqual(first.get(self._url("admin.dashboard")).status_code,200)
-        self.assertIn(self._url("auth.login"),second.get(self._url("admin.dashboard")).location)
+        from components.models import UserActivity
+
+        stale = second.post(change, data={
+            "current_password": "editor-password", "password": "unapplied-password",
+            "confirm_password": "unapplied-password",
+        })
+        self.assertIn(self._url("auth.login"), stale.location)
+        self.assertEqual(self.db.query(UserActivity).filter_by(action="user.password").count(), 1)
         # Обычное назначение роли через существующую форму отзывает сеансы.
         old = self._fresh(User,self.editor_id)
         previous_version=old.session_version

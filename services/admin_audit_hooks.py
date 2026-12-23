@@ -46,7 +46,7 @@ _MUTATING_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
 # Для жизненного цикла аккаунта подтверждение приходит из обработчика после commit.
 _COMMIT_REQUIRED_ENDPOINTS = {
     "admin.user_account", "admin.user_change_password", "admin.user_delete",
-    "admin.user_block", "admin.user_unblock",
+    "admin.user_block", "admin.user_unblock", "auth.change_password",
 }
 
 

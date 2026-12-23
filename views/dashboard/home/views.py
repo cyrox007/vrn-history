@@ -2,7 +2,7 @@ import hashlib
 import logging
 from urllib.parse import urlparse
 
-from flask import flash, redirect, render_template, request, session, url_for
+from flask import g, flash, redirect, render_template, request, session, url_for
 from flask.views import MethodView
 from sqlalchemy import select,func
 from services.research_review import question_article_ids
@@ -245,6 +245,7 @@ class OwnPasswordPage(MethodView):
         user.replace_password(form.password.data, temporary=False)
         user_id, username, version = user.id, user.username, user.session_version
         db_session.commit()
+        g.admin_audit_committed = True
         _clear_live_presence(user_id)
         # После подтверждённой смены только эта сессия получает новую версию.
         session.clear()
