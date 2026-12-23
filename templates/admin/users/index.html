@@ -53,7 +53,7 @@
         </thead>
         <tbody>
           {% for user in users %}
-            {% set user_data = user.user_data or {} %}
+            {% set user_data = user.user_data if user.user_data is mapping else {} %}
             {% set full_name = [user_data.get('surname'), user_data.get('firstname'), user_data.get('middlename')] | select | join(' ') %}
             <tr>
               <td>
@@ -63,9 +63,9 @@
               <td>{{ full_name or '—' }}</td>
               <td><a href="mailto:{{ user.email }}" class="admin-link">{{ user.email }}</a></td>
               <td>
-                <span class="status-badge status-badge--{{ user.role }}">
-                  <i class="fa-solid {{ 'fa-shield-halved' if user.is_admin else 'fa-pen-to-square' }}" aria-hidden="true"></i>
-                  {{ 'Администратор' if user.is_admin else 'Редактор' }}
+                <span class="status-badge status-badge--{{ user.role or "unknown" }}">
+                  <i class="fa-solid {{ 'fa-shield-halved' if user.is_admin else ('fa-pen-to-square' if user.role == 'editor' else 'fa-lock') }}" aria-hidden="true"></i>
+                  {{ 'Администратор' if user.is_admin else ('Редактор' if user.role == 'editor' else 'Нет доступа: роль не назначена') }}
                 </span>
               </td>
               <td>
