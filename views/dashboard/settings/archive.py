@@ -6,11 +6,11 @@ from sqlalchemy.exc import IntegrityError
 
 from components.decorators.auth import admin_required
 from components.decorators.db import get_session
-from components.models import ArchiveClassification, ArchivePage, ResearchSource
+from components.models import ArchiveClassification, ArchivePage, ArchivePageRevision, ResearchSource
 from components.models.archive_classification import DOCUMENT_KINDS, HIERARCHY_FIELDS
-from services.archive_classification import save_classification
+from services.archive_classification import save_classification, set_document_visibility
 from services.admin_audit import stage_activity
-from services.archive_pages import add_page, change_page_visibility, scan_bytes, _actor, capture_source_archive_pages
+from services.archive_pages import add_page, change_page_visibility, scan_bytes, _actor, capture_source_archive_pages, replace_page_scan, revision_bytes
 from services.indexnow import notify_public_changes
 from services.bibliographic_formatter import safe_reference_url, source_reference
 from services.research_sources import get_or_create_source
@@ -125,7 +125,7 @@ class ArchiveSourcePagesAdmin(MethodView):
     def post(self, current_user, db_session, source_id):
         try:
             action = request.form.get("action")
-            before = capture_source_archive_pages(db_session, source_id) if action in {"publish", "withdraw"} else None
+            before = capture_source_archive_pages(db_session, source_id) if action in {"publish", "withdraw", "document_publish", "document_withdraw", "replace"} else None
             if action == "upload":
                 upload = request.files.get("scan")
                 if upload is None:
@@ -138,10 +138,23 @@ class ArchiveSourcePagesAdmin(MethodView):
             elif action == "classify":
                 changed = save_classification(db_session, current_user.id, source_id, request.form,
                                               expected_version=request.form.get("version", type=int))
+            elif action in {"document_publish", "document_withdraw"}:
+                changed = set_document_visibility(db_session, current_user.id, source_id,
+                                                  public=action == "document_publish",
+                                                  expected_version=request.form.get("version", type=int))
+            elif action == "replace":
+                upload = request.files.get("scan")
+                if upload is None:
+                    raise ValueError("Выберите изображение скана.")
+                changed = replace_page_scan(db_session, current_user.id, source_id,
+                                            request.form.get("page_id", type=int),
+                                            expected_revision=request.form.get("revision", type=int),
+                                            reason=request.form.get("reason"), stream=upload.stream)
             elif action in {"publish", "withdraw"}:
                 changed = change_page_visibility(db_session, current_user.id, source_id,
                                                  request.form.get("page_id", type=int),
-                                                 public=action == "publish")
+                                                 public=action == "publish",
+                                                 expected_revision=request.form.get("revision", type=int))
             else:
                 raise ValueError("Неизвестная операция.")
             db_session.commit()
@@ -164,3 +177,28 @@ class ArchiveAdminImage(MethodView):
     @get_session
     def get(self, current_user, db_session, source_id, page_id):
         return scan_response(scan_bytes(db_session, source_id, page_id, public=False))
+
+
+class ArchiveAdminHistory(MethodView):
+    @admin_required
+    @get_session
+    def get(self, current_user, db_session, source_id, page_id):
+        current = db_session.scalar(select(ArchivePage).where(
+            ArchivePage.id == page_id, ArchivePage.source_id == source_id))
+        if current is None:
+            abort(404)
+        conditions = (ArchivePageRevision.page_id == page_id,)
+        number, pages = _pagination(db_session, select(func.count()).select_from(ArchivePageRevision)
+                                    .where(*conditions))
+        rows = db_session.scalars(select(ArchivePageRevision).where(*conditions)
+                                  .order_by(ArchivePageRevision.revision.desc())
+                                  .offset((number - 1) * PAGE_SIZE).limit(PAGE_SIZE)).all()
+        return render_template("admin/settings/archive_history.html", current_user=current_user,
+                               current=current, rows=rows, page=number, pages=pages)
+
+
+class ArchiveAdminRevisionImage(MethodView):
+    @admin_required
+    @get_session
+    def get(self, current_user, db_session, source_id, page_id, revision):
+        return scan_response(revision_bytes(db_session, source_id, page_id, revision))

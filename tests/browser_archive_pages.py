@@ -106,9 +106,55 @@ def check_archive_pages(app, origin, out):
                     page.get_by_role("button", name="Отозвать публикацию").click()
                 assert anon.request.get(urljoin(origin, scan_path)).status == 404
                 assert anon.request.get(urljoin(origin, detail_path)).status == 404
+                # Самостоятельная публикация без открытой цитаты.
+                with SessionFactory() as db:
+                    citation = db.scalar(select(ArticleCitation).where(ArticleCitation.source_id == source_id))
+                    db.delete(citation)
+                    db.commit()
+                with app.test_request_context("/"):
+                    card_path = url_for("public.source_detail", source_id=source_id)
+                    history_path = url_for("admin.archive_history", source_id=source_id, page_id=page_id)
+                    old_image_path = url_for("admin.archive_revision_image", source_id=source_id, page_id=page_id, revision=1)
+                assert anon.request.get(urljoin(origin, card_path)).status == 404
+                with page.expect_navigation():
+                    page.get_by_role("button", name="Разрешить самостоятельную публикацию", exact=True).click()
+                assert anon.request.get(urljoin(origin, card_path)).status == 200
+                assert anon.request.get(urljoin(origin, scan_path)).status == 404
+                with page.expect_navigation():
+                    page.get_by_role("button", name="Разрешить публикацию", exact=True).click()
+                assert anon.request.get(urljoin(origin, scan_path)).body() == data.getvalue()
+                new_data = BytesIO()
+                Image.new("RGB", (850, 1200), (100, 160, 105)).save(new_data, "JPEG")
+                page.get_by_text("Заменить скан", exact=True).click()
+                replace_form = page.locator("details form")
+                replace_form.locator('input[name="reason"]').fill("Синтетическое исправление")
+                replace_form.locator('input[name="scan"]').set_input_files({
+                    "name": "new.jpg", "mimeType": "image/jpeg", "buffer": new_data.getvalue(),
+                })
+                with page.expect_navigation():
+                    page.get_by_role("button", name="Сохранить новую версию", exact=True).click()
+                assert anon.request.get(urljoin(origin, scan_path)).status == 404
+                assert page.get_by_text("Закрыта", exact=True).is_visible()
+                assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
+                page.get_by_role("link", name="История скана").click()
+                page.wait_for_url(urljoin(origin, history_path))
+                assert page.get_by_text("Синтетическое исправление").is_visible()
+                assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
+                assert ctx.request.get(urljoin(origin, old_image_path)).body() == data.getvalue()
+                assert anon.request.get(urljoin(origin, old_image_path), max_redirects=0).status != 200
+                page.screenshot(path=str(out / f"a0703-history-{width}.png"))
+                page.get_by_role("link", name="К страницам источника").click()
+                page.wait_for_url(urljoin(origin, source_path))
+                with page.expect_navigation():
+                    page.get_by_role("button", name="Разрешить публикацию", exact=True).click()
+                assert anon.request.get(urljoin(origin, scan_path)).body() == new_data.getvalue()
+                with page.expect_navigation():
+                    page.get_by_role("button", name="Отозвать самостоятельную публикацию").click()
+                assert anon.request.get(urljoin(origin, scan_path)).status == 404
+                assert anon.request.get(urljoin(origin, card_path)).status == 404
                 results.append({"engine": engine.name, "width": width, "upload": True,
                                 "private_denied": True, "page_link": True, "image": True,
-                                "withdrawn": True, "classification": True, "classification_filter": True, "overflow": False})
+                                "withdrawn": True, "classification": True, "classification_filter": True, "standalone": True, "replacement_history": True, "standalone_withdrawn": True, "overflow": False})
             finally:
                 anon.close()
                 ctx.close()

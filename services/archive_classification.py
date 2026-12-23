@@ -1,4 +1,4 @@
-"""Явная классификация, не участвующая в идентичности и публичности источника."""
+"""Служебная классификация и отдельное разрешение публичности карточки."""
 from sqlalchemy import select
 from components.models import ArchiveClassification, ResearchSource
 from components.models.archive_classification import DOCUMENT_KINDS, HIERARCHY_FIELDS
@@ -49,4 +49,25 @@ def save_classification(db, actor_id, source_id, values, *, expected_version):
                    action="archive.source.classify", entity_type="research_source",
                    entity_id=source_id, description="Изменение классификации архивного документа",
                    changes={"version": row.version, "kind": row.kind})
+    return True
+
+
+def set_document_visibility(db, actor_id, source_id, *, public, expected_version):
+    """Разрешение библиографической карточки независимо от научных утверждений."""
+    if type(public) is not bool or type(expected_version) is not int:
+        raise ValueError("Некорректная версия или состояние разрешения.")
+    actor = _actor(db, actor_id)
+    row = db.scalar(select(ArchiveClassification).where(ArchiveClassification.source_id == source_id)
+                    .with_for_update().execution_options(populate_existing=True))
+    if row is None or row.version != expected_version:
+        raise ValueError("Подготовьте классификацию или обновите страницу.")
+    if row.is_public == public:
+        return False
+    row.is_public = public
+    row.version += 1
+    stage_activity(db_session=db, user_id=actor.id, username=actor.username,
+                   action="archive.source.publish" if public else "archive.source.withdraw",
+                   entity_type="research_source", entity_id=source_id,
+                   description="Изменение самостоятельной публичности архивного документа",
+                   changes={"version": row.version, "is_public": public})
     return True

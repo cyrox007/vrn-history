@@ -65,7 +65,7 @@ class ArchiveImportTests(unittest.TestCase):
         pages = self.db.scalars(select(ArchivePage).order_by(ArchivePage.position)).all()
         self.assertTrue(all(not page.is_public and page.scan_data == self.data for page in pages))
         self.assertEqual({}, page_links(self.db, [(self.source_id, "12")]))
-        change_page_visibility(self.db, self.actor_id, self.source_id, pages[0].id, public=True)
+        change_page_visibility(self.db, self.actor_id, self.source_id, pages[0].id, public=True, expected_revision=1)
         self.db.commit()
         self.assertEqual({(self.source_id, "12"): pages[0].id},
                          page_links(self.db, [(self.source_id, "12"), (self.source_id, "12–13")]))

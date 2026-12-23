@@ -1,4 +1,4 @@
-"""Открытый просмотр сканов без расширения порога публичности источника."""
+"""Просмотр явно разрешённых сканов доступной архивной карточки."""
 from flask import abort, make_response, render_template, request, Response, url_for
 from flask.views import MethodView
 from sqlalchemy import func, select
@@ -7,7 +7,7 @@ from components.decorators.db import get_session
 from components.models import ArchivePage, ResearchSource
 from services.archive_pages import page_metadata, public_page_filter, scan_bytes
 from services.public_content import get_public_category_tree
-from services.public_sources import public_research_source_query
+from services.public_sources import public_catalog_source_query
 from services.bibliographic_formatter import source_reference
 from utils.seo import public_url_for
 
@@ -38,7 +38,7 @@ class ArchivePageList(MethodView):
     def get(self, db_session, source_id):
         source = db_session.scalar(select(ResearchSource).where(
             ResearchSource.id == source_id,
-            ResearchSource.id.in_(public_research_source_query({source_id}))))
+            ResearchSource.id.in_(public_catalog_source_query({source_id}))))
         if source is None:
             abort(404)
         number = request.args.get("page", 1, type=int)

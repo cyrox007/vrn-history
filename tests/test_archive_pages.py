@@ -87,7 +87,7 @@ class ArchivePageRouteTests(unittest.TestCase):
 
     def visibility(self, page_id, action):
         return self.client.post(self.url("admin.archive_source_pages", source_id=self.source_id),
-                                data={"action": action, "page_id": page_id})
+                                data={"action": action, "page_id": page_id, "revision": 1})
 
     def public_url(self, page_id, image=False, source_id=None):
         return self.url("public.archive_page_image" if image else "public.archive_page_detail",
@@ -182,7 +182,7 @@ class ArchivePageRouteTests(unittest.TestCase):
         source = rows[0]
         page = add_page(self.db, self.fixture.admin_id, source.id, locator="Л. 3", position=1,
                         stream=BytesIO(self.data))
-        change_page_visibility(self.db, self.fixture.admin_id, source.id, page.id, public=True)
+        change_page_visibility(self.db, self.fixture.admin_id, source.id, page.id, public=True, expected_revision=1)
         self.db.commit()
         self.assertEqual(404, self.client.get(self.public_url(page.id, source_id=source.id)).status_code)
 
@@ -243,7 +243,7 @@ class ArchivePageRouteTests(unittest.TestCase):
         self.db.flush()
         page = add_page(self.db, self.fixture.admin_id, self.source_id, locator="12", position=1,
                         stream=BytesIO(self.data))
-        change_page_visibility(self.db, self.fixture.admin_id, self.source_id, page.id, public=True)
+        change_page_visibility(self.db, self.fixture.admin_id, self.source_id, page.id, public=True, expected_revision=1)
         self.db.commit()
         page_url = self.public_url(page.id)
         response = self.client.get(self.url("public.person_detail", entity_slug=entity.slug))
