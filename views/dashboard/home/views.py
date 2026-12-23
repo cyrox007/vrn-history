@@ -16,7 +16,7 @@ from components.forms.login import (
     RegistrationForm,
 )
 from components.models.article import Article, ArticleView
-from components.models.user import User
+from components.models.user import User, normalize_role
 from services.admin_audit import record_activity
 from setting import cache, config
 
@@ -180,7 +180,7 @@ class LoginPage(MethodView):
 
         try:
             user = User.get_by_username_or_email(db_session, login_input)
-            if user and user.check_password(form.password.data):
+            if user and user.check_password(form.password.data) and normalize_role(user.role) is not None:
                 try:
                     cache.delete(attempt_key)
                 except Exception:

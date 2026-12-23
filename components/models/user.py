@@ -10,6 +10,14 @@ from setting import config
 from utils.image_processor import save_avatar_image
 
 
+USER_ROLES = frozenset({"admin", "editor"})
+
+
+def normalize_role(value):
+    """Только явно записанная поддерживаемая роль предоставляет доступ."""
+    return value if isinstance(value, str) and value in USER_ROLES else None
+
+
 def default_user_data():
     return {
         "firstname": None,
@@ -38,10 +46,9 @@ class User(Base):
         return f"<User {self.username}>"
 
     @property
-    def role(self) -> str:
-        # Существующие аккаунты были созданы до появления ролей и считаются
-        # администраторами. Все новые аккаунты создаются редакторами.
-        return (self.user_data or {}).get("role", "admin")
+    def role(self) -> str | None:
+        data = self.user_data
+        return normalize_role(data.get("role")) if isinstance(data, dict) else None
 
     @property
     def is_admin(self) -> bool:
@@ -93,7 +100,11 @@ class User(Base):
         is_monk: bool,
         avatar=None,
     ):
+        if self.user_data is not None and not isinstance(self.user_data, dict):
+            raise ValueError("Повреждён профиль: требуется ручная проверка")
         data = dict(self.user_data or default_user_data())
+        if not self.user_data:
+            data.pop("role", None)
         data.update(
             {
                 "firstname": firstname,
@@ -103,7 +114,6 @@ class User(Base):
                 "is_monk": is_monk,
             }
         )
-        data.setdefault("role", self.role)
 
         old_avatar = data.get("avatar")
         if avatar and avatar.filename:

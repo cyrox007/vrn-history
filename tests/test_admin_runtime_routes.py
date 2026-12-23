@@ -115,6 +115,100 @@ class AdminRuntimeRouteTests(unittest.TestCase):
                 )
                 self.assertEqual(response.status_code, 200, response.data[:500])
 
+    def test_unknown_role_cannot_use_any_admin_endpoint_and_session_is_cleared(self):
+        from sqlalchemy import event
+        editor = self.db.get(User, self.editor_id)
+        editor.user_data = {"firstname": "Старый профиль"}
+        self.db.commit()
+        statements = []
+        def capture(conn, cursor, statement, params, context, many):
+            statements.append(statement)
+        event.listen(self.engine, "before_cursor_execute", capture)
+        try:
+            with patch("components.decorators.auth._clear_stale_presence") as clear:
+                for rule in self.app.url_map.iter_rules():
+                    if not rule.endpoint.startswith("admin."):
+                        continue
+                    path = self._url(rule.endpoint, **{key: self.article_id for key in rule.arguments})
+                    for method in set(rule.methods) & {"GET", "POST", "PUT", "DELETE", "PATCH"}:
+                        with self.subTest(endpoint=rule.endpoint, method=method):
+                            self._login_as(self.editor_id)
+                            response = self.client.open(path, method=method)
+                            self.assertEqual(response.status_code, 302)
+                            self.assertIn(self._url("auth.login"), response.location)
+                            with self.client.session_transaction() as sess:
+                                self.assertNotIn("user_id", sess)
+                self.assertGreater(clear.call_count, 20)
+            self.assertFalse(any(statement.lstrip().upper().startswith(("INSERT", "UPDATE", "DELETE"))
+                                 for statement in statements))
+            self.assertFalse(any("FROM ARTICLES" in statement.upper() for statement in statements))
+        finally:
+            event.remove(self.engine, "before_cursor_execute", capture)
+
+    def test_correct_password_does_not_authorize_unassigned_role(self):
+        login = self._url("auth.login")
+        for data in ({"firstname": "Старый"}, {"role": "unknown"}, {"role": []}):
+            with self.subTest(data=data):
+                user = self.db.get(User, self.editor_id)
+                user.user_data = data
+                self.db.commit()
+                client = self.app.test_client()
+                with patch("views.dashboard.home.views._get_login_attempts", return_value=0):
+                    result = client.post(login, data={"username_or_email": "editoruser", "password": "editor-password"})
+                self.assertEqual(result.status_code, 401)
+                with client.session_transaction() as sess:
+                    self.assertNotIn("user_id", sess)
+        user = self.db.get(User, self.editor_id)
+        user.user_data = {"role": "editor"}
+        self.db.commit()
+        client = self.app.test_client()
+        with patch("views.dashboard.home.views._get_login_attempts", return_value=0):
+            result = client.post(login, data={"username_or_email": "editoruser", "password": "editor-password"})
+        self.assertEqual(result.status_code, 302)
+        with client.session_transaction() as sess:
+            self.assertEqual(sess["user_id"], self.editor_id)
+        # После законного входа удаляем роль: прежняя cookie больше не даёт прав.
+        user = self.db.get(User, self.editor_id)
+        user.user_data = {"role": "unknown"}
+        self.db.commit()
+        self.assertIn(login, client.get(self._url("admin.dashboard")).location)
+        self.assertEqual(client.get(self._url("admin.dashboard")).status_code, 302)
+
+    def test_registration_respects_existing_switch_and_ignores_forged_role(self):
+        from setting import config
+        client = self.app.test_client()
+        path = self._url("auth.register")
+        fields = {"username": "new-role-user", "email": "new-role@example.com",
+                  "password": "new-password", "confirm_password": "new-password",
+                  "firstname": "Новый", "surname": "Редактор", "church_rank": "", "role": "admin"}
+        with patch.object(config, "REGISTRATION_ENABLED", False):
+            self.assertEqual(client.post(path, data=fields).status_code, 302)
+            self.assertIsNone(User.get_by_username_or_email(self.db, fields["username"]))
+        with patch.object(config, "REGISTRATION_ENABLED", True):
+            self.assertEqual(client.post(path, data=fields).status_code, 302)
+        self.db.expire_all()
+        user = User.get_by_username_or_email(self.db, fields["username"])
+        self.assertIsNotNone(user)
+        self.assertEqual(user.role, "editor")
+        self.assertFalse(user.is_admin)
+
+    def test_admin_can_inspect_unassigned_roles_without_granting_rights(self):
+        user = self.db.get(User, self.editor_id)
+        user.user_data = {"firstname": "Старый", "surname": "Автор"}
+        self.db.commit()
+        self.assertIn("Нет доступа: роль не назначена".encode(),
+                      self.client.get(self._url("admin.users_list")).data)
+        path = self._url("admin.user_edit", user_id=self.editor_id)
+        self.assertIn("Нет доступа: роль не назначена".encode(), self.client.get(path).data)
+        response = self.client.post(path, data={"firstname": "Новый", "surname": "Автор",
+                                                "church_rank": "", "role": "admin"})
+        self.assertEqual(response.status_code, 302)
+        self.db.expire_all()
+        current = self.db.get(User, self.editor_id)
+        self.assertEqual(current.user_data["firstname"], "Новый")
+        self.assertNotIn("role", current.user_data)
+        self.assertIsNone(current.role)
+
     def test_quality_modals_are_bounded_and_all_records_remain_reachable(self):
         from bs4 import BeautifulSoup
         stamp=datetime(2026,1,1)
