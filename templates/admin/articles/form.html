@@ -209,15 +209,15 @@
 							<div class="research-row research-relation-row">
 								<div class="research-row__header"><strong>Связь</strong><button type="button" class="research-row__remove" data-remove-row aria-label="Удалить связь">×</button></div>
 								<div class="research-grid">
-									<label class="research-field research-field--wide">
-										<span>Материал</span>
-										<select name="relation_target_id" class="relation-article-select" data-placeholder="Начните вводить название статьи">
+									<div class="research-field research-field--wide research-relation-target">
+										<label for="relation-target-{{ loop.index }}">Материал</label>
+										<select id="relation-target-{{ loop.index }}" name="relation_target_id" class="relation-article-select" data-placeholder="Начните вводить название статьи">
 											<option value="">— Выберите статью —</option>
 											{% if relation.relation_target_id|default('') and relation.relation_target_title|default('') %}
 											<option value="{{ relation.relation_target_id }}" selected>{{ relation.relation_target_title }}</option>
 											{% endif %}
 										</select>
-									</label>
+									</div>
 									<label class="research-field">
 										<span>Тип связи</span>
 										<select name="relation_type">
@@ -499,7 +499,9 @@ document.addEventListener('DOMContentLoaded', () => {
             }
         });
     }
-    document.querySelectorAll('.relation-article-select').forEach(initRelationSelect);
+    const relationSelects = document.querySelectorAll('.relation-article-select');
+    let relationSelectCount = relationSelects.length;
+    relationSelects.forEach(initRelationSelect);
 
     const profileKind = document.getElementById('profile-kind');
     const updateProfileFields = () => {
@@ -538,7 +540,12 @@ document.addEventListener('DOMContentLoaded', () => {
                 field.value = '';
             });
             container.appendChild(row);
-            if (kind === 'relation') initRelationSelect(row.querySelector('.relation-article-select'));
+            if (kind === 'relation') {
+                const select = row.querySelector('.relation-article-select');
+                select.id = 'relation-target-' + (++relationSelectCount);
+                row.querySelector('.research-relation-target label').htmlFor = select.id;
+                initRelationSelect(select);
+            }
             updateResearchCounts();
         });
     });
