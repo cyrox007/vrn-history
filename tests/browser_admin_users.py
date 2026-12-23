@@ -84,8 +84,29 @@ def check_admin_users(app, origin, out):
                     page.get_by_role("button", name="Найти").click()
                 assert page.get_by_text(renamed,exact=True).is_visible()
                 assert page.locator(".user-list__table tbody tr").count()==1
-                assert page.evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1")
+                # Сохраняем фактические размеры и скриншот до проверки:
+                # при сбое видно, какой элемент выходит за пределы документа.
+                layout = page.evaluate("""() => {
+                    const root = document.documentElement;
+                    const viewport = root.clientWidth;
+                    const overflow = [...document.querySelectorAll('body *')].map(el => {
+                        const rect = el.getBoundingClientRect();
+                        const clip = [];
+                        for (let p = el.parentElement; p && p !== root; p = p.parentElement) {
+                            if (['auto', 'scroll', 'hidden', 'clip'].includes(getComputedStyle(p).overflowX)) {
+                                clip.push({tag:p.tagName, cls:String(p.className), width:p.clientWidth});
+                            }
+                        }
+                        return {tag:el.tagName, cls:String(el.className), id:el.id, left:rect.left,
+                                right:rect.right, width:rect.width, scroll:el.scrollWidth, clip};
+                    }).filter(x => x.left < -1 || x.right > viewport+1);
+                    return {viewport, scroll:root.scrollWidth,
+                            overflow:overflow.sort((a,b) => a.clip.length - b.clip.length ||
+                                                        b.right - a.right).slice(0,40)};
+                }""")
+                print("U01.2 filter layout:", engine.name, width, json.dumps(layout, ensure_ascii=False), flush=True)
                 page.screenshot(path=str(out / f"u02-filter-{width}.png"))
+                assert layout["scroll"] <= layout["viewport"] + 1, layout
                 results.append({"engine":engine.name,"width":width,"create":True,"editor_denied":True,
                                 "edit":True,"filter":True,"password_unchanged":True})
             finally:

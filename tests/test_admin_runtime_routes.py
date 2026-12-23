@@ -244,9 +244,17 @@ class AdminRuntimeRouteTests(unittest.TestCase):
         self.assertEqual(user.user_data["surname"], "Автор")
         path = self._url("admin.users_list")
         result = self.client.get(path, query_string={"q": "u02-renamed", "role": "admin"})
-        self.assertIn(b"u02-renamed", result.data)
-        self.assertNotIn(b"editoruser", result.data)
-        self.assertNotIn(b"u02-renamed", self.client.get(path, query_string={"q": "u02-renamed", "role": "editor"}).data)
+        from bs4 import BeautifulSoup
+        self.assertEqual(result.status_code, 200)
+        page = BeautifulSoup(result.data, "html.parser")
+        self.assertEqual([row.get_text(strip=True) for row in
+                          page.select(".user-list__table tbody .admin-table__primary")], ["u02-renamed"])
+        denied = self.client.get(path, query_string={"q": "u02-renamed", "role": "editor"})
+        self.assertEqual(denied.status_code, 200)
+        page = BeautifulSoup(denied.data, "html.parser")
+        self.assertEqual(page.select('input[name="q"]')[0]["value"], "u02-renamed")
+        self.assertEqual(page.select(".user-list__table tbody tr"), [])
+        self.assertIsNotNone(page.select_one(".admin-empty"))
 
     def test_admin_creation_rolls_back_if_profile_write_fails(self):
         from sqlalchemy.exc import SQLAlchemyError
