@@ -29,7 +29,7 @@ CHURCH_RANK_MONK = [
     ('metropolitan', 'Митрополит')
 ]
 
-class RegistrationForm(FlaskForm):
+class AccountIdentityForm(FlaskForm):
     username = StringField('Логин', validators=[
         DataRequired(message='Это поле обязательное'),
         Length(min=4, max=50, message='Длина логина от 4 до 50 символов')
@@ -37,9 +37,11 @@ class RegistrationForm(FlaskForm):
 
     email = StringField('Email', validators=[
         DataRequired(message='Введите email'),
-        Email(message='Неверный формат email')
+        Email(message='Неверный формат email'),
+        Length(max=255, message='Email не длиннее 255 символов')
     ])
 
+class RegistrationForm(AccountIdentityForm):
     password = PasswordField('Пароль', validators=[
         DataRequired(message='Введите пароль'),
         Length(min=8, message='Пароль должен быть не короче 8 символов')
@@ -61,3 +63,16 @@ class RegistrationForm(FlaskForm):
     avatar = FileField('Аватар')
 
     submit = SubmitField('Зарегистрироваться')
+# Роль задаёт только защищённая административная форма. Публичная
+# RegistrationForm этого поля по-прежнему не содержит.
+ROLE_CHOICES = [("editor", "Редактор"), ("admin", "Администратор")]
+
+
+class AdminUserCreateForm(RegistrationForm):
+    role = SelectField("Роль", choices=ROLE_CHOICES, default="editor", validators=[DataRequired()])
+    submit = SubmitField("Создать пользователя")
+
+
+class AdminAccountForm(AccountIdentityForm):
+    role = SelectField("Роль", choices=[("", "Выберите роль")] + ROLE_CHOICES, validators=[DataRequired()])
+    submit = SubmitField("Сохранить параметры входа")

@@ -1,8 +1,10 @@
 import os
+import hashlib
 
-from sqlalchemy import JSON, Column, Integer, String, or_
+from sqlalchemy import JSON, Column, Integer, String, func, or_, select
 from sqlalchemy.orm import Session, relationship
 from werkzeug.security import check_password_hash, generate_password_hash
+from email_validator import EmailNotValidError, validate_email
 
 from components.models.article import Article
 from database import Base
@@ -62,33 +64,103 @@ class User(Base):
 
     @classmethod
     def get_by_username_or_email(cls, db_session: Session, login: str):
-        return db_session.query(cls).filter(
+        users = db_session.scalars(select(cls).where(
             or_(cls.username == login, cls.email == login)
-        ).first()
+        ).limit(2)).all()
+        # Не выбираем произвольно аккаунт при старом межколоночном совпадении.
+        return users[0] if len(users) == 1 else None
 
     @classmethod
     def login(cls, db_session: Session, login: str):
         return db_session.query(cls).filter(cls.username == login).first()
 
+    @staticmethod
+    def _identity_values(username, email):
+        if not isinstance(username, str) or not isinstance(email, str):
+            raise ValueError("Укажите логин и Email")
+        username, email = username.strip(), email.strip()
+        if not 4 <= len(username) <= 50 or not 1 <= len(email) <= 255:
+            raise ValueError("Проверьте длину логина и Email")
+        try:
+            validate_email(email, check_deliverability=False, test_environment=True)
+        except EmailNotValidError:
+            raise ValueError("Неверный формат Email") from None
+        return username, email
+
+    @staticmethod
+    def _lock_identity_values(db_session, *values):
+        # Межколоночный конфликт (логин одного равен email другого) не
+        # покрывается существующими двумя UNIQUE. Сериализуем только операции
+        # с одинаковыми идентификаторами, в постоянном порядке, до проверки.
+        if db_session.get_bind().dialect.name == "postgresql":
+            keys = sorted({int.from_bytes(
+                hashlib.sha256(("vrn:user-identity:" + value).encode()).digest()[:8],
+                byteorder="big", signed=True) for value in values})
+            for key in keys:
+                db_session.execute(select(func.pg_advisory_xact_lock(key)))
+
+    @classmethod
+    def _ensure_unique_identity(cls, db_session, username, email, *, exclude_id=None):
+        stmt = select(cls.id).where(or_(cls.username.in_((username, email)),
+                                        cls.email.in_((username, email))))
+        if exclude_id is not None:
+            stmt = stmt.where(cls.id != exclude_id)
+        if db_session.scalar(stmt.limit(1)) is not None:
+            raise ValueError("Логин или Email уже заняты")
+
+    @classmethod
+    def lock_admin_operation(cls, db_session, actor_id, target_id=None):
+        """Перечитать администратора и целевой аккаунт под блокировками по ID."""
+        ids = {actor_id} if target_id is None else {actor_id, target_id}
+        rows = {user.id: user for user in db_session.scalars(
+            select(cls).where(cls.id.in_(ids)).order_by(cls.id)
+            .with_for_update().execution_options(populate_existing=True)
+        )}
+        actor = rows.get(actor_id)
+        if actor is None or not actor.is_admin:
+            raise PermissionError("Требуются полномочия администратора")
+        if target_id is not None and target_id not in rows:
+            raise LookupError("Пользователь не найден")
+        return actor, rows.get(target_id)
+
     @classmethod
     def create_user(
-        cls, db_session: Session, username: str, email: str, password: str
+        cls, db_session: Session, username: str, email: str, password: str, *, role="editor"
     ):
-        duplicate = db_session.query(cls).filter(
-            or_(cls.username == username, cls.email == email)
-        ).first()
-        if duplicate:
-            raise ValueError("Логин или Email уже заняты")
+        username, email = cls._identity_values(username, email)
+        if normalize_role(role) is None:
+            raise ValueError("Недопустимая роль пользователя")
+        if not isinstance(password, str) or len(password) < 8:
+            raise ValueError("Пароль должен быть не короче 8 символов")
+        cls._lock_identity_values(db_session, username, email)
+        cls._ensure_unique_identity(db_session, username, email)
 
         new_user = cls(
             username=username,
             email=email,
-            user_data=default_user_data(),
+            user_data={**default_user_data(), "role": role},
         )
         new_user.set_password(password)
         db_session.add(new_user)
         db_session.flush()
         return new_user
+
+    @classmethod
+    def update_account(cls, db_session, actor_id, target_id, username, email, role):
+        actor, user = cls.lock_admin_operation(db_session, actor_id, target_id)
+        username, email = cls._identity_values(username, email)
+        if normalize_role(role) is None:
+            raise ValueError("Недопустимая роль пользователя")
+        if user.id == actor.id and role != user.role:
+            raise ValueError("Нельзя менять собственную роль")
+        if user.user_data is not None and not isinstance(user.user_data, dict):
+            raise ValueError("Повреждён профиль: требуется ручная проверка")
+        cls._lock_identity_values(db_session, user.username, user.email, username, email)
+        cls._ensure_unique_identity(db_session, username, email, exclude_id=user.id)
+        user.username, user.email = username, email
+        user.user_data = {**(user.user_data or {}), "role": role}
+        db_session.flush()
+        return user
 
     def update_profile(
         self,
@@ -99,6 +171,7 @@ class User(Base):
         church_rank: str,
         is_monk: bool,
         avatar=None,
+        *, commit=True,
     ):
         if self.user_data is not None and not isinstance(self.user_data, dict):
             raise ValueError("Повреждён профиль: требуется ручная проверка")
@@ -131,15 +204,29 @@ class User(Base):
 
         self.user_data = data
         db_session.add(self)
-        db_session.commit()
+        if commit:
+            db_session.commit()
+        else:
+            db_session.flush()
 
     @classmethod
-    def get_users(cls, db_session: Session, page=1, per_page=10, sort="id", order="asc"):
+    def get_users(cls, db_session: Session, page=1, per_page=10, sort="id", order="asc", *, query=None, role=None):
         page = max(1, page)
         per_page = min(max(1, per_page), 100)
         offset = (page - 1) * per_page
 
         users_query = db_session.query(cls)
+        if query:
+            query = str(query).strip()[:100]
+            pattern = "%" + query.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+            columns = (cls.username, cls.email, *(cls.user_data[key].as_string()
+                       for key in ("firstname", "surname", "middlename")))
+            users_query = users_query.filter(or_(*(column.ilike(pattern, escape="\\") for column in columns)))
+        role_column = cls.user_data["role"].as_string()
+        if normalize_role(role) is not None:
+            users_query = users_query.filter(role_column == role)
+        elif role == "unassigned":
+            users_query = users_query.filter(or_(role_column.is_(None), ~role_column.in_(USER_ROLES)))
         if sort == "username":
             sort_column = cls.username
         else:

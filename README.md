@@ -254,7 +254,7 @@ cd /var/www/vrn-history
 sudo -u www-data ./venv/bin/python - <<'PY'
 from getpass import getpass
 
-from components.models.user import User, default_user_data
+from components.models.user import User
 from database import SessionFactory
 
 username = input("Admin username: ").strip()
@@ -266,14 +266,7 @@ if not username or not email or not password:
 
 session = SessionFactory()
 try:
-    if User.get_by_username_or_email(session, username) or User.get_by_username_or_email(session, email):
-        raise SystemExit("User with this username/email already exists")
-
-    data = default_user_data()
-    data["role"] = "admin"
-    user = User(username=username, email=email, user_data=data)
-    user.set_password(password)
-    session.add(user)
+    user = User.create_user(session, username, email, password, role="admin")
     session.commit()
     print(f"Created admin #{user.id}: {user.username}")
 finally:

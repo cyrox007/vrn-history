@@ -45,6 +45,29 @@
 		</div>
 	</section>
 
+    <section class="admin-card">
+        <div class="admin-card__header">
+            <div>
+                <h2 class="admin-card__title">Параметры входа и роль</h2>
+                <p class="admin-card__description">Логин, Email и явная роль аккаунта. Изменение собственной роли запрещено.</p>
+            </div>
+        </div>
+        <div class="admin-card__body">
+            <form method="post" action="{{ url_for('admin.user_account', user_id=user.id) }}" class="user-edit__form">
+                {{ account_form.hidden_tag() }}
+                <div class="admin-form-grid">
+                    {% for field, css in [(account_form.username, 'form__input'), (account_form.email, 'form__input'), (account_form.role, 'form__select')] %}
+                    <div class="form__group">
+                        {{ field.label(class="form__label") }}
+                        {{ field(class=css) }}
+                    </div>
+                    {% endfor %}
+                </div>
+                <div class="admin-form-actions">{{ account_form.submit(class="btn btn-primary") }}</div>
+            </form>
+        </div>
+    </section>
+
 	<section class="admin-card">
 		<div class="admin-card__header">
 			<div>

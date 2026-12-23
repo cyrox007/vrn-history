@@ -10,6 +10,17 @@ def install(app: Flask):
     )
     
     app.add_url_rule(
+        f'{config.ADMIN_ROUTE_PREFIX}/users/create',
+        view_func=views.DashboardUserCreate.as_view('admin.user_create'),
+        methods=['GET', 'POST']
+    )
+    app.add_url_rule(
+        f'{config.ADMIN_ROUTE_PREFIX}/user/<int:user_id>/account',
+        view_func=views.DashboardUserAccount.as_view('admin.user_account'),
+        methods=['POST']
+    )
+
+    app.add_url_rule(
         f'{config.ADMIN_ROUTE_PREFIX}/user/<int:user_id>/edit',
         view_func=views.DashboardUserEdit.as_view('admin.user_edit')
     )

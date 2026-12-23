@@ -1,0 +1,62 @@
+{% extends "admin/^core/base.html" %}
+{% block title %}Создание пользователя | Церковная генеалогия Админ-панель{% endblock %}
+{% block content %}
+<div class="admin-page admin-page--narrow">
+    <header class="admin-page__header">
+        <div class="admin-page__heading">
+            <span class="admin-page__eyebrow">Доступ и роли</span>
+            <h1 class="admin-page__title">Создать пользователя</h1>
+            <p class="admin-page__description">Создайте учетную запись и явно выберите роль. Аватар можно добавить в существующем редакторе профиля.</p>
+        </div>
+        <div class="admin-page__actions"><a class="btn btn-outline" href="{{ url_for('admin.users_list') }}">К пользователям</a></div>
+    </header>
+    <section class="admin-card">
+        <div class="admin-card__body">
+            <form method="post" action="{{ url_for('admin.user_create') }}" class="user-edit__form">
+                {{ form.hidden_tag() }}
+                <div class="admin-form-grid">
+                    {% for field, css in [(form.username, 'form__input'), (form.email, 'form__input'),
+                         (form.role, 'form__select'), (form.surname, 'form__input'),
+                         (form.firstname, 'form__input'), (form.middlename, 'form__input'),
+                         (form.church_rank, 'form__select'), (form.password, 'form__input'),
+                         (form.confirm_password, 'form__input')] %}
+                    <div class="form__group">
+                        {{ field.label(class="form__label") }}
+                        {% if field.type == 'PasswordField' %}
+                            {{ field(class=css, autocomplete="new-password") }}
+                        {% else %}
+                            {{ field(class=css) }}
+                        {% endif %}
+                        {% for error in field.errors %}<span class="form__error">{{ error }}</span>{% endfor %}
+                    </div>
+                    {% endfor %}
+                    <div class="form__group admin-form-grid__wide">
+                        <label class="user-edit__checkbox-card" for="{{ form.is_monk.id }}">
+                            {{ form.is_monk() }} <span>{{ form.is_monk.label.text }}</span>
+                        </label>
+                    </div>
+                </div>
+                <div class="admin-form-actions">
+                    <a class="btn btn-outline" href="{{ url_for('admin.users_list') }}">Отмена</a>
+                    {{ form.submit(class="btn btn-primary") }}
+                </div>
+            </form>
+        </div>
+    </section>
+</div>
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+    const checkbox = document.getElementById('{{ form.is_monk.id }}');
+    const select = document.getElementById('{{ form.church_rank.id }}');
+    const nonMonk = {{ CHURCH_RANK_NON_MONK | tojson }};
+    const monk = {{ CHURCH_RANK_MONK | tojson }};
+    function update() {
+        const previous = select.value;
+        const options = checkbox.checked ? monk : nonMonk;
+        select.replaceChildren(...options.map(([value, label]) => new Option(label, value)));
+        if (options.some(([value]) => value === previous)) select.value = previous;
+    }
+    checkbox.addEventListener('change', update);
+});
+</script>
+{% endblock %}
