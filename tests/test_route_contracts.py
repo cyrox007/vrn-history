@@ -37,6 +37,8 @@ class RouteContractTests(unittest.TestCase):
             "admin.articles_delete",
             "admin.categories_delete",
             "admin.user_delete",
+            "admin.user_block",
+            "admin.user_unblock",
             "admin.user_change_password",
         ):
             with self.subTest(endpoint=endpoint):
@@ -44,6 +46,7 @@ class RouteContractTests(unittest.TestCase):
 
     def test_editor_routes_keep_expected_methods(self):
         for endpoint in (
+            "auth.change_password",
             "admin.articles_create",
             "admin.articles_edit",
             "admin.categories_create",

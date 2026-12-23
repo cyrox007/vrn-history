@@ -15,6 +15,7 @@ def check_admin_users(app, origin, out):
         login_path = url_for("auth.login")
         list_path = url_for("admin.users_list")
         create_path = url_for("admin.user_create")
+        password_path = url_for("auth.change_password")
     results = []
     with sync_playwright() as playwright:
         for engine, width in ((playwright.chromium, 390), (playwright.firefox, 1440)):
@@ -54,9 +55,9 @@ def check_admin_users(app, origin, out):
                 assert page.get_by_role("heading", name="Редактирование пользователя").is_visible()
                 with SessionFactory() as db:
                     user = User.get_by_username_or_email(db,user_login)
-                    assert user and user.role=="editor" and user.check_password(password)
+                    assert user and user.role=="editor" and user.check_password(password) and user.must_change_password
                     user_id, old_hash = user.id, user.hash_password
-                # Новый редактор может войти, но не открывает чужое управление.
+                # Первый вход с временным паролем требует штатной смены пароля.
                 editor_ctx = browser.new_context(viewport={"width":width,"height":900})
                 try:
                     editor = editor_ctx.new_page()
@@ -64,11 +65,34 @@ def check_admin_users(app, origin, out):
                     editor.locator('input[name="username_or_email"]').fill(user_login)
                     editor.locator('input[name="password"]').fill(password)
                     editor.locator('form').locator('input[type="submit"],button[type="submit"]').first.click()
+                    editor.wait_for_url("**" + password_path)
+                    assert editor.get_by_role("heading",name="Смена пароля").is_visible()
+                    editor.screenshot(path=str(out / f"u03-required-password-{width}.png"))
+                    for key,value in {"current_password":password,"password":"fixture-own-new-password",
+                                      "confirm_password":"fixture-own-new-password"}.items():
+                        editor.locator(f'input[name="{key}"]').fill(value)
+                    with editor.expect_navigation():
+                        editor.locator('form.auth-form input[type="submit"]').click()
+                    with SessionFactory() as db:
+                        user=db.get(User,user_id)
+                        assert not user.must_change_password and user.check_password("fixture-own-new-password")
+                        old_hash=user.hash_password
                     editor.goto(urljoin(origin,create_path))
                     assert editor.url != urljoin(origin,create_path)
                     assert editor.get_by_role("heading",name="Создать пользователя").count()==0
                 finally:
                     editor_ctx.close()
+                # Блокируем и разблокируем из карточки без удаления записи.
+                with page.expect_navigation():
+                    page.get_by_role("button", name="Заблокировать", exact=True).click()
+                assert page.get_by_text("Заблокирован", exact=True).is_visible()
+                page.screenshot(path=str(out / f"u03-blocked-{width}.png"))
+                with SessionFactory() as db:
+                    assert db.get(User,user_id).is_blocked
+                with page.expect_navigation():
+                    page.get_by_role("button", name="Разблокировать", exact=True).click()
+                with SessionFactory() as db:
+                    assert not db.get(User,user_id).is_blocked
                 page.locator('input[name="account-username"]').fill(renamed)
                 page.locator('input[name="account-email"]').fill(f"{renamed}@example.com")
                 page.locator('select[name="account-role"]').select_option("admin")
@@ -119,7 +143,7 @@ def check_admin_users(app, origin, out):
                     assert dimensions["scroll"] > dimensions["width"] and dimensions["moved"], dimensions
                     assert wrap.get_by_role("columnheader", name="Действия", exact=True).count() == 1
                 results.append({"engine":engine.name,"width":width,"create":True,"editor_denied":True,
-                                "edit":True,"filter":True,"password_unchanged":True})
+                                "edit":True,"filter":True,"password_unchanged":True,"forced_password":True,"block_unblock":True})
             finally:
                 ctx.close()
                 browser.close()

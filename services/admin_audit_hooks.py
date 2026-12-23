@@ -18,7 +18,10 @@ _ACTIONS = {
     "admin.categories_delete": ("category.delete", "category", "category_id", "Удаление раздела"),
     "admin.user_edit": ("user.update", "user", "user_id", "Изменение профиля пользователя"),
     "admin.user_change_password": ("user.password", "user", "user_id", "Изменение пароля пользователя"),
-    "admin.user_delete": ("user.delete", "user", "user_id", "Удаление пользователя"),
+    "admin.user_delete": ("user.block", "user", "user_id", "Блокировка пользователя"),
+    "admin.user_block": ("user.block", "user", "user_id", "Блокировка пользователя"),
+    "admin.user_unblock": ("user.unblock", "user", "user_id", "Разблокировка пользователя"),
+    "auth.change_password": ("user.password", "user", None, "Смена собственного пароля"),
     "admin.reindex": ("search.reindex", "search", None, "Запуск переиндексации поиска"),
     "admin.article_revision_restore": ("article.restore", "article", "article_id", "Восстановление версии статьи"),
     "admin.article_research_suggestions_refresh": (

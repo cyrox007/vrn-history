@@ -31,6 +31,19 @@ def install(app: Flask):
     )
     app.add_url_rule(
         f'{config.ADMIN_ROUTE_PREFIX}/user/<int:user_id>/delete',
-        view_func=views.DashboardUserDelete.as_view('admin.user_delete'),
+        # Старый URL не удаляет запись: теперь это действие блокировки.
+        view_func=views.DashboardUserStatus.as_view('admin.user_delete'),
+        methods=['POST']
+    )
+
+    app.add_url_rule(
+        f'{config.ADMIN_ROUTE_PREFIX}/user/<int:user_id>/block',
+        view_func=views.DashboardUserStatus.as_view('admin.user_block'),
+        methods=['POST']
+    )
+    app.add_url_rule(
+        f'{config.ADMIN_ROUTE_PREFIX}/user/<int:user_id>/unblock',
+        defaults={'blocked': False},
+        view_func=views.DashboardUserStatus.as_view('admin.user_unblock'),
         methods=['POST']
     )

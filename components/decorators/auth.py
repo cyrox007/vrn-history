@@ -3,7 +3,7 @@ import logging
 
 from flask import g, redirect, request, session, url_for
 
-from components.models.user import User, normalize_role
+from components.models.user import User
 from database import db_session
 
 
@@ -40,7 +40,11 @@ def _session_user():
         except (TypeError, ValueError):
             current_user = None
 
-    if current_user is None or normalize_role(current_user.role) is None:
+    # Старые подписанные cookie до миграции имеют версию 0; первое
+    # изменение пароля, блокировки или роли отзывает и эти сессии.
+    version = session.get("session_version", 0)
+    if (current_user is None or not current_user.can_login or type(version) is not int
+            or version != current_user.session_version):
         if user_id is not None:
             _clear_stale_presence(user_id)
             session.clear()
@@ -61,8 +65,12 @@ def install_admin_role_guard(app):
     """Проверяем права прежде, чем редакторские hooks прочитают объект или захватят блокировку."""
     @app.before_request
     def guard():
-        if (request.endpoint or "").startswith("admin.") and _session_user() is None:
-            return _login_redirect()
+        if (request.endpoint or "").startswith("admin."):
+            current_user = _session_user()
+            if current_user is None:
+                return _login_redirect()
+            if not current_user.has_access:
+                return redirect(url_for("auth.change_password"))
         return None
 
     @app.teardown_request
@@ -78,6 +86,8 @@ def login_required(view):
         current_user = _session_user()
         if current_user is None:
             return _login_redirect()
+        if not current_user.has_access:
+            return redirect(url_for("auth.change_password"))
         kwargs["current_user"] = current_user
         return view(*args, **kwargs)
     return wrapped_view

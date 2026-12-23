@@ -1,7 +1,7 @@
 import os
 import hashlib
 
-from sqlalchemy import JSON, Column, Integer, String, func, or_, select
+from sqlalchemy import JSON, BigInteger, Boolean, Column, Integer, String, false, func, or_, select, text
 from sqlalchemy.orm import Session, relationship
 from werkzeug.security import check_password_hash, generate_password_hash
 from email_validator import EmailNotValidError, validate_email
@@ -41,6 +41,9 @@ class User(Base):
     hash_password = Column(String(255), nullable=False)
     email = Column(String(255), nullable=False, unique=True)
     user_data = Column(JSON, default=default_user_data)
+    is_blocked = Column(Boolean, nullable=False, default=False, server_default=false())
+    must_change_password = Column(Boolean, nullable=False, default=False, server_default=false())
+    session_version = Column(BigInteger, nullable=False, default=0, server_default=text("0"))
 
     articles = relationship("Article", back_populates="author")
 
@@ -55,6 +58,24 @@ class User(Base):
     @property
     def is_admin(self) -> bool:
         return self.role == "admin"
+
+    @property
+    def can_login(self) -> bool:
+        return not self.is_blocked and self.role in USER_ROLES
+
+    @property
+    def has_access(self) -> bool:
+        return self.can_login and not self.must_change_password
+
+    def revoke_sessions(self):
+        self.session_version = (self.session_version or 0) + 1
+
+    def replace_password(self, password, *, temporary):
+        if not isinstance(password, str) or len(password) < 8:
+            raise ValueError("Пароль должен быть не короче 8 символов")
+        self.set_password(password)
+        self.must_change_password = temporary
+        self.revoke_sessions()
 
     def set_password(self, password):
         self.hash_password = generate_password_hash(password)
@@ -108,16 +129,35 @@ class User(Base):
         if db_session.scalar(stmt.limit(1)) is not None:
             raise ValueError("Логин или Email уже заняты")
 
+    @staticmethod
+    def _lock_admin_lifecycle(db_session):
+        # Только изменения аккаунтов администратором; входы и чтение не
+        # сериализуются. Единый порядок: общий lock, затем аккаунты по ID.
+        if db_session.get_bind().dialect.name == "postgresql":
+            key = int.from_bytes(hashlib.sha256(b"vrn:admin-lifecycle").digest()[:8],
+                                 byteorder="big", signed=True)
+            db_session.execute(select(func.pg_advisory_xact_lock(key)))
+
+    @classmethod
+    def _require_other_admin(cls, db_session, user):
+        if user.is_admin and not user.is_blocked:
+            other = db_session.scalar(select(cls.id).where(
+                cls.id != user.id, cls.is_blocked.is_(False),
+                cls.user_data["role"].as_string() == "admin").limit(1))
+            if other is None:
+                raise ValueError("Нельзя лишить доступа последнего активного администратора")
+
     @classmethod
     def lock_admin_operation(cls, db_session, actor_id, target_id=None):
         """Перечитать администратора и целевой аккаунт под блокировками по ID."""
+        cls._lock_admin_lifecycle(db_session)
         ids = {actor_id} if target_id is None else {actor_id, target_id}
         rows = {user.id: user for user in db_session.scalars(
             select(cls).where(cls.id.in_(ids)).order_by(cls.id)
             .with_for_update().execution_options(populate_existing=True)
         )}
         actor = rows.get(actor_id)
-        if actor is None or not actor.is_admin:
+        if actor is None or not actor.is_admin or not actor.has_access:
             raise PermissionError("Требуются полномочия администратора")
         if target_id is not None and target_id not in rows:
             raise LookupError("Пользователь не найден")
@@ -125,7 +165,7 @@ class User(Base):
 
     @classmethod
     def create_user(
-        cls, db_session: Session, username: str, email: str, password: str, *, role="editor"
+        cls, db_session: Session, username: str, email: str, password: str, *, role="editor", temporary=False
     ):
         username, email = cls._identity_values(username, email)
         if normalize_role(role) is None:
@@ -139,6 +179,7 @@ class User(Base):
             username=username,
             email=email,
             user_data={**default_user_data(), "role": role},
+            must_change_password=temporary,
         )
         new_user.set_password(password)
         db_session.add(new_user)
@@ -157,8 +198,25 @@ class User(Base):
             raise ValueError("Повреждён профиль: требуется ручная проверка")
         cls._lock_identity_values(db_session, user.username, user.email, username, email)
         cls._ensure_unique_identity(db_session, username, email, exclude_id=user.id)
+        if user.role != role:
+            if user.is_admin:
+                cls._require_other_admin(db_session, user)
+            user.revoke_sessions()
         user.username, user.email = username, email
         user.user_data = {**(user.user_data or {}), "role": role}
+        db_session.flush()
+        return user
+
+    @classmethod
+    def set_blocked(cls, db_session, actor_id, target_id, blocked):
+        actor, user = cls.lock_admin_operation(db_session, actor_id, target_id)
+        if blocked and actor.id == user.id:
+            raise ValueError("Нельзя заблокировать свой аккаунт")
+        if user.is_blocked != blocked:
+            if blocked:
+                cls._require_other_admin(db_session, user)
+            user.is_blocked = blocked
+            user.revoke_sessions()
         db_session.flush()
         return user
 

@@ -39,6 +39,8 @@
 							{{ 'Администратор' if user.is_admin else ('Редактор' if user.role == 'editor' else 'Нет доступа: роль не назначена') }}
 						</span>
 						{% if current_user.id == user.id %}<span class="status-badge">Ваш аккаунт</span>{% endif %}
+                        {% if user.is_blocked %}<span class="status-badge status-badge--unknown">Заблокирован</span>{% endif %}
+                        {% if user.must_change_password %}<span class="status-badge">Требуется смена пароля</span>{% endif %}
 					</div>
 				</div>
 			</div>
@@ -132,7 +134,7 @@
 		<div class="admin-card__header">
 			<div>
 				<h2 class="admin-card__title">Безопасность</h2>
-				<p class="admin-card__description">Установите новый пароль. Текущий пароль при административном сбросе не требуется.</p>
+				<p class="admin-card__description">Установите временный пароль. Пользователь должен сменить его при входе; прежние сеансы завершатся. Текущий пароль при административном сбросе не требуется.</p>
 			</div>
 		</div>
 		<div class="admin-card__body">
@@ -156,6 +158,22 @@
 			</form>
 		</div>
 	</section>
+    <section class="admin-card">
+        <div class="admin-card__header"><div>
+            <h2 class="admin-card__title">Состояние аккаунта</h2>
+            <p class="admin-card__description">Блокировка прекращает доступ, но сохраняет пользователя, авторство публикаций и историю. Разблокировка не возвращает прежние сеансы.</p>
+        </div></div>
+        <div class="admin-card__body">
+            {% if current_user.id == user.id %}
+                <p>Свой аккаунт заблокировать нельзя.</p>
+            {% else %}
+                <form method="post" action="{{ url_for('admin.user_unblock' if user.is_blocked else 'admin.user_block', user_id=user.id) }}">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <button class="btn btn-outline" type="submit">{{ 'Разблокировать' if user.is_blocked else 'Заблокировать' }}</button>
+                </form>
+            {% endif %}
+        </div>
+    </section>
 </div>
 
 <script>
