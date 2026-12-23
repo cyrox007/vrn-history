@@ -184,7 +184,9 @@ def sync_article_research(db_session, article, payload, *, actor=None):
     # Уже записанная связь может стать закрытой без изменения самой статьи:
     # разрешаем сохранить её неизменной, но не создавать/менять закрытую связь.
     target_ids = {row["related_article_id"] for row in payload["relations"]}
-    existing = {(r.related_article_id, r.relation_type, r.note) for r in article.outgoing_relations}
+    existing = {(r.related_article_id, r.relation_type, _clean(r.note)): r
+                for r in article.outgoing_relations}
+    preserved = set()
     scope = article_visible(actor) if actor is not None else Article.status != "deleted"
     valid_ids = set(db_session.scalars(
         select(Article.id).where(Article.id.in_(target_ids), scope)
@@ -192,10 +194,12 @@ def sync_article_research(db_session, article, payload, *, actor=None):
     for relation in payload["relations"]:
         if relation["related_article_id"] == article.id:
             raise ValueError("Статья не может быть связана сама с собой.")
-        if relation["related_article_id"] not in valid_ids and not (
-                actor is not None and not actor.is_admin
-                and (relation["related_article_id"], relation["relation_type"], relation.get("note")) in existing):
-            raise ValueError("Связанная статья не найдена или недоступна.")
+        if relation["related_article_id"] not in valid_ids:
+            key = (relation["related_article_id"], relation["relation_type"], _clean(relation.get("note")))
+            original = existing.get(key)
+            if actor is None or actor.is_admin or original is None:
+                raise ValueError("Связанная статья не найдена или недоступна.")
+            preserved.add(original)
     if article.profile is None:
         article.profile = ArticleProfile()
 
@@ -223,11 +227,15 @@ def sync_article_research(db_session, article, payload, *, actor=None):
     # normalized layer becomes authoritative for reuse and future fact-level refs.
     sync_article_citations(db_session, article, payload["sources"])
 
-    article.outgoing_relations.clear()
-    # Delete old links before inserting replacements with the same unique key.
+    # Закрытая неизменившаяся связь сохраняется именно прежней записью:
+    # не переписываем даже историческое форматирование комментария.
+    for original in list(article.outgoing_relations):
+        if original not in preserved:
+            article.outgoing_relations.remove(original)
     db_session.flush()
     for relation in payload["relations"]:
-        article.outgoing_relations.append(ArticleRelation(**relation))
+        if relation["related_article_id"] in valid_ids:
+            article.outgoing_relations.append(ArticleRelation(**relation))
 
 
 def build_research_form_context(db_session, article=None, form=None, *, actor=None):

@@ -48,7 +48,7 @@ _MUTATING_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
 _COMMIT_REQUIRED_ENDPOINTS = {
     "admin.user_account", "admin.user_change_password", "admin.user_delete",
     "admin.user_block", "admin.user_unblock", "auth.change_password",
-    "admin.citation_settings",
+    "admin.citation_settings", "admin.article_revision_restore",
 }
 
 

@@ -791,14 +791,25 @@ class AdminRuntimeRouteTests(unittest.TestCase):
         ]}
         sync_article_research(self.db, own, payload, actor=actor)
         self.db.commit()
+        original = own.outgoing_relations[0]
+        original.note = "  Сохранённая связь  "
+        original_id = original.id
         other.status = "draft"
         self.db.commit()
         context = build_research_form_context(self.db, own, actor=actor)["research"]
         self.assertEqual(context["relations"][0]["relation_target_title"], "Недоступная связанная статья")
         sync_article_research(self.db, own, payload, actor=actor)
         self.db.commit()
-        self.assertEqual([(r.related_article_id, r.note) for r in own.outgoing_relations],
-                         [(other_id, "Сохранённая связь")])
+        self.assertEqual([(r.id, r.related_article_id, r.note) for r in own.outgoing_relations],
+                         [(original_id, other_id, "  Сохранённая связь  ")])
+        # Старые пустые строки также эквивалентны пустому полю формы.
+        own.outgoing_relations[0].note = "   "
+        self.db.commit()
+        payload["relations"][0]["note"] = None
+        sync_article_research(self.db, own, payload, actor=actor)
+        self.db.commit()
+        self.assertEqual([(r.id, r.note) for r in own.outgoing_relations],
+                         [(original_id, "   ")])
 
     def test_u014_presence_scope_for_editor(self):
         own_id, other_id = self._u014_articles()

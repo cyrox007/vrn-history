@@ -315,6 +315,7 @@ class ArticleRevisionRestoreView(MethodView):
                 skip_if_unchanged=False,
             )
             db_session.commit()
+            g.admin_audit_committed = True
         except ValueError as exc:
             db_session.rollback()
             flash(str(exc), "error")
