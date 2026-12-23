@@ -910,6 +910,66 @@ class AdminRuntimeRouteTests(unittest.TestCase):
         self.assertEqual(blocked.session_version, 2)
         self.assertEqual(blocked.user_data["firstname"], "Пётр")
 
+    def test_admin_reset_requires_another_panel_ready_admin(self):
+        from components.models import UserActivity
+
+        # Второй администратор пока завершает первичную настройку.
+        other = self._fresh(User, self.editor_id)
+        other.user_data = {**other.user_data, "role": "admin"}
+        other.must_change_password = True
+        self.db.commit()
+        original = self._fresh(User, self.admin_id)
+        old_hash, old_version = original.hash_password, original.session_version
+        path = self._url("admin.user_change_password", user_id=self.admin_id)
+        fields = {"password": "new-temporary", "confirm_password": "new-temporary"}
+        rejected = self.client.post(path, data=fields)
+        self.assertEqual(rejected.status_code, 302)
+        self.assertEqual(rejected.location, self._url("admin.user_edit", user_id=self.admin_id))
+        saved = self._fresh(User, self.admin_id)
+        self.assertEqual((saved.hash_password, saved.session_version), (old_hash, old_version))
+        self.assertTrue(saved.has_access)
+        self.assertEqual(self.db.query(UserActivity).filter_by(action="user.password").count(), 0)
+
+        # После завершения первичной настройки резервный администратор готов.
+        other = self._fresh(User, self.editor_id)
+        other.must_change_password = False
+        self.db.commit()
+        accepted = self.client.post(path, data=fields)
+        self.assertEqual(accepted.status_code, 302)
+        self.assertEqual(accepted.location, self._url("auth.login"))
+        saved = self._fresh(User, self.admin_id)
+        self.assertTrue(saved.must_change_password)
+        self.assertEqual(saved.session_version, old_version + 1)
+        self.assertTrue(self._fresh(User, self.editor_id).has_access)
+        event = self.db.query(UserActivity).filter_by(action="user.password").one()
+        self.assertEqual((event.user_id, event.entity_id), (self.admin_id, self.admin_id))
+
+    def test_lifecycle_audit_records_only_committed_changes(self):
+        from components.models import UserActivity
+
+        def count(action):
+            return self.db.query(UserActivity).filter_by(action=action).count()
+
+        self.assertEqual(self.client.post(self._url("admin.user_block", user_id=self.admin_id)).status_code, 302)
+        self.assertEqual(count("user.block"), 0)
+        block = self._url("admin.user_block", user_id=self.editor_id)
+        unblock = self._url("admin.user_unblock", user_id=self.editor_id)
+        self.assertEqual(self.client.post(block).status_code, 302)
+        self.assertEqual(count("user.block"), 1)
+        self.assertEqual(self.client.post(block).status_code, 302)
+        self.assertEqual(count("user.block"), 1)
+        self.assertEqual(self.client.post(unblock).status_code, 302)
+        self.assertEqual(self.client.post(unblock).status_code, 302)
+        self.assertEqual(count("user.unblock"), 1)
+        reset = self._url("admin.user_change_password", user_id=self.editor_id)
+        unchanged = {"password": "editor-password", "confirm_password": "editor-password"}
+        self.assertEqual(self.client.post(reset, data=unchanged).status_code, 302)
+        self.assertEqual(count("user.password"), 0)
+        changed = {"password": "new-temporary", "confirm_password": "new-temporary"}
+        self.assertEqual(self.client.post(reset, data=changed).status_code, 302)
+        self.assertEqual(count("user.password"), 1)
+        self.assertTrue(self._fresh(User, self.editor_id).must_change_password)
+
     def test_user_invalid_profile_password_and_missing_user(self):
         response = self.client.post(
             self._url("admin.user_edit", user_id=self.editor_id),

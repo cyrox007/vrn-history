@@ -1,5 +1,5 @@
 import os
-from flask import abort, current_app, flash, redirect, render_template, request, session, url_for
+from flask import abort, current_app, flash, g, redirect, render_template, request, session, url_for
 from flask.views import MethodView
 
 from sqlalchemy.orm.attributes import flag_modified
@@ -122,6 +122,7 @@ class DashboardUserAccount(MethodView):
             User.update_account(db_session, current_user.id, user_id,
                                 form.username.data, form.email.data, form.role.data)
             db_session.commit()
+            g.admin_audit_committed = True
             flash('Параметры входа сохранены.', 'success')
         except PermissionError:
             db_session.rollback()
@@ -260,12 +261,9 @@ class DashboardUserChangePassword(MethodView):
                     flash(f'{field}: {error}', 'error')
             return redirect(url_for('admin.user_edit', user_id=user_id))
         try:
-            actor, user = User.lock_admin_operation(db_session, current_user.id, user_id)
-            if user.check_password(form.password.data):
-                raise ValueError("Временный пароль должен отличаться от прежнего")
-            own = actor.id == user.id
-            user.replace_password(form.password.data, temporary=True)
+            own = User.reset_temporary_password(db_session, current_user.id, user_id, form.password.data)
             db_session.commit()
+            g.admin_audit_committed = True
         except PermissionError:
             db_session.rollback()
             abort(403)
@@ -295,8 +293,9 @@ class DashboardUserStatus(MethodView):
     @get_session
     def post(self, current_user, db_session, user_id):
         try:
-            User.set_blocked(db_session, current_user.id, user_id, self.blocked)
+            changed = User.set_blocked(db_session, current_user.id, user_id, self.blocked)
             db_session.commit()
+            g.admin_audit_committed = changed
             flash('Пользователь заблокирован.' if self.blocked else 'Пользователь разблокирован.', 'success')
         except PermissionError:
             db_session.rollback()

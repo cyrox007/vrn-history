@@ -134,9 +134,26 @@ class HistoricalAssertionsPostgresTests(unittest.TestCase):
                     command.upgrade(cfg,"head")
                     with Session(target) as db:
                         first=User.create_user(db,"u03-admin-a","admin-a@example.test","fixture-password",role="admin")
-                        second=User.create_user(db,"u03-admin-b","admin-b@example.test","fixture-password",role="admin")
+                        second=User.create_user(db,"u03-admin-b","admin-b@example.test","fixture-password",role="admin",temporary=True)
                         ids=(first.id,second.id)
-                        User.set_blocked(db,first.id,author_id,True)
+                        db.commit()
+                    # Администратор до смены временного пароля ещё не заменяет
+                    # действующего оператора. Проверка выполняется под тем же lock.
+                    with Session(target) as db:
+                        original=db.get(User,ids[0])
+                        state=(original.hash_password,original.session_version)
+                        with self.assertRaises(ValueError):
+                            User.reset_temporary_password(db,ids[0],ids[0],"new-temporary")
+                        db.rollback()
+                        original=db.get(User,ids[0])
+                        self.assertEqual((original.hash_password,original.session_version),state)
+                        self.assertTrue(original.has_access)
+                        self.assertFalse(db.get(User,ids[1]).has_access)
+                        second=db.get(User,ids[1])
+                        second.replace_password("ready-password",temporary=False)
+                        db.commit()
+                    with Session(target) as db:
+                        User.set_blocked(db,ids[0],author_id,True)
                         db.commit()
                     with Session(target) as db:
                         author=db.get(User,author_id)

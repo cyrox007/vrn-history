@@ -140,9 +140,10 @@ class User(Base):
 
     @classmethod
     def _require_other_admin(cls, db_session, user):
-        if user.is_admin and not user.is_blocked:
+        if user.is_admin and user.has_access:
             other = db_session.scalar(select(cls.id).where(
                 cls.id != user.id, cls.is_blocked.is_(False),
+                cls.must_change_password.is_(False),
                 cls.user_data["role"].as_string() == "admin").limit(1))
             if other is None:
                 raise ValueError("Нельзя лишить доступа последнего активного администратора")
@@ -212,13 +213,24 @@ class User(Base):
         actor, user = cls.lock_admin_operation(db_session, actor_id, target_id)
         if blocked and actor.id == user.id:
             raise ValueError("Нельзя заблокировать свой аккаунт")
-        if user.is_blocked != blocked:
+        changed = user.is_blocked != blocked
+        if changed:
             if blocked:
                 cls._require_other_admin(db_session, user)
             user.is_blocked = blocked
             user.revoke_sessions()
         db_session.flush()
-        return user
+        return changed
+
+    @classmethod
+    def reset_temporary_password(cls, db_session, actor_id, target_id, password):
+        actor, user = cls.lock_admin_operation(db_session, actor_id, target_id)
+        if user.check_password(password):
+            raise ValueError("Временный пароль должен отличаться от прежнего")
+        cls._require_other_admin(db_session, user)
+        user.replace_password(password, temporary=True)
+        db_session.flush()
+        return actor.id == user.id
 
     def update_profile(
         self,

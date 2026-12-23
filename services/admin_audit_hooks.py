@@ -42,6 +42,12 @@ _SILENT_ENDPOINTS = {
     "admin.debug.db",
 }
 _MUTATING_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
+# Перенаправление после формы не различает commit, отказ и повтор без изменений.
+# Для жизненного цикла аккаунта подтверждение приходит из обработчика после commit.
+_COMMIT_REQUIRED_ENDPOINTS = {
+    "admin.user_account", "admin.user_change_password", "admin.user_delete",
+    "admin.user_block", "admin.user_unblock",
+}
 
 
 def _client_ip():
@@ -184,6 +190,8 @@ def install_admin_audit(app):
     def append_admin_audit_event(response):
         endpoint = request.endpoint or ""
         if not _is_admin_mutation(endpoint) or response.status_code >= 400:
+            return response
+        if endpoint in _COMMIT_REQUIRED_ENDPOINTS and not getattr(g, "admin_audit_committed", False):
             return response
         if getattr(g, "admin_audit_recorded", False):
             return response
