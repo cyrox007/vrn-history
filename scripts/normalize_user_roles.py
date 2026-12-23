@@ -7,6 +7,7 @@ from sqlalchemy import select
 
 from components.models.user import User, normalize_role
 from database import SessionFactory
+from services.admin_audit import stage_user_activity
 
 
 def _unique_object(pairs):
@@ -94,6 +95,10 @@ def run(db, mapping=None, *, apply=False):
         for user, role in changes:
             user.user_data = {**(user.user_data or {}), "role": role}
             user.revoke_sessions()
+            stage_user_activity(db, actor_id=None, username="system:normalize_user_roles",
+                                target_id=user.id, action="user.role",
+                                description="Нормализация роли пользователя",
+                                changes={"role_before": None, "role_after": role}, revoke=True)
         if changes:
             db.flush()
         summary["updated"] = len(changes)

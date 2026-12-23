@@ -46,9 +46,13 @@ _MUTATING_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
 # Перенаправление после формы не различает commit, отказ и повтор без изменений.
 # Для жизненного цикла аккаунта подтверждение приходит из обработчика после commit.
 _COMMIT_REQUIRED_ENDPOINTS = {
-    "admin.user_account", "admin.user_change_password", "admin.user_delete",
-    "admin.user_block", "admin.user_unblock", "auth.change_password",
-    "admin.citation_settings", "admin.article_revision_restore",
+    "admin.user_edit", "admin.citation_settings", "admin.article_revision_restore",
+}
+# Эти операции записывают собственное событие в общей транзакции.
+_ATOMIC_USER_ENDPOINTS = {
+    "admin.user_create", "admin.user_account", "admin.user_change_password",
+    "admin.user_delete", "admin.user_block", "admin.user_unblock",
+    "auth.change_password",
 }
 
 
@@ -193,6 +197,8 @@ def install_admin_audit(app):
         endpoint = request.endpoint or ""
         if (getattr(g, "admin_acl_denied", False)
                 or not _is_admin_mutation(endpoint) or response.status_code >= 400):
+            return response
+        if endpoint in _ATOMIC_USER_ENDPOINTS:
             return response
         if endpoint in _COMMIT_REQUIRED_ENDPOINTS and not getattr(g, "admin_audit_committed", False):
             return response

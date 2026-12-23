@@ -162,6 +162,20 @@ class HistoricalAssertionsPostgresTests(unittest.TestCase):
                         self.assertEqual((article.author_id,article.content),(author_id,"<p>История</p>"))
                         User.set_blocked(db,ids[0],author_id,False)
                         db.commit()
+                    from services.admin_audit import stage_user_activity
+                    from components.models import UserActivity
+                    with Session(target) as db:
+                        User.set_blocked(db,ids[0],author_id,True)
+                        stage_user_activity(db, actor_id=ids[0], username="synthetic-admin",
+                                            target_id=author_id, action="user.block",
+                                            description="Блокировка пользователя", revoke=True)
+                        db.flush()
+                        db.rollback()
+                    with Session(target) as db:
+                        self.assertFalse(db.get(User,author_id).is_blocked)
+                        self.assertEqual(db.get(User,author_id).session_version,2)
+                        self.assertEqual(db.scalar(sa.select(sa.func.count(UserActivity.id)).where(
+                            UserActivity.entity_id == author_id)),0)
                     # Две штатные административные команды одновременно с независимыми транзакциями.
                     # Общая блокировка жизненного цикла защищает инвариант активного администратора.
                     barrier=Barrier(2)
@@ -170,6 +184,9 @@ class HistoricalAssertionsPostgresTests(unittest.TestCase):
                             barrier.wait(timeout=10)
                             try:
                                 User.set_blocked(db,pair[0],pair[1],True)
+                                stage_user_activity(db, actor_id=pair[0], username="synthetic-admin",
+                                                    target_id=pair[1], action="user.block",
+                                                    description="Блокировка пользователя", revoke=True)
                                 db.commit()
                                 return "saved"
                             except (PermissionError,ValueError):
@@ -181,6 +198,10 @@ class HistoricalAssertionsPostgresTests(unittest.TestCase):
                     with Session(target) as db:
                         admins=db.scalars(sa.select(User).where(User.id.in_(ids))).all()
                         self.assertEqual(sum(row.has_access and row.is_admin for row in admins),1)
+                        self.assertEqual(db.scalar(sa.select(sa.func.count(UserActivity.id)).where(
+                            UserActivity.action == "user.block")),1)
+                        self.assertEqual(db.scalar(sa.select(sa.func.count(UserActivity.id)).where(
+                            UserActivity.action == "user.sessions.revoke")),1)
                         self.assertEqual(db.get(User,author_id).session_version,2)
                     # После действовавшего состояния откат не должен терять отзыв сессий.
                     with self.assertRaises(RuntimeError):

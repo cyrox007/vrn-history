@@ -2,9 +2,10 @@ import hashlib
 import logging
 from urllib.parse import urlparse
 
-from flask import g, flash, redirect, render_template, request, session, url_for
+from flask import flash, redirect, render_template, request, session, url_for
 from flask.views import MethodView
 from sqlalchemy import select,func
+from sqlalchemy.exc import SQLAlchemyError
 from services.research_review import question_article_ids
 
 from components.decorators.auth import _session_user, login_required, _login_redirect
@@ -18,7 +19,7 @@ from components.forms.login import (
 from components.models.article import Article, ArticleView
 from components.models.user import User
 from components.forms.profileEdit import OwnPasswordForm
-from services.admin_audit import record_activity
+from services.admin_audit import stage_user_activity
 from setting import cache, config
 
 logger = logging.getLogger(__name__)
@@ -244,8 +245,17 @@ class OwnPasswordPage(MethodView):
             return self._render(user, form, 400)
         user.replace_password(form.password.data, temporary=False)
         user_id, username, version = user.id, user.username, user.session_version
-        db_session.commit()
-        g.admin_audit_committed = True
+        try:
+            stage_user_activity(db_session, actor_id=user_id, username=username,
+                                target_id=user_id, action="user.password",
+                                description="Смена собственного пароля",
+                                changes={"temporary": False}, revoke=True, ip_address=_client_ip())
+            db_session.commit()
+        except SQLAlchemyError as exc:
+            db_session.rollback()
+            logger.error("Не удалось изменить пароль: %s", type(exc).__name__)
+            flash("Не удалось изменить пароль.", "error")
+            return self._render(user, form, 500)
         _clear_live_presence(user_id)
         # После подтверждённой смены только эта сессия получает новую версию.
         session.clear()
@@ -298,27 +308,21 @@ class RegisterPage(MethodView):
                     form.surname.data.strip(),
                     form.church_rank.data,
                     bool(form.is_monk.data),
-                    form.avatar.data,
+                    form.avatar.data, commit=False,
                 )
-                record_activity(
-                    user_id=user.id,
-                    username=user.username,
-                    action="user.register",
-                    entity_type="user",
-                    entity_id=user.id,
-                    description="Самостоятельная регистрация пользователя",
-                    changes={"role": user.role},
-                    ip_address=_client_ip(),
-                    db_session=db_session,
-                )
+                stage_user_activity(db_session, actor_id=user.id, username=user.username,
+                                    target_id=user.id, action="user.register",
+                                    description="Самостоятельная регистрация пользователя",
+                                    changes={"role": user.role}, ip_address=_client_ip())
+                db_session.commit()
                 flash("Пользователь создан. Теперь можно войти.", "success")
                 return redirect(url_for("auth.login"))
             except ValueError as exc:
                 db_session.rollback()
                 flash(str(exc), "error")
-            except Exception:
+            except Exception as exc:
                 db_session.rollback()
-                logger.exception("Ошибка регистрации пользователя")
+                logger.error("Ошибка регистрации пользователя: %s", type(exc).__name__)
                 flash("Не удалось создать пользователя", "error")
 
         return render_template(
