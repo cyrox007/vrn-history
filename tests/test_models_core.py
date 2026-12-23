@@ -82,6 +82,52 @@ class UserModelTests(ModelTestCase):
         with self.assertRaises(ValueError):
             User.create_user(self.session, "other", "alex@example.test", "secret-123")
 
+    def test_account_identity_cross_field_and_role_management(self):
+        admin = User.create_user(self.session, "admin-u02", "admin-u02@example.test", "abcde123", role="admin")
+        editor = User.create_user(self.session, "editor-u02", "editor-u02@example.test", "secret123")
+        self.session.commit()
+        self.assertEqual(admin.role, "admin")
+        original_hash = editor.hash_password
+        with self.assertRaises(PermissionError):
+            User.update_account(self.session, editor.id, admin.id, "x-admin", "x@example.test", "editor")
+        with self.assertRaises(ValueError):
+            User.update_account(self.session, admin.id, admin.id, admin.username, admin.email, "editor")
+        with self.assertRaises(ValueError):
+            User.create_user(self.session, "another", admin.email, "secret123")
+        with self.assertRaises(ValueError):
+            User.create_user(self.session, editor.email, "other@example.test", "secret123")
+        with self.assertRaises(ValueError):
+            User.create_user(self.session, "unknown-role", "unknown@example.test", "secret123", role="guest")
+        user = User.update_account(self.session, admin.id, editor.id, "updated-u02", "updated@example.test", "admin")
+        self.session.commit()
+        self.assertEqual(user.hash_password, original_hash)
+        self.assertEqual(user.role, "admin")
+        self.assertEqual(User.get_by_username_or_email(self.session, "updated@example.test").id, editor.id)
+        self.assertIsNone(User.get_by_username_or_email(self.session, "editor-u02"))
+
+    def test_legacy_ambiguous_identifier_fails_closed(self):
+        a = self.make_user(username="legacy@example.test", email="first@example.test")
+        b = self.make_user(username="second", email="legacy@example.test")
+        self.session.commit()
+        self.assertIsNone(User.get_by_username_or_email(self.session, "legacy@example.test"))
+        self.assertEqual(User.get_by_username_or_email(self.session, "first@example.test").id, a.id)
+        self.assertEqual(User.get_by_username_or_email(self.session, "second").id, b.id)
+
+    def test_user_search_and_role_filter_preserve_pagination(self):
+        admin = self.make_user(username="admin-u02", email="a@example.test", role="admin")
+        editor = self.make_user(username="editor-u02", email="e@example.test", role="editor")
+        unknown = self.make_user(username="old-u02", email="u@example.test")
+        unknown.user_data = {"firstname": "Редактор Икс"}
+        editor.user_data = {"firstname": "Редактор Икс", "role": "editor"}
+        self.session.commit()
+        users, pages = User.get_users(self.session, per_page=1, query="Редактор Икс")
+        self.assertEqual((len(users), pages), (1, 2))
+        users, pages = User.get_users(self.session, query="u02", role="admin")
+        self.assertEqual([u.id for u in users], [admin.id])
+        users, pages = User.get_users(self.session, query="Редактор Икс", role="unassigned")
+        self.assertEqual([u.id for u in users], [unknown.id])
+        self.assertEqual(User.get_users(self.session, query="%")[0], [])
+
     def test_user_pagination_clamps_limits_and_sorts(self):
         for index, username in enumerate(("charlie", "alice", "bob"), start=1):
             self.make_user(username, f"u{index}@example.test")

@@ -49,7 +49,8 @@ def _session_user():
         return None
 
     identity = {"id": int(current_user.id), "username": str(current_user.username)}
-    session.setdefault("username", identity["username"])
+    if session.get("username") != identity["username"]:
+        session["username"] = identity["username"]
     g.current_user = current_user
     g.authenticated_user_identity = identity
     g._role_checked_user = current_user

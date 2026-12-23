@@ -209,6 +209,94 @@ class AdminRuntimeRouteTests(unittest.TestCase):
         self.assertNotIn("role", current.user_data)
         self.assertIsNone(current.role)
 
+    def test_admin_create_edit_search_and_validation(self):
+        create = self._url("admin.user_create")
+        fields = {"username": "u02-new-user", "email": "u02-new@example.com", "role": "editor",
+                  "password": "secure-u02-password", "confirm_password": "secure-u02-password",
+                  "firstname": "Новый", "surname": "Автор", "church_rank": ""}
+        self.assertEqual(self.client.get(create).status_code, 200)
+        for change in ({"role": "guest"}, {"username": "x"}, {"email": "invalid"},
+                       {"password": "short", "confirm_password": "short"}, {"username": self.admin.username}):
+            response = self.client.post(create, data={**fields, **change})
+            self.assertIn(response.status_code, (400, 409), response.data[:300])
+        self.assertIsNone(User.get_by_username_or_email(self.db, fields["username"]))
+        response = self.client.post(create, data=fields)
+        self.assertEqual(response.status_code, 302)
+        self.db.expire_all()
+        created = User.get_by_username_or_email(self.db, fields["username"])
+        self.assertEqual(created.role, "editor")
+        self.assertEqual(created.user_data["firstname"], "Новый")
+        self.assertNotEqual(created.hash_password, fields["password"])
+        self.assertTrue(created.check_password(fields["password"]))
+        user_id, old_hash = created.id, created.hash_password
+        self.assertIn(self._url("admin.user_edit", user_id=user_id), response.location)
+        self.assertIn(self.client.post(create, data=fields).status_code, (400, 409))
+        account = self._url("admin.user_account", user_id=user_id)
+        fields_edit = {"account-username": "u02-renamed", "account-email": "u02-renamed@example.com",
+                       "account-role": "admin"}
+        self.assertEqual(self.client.post(account, data={**fields_edit, "account-username": self.admin.username}).status_code, 302)
+        self.assertEqual(self._fresh(User, user_id).username, "u02-new-user")
+        response = self.client.post(account, data=fields_edit)
+        self.assertEqual(response.status_code, 302)
+        user = self._fresh(User, user_id)
+        self.assertEqual((user.username, user.email, user.role, user.hash_password),
+                         ("u02-renamed", "u02-renamed@example.com", "admin", old_hash))
+        self.assertEqual(user.user_data["surname"], "Автор")
+        path = self._url("admin.users_list")
+        result = self.client.get(path, query_string={"q": "u02-renamed", "role": "admin"})
+        from bs4 import BeautifulSoup
+        self.assertEqual(result.status_code, 200)
+        page = BeautifulSoup(result.data, "html.parser")
+        self.assertEqual([row.get_text(strip=True) for row in
+                          page.select(".user-list__table tbody .admin-table__primary")], ["u02-renamed"])
+        denied = self.client.get(path, query_string={"q": "u02-renamed", "role": "editor"})
+        self.assertEqual(denied.status_code, 200)
+        page = BeautifulSoup(denied.data, "html.parser")
+        self.assertEqual(page.select('input[name="q"]')[0]["value"], "u02-renamed")
+        self.assertEqual(page.select(".user-list__table tbody tr"), [])
+        self.assertIsNotNone(page.select_one(".admin-empty"))
+
+    def test_admin_creation_rolls_back_if_profile_write_fails(self):
+        from sqlalchemy.exc import SQLAlchemyError
+        fields = {"username":"atomic-u02","email":"atomic-u02@example.com","role":"editor",
+                  "password":"secure-password","confirm_password":"secure-password",
+                  "firstname":"Имя","surname":"Автор","church_rank":""}
+        with patch.object(User, "update_profile", side_effect=SQLAlchemyError("synthetic-profile-error")):
+            response = self.client.post(self._url("admin.user_create"),data=fields)
+        self.assertEqual(response.status_code,500)
+        self.db.expire_all()
+        self.assertIsNone(User.get_by_username_or_email(self.db,"atomic-u02"))
+        self.assertEqual(self.db.query(User).count(),2)
+
+    def test_editor_cannot_manage_foreign_users_or_open_create_and_csrf_is_required(self):
+        create = self._url("admin.user_create")
+        account = self._url("admin.user_account", user_id=self.admin_id)
+        fields = {"username":"bad-editor", "email":"bad-editor@example.com", "role":"admin",
+                  "password":"secure-password", "confirm_password":"secure-password",
+                  "firstname":"Имя","surname":"Автор","church_rank":""}
+        self._login_as(self.editor_id)
+        self.assertEqual(self.client.get(create).status_code,302)
+        self.assertEqual(self.client.post(create,data=fields).status_code,302)
+        self.assertEqual(self.client.post(account,data={"account-username":"changed","account-email":"changed@example.com",
+                                                       "account-role":"editor"}).status_code,302)
+        self.db.expire_all()
+        self.assertEqual(self.db.get(User,self.admin_id).role,"admin")
+        self.assertIsNone(User.get_by_username_or_email(self.db,"bad-editor"))
+        self._login_as(self.admin_id)
+        self.assertEqual(self.client.post(account,data={"account-username":"self-demoted","account-email":"self@example.com",
+                                                       "account-role":"editor"}).status_code,302)
+        self.assertEqual(self._fresh(User,self.admin_id).role,"admin")
+        old_csrf = self.app.config["WTF_CSRF_ENABLED"]
+        self.app.config["WTF_CSRF_ENABLED"] = True
+        try:
+            self.assertIn(b'csrf_token', self.client.get(create).data)
+            self.assertEqual(self.client.post(create,data=fields).status_code,400)
+            self.assertEqual(self.client.post(account,data={"account-username":"self-demoted",
+                         "account-email":"self@example.com","account-role":"editor"}).status_code,400)
+        finally:
+            self.app.config["WTF_CSRF_ENABLED"] = old_csrf
+        self.assertIsNone(User.get_by_username_or_email(self.db,"bad-editor"))
+
     def test_quality_modals_are_bounded_and_all_records_remain_reachable(self):
         from bs4 import BeautifulSoup
         stamp=datetime(2026,1,1)

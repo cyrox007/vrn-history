@@ -59,6 +59,50 @@ class HistoricalAssertionsPostgresTests(unittest.TestCase):
             with engine.connect().execution_options(isolation_level="AUTOCOMMIT") as conn:
                 conn.execute(sa.text(f'DROP DATABASE "{name}"'))
 
+    def test_u02_concurrent_user_identity_conflict_on_postgresql(self):
+        self.assertEqual(config.DB_NAME, "vrn_history_integration")
+        name = "vrn_u02_identity_" + uuid4().hex
+        with engine.connect().execution_options(isolation_level="AUTOCOMMIT") as conn:
+            conn.execute(sa.text(f'CREATE DATABASE "{name}"'))
+        try:
+            with patch.object(config, "DB_NAME", name):
+                target = sa.create_engine(config.database_url(), poolclass=sa.pool.NullPool)
+                try:
+                    command.upgrade(Config("alembic.ini"), "head")
+                    # Одинаковый логин и межколоночное совпадение проверяются
+                    # двумя независимыми соединениями с барьером до команды.
+                    for idx, pair in enumerate((
+                        (("same-user", "first@example.test"), ("same-user", "second@example.test")),
+                        (("cross@example.test", "third@example.test"), ("cross-user", "cross@example.test")),
+                    )):
+                        barrier = Barrier(2)
+                        def register(identity):
+                            with Session(target) as db:
+                                barrier.wait(timeout=10)
+                                try:
+                                    row = User.create_user(db,*identity,"fixture-password")
+                                    row_id = row.id
+                                    db.commit()
+                                    return ("created", row_id)
+                                except (ValueError, sa.exc.IntegrityError):
+                                    db.rollback()
+                                    return ("rejected", None)
+                        with ThreadPoolExecutor(max_workers=2) as pool:
+                            results = list(pool.map(register,pair))
+                        self.assertEqual(sorted(state for state,_ in results), ["created","rejected"])
+                        with Session(target) as db:
+                            self.assertEqual(db.scalar(sa.select(sa.func.count(User.id))), idx+1)
+                            users,pages = User.get_users(db,role="editor",query=pair[0][0].split("@")[0])
+                            self.assertEqual(len(users),1)
+                    # Ранее созданная роль, пароль и связи читаются через те же ORM.
+                    with Session(target) as db:
+                        self.assertEqual(len(User.get_users(db,role="editor")[0]),2)
+                finally:
+                    target.dispose()
+        finally:
+            with engine.connect().execution_options(isolation_level="AUTOCOMMIT") as conn:
+                conn.execute(sa.text(f'DROP DATABASE "{name}"'))
+
     def test_populated_upgrade_and_downgrade(self):
         self.assertEqual(config.DB_NAME,"vrn_history_integration")
         name = "vrn_assertions_" + uuid4().hex

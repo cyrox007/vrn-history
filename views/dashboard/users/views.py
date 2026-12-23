@@ -3,12 +3,13 @@ from flask import abort, current_app, flash, redirect, render_template, request,
 from flask.views import MethodView
 
 from sqlalchemy.orm.attributes import flag_modified
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 
 from components.decorators.auth import admin_required
 from components.decorators.db import get_session
-from components.forms.login import CHURCH_RANK_MONK, CHURCH_RANK_NON_MONK
+from components.forms.login import CHURCH_RANK_MONK, CHURCH_RANK_NON_MONK, AdminAccountForm, AdminUserCreateForm
 from components.forms.profileEdit import PasswordForm, ProfileForm
-from components.models.user import User
+from components.models.user import User, USER_ROLES
 
 from setting import config
 from utils.image_processor import save_avatar_image
@@ -25,12 +26,19 @@ class DashboardUserList(MethodView):
         order = request.args.get('order', default='asc')
         order = order if order in ('asc', 'desc') else 'asc'
 
+        query = (request.args.get('q') or '').strip()[:100]
+        role_filter = request.args.get('role') or ''
+        if role_filter not in (*USER_ROLES, 'unassigned'):
+            role_filter = ''
+
         users, total_page = User.get_users(
             db_session=db_session,
             page=page,
             per_page=per_page,
             sort=sort,
-            order=order
+            order=order,
+            query=query or None,
+            role=role_filter or None,
         )
 
         return render_template(
@@ -42,7 +50,96 @@ class DashboardUserList(MethodView):
             per_page=per_page,
             sort=sort,
             order=order,
+            query=query,
+            role_filter=role_filter,
         )
+
+
+class DashboardUserCreate(MethodView):
+    @admin_required
+    @get_session
+    def get(self, current_user, db_session):
+        form = AdminUserCreateForm()
+        form.church_rank.choices = CHURCH_RANK_NON_MONK
+        return self._render(current_user, form)
+
+    @staticmethod
+    def _render(current_user, form, status=200):
+        return render_template('admin/users/create.html', current_user=current_user, form=form,
+                               CHURCH_RANK_NON_MONK=CHURCH_RANK_NON_MONK,
+                               CHURCH_RANK_MONK=CHURCH_RANK_MONK), status
+
+    @admin_required
+    @get_session
+    def post(self, current_user, db_session):
+        form = AdminUserCreateForm()
+        form.church_rank.choices = CHURCH_RANK_MONK if form.is_monk.data else CHURCH_RANK_NON_MONK
+        if not form.validate_on_submit():
+            return self._render(current_user, form, 400)
+        try:
+            User.lock_admin_operation(db_session, current_user.id)
+            user = User.create_user(db_session, form.username.data, form.email.data, form.password.data,
+                                    role=form.role.data)
+            # Создание и профиль — одна транзакция. Аватар, если требуется,
+            # добавляется штатным редактором после создания аккаунта.
+            user.update_profile(db_session, form.firstname.data.strip(),
+                                form.middlename.data.strip() if form.middlename.data else None,
+                                form.surname.data.strip(), form.church_rank.data or None,
+                                bool(form.is_monk.data), commit=False)
+            user_id = user.id
+            db_session.commit()
+        except PermissionError:
+            db_session.rollback()
+            abort(403)
+        except ValueError as exc:
+            db_session.rollback()
+            flash(str(exc), 'error')
+            return self._render(current_user, form, 400)
+        except IntegrityError:
+            db_session.rollback()
+            flash('Логин или Email уже заняты', 'error')
+            return self._render(current_user, form, 409)
+        except SQLAlchemyError as exc:
+            db_session.rollback()
+            current_app.logger.error('Не удалось создать пользователя: %s', type(exc).__name__)
+            flash('Не удалось создать пользователя.', 'error')
+            return self._render(current_user, form, 500)
+        flash('Пользователь создан.', 'success')
+        return redirect(url_for('admin.user_edit', user_id=user_id))
+
+
+class DashboardUserAccount(MethodView):
+    @admin_required
+    @get_session
+    def post(self, current_user, db_session, user_id):
+        form = AdminAccountForm(prefix='account-')
+        if not form.validate_on_submit():
+            for field, errors in form.errors.items():
+                for error in errors:
+                    flash(error, 'error')
+            return redirect(url_for('admin.user_edit', user_id=user_id))
+        try:
+            User.update_account(db_session, current_user.id, user_id,
+                                form.username.data, form.email.data, form.role.data)
+            db_session.commit()
+            flash('Параметры входа сохранены.', 'success')
+        except PermissionError:
+            db_session.rollback()
+            abort(403)
+        except LookupError:
+            db_session.rollback()
+            abort(404)
+        except ValueError as exc:
+            db_session.rollback()
+            flash(str(exc), 'error')
+        except IntegrityError:
+            db_session.rollback()
+            flash('Логин или Email уже заняты', 'error')
+        except SQLAlchemyError as exc:
+            db_session.rollback()
+            current_app.logger.error('Не удалось изменить параметры входа: %s', type(exc).__name__)
+            abort(500)
+        return redirect(url_for('admin.user_edit', user_id=user_id))
 
 
 class DashboardUserEdit(MethodView):
@@ -66,6 +163,8 @@ class DashboardUserEdit(MethodView):
         profile_form.is_monk.data = user_data.get("is_monk", False)
         profile_form.church_rank.data = user_data.get("church_rank")
         password_form = PasswordForm()
+        account_form = AdminAccountForm(prefix='account-', data={'username': user.username, 'email': user.email,
+                                             'role': user.role or ''})
 
         return render_template(
             'admin/users/edit.html',
@@ -73,6 +172,7 @@ class DashboardUserEdit(MethodView):
             user=user,
             form=profile_form,
             password_form=password_form,
+            account_form=account_form,
             CHURCH_RANK_NON_MONK=CHURCH_RANK_NON_MONK,
             CHURCH_RANK_MONK=CHURCH_RANK_MONK
         )
