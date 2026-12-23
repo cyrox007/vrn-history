@@ -153,7 +153,7 @@ class AuthDecoratorTests(unittest.TestCase):
     def test_login_required_clears_stale_session_and_injects_user(self):
         with self.client.session_transaction() as sess:
             sess["user_id"] = "7"
-        user = SimpleNamespace(id=7, username="alex", is_admin=False)
+        user = SimpleNamespace(id=7, username="alex", role="editor", is_admin=False)
         with patch("components.decorators.auth.db_session.get", return_value=user) as getter:
             response = self.client.get("/private")
         self.assertEqual(response.data, b"hello:alex")
@@ -169,13 +169,13 @@ class AuthDecoratorTests(unittest.TestCase):
     def test_admin_required_rejects_editor_and_allows_admin(self):
         with self.client.session_transaction() as sess:
             sess["user_id"] = "1"
-        editor = SimpleNamespace(id=1, username="editor", is_admin=False)
+        editor = SimpleNamespace(id=1, username="editor", role="editor", is_admin=False)
         with patch("components.decorators.auth.db_session.get", return_value=editor):
             response = self.client.get("/admin-only")
         self.assertEqual(response.status_code, 302)
         self.assertTrue(response.location.endswith("/admin"))
 
-        admin = SimpleNamespace(id=1, username="root", is_admin=True)
+        admin = SimpleNamespace(id=1, username="root", role="admin", is_admin=True)
         with patch("components.decorators.auth.db_session.get", return_value=admin):
             response = self.client.get("/admin-only")
         self.assertEqual(response.data, b"admin:root")

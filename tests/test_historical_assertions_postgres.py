@@ -23,6 +23,42 @@ from services.research_review import register_assertion_question, resolve_questi
 
 @unittest.skipUnless(os.getenv("RUN_SERVICE_INTEGRATION") == "1", "requires isolated PostgreSQL")
 class HistoricalAssertionsPostgresTests(unittest.TestCase):
+    def test_u01_role_normalization_on_postgresql(self):
+        self.assertEqual(config.DB_NAME, "vrn_history_integration")
+        name = "vrn_u01_roles_" + uuid4().hex
+        with engine.connect().execution_options(isolation_level="AUTOCOMMIT") as conn:
+            conn.execute(sa.text(f'CREATE DATABASE "{name}"'))
+        try:
+            with patch.object(config, "DB_NAME", name):
+                target = sa.create_engine(config.database_url(), poolclass=sa.pool.NullPool)
+                try:
+                    command.upgrade(Config("alembic.ini"), "head")
+                    from test_user_role_normalization import exercise_role_normalization
+                    exercise_role_normalization(self, target)
+                    # Другая транзакция меняет роль после preview: apply обязан её перечитать.
+                    from scripts.normalize_user_roles import run
+                    with Session(target) as reader:
+                        legacy = User(username="u01-race", email="u01-race@example.test",
+                                      hash_password="fixture", user_data={"firstname": "Старый"})
+                        reader.add(legacy); reader.commit()
+                        user_id = legacy.id
+                        self.assertTrue(run(reader, {user_id: "admin"})["ready"])
+                        with Session(target) as writer:
+                            writer.get(User, user_id).user_data = {"role": "editor", "firstname": "Старый"}
+                            writer.commit()
+                        result = run(reader, {user_id: "admin"}, apply=True)
+                        self.assertFalse(result["ready"])
+                        self.assertEqual(result["conflicting_explicit_roles"], [user_id])
+                        self.assertEqual(result["updated"], 0)
+                        reader.rollback()
+                    with Session(target) as verification:
+                        self.assertEqual(verification.get(User, user_id).role, "editor")
+                finally:
+                    target.dispose()
+        finally:
+            with engine.connect().execution_options(isolation_level="AUTOCOMMIT") as conn:
+                conn.execute(sa.text(f'DROP DATABASE "{name}"'))
+
     def test_populated_upgrade_and_downgrade(self):
         self.assertEqual(config.DB_NAME,"vrn_history_integration")
         name = "vrn_assertions_" + uuid4().hex

@@ -43,7 +43,7 @@ class ModelTestCase(unittest.TestCase):
 
 
 class UserModelTests(ModelTestCase):
-    def test_default_and_legacy_roles_are_intentional(self):
+    def test_default_and_legacy_roles_are_fail_closed(self):
         self.assertEqual(default_user_data()["role"], "editor")
         legacy = User(
             username="legacy",
@@ -51,8 +51,21 @@ class UserModelTests(ModelTestCase):
             hash_password="unused",
             user_data={"firstname": "Старый"},
         )
-        self.assertEqual(legacy.role, "admin")
-        self.assertTrue(legacy.is_admin)
+        self.assertIsNone(legacy.role)
+        self.assertFalse(legacy.is_admin)
+        for data in (None, {}, {"role": None}, {"role": "Admin"}, {"role": "guest"}, {"role": []}, {"role": {}}, {"role": False}, {"role": 0}, [], "admin"):
+            with self.subTest(data=data):
+                legacy.user_data = data
+                self.assertIsNone(legacy.role)
+                self.assertFalse(legacy.is_admin)
+
+    def test_editing_unassigned_profile_does_not_assign_a_role(self):
+        user = self.make_user()
+        user.user_data = {"firstname": "Старый"}
+        self.session.commit()
+        user.update_profile(self.session, "Новый", None, "Автор", None, False)
+        self.assertNotIn("role", user.user_data)
+        self.assertIsNone(user.role)
 
     def test_password_create_lookup_and_duplicate_protection(self):
         user = User.create_user(self.session, "alex", "alex@example.test", "secret-123")

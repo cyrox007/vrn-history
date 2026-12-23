@@ -2,7 +2,7 @@
 {% block title %}{{ user.username }} — пользователь | Церковная генеалогия Админ-панель{% endblock %}
 
 {% block content %}
-{% set user_data = user.user_data or {} %}
+{% set user_data = user.user_data if user.user_data is mapping else {} %}
 {% set full_name = [user_data.get('surname'), user_data.get('firstname'), user_data.get('middlename')] | select | join(' ') %}
 
 <div class="admin-page admin-page--narrow user-edit">
@@ -34,9 +34,9 @@
 					<div class="admin-user-summary__name">{{ full_name or user.username }}</div>
 					<div class="admin-user-summary__email">{{ user.username }} · {{ user.email }}</div>
 					<div class="user-edit__role">
-						<span class="status-badge status-badge--{{ user.role }}">
-							<i class="fa-solid {{ 'fa-shield-halved' if user.is_admin else 'fa-pen-to-square' }}" aria-hidden="true"></i>
-							{{ 'Администратор' if user.is_admin else 'Редактор' }}
+						<span class="status-badge status-badge--{{ user.role or "unknown" }}">
+							<i class="fa-solid {{ 'fa-shield-halved' if user.is_admin else ('fa-pen-to-square' if user.role == 'editor' else 'fa-lock') }}" aria-hidden="true"></i>
+							{{ 'Администратор' if user.is_admin else ('Редактор' if user.role == 'editor' else 'Нет доступа: роль не назначена') }}
 						</span>
 						{% if current_user.id == user.id %}<span class="status-badge">Ваш аккаунт</span>{% endif %}
 					</div>

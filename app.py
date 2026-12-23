@@ -135,6 +135,10 @@ def create_app() -> Flask:
     public_search.install(app)
     public_alphabetical_list_router.install(app)
 
+    # Ролевая проверка должна предшествовать hooks редактора и аудита.
+    from components.decorators.auth import install_admin_role_guard
+    install_admin_role_guard(app)
+
     dashboard_home.install(app)
     dashboard_user.install(app)
     dashboard_articles.install(app)

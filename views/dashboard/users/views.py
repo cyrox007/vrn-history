@@ -58,7 +58,7 @@ class DashboardUserEdit(MethodView):
             abort(404)
 
         profile_form = ProfileForm()
-        user_data = user.user_data or {}
+        user_data = user.user_data if isinstance(user.user_data, dict) else {}
 
         profile_form.firstname.data = user_data.get("firstname")
         profile_form.middlename.data = user_data.get("middlename")
@@ -92,7 +92,10 @@ class DashboardUserEdit(MethodView):
         form.church_rank.choices = choices
 
         if form.validate_on_submit():
-            user_data = user.user_data or {}
+            if user.user_data is not None and not isinstance(user.user_data, dict):
+                flash("Повреждён профиль: требуется ручная проверка.", "error")
+                return redirect(url_for("admin.user_edit", user_id=user_id))
+            user_data = dict(user.user_data or {})
             user_data.update({
                 "firstname": form.firstname.data.strip(),
                 "middlename": form.middlename.data.strip() if form.middlename.data else None,

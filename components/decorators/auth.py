@@ -3,7 +3,7 @@ import logging
 
 from flask import g, redirect, request, session, url_for
 
-from components.models.user import User
+from components.models.user import User, normalize_role
 from database import db_session
 
 
@@ -28,33 +28,57 @@ def _clear_stale_presence(user_id):
         logger.warning("Не удалось очистить live-state устаревшей сессии", exc_info=True)
 
 
-def login_required(view):
-    @functools.wraps(view)
-    def wrapped_view(*args, **kwargs):
-        user_id = session.get("user_id")
-        if user_id is None:
-            return _login_redirect()
-
+def _session_user():
+    """Проверка роли по актуальной записи, один раз в пределах запроса."""
+    if hasattr(g, "_role_checked_user"):
+        return g._role_checked_user
+    user_id = session.get("user_id")
+    current_user = None
+    if user_id is not None:
         try:
-            current_user = db_session.get(User, int(user_id))
+            current_user = db_session.get(User, int(user_id), populate_existing=True)
         except (TypeError, ValueError):
             current_user = None
 
-        if current_user is None:
+    if current_user is None or normalize_role(current_user.role) is None:
+        if user_id is not None:
             _clear_stale_presence(user_id)
             session.clear()
-            return _login_redirect()
+            db_session.close()
+        g._role_checked_user = None
+        return None
 
-        identity = {
-            "id": int(current_user.id),
-            "username": str(current_user.username),
-        }
-        session.setdefault("username", identity["username"])
-        g.current_user = current_user
-        g.authenticated_user_identity = identity
+    identity = {"id": int(current_user.id), "username": str(current_user.username)}
+    session.setdefault("username", identity["username"])
+    g.current_user = current_user
+    g.authenticated_user_identity = identity
+    g._role_checked_user = current_user
+    return current_user
+
+
+def install_admin_role_guard(app):
+    """Проверяем права прежде, чем редакторские hooks прочитают объект или захватят блокировку."""
+    @app.before_request
+    def guard():
+        if (request.endpoint or "").startswith("admin.") and _session_user() is None:
+            return _login_redirect()
+        return None
+
+    @app.teardown_request
+    def close_guard_session(_exception=None):
+        # Некоторые hooks возвращают ответ до вызова обёртки get_session.
+        if getattr(g, "_role_checked_user", None) is not None:
+            db_session.close()
+
+
+def login_required(view):
+    @functools.wraps(view)
+    def wrapped_view(*args, **kwargs):
+        current_user = _session_user()
+        if current_user is None:
+            return _login_redirect()
         kwargs["current_user"] = current_user
         return view(*args, **kwargs)
-
     return wrapped_view
 
 
