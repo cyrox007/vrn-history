@@ -54,12 +54,17 @@ def _audit(db, actor, page, action, description):
                                                      "is_public": page.is_public})
 
 
-def add_page(db, actor_id, source_id, *, locator, position, stream):
+def page_identity(locator, position):
     label = locator_text(locator)
     if not label or len(label) > 96:
         raise ValueError("Укажите один точный локатор страницы (до 96 символов).")
     if type(position) is not int or not 1 <= position <= 1_000_000:
         raise ValueError("Номер порядка должен быть положительным целым числом.")
+    return label, position
+
+
+def add_page(db, actor_id, source_id, *, locator, position, stream):
+    label, position = page_identity(locator, position)
     # Декодирование не удерживает блокировки аккаунта и источника.
     file_data = scan_info(stream)
     actor = _actor(db, actor_id)
@@ -67,12 +72,20 @@ def add_page(db, actor_id, source_id, *, locator, position, stream):
     # и не создают обратный порядок получения блокировки генерации кеша.
     if db.get(ResearchSource, source_id) is None:
         raise ValueError("Источник не найден.")
-    page = ArchivePage(source_id=source_id, locator=label, position=position,
-                       is_public=False, **file_data)
-    db.add(page)
-    db.flush()
-    _audit(db, actor, page, "archive.page.create", "Добавление закрытой страницы архива")
-    return page
+    return stage_pages(db, actor, source_id, [(label, position, file_data)])[0]
+
+
+def stage_pages(db, actor, source_id, entries):
+    """Регистрация проверенных данных с явной закрытостью; commit у вызывающего."""
+    pages = [ArchivePage(source_id=source_id, locator=label, position=position,
+                         is_public=False, **file_data)
+             for label, position, file_data in entries]
+    if pages:
+        db.add_all(pages)
+        db.flush()
+        for page in pages:
+            _audit(db, actor, page, "archive.page.create", "Добавление закрытой страницы архива")
+    return pages
 
 
 def change_page_visibility(db, actor_id, source_id, page_id, *, public):

@@ -6,7 +6,9 @@ from sqlalchemy.exc import IntegrityError
 
 from components.decorators.auth import admin_required
 from components.decorators.db import get_session
-from components.models import ArchivePage, ResearchSource
+from components.models import ArchiveClassification, ArchivePage, ResearchSource
+from components.models.archive_classification import DOCUMENT_KINDS, HIERARCHY_FIELDS
+from services.archive_classification import save_classification
 from services.admin_audit import stage_activity
 from services.archive_pages import add_page, change_page_visibility, scan_bytes, _actor, capture_source_archive_pages
 from services.indexnow import notify_public_changes
@@ -31,21 +33,34 @@ class ArchiveSourcesAdmin(MethodView):
     @get_session
     def get(self, current_user, db_session):
         q = request.args.get("q", "").strip()[:200]
+        kind = request.args.get("kind", "")
+        if kind not in DOCUMENT_KINDS:
+            kind = ""
+        hierarchy = {key: request.args.get(key, "").strip()[:120] for key in HIERARCHY_FIELDS}
         conditions = []
+        if kind:
+            conditions.append(ArchiveClassification.kind == kind)
+        for key, value in hierarchy.items():
+            if value:
+                conditions.append(getattr(ArchiveClassification, key) == value)
         if q:
             value = "%" + q + "%"
             conditions.append(or_(ResearchSource.title.ilike(value),
                                   ResearchSource.archive_code.ilike(value),
                                   ResearchSource.publication.ilike(value)))
-        query = select(ResearchSource).where(*conditions)
-        number, pages = _pagination(db_session, select(func.count(ResearchSource.id)).where(*conditions))
-        sources = db_session.scalars(query.order_by(ResearchSource.title, ResearchSource.id)
+        query = select(ResearchSource, ArchiveClassification).outerjoin(
+            ArchiveClassification, ArchiveClassification.source_id == ResearchSource.id).where(*conditions)
+        count = select(func.count(ResearchSource.id)).outerjoin(
+            ArchiveClassification, ArchiveClassification.source_id == ResearchSource.id).where(*conditions)
+        number, pages = _pagination(db_session, count)
+        sources = db_session.execute(query.order_by(ResearchSource.title, ResearchSource.id)
                                      .offset((number - 1) * PAGE_SIZE).limit(PAGE_SIZE)).all()
         counts = dict(db_session.execute(select(ArchivePage.source_id, func.count())
-                      .where(ArchivePage.source_id.in_([s.id for s in sources]))
+                      .where(ArchivePage.source_id.in_([s.id for s, _ in sources]))
                       .group_by(ArchivePage.source_id)).all()) if sources else {}
         return render_template("admin/settings/archive_sources.html", current_user=current_user,
-                               sources=sources, counts=counts, q=q, page=number, pages=pages)
+                               sources=sources, counts=counts, q=q, page=number, pages=pages,
+                               kinds=DOCUMENT_KINDS, kind=kind, hierarchy=hierarchy)
 
     @admin_required
     @get_session
@@ -101,7 +116,9 @@ class ArchiveSourcePagesAdmin(MethodView):
                                           .where(ArchivePage.source_id == source_id)) or 0) + 1
         return render_template("admin/settings/archive_pages.html", current_user=current_user,
                                source=source, reference=source_reference(source).text,
-                               rows=rows, page=number, pages=pages, next_position=next_position)
+                               rows=rows, page=number, pages=pages, next_position=next_position,
+                               classification=db_session.get(ArchiveClassification, source_id),
+                               kinds=DOCUMENT_KINDS)
 
     @admin_required
     @get_session
@@ -118,6 +135,9 @@ class ArchiveSourcePagesAdmin(MethodView):
                          position=request.form.get("position", type=int),
                          stream=upload.stream)
                 changed = True
+            elif action == "classify":
+                changed = save_classification(db_session, current_user.id, source_id, request.form,
+                                              expected_version=request.form.get("version", type=int))
             elif action in {"publish", "withdraw"}:
                 changed = change_page_visibility(db_session, current_user.id, source_id,
                                                  request.form.get("page_id", type=int),
@@ -135,7 +155,7 @@ class ArchiveSourcePagesAdmin(MethodView):
         except (ValueError, IntegrityError) as exc:
             db_session.rollback()
             flash(str(exc) if isinstance(exc, ValueError) else
-                  "Локатор либо номер порядка уже используется. Изменения не сохранены.", "error")
+                  "Конфликт данных. Изменения не сохранены; обновите страницу.", "error")
         return redirect(url_for("admin.archive_source_pages", source_id=source_id))
 
 
