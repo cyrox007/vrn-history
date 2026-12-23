@@ -112,7 +112,7 @@ def _wrap_preview_title(draw, title: str, font, max_width: int, max_lines: int =
     return lines or ["Материал"]
 
 
-def generate_article_preview(title: str) -> str:
+def generate_article_preview(title: str, *, filename: str | None = None) -> str:
     """Generate a calm, copyright-safe cover when an article has no image."""
     size = (1600, 900)
     image = Image.new("RGB", size, "#e9e2d7")
@@ -135,7 +135,7 @@ def generate_article_preview(title: str) -> str:
     draw.text((130, 760), "Историко-генеалогический материал", fill="#665e56", font=footer_font)
 
     Path(config.UPLOAD_FOLDER).mkdir(parents=True, exist_ok=True)
-    filename = f"{uuid.uuid4().hex}.webp"
+    filename = filename or f"{uuid.uuid4().hex}.webp"
     destination = preview_image_path(filename)
     _atomic_save_webp(image, destination, quality=88)
     return filename

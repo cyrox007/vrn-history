@@ -17,7 +17,7 @@
         <div class="admin-card__body">
             <p class="citation-settings__status">Действующий шаблон: {{ current.name ~ ' · версия ' ~ current.id if current else default_name }}.</p>
             {% if error %}<p role="alert" class="admin-callout admin-callout--warning">{{ error }}</p>{% endif %}
-            <form method="post" action="{{ url_for('admin.citation_settings') }}">
+            <form id="citation-editor" method="post" action="{{ url_for('admin.citation_settings') }}">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                 <input type="hidden" name="base_version" value="{{ form.base_version }}">
                 <div class="text-input">
@@ -50,9 +50,10 @@
             <h2 class="admin-card__title" id="citation-preview-title">{{ 'Предпросмотр изменений' if preview_mode else 'Действующий формат' }}</h2>
         </div>
         <div class="admin-card__body citation-settings__previews">
-            <blockquote>{{ previews[0] }}</blockquote>
+            <p id="citation-live-status" role="status"></p>
+            <blockquote data-citation-preview>{{ previews[0] }}</blockquote>
             <p><strong>Без автора и даты публикации</strong></p>
-            <blockquote>{{ previews[1] }}</blockquote>
+            <blockquote data-citation-preview>{{ previews[1] }}</blockquote>
         </div>
     </section>
 
@@ -86,6 +87,7 @@
         </div>
     </section>
 </div>
+<script src="{{ url_for('static', filename='js/citation-preview.js') }}" defer></script>
 {% endblock %}
 
 {% macro restore_button(version_id, label, current) %}

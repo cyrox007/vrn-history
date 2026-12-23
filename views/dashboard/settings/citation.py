@@ -1,7 +1,7 @@
 from datetime import date
 from types import SimpleNamespace
 
-from flask import abort, flash, g, redirect, render_template, request, url_for
+from flask import abort, flash, g, jsonify, redirect, render_template, request, url_for
 from flask.views import MethodView
 from sqlalchemy import select
 
@@ -42,9 +42,12 @@ class CitationSettingsView(MethodView):
             "pattern": request.form.get("pattern", "").strip()[:2001],
             "base_version": base_version,
         }
+        live = action == "preview" and request.accept_mimetypes.best == "application/json"
         try:
             if action == "preview":
                 validate_pattern(form["pattern"])
+                if live:
+                    return jsonify(previews=self._previews(db_session, form["pattern"]))
                 return self._render(current_user, db_session, active_version(db_session), form=form,
                                     preview_pattern=form["pattern"])
             publish_version(db_session, name=form["name"], pattern=form["pattern"],
@@ -55,6 +58,8 @@ class CitationSettingsView(MethodView):
             abort(404)
         except ValueError as exc:
             db_session.rollback()
+            if live:
+                return jsonify(error=str(exc)), 400
             return self._render(current_user, db_session, active_version(db_session),
                                 form=None if action == "restore" else form, error=str(exc), status=400)
 
@@ -77,6 +82,16 @@ class CitationSettingsView(MethodView):
                 "base_version": current.id if current else 0,
             }
         pattern = preview_pattern if preview_pattern is not None else current_pattern
+        previews = CitationSettingsView._previews(db, pattern)
+        return render_template(
+            "admin/settings/citation.html", current_user=current_user, current=current, form=form,
+            fields=FIELDS, previews=previews, preview_mode=preview_pattern is not None, error=error,
+            default_name=DEFAULT_NAME, history=history[:HISTORY_PAGE_SIZE],
+            next_before=history[HISTORY_PAGE_SIZE - 1].id if len(history) > HISTORY_PAGE_SIZE else None,
+        ), status
+
+    @staticmethod
+    def _previews(db, pattern):
         article = db.scalar(select(Article).where(Article.status == "published")
                             .order_by(Article.id.desc()).limit(1))
         today = date.today()
@@ -91,13 +106,7 @@ class CitationSettingsView(MethodView):
             example_url = public_example_url
         else:
             example_url = article_public_url(article)
-        previews = (
+        return (
             article_reference(article, example_url, today, pattern=pattern).text,
             article_reference(missing, public_example_url, today, pattern=pattern).text,
         )
-        return render_template(
-            "admin/settings/citation.html", current_user=current_user, current=current, form=form,
-            fields=FIELDS, previews=previews, preview_mode=preview_pattern is not None, error=error,
-            default_name=DEFAULT_NAME, history=history[:HISTORY_PAGE_SIZE],
-            next_before=history[HISTORY_PAGE_SIZE - 1].id if len(history) > HISTORY_PAGE_SIZE else None,
-        ), status

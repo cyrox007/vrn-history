@@ -125,10 +125,15 @@ class AdminRuntimeRouteTests(unittest.TestCase):
         original = citation()
         self.assertEqual(self.client.get(settings).status_code, 200)
         fields = {"base_version": "0", "name": "Проверка",
-                  "pattern": "{title} — {category} [[{publication_year}]] — {url}"}
+                  "pattern": "{title}[[ — {category}]][[ {publication_year}]] — {url}"}
         preview = self.client.post(settings, data={**fields, "action": "preview"})
         self.assertEqual(preview.status_code, 200)
         self.assertIn("Старая статья — Храмы 2026".encode(), preview.data)
+        live = self.client.post(settings, data={**fields, "action": "preview"},
+                                headers={"Accept": "application/json"})
+        self.assertEqual(live.status_code, 200)
+        self.assertIn("Старая статья — Храмы 2026", live.json["previews"][0])
+        self.assertTrue(live.json["previews"][1].startswith("Статья без автора и даты — http"))
         self.assertEqual(self.db.query(CitationTemplateVersion).count(), 0)
         self.assertEqual(citation(), original)
         invalid = self.client.post(settings, data={**fields, "action": "publish", "pattern": "{unknown}"})
