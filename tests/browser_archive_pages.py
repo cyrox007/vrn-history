@@ -64,7 +64,10 @@ def check_archive_pages(app, origin, out):
                 with page.expect_navigation():
                     page.get_by_role("button", name="Сохранить классификацию").click()
                 assert page.locator('input[name="fund"]').input_value() == "01"
-                assert page.locator('input[name="version"]').input_value() == "1"
+                classify_form = page.locator("form").filter(has=page.get_by_role("button", name="Сохранить классификацию", exact=True))
+                publication_form = page.locator("form").filter(has=page.get_by_role("button", name="Разрешить самостоятельную публикацию", exact=True))
+                assert classify_form.locator('input[name="version"]').input_value() == "1"
+                assert publication_form.locator('input[name="version"]').input_value() == "1"
                 page.goto(urljoin(origin, archive_path), wait_until="domcontentloaded")
                 page.locator('input[name="q"]').fill(suffix)
                 page.locator('select[name="kind"]').select_option("metric")
@@ -91,7 +94,7 @@ def check_archive_pages(app, origin, out):
                     detail_path = url_for("public.archive_page_detail", source_id=source_id, page_id=page_id)
                 assert anon.request.get(urljoin(origin, scan_path)).status == 404
                 with page.expect_navigation():
-                    page.get_by_role("button", name="Разрешить публикацию").click()
+                    page.get_by_role("button", name="Разрешить публикацию", exact=True).click()
                 public_article = anon.new_page()
                 public_article.goto(urljoin(origin, article_path), wait_until="domcontentloaded")
                 public_article.get_by_role("link", name="Скан страницы", exact=True).first.click()
@@ -103,7 +106,7 @@ def check_archive_pages(app, origin, out):
                 assert anon.request.get(urljoin(origin, scan_path)).body() == data.getvalue()
                 public_article.screenshot(path=str(out / f"a0701-public-{width}.png"))
                 with page.expect_navigation():
-                    page.get_by_role("button", name="Отозвать публикацию").click()
+                    page.get_by_role("button", name="Отозвать публикацию", exact=True).click()
                 assert anon.request.get(urljoin(origin, scan_path)).status == 404
                 assert anon.request.get(urljoin(origin, detail_path)).status == 404
                 # Самостоятельная публикация без открытой цитаты.
