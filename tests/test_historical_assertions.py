@@ -173,6 +173,54 @@ class HistoricalAssertionsTests(unittest.TestCase):
         self.db.rollback()
         self.assertEqual(self.db.get(HistoricalAssertion,a.id).status,"unreviewed")
 
+    def test_retargeted_exact_citation_is_not_direct_evidence(self):
+        # Обычный доступ к старому источнику сохраняется независимо от точной ссылки.
+        another_article = Article(title="Другая статья", slug="other-citation-article",
+                                  content="<p>Другая ссылка</p>", status="published",
+                                  author_id=self.other.id)
+        origin_event = HistoricalEvent(event_type="ordination", title="Точное событие",
+                                       date_qualifier="unknown", origin_article_id=self.article.id)
+        other_event = HistoricalEvent(event_type="ordination", title="Другое событие",
+                                      date_qualifier="unknown", origin_article_id=self.article.id)
+        self.db.add_all([another_article, origin_event, other_event]); self.db.flush()
+        self.db.add_all([
+            ArticleCitation(article_id=another_article.id, source_id=self.source.id, pages="32"),
+            EventCitation(event_id=other_event.id, source_id=self.source.id, pages="33"),
+            HistoricalEventParticipant(event_id=origin_event.id, entity_id=self.entity.id),
+            HistoricalEventParticipant(event_id=other_event.id, entity_id=self.entity.id),
+        ])
+        event_citation = EventCitation(event_id=origin_event.id, source_id=self.source.id, pages="31")
+        self.db.add(event_citation); self.db.flush()
+        group = self.group()
+        for scope, citation in (("article", self.citation), ("event", event_citation)):
+            with self.subTest(scope=scope):
+                claim = create_assertion(self.db, self.editor.id, group.id, value_kind="text",
+                                         value_text=scope, origin_article_id=self.article.id)
+                evidence = add_evidence(self.db, self.editor.id, claim.id, source_id=self.source.id,
+                                        character="supports", quote="Исходная цитата " + scope,
+                                        **{scope + "_citation_id": citation.id})
+                direct = add_evidence(self.db, self.editor.id, claim.id, source_id=self.source.id,
+                                      character="context", quote="Прямое доказательство")
+                review_assertion(self.db, self.editor.id, claim.id, argument="Исходное решение",
+                                 evidence_ids=[evidence.id])
+                self.db.commit()
+                citation.source_id = self.second_source.id
+                self.db.commit()
+                editor_view = next(a for a in list_groups(self.db,self.editor.id,self.entity.id)[0].assertions
+                                   if a.id==claim.id)
+                self.assertIsNone(next(e for e in editor_view.evidence if e.id==evidence.id).quote)
+                self.assertEqual(next(e for e in editor_view.evidence if e.id==direct.id).quote,
+                                 "Прямое доказательство")
+                count = self.db.query(AssertionDecision).count()
+                with self.assertRaises(PermissionError):
+                    review_assertion(self.db, self.editor.id, claim.id, status="confirmed",
+                                     primary=True, argument="Недопустимый обход", evidence_ids=[evidence.id])
+                self.assertEqual(self.db.query(AssertionDecision).count(), count)
+                self.assertEqual(claim.status, "unreviewed")
+                self.assertFalse(claim.is_primary)
+                self.assertEqual(evidence.source_id,self.source.id)
+                self.assertEqual(evidence.citation_scope,scope)
+
     def test_batch_evidence_reads_do_not_grow_per_assertion(self):
         g = self.group()
         def add(i):
