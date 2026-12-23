@@ -181,7 +181,7 @@ class LoginPage(MethodView):
 
         try:
             user = User.get_by_username_or_email(db_session, login_input)
-            if user and user.can_login and user.check_password(form.password.data):
+            if user and user.check_password(form.password.data) and user.can_login:
                 try:
                     cache.delete(attempt_key)
                 except Exception:

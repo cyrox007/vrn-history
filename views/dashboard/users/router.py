@@ -43,7 +43,6 @@ def install(app: Flask):
     )
     app.add_url_rule(
         f'{config.ADMIN_ROUTE_PREFIX}/user/<int:user_id>/unblock',
-        defaults={'blocked': False},
-        view_func=views.DashboardUserStatus.as_view('admin.user_unblock'),
+        view_func=views.DashboardUserUnblock.as_view('admin.user_unblock'),
         methods=['POST']
     )

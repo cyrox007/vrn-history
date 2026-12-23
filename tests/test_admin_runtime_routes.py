@@ -998,9 +998,11 @@ class AdminRuntimeRouteTests(unittest.TestCase):
         old = self._fresh(User,self.editor_id)
         previous_version=old.session_version
         response=self.client.post(self._url("admin.user_account",user_id=self.editor_id),data={
-            "account-username":old.username,"account-email":old.email,"account-role":"admin"})
+            "account-username":old.username,"account-email":"editor@example.com","account-role":"admin"})
         self.assertEqual(response.status_code,302)
-        self.assertEqual(self._fresh(User,self.editor_id).session_version,previous_version+1)
+        changed = self._fresh(User,self.editor_id)
+        self.assertEqual(changed.role,"admin")
+        self.assertEqual(changed.session_version,previous_version+1)
         self.assertIn(self._url("auth.login"),first.get(self._url("admin.dashboard")).location)
         fresh, response = self._login_client("editoruser","new-editor-password")
         self.assertEqual(response.status_code,302)

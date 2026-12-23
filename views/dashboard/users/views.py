@@ -289,13 +289,15 @@ class DashboardUserChangePassword(MethodView):
 
 
 class DashboardUserStatus(MethodView):
+    blocked = True
+
     @admin_required
     @get_session
-    def post(self, current_user, db_session, user_id, *, blocked=True):
+    def post(self, current_user, db_session, user_id):
         try:
-            User.set_blocked(db_session, current_user.id, user_id, blocked)
+            User.set_blocked(db_session, current_user.id, user_id, self.blocked)
             db_session.commit()
-            flash('Пользователь заблокирован.' if blocked else 'Пользователь разблокирован.', 'success')
+            flash('Пользователь заблокирован.' if self.blocked else 'Пользователь разблокирован.', 'success')
         except PermissionError:
             db_session.rollback()
             abort(403)
@@ -310,3 +312,7 @@ class DashboardUserStatus(MethodView):
             current_app.logger.error('Не удалось изменить состояние аккаунта: %s', type(exc).__name__)
             abort(500)
         return redirect(url_for('admin.user_edit', user_id=user_id))
+
+
+class DashboardUserUnblock(DashboardUserStatus):
+    blocked = False
