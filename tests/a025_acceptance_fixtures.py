@@ -62,6 +62,8 @@ def _copy_database(test, target, name, expected, admin_id, admin_name):
         raise RuntimeError("Резервное копирование разрешено только для синтетической базы")
     restored="vrn_a025_restore_"+uuid4().hex
     env={**os.environ,"PGPASSWORD":str(config.DB_PASSWORD)}
+    with target.connect() as conn:
+        source_revisions = set(conn.scalars(sa.text("SELECT version_num FROM alembic_version")))
     started=time.perf_counter()
     dump=subprocess.run(_pg_args("pg_dump","--format=c","--no-owner","--no-acl",name),
         env=env,stdout=subprocess.PIPE,stderr=subprocess.PIPE,check=True,timeout=120).stdout
@@ -77,8 +79,8 @@ def _copy_database(test, target, name, expected, admin_id, admin_name):
                 try:
                     with Session(clone) as db:
                         test.assertEqual(_snapshot(db,ALL_MODELS),expected)
-                        revisions=list(db.execute(sa.text("SELECT version_num FROM alembic_version")).scalars())
-                        test.assertEqual(revisions,["a025c69ref01"])
+                        revisions=set(db.scalars(sa.text("SELECT version_num FROM alembic_version")))
+                        test.assertEqual(revisions, source_revisions)
                         if simulate_failure:
                             db.query(Article).filter_by(slug="a025-mixed-0").one().title="Искусственное повреждение копии"
                             db.commit()

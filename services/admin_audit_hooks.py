@@ -19,6 +19,7 @@ _ACTIONS = {
     "admin.user_edit": ("user.update", "user", "user_id", "Изменение профиля пользователя"),
     "admin.user_change_password": ("user.password", "user", "user_id", "Изменение пароля пользователя"),
     "admin.user_delete": ("user.delete", "user", "user_id", "Удаление пользователя"),
+    "admin.citation_settings": ("settings.citation", "settings", None, "Изменение шаблона цитирования"),
     "admin.reindex": ("search.reindex", "search", None, "Запуск переиндексации поиска"),
     "admin.article_revision_restore": ("article.restore", "article", "article_id", "Восстановление версии статьи"),
     "admin.article_research_suggestions_refresh": (
@@ -181,6 +182,8 @@ def install_admin_audit(app):
     def append_admin_audit_event(response):
         endpoint = request.endpoint or ""
         if not _is_admin_mutation(endpoint) or response.status_code >= 400:
+            return response
+        if endpoint == "admin.citation_settings" and not getattr(g, "citation_settings_changed", False):
             return response
         if getattr(g, "admin_audit_recorded", False):
             return response

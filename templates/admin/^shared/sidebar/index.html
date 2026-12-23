@@ -47,6 +47,13 @@
 				</a>
 			</li>
 
+			<li class="{{ 'active' if request.endpoint == 'admin.citation_settings' }}">
+				<a href="{{ url_for('admin.citation_settings') }}" {% if request.endpoint == 'admin.citation_settings' %}aria-current="page"{% endif %}>
+					<i class="fa-solid fa-quote-left sidebar-icon" aria-hidden="true"></i>
+					<span>Цитирование</span>
+				</a>
+			</li>
+
 			<li class="{{ 'active' if request.endpoint == 'admin.reindex' }}">
 				<a href="{{ url_for('admin.reindex') }}" {% if request.endpoint == 'admin.reindex' %}aria-current="page"{% endif %}>
 					<i class="fa-solid fa-magnifying-glass-chart sidebar-icon" aria-hidden="true"></i>

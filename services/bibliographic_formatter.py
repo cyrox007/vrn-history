@@ -2,6 +2,8 @@
 from dataclasses import dataclass, field
 import re
 
+from services.citation_templates import render_pattern
+
 
 SITE_NAME = "Церковная генеалогия"
 RANKS = {
@@ -162,7 +164,22 @@ def source_reference(source, *, pages=None, short=False):
     )
 
 
-def article_reference(article, url, access_date):
+def article_reference(article, url, access_date, *, pattern=None):
+    if pattern is not None:
+        author = format_author_name(article.author, bibliographic=True)
+        published = article.created_at
+        safe_url = safe_reference_url(url)
+        values = {
+            "author": author,
+            "title": _text(article.title),
+            "site": SITE_NAME,
+            "category": _text(getattr(getattr(article, "category", None), "name", None)),
+            "published_on": f"{published:%d.%m.%Y}" if published else "",
+            "publication_year": str(published.year) if published else "",
+            "url": safe_url or "",
+            "accessed_on": f"{access_date:%d.%m.%Y}" if access_date else "",
+        }
+        return Reference(render_pattern(pattern, values), safe_url)
     return format_reference(
         title=article.title, author=format_author_name(article.author, bibliographic=True),
         publication=SITE_NAME, publication_date=article.created_at, url=url, access_date=access_date,
