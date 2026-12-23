@@ -130,8 +130,18 @@ class DashboardPage(MethodView):
             question_article_ids(db_session,current_user.id,research_type,research_status).subquery()))
         research_pages=max(1,(total+24)//25)
         research_page=min(research_page,research_pages)
+        quality_totals={'empty_content':quality_stats['empty'],'no_preview':quality_stats['no_preview'],
+                        'no_category':quality_stats['no_category'],'draft':quality_stats['draft']}
+        quality_kind=request.args.get('quality_kind')
+        if quality_kind not in quality_totals:quality_kind=None
+        quality_pages={key:max(1,(count+24)//25) for key,count in quality_totals.items()}
+        quality_current={key:1 for key in quality_totals}
+        if quality_kind:
+            quality_current[quality_kind]=min(quality_pages[quality_kind],max(1,request.args.get('quality_page',1,type=int)))
+        quality_offsets={key:(page-1)*25 for key,page in quality_current.items()}
         problematic_articles = Article.get_problematic_articles(db_session,current_user.id,
-           research_offset=(research_page-1)*25,research_limit=25,research_type=research_type,research_status=research_status)
+           research_offset=(research_page-1)*25,research_limit=25,research_type=research_type,research_status=research_status,
+           quality_offsets=quality_offsets,quality_limit=25)
 
         # Новая очередь доступна сервису; полноценный визуальный блок относится к А02.2.
         research_queue = problematic_articles.pop('research', [])
@@ -145,6 +155,7 @@ class DashboardPage(MethodView):
             engagement_stats=engagement_stats,
             quality_stats=quality_stats,
             problematic_articles=problematic_articles,
+            quality_totals=quality_totals,quality_kind=quality_kind,quality_current=quality_current,quality_pages=quality_pages,
             research_queue=research_queue,research_type=research_type,research_status=research_status,
             research_page=research_page,research_pages=research_pages,research_total=total,
             analytics_summary=_build_analytics_summary(daily_views, heatmap_data),

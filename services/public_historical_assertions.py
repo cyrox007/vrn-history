@@ -11,6 +11,7 @@ from components.models import (Article, ArticleCitation, ArticleProfile, Asserti
 from services.bibliographic_formatter import source_reference
 from services.historical_entities import public_entity_has_profile, public_event_visibility
 from services.historical_format import format_value, relation_label
+from services.historical_access import evidence_binding_valid, scalar_data
 from services.historical_relations import public_relation_visibility
 from services.public_sources import public_research_source_ids
 
@@ -84,7 +85,7 @@ def _evidence(db, rows):
     proofs=[e for a in rows for e in a.evidence]
     article_ids={e.article_citation_id for e in proofs if e.article_citation_id is not None}
     event_ids={e.event_citation_id for e in proofs if e.event_citation_id is not None}
-    direct_ids={e.source_id for e in proofs if e.article_citation_id is None and e.event_citation_id is None}
+    direct_ids={e.source_id for e in proofs if e.citation_scope=="source"}
     live_article={}
     live_event={}
     if article_ids:
@@ -96,17 +97,17 @@ def _evidence(db, rows):
             select(EventCitation.id,EventCitation.source_id,EventCitation.pages)
             .where(EventCitation.id.in_(event_ids),EventCitation.event.has(public_event_visibility() & HistoricalEvent.participants.any())))}
     live_sources=public_research_source_ids(db,direct_ids)
+    article_sources={key:value[0] for key,value in live_article.items()}
+    event_sources={key:value[0] for key,value in live_event.items()}
     result=defaultdict(list)
     for e in proofs:
-        pages=None
-        if e.article_citation_id is not None or e.event_citation_id is not None:
-            citation=(live_article.get(e.article_citation_id) if e.article_citation_id is not None
-                      else live_event.get(e.event_citation_id))
-            if citation is None or citation[0]!=e.source_id:
-                continue
-            pages=citation[1]
-        elif e.source_id not in live_sources:
+        if not evidence_binding_valid(scalar_data(e),article_sources,event_sources,live_sources):
             continue
+        pages=None
+        if e.citation_scope=="article":
+            pages=live_article[e.article_citation_id][1]
+        elif e.citation_scope=="event":
+            pages=live_event[e.event_citation_id][1]
         if e.source is None:
             continue
         ref=source_reference(e.source,pages=e.locator or pages)

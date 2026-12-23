@@ -265,44 +265,28 @@ class Article(Base):
     @classmethod
     def get_problematic_articles(cls, session: Session, actor_id=None, *,
                                  research_offset=0, research_limit=50,
-                                 research_type=None, research_status=None) -> dict:
-        """Получить все проблемные статьи сгруппированные по типу проблемы"""
-        
-        # Статьи с пустым контентом
-        empty_content = session.query(cls).filter(
-            cls.status == "published",
-            or_(
-                cls.content == None,
-                cls.content == "",
-                cls.content == "<p><br></p>",
-                cls.content == "<p></p>",
-            )
-        ).order_by(cls.created_at.asc()).all()
-        
-        # Статьи без превью
-        no_preview = session.query(cls).filter(
-            cls.status == "published",
-            or_(
-                cls.preview_image == None,
-                cls.preview_image == ""
-            )
-        ).order_by(cls.created_at.asc()).all()
-        
-        # Статьи без категории
-        no_category = session.query(cls).filter(
-            cls.category_id == None
-        ).order_by(cls.created_at.asc()).all()
-
-        draft = session.query(cls).filter(
-            cls.status == 'draft'
-        ).order_by(cls.created_at.asc()).all()
-        
+                                 research_type=None, research_status=None,
+                                 quality_offsets=None, quality_limit=25) -> dict:
+        """Группы проблем, с ограниченной страницей для панели при её запросе."""
+        if quality_offsets is not None and (not 1 <= quality_limit <= 100 or
+                any(offset < 0 for offset in quality_offsets.values())):
+            raise ValueError("Недопустимая пагинация")
+        def rows(query,key):
+            query=query.order_by(cls.created_at.asc(),cls.id.asc())
+            # Прежние служебные потребители получают полную выборку; панель
+            # загружает только нужные строки и поля каждого модала.
+            if quality_offsets is not None:
+                query=query.options(load_only(cls.id,cls.title,cls.created_at)).offset(
+                    quality_offsets.get(key,0)).limit(quality_limit)
+            return query.all()
         return {
-            'empty_content': empty_content,
-            'no_preview': no_preview,
-            'no_category': no_category,
-            'draft': draft,
-            'research': cls._research_problematic(session,actor_id,research_offset,
+            "empty_content":rows(session.query(cls).filter(
+                cls.status=="published",or_(cls.content==None,cls.content=="",cls.content=="<p><br></p>",cls.content=="<p></p>")),"empty_content"),
+            "no_preview":rows(session.query(cls).filter(
+                cls.status=="published",or_(cls.preview_image==None,cls.preview_image=="")),"no_preview"),
+            "no_category":rows(session.query(cls).filter(cls.category_id==None),"no_category"),
+            "draft":rows(session.query(cls).filter(cls.status=="draft"),"draft"),
+            "research":cls._research_problematic(session,actor_id,research_offset,
                 research_limit,research_type,research_status),
         }
 

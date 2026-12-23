@@ -11,7 +11,7 @@ from components.models import (
 )
 from components.models.historical_event import DATE_QUALIFIERS
 from services.historical_access import (HistoricalAccess, scalar_data, projection, article_visible as _article_visible,
-    event_visible as _event_visible, entity_visible, relation_visible)
+    event_visible as _event_visible, entity_visible, relation_visible, locked_rows, lock_evidence_context)
 
 ASSERTION_TYPES = {
     "name", "birth_date", "birth_place", "death_date", "death_place",
@@ -212,7 +212,8 @@ def add_evidence(db, actor_id, assertion_id, *, source_id, character,
         if character not in CHARACTERS:
             raise ValueError("Неизвестный характер доказательства")
         _source_refs(db, actor, source_id, article_citation_id, event_citation_id)
-        identity = dict(assertion_id=assertion_id,source_id=source_id,character=character,
+        scope = "article" if article_citation_id is not None else "event" if event_citation_id is not None else "source"
+        identity = dict(assertion_id=assertion_id,source_id=source_id,character=character,citation_scope=scope,
             article_citation_id=article_citation_id,event_citation_id=event_citation_id,
             locator=_text(locator,"Локатор",160),archive_code=_text(archive_code,"Архивный шифр",160),
             quote=_text(quote,"Цитата"),note=_text(note,"Пояснение"),provenance=_text(provenance,"Происхождение"))
@@ -289,24 +290,26 @@ def review_assertion(db, actor_id, assertion_id, *, status=None, primary=None, p
         public = assertion.is_public if public is None else public
         if status not in STATUSES or type(primary) is not bool or type(public) is not bool:
             raise ValueError("Недопустимое редакторское решение")
+        if not isinstance(evidence_ids,(list,tuple,set)) or any(type(key) is not int or key < 1 for key in evidence_ids):
+            raise ValueError("Недопустимый список доказательств")
         ids = set(evidence_ids)
-        selected = db.scalars(select(AssertionEvidence).where(AssertionEvidence.assertion_id == assertion.id,
-                    AssertionEvidence.id.in_(ids)).order_by(AssertionEvidence.id)).all() if ids else []
+        selected = [row[0] for row in locked_rows(db, select(AssertionEvidence).where(
+            AssertionEvidence.assertion_id == assertion.id, AssertionEvidence.id.in_(ids))
+            .order_by(AssertionEvidence.id).execution_options(populate_existing=True))] if ids else []
         if len(selected) != len(ids):
             raise ValueError("Чужое или отсутствующее доказательство")
-        for evidence in selected:
-            # При смене источника у цитаты исходное доказательство сохраняется;
-            # доступ проверяем по актуальной ссылке или самому источнику.
-            article_citation = db.get(ArticleCitation,evidence.article_citation_id) if evidence.article_citation_id is not None else None
-            event_citation = db.get(EventCitation,evidence.event_citation_id) if evidence.event_citation_id is not None else None
-            _source_refs(db,actor,evidence.source_id,
-                article_citation.id if article_citation is not None and article_citation.source_id==evidence.source_id else None,
-                event_citation.id if event_citation is not None and event_citation.source_id==evidence.source_id else None)
+        values = [scalar_data(e) for e in selected]
+        if values:
+            locked = lock_evidence_context(db,actor,values)
+            actor = _authorize(db,actor_id,db.get(HistoricalEntity,group.entity_id,populate_existing=True))
+            access = HistoricalAccess(db,actor,values,inspect_evidence=True,locked_citations=locked)
+            if not all(access.evidence_admissible(value) for value in values):
+                raise PermissionError("Доказательство недоступно для научного решения")
         if status != assertion.status and status == "confirmed" and not any(e.character == "supports" for e in selected):
             raise ValueError("Подтверждение требует подтверждающего доказательства")
         def snapshots(rows):
             return [{k:getattr(e,k) for k in ("id","assertion_id","source_id","article_citation_id","event_citation_id",
-                "character","locator","archive_code","quote","note","provenance")} for e in rows]
+                "character","locator","archive_code","quote","note","provenance","citation_scope")} for e in rows]
         snapshot=snapshots(selected)
         old=db.scalar(select(HistoricalAssertion).where(HistoricalAssertion.group_id==group.id,
                  HistoricalAssertion.is_primary.is_(True),HistoricalAssertion.id!=assertion.id)) if primary else None
@@ -356,14 +359,21 @@ def list_groups(db, actor_id, entity_id):
         assertions.selectinload(HistoricalAssertion.evidence).joinedload(AssertionEvidence.event_citation),
         assertions.selectinload(HistoricalAssertion.decisions))
     groups=db.scalars(query.order_by(HistoricalAssertionGroup.id).execution_options(populate_existing=True)).all()
-    if actor.is_admin:return groups
     payload=[]
     for group in groups:
         for assertion in group.assertions:
-            payload.append(scalar_data(assertion))
+            if not actor.is_admin:
+                payload.append(scalar_data(assertion))
+                payload.extend(scalar_data(d) for d in assertion.decisions)
             payload.extend(scalar_data(e) for e in assertion.evidence)
-            payload.extend(scalar_data(d) for d in assertion.decisions)
-    access=HistoricalAccess(db,actor,payload)
+    access=HistoricalAccess(db,actor,payload,inspect_evidence=True)
+    if actor.is_admin:
+        # Чтение истории сохраняется даже для непригодного доказательства.
+        for group in groups:
+            for assertion in group.assertions:
+                for e in assertion.evidence:
+                    e.admissible=access.evidence_admissible(scalar_data(e))
+        return groups
     result=[]
     for group in groups:
         rows=[]
@@ -379,7 +389,7 @@ def list_groups(db, actor_id, entity_id):
                     clean={key:(value if key in {"id","assertion_id","created_at","character"} else None)
                            for key,value in original.items()}
                     if access.allows("source",e.source_id):clean["source_id"]=e.source_id
-                evidence.append(SimpleNamespace(**clean,
+                evidence.append(SimpleNamespace(**clean,admissible=access.direct(original),
                     source=projection(e.source) if clean.get("source_id") is not None else None,
                     article_citation=projection(e.article_citation) if access.direct(original) else None,
                     event_citation=projection(e.event_citation) if access.direct(original) else None))

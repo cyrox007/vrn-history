@@ -295,7 +295,7 @@
             const details=elem('details',undefined,'history-form');details.append(elem('summary','Разрешить вопрос'));
             const alternatives=(item.payload?.alternatives||[]).filter(a=>!a.restricted);
             for(const a of alternatives){const block=elem('article',undefined,'research-suggestion');block.append(elem('strong',valueLabel(a)+' · '+(statusLabels[a.status]||'Не оценено')+(a.is_primary?' · основной':'')+(a.is_public?' · публичный':'')));
-                for(const e of a.evidence||[])if(!e.restricted)block.append(elem('p',[e.source_title,e.locator,e.archive_code,e.quote,e.note].filter(Boolean).join(' · ')||'Историческое доказательство'));details.append(block);}
+                for(const e of a.evidence||[])if(!e.restricted)block.append(elem('p',([e.source_title,e.locator,e.archive_code,e.quote,e.note].filter(Boolean).join(' · ')||'Историческое доказательство')+(e.admissible===false?' · Недоступно для научного решения':'')));details.append(block);}
             const actions=options(field(details,'Решение','select'),item.status==='accepted'||item.status==='rejected'?[['reopen','Пересмотреть']]:
                 item.suggestion_type==='assertion'?[['accept','Выбрать вариант'],['custom','Собственный вариант'],['add_evidence','Добавить доказательство'],['keep_conflict','Сохранить противоречие'],['reject','Отклонить'],['defer','Отложить']]:
                 [['accept','Выбрать источник'],['reject','Отклонить'],['defer','Отложить']]);
@@ -354,7 +354,7 @@
                         const primary=field(alt,'Основной вариант','input','checkbox');primary.checked=a.is_primary;
                         const pub=field(alt,'Разрешить публичное отображение','input','checkbox');pub.checked=a.is_public;
                         const reason=field(alt,'Аргументация','textarea');reason.value=groupDrafts[a.id]||'';reason.addEventListener('input',()=>groupDrafts[a.id]=reason.value);
-                        const selected=[];for(const e of a.evidence){const check=field(alt,[e.source,e.locator,e.archive_code,e.quote,e.note,e.provenance].filter(Boolean).join(' · ')||'Доказательство','input','checkbox');check.dataset.draftField='evidence:'+e.id;check.addEventListener('change',()=>delete alt.dataset.unavailable);selected.push([check,e.id]);}
+                        const selected=[];for(const e of a.evidence){const label=[e.source,e.locator,e.archive_code,e.quote,e.note,e.provenance].filter(Boolean).join(' · ')||'Доказательство';if(e.admissible===false){alt.append(elem('p',label+' · Недоступно для научного решения'));continue;}const check=field(alt,label,'input','checkbox');check.dataset.draftField='evidence:'+e.id;check.addEventListener('change',()=>delete alt.dataset.unavailable);selected.push([check,e.id]);}
                         alt.append(button('Сохранить оценку',()=>cmd({operation:'review',assertion_id:a.id,status:status.value,primary:primary.checked,public:pub.checked,reason:reason.value,evidence_ids:selected.filter(x=>x[0].checked).map(x=>x[1])})));
                         const evidence=draftKey(elem('details',undefined,'history-form'),'evidence:'+a.id);evidence.append(elem('summary','Добавить доказательство'));const value=evidenceFields(evidence);evidence.append(button('Добавить доказательство',()=>cmd({operation:'evidence',assertion_id:a.id,evidence:value()})));alt.append(evidence);
                         const history=elem('details');history.append(elem('summary','История решений'));for(const d of a.decisions){

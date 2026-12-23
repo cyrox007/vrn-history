@@ -115,6 +115,46 @@ class AdminRuntimeRouteTests(unittest.TestCase):
                 )
                 self.assertEqual(response.status_code, 200, response.data[:500])
 
+    def test_quality_modals_are_bounded_and_all_records_remain_reachable(self):
+        from bs4 import BeautifulSoup
+        stamp=datetime(2026,1,1)
+        self.db.add_all([Article(title=f"Проверка {i}",slug=f"quality-{i}",status="draft" if i%3==0 else "published",
+            content="" if i%2 else "<p>Текст</p>",created_at=stamp,author_id=self.admin_id)
+            for i in range(90)])
+        self.db.commit()
+        full=Article.get_problematic_articles(self.db,self.admin_id)
+        totals=Article.content_quality_stats(self.db,self.admin_id)
+        url=self._url("admin.dashboard")
+        keys={"empty_content":"empty","no_preview":"no_preview","no_category":"no_category","draft":"draft"}
+        for kind,count_key in keys.items():
+            expected=[article.id for article in full[kind]]
+            self.assertEqual(len(expected),totals[count_key])
+            result=[]
+            pages=max(1,(len(expected)+24)//25)
+            for index in range(1,pages+1):
+                response=self.client.get(url,query_string={"quality_kind":kind,"quality_page":index,
+                    "research_page":1,"research_type":"assertion","research_status":"pending"})
+                self.assertEqual(response.status_code,200)
+                page=BeautifulSoup(response.data,"html.parser")
+                modal=page.select_one("#quality-"+kind)
+                self.assertIn(f"· {len(expected)}",modal.select_one("h2").get_text())
+                ids=[int(row.select_one('td[data-label="ID"]').get_text()) for row in modal.select("tbody tr")]
+                self.assertLessEqual(len(ids),25)
+                self.assertEqual(ids,expected[(index-1)*25:index*25])
+                result.extend(ids)
+                if index<pages:
+                    link=next(a for a in modal.select("a[href]") if a.get_text(strip=True)=="Далее")
+                    self.assertIn("research_type=assertion",link["href"])
+                    self.assertIn("research_status=pending",link["href"])
+            self.assertEqual(result,expected)
+            self.assertEqual(len(result),len(set(result)))
+        response=self.client.get(url,query_string={"quality_kind":"no_preview","quality_page":999999})
+        page=BeautifulSoup(response.data,"html.parser")
+        modal=page.select_one("#quality-no_preview")
+        ids=[int(row.select_one('td[data-label="ID"]').get_text()) for row in modal.select("tbody tr")]
+        self.assertEqual(ids,[row.id for row in full["no_preview"]][((totals["no_preview"]-1)//25)*25:])
+        self.assertEqual(Article.content_quality_stats(self.db,self.admin_id),totals)
+
     def test_research_questions_direct_http_acl_and_version(self):
         from services.legacy_footnotes import refresh_article_citation_suggestions
         self.article.content = "<p>Спорная ссылка [12]</p>"
@@ -247,6 +287,64 @@ class AdminRuntimeRouteTests(unittest.TestCase):
         self.db.expire_all();self.assertEqual((old.content,old.updated_at),unchanged)
         self._login_as(self.editor_id)
         self.assertEqual(self.client.get(url,query_string={"article_id":self.article_id,"mode":"historical"}).status_code,403)
+    def test_a025_r01_forged_evidence_after_opening_editor(self):
+        from components.models import (HistoricalEntity,ResearchSource,ArticleCitation,HistoricalAssertion,
+                                       HistoricalAssertionGroup,AssertionEvidence,AssertionDecision)
+        from services.historical_assertions import create_group,create_assertion,add_evidence
+        self.article.author_id=self.editor_id
+        body=self.article.content
+        other=Article(title="Другая статья",slug="r01-other",status="published",
+                      content="<p>Другая публикация</p>",author_id=self.admin_id)
+        source=ResearchSource(title="Исходный источник",source_type="archive",fingerprint="a"*64)
+        new_source=ResearchSource(title="Другой источник",source_type="archive",fingerprint="b"*64)
+        entity=HistoricalEntity(kind="person",canonical_name="Исследователь",slug="r01-person",
+                                primary_article_id=self.article_id)
+        self.db.add_all([other,source,new_source,entity]);self.db.flush()
+        exact=ArticleCitation(article_id=other.id,source_id=source.id,pages="2")
+        survivor=ArticleCitation(article_id=self.article_id,source_id=source.id,pages="3")
+        self.db.add_all([exact,survivor]);self.db.flush()
+        group=create_group(self.db,self.editor_id,entity.id,"name","Факт")
+        claim=create_assertion(self.db,self.editor_id,group.id,value_kind="text",value_text="Вариант")
+        evidence=add_evidence(self.db,self.editor_id,claim.id,source_id=source.id,
+                              article_citation_id=exact.id,character="supports",quote="Точная выписка")
+        gid,aid,eid,cid,new_source_id=group.id,claim.id,evidence.id,exact.id,new_source.id
+        self.db.commit()
+        self._login_as(self.editor_id)
+        url=next(r.rule for r in self.app.url_map.iter_rules() if r.rule.endswith("/research-suggestions") and "GET" in r.methods)
+        def state():
+            response=self.client.get(url,query_string={"article_id":self.article_id,"mode":"historical"})
+            self.assertEqual(response.status_code,200)
+            return response.get_json()["groups"][0]
+        opened=state()
+        self.assertTrue(opened["assertions"][0]["evidence"][0]["admissible"])
+        # Открытый ранее редактор не предоставляет разрешения на запись.
+        with self.Session() as mutation:
+            citation=mutation.get(ArticleCitation,cid)
+            citation.source_id=new_source_id
+            mutation.commit()
+            self.assertEqual(mutation.get(ArticleCitation,cid,populate_existing=True).source_id,new_source_id)
+        current=state()["assertions"][0]["evidence"][0]
+        self.assertFalse(current["admissible"])
+        self.assertIsNone(current["quote"])
+        request={"mode":"historical","article_id":self.article_id,"group_id":gid,
+                 "operation":"review","assertion_id":aid,"expected_version":opened["editor_version"],
+                 "status":"confirmed","primary":True,"public":True,
+                 "reason":"Поддельное основание","evidence_ids":[eid]}
+        for actor in (self.editor_id,self.admin_id):
+            self._login_as(actor)
+            response=self.client.post(url,json=request)
+            self.assertEqual(response.status_code,403,response.data)
+        self.db.expire_all()
+        saved=self.db.get(HistoricalAssertion,aid)
+        self.assertEqual((saved.status,saved.is_primary,saved.is_public),("unreviewed",False,False))
+        self.assertEqual(self.db.get(HistoricalAssertionGroup,gid).editor_version,opened["editor_version"])
+        self.assertEqual(self.db.query(AssertionDecision).count(),0)
+        self.assertEqual(self.db.get(AssertionEvidence,eid).article_citation_id,cid)
+        self.assertEqual(self.db.get(Article,self.article_id).content,body)
+        historic=state()["assertions"][0]["evidence"][0]
+        self.assertFalse(historic["admissible"])
+        self.assertEqual(historic["quote"],"Точная выписка")
+
     def test_historical_catalog_page_and_selection(self):
         from components.models import ResearchSource,ArticleCitation
         sources=[ResearchSource(title=f"Ведомости {i:02}",publication_year=1862,source_type="publication",
