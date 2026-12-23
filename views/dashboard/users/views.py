@@ -1,5 +1,5 @@
 import os
-from flask import abort, current_app, flash, redirect, render_template, request, url_for
+from flask import abort, current_app, flash, g, redirect, render_template, request, session, url_for
 from flask.views import MethodView
 
 from sqlalchemy.orm.attributes import flag_modified
@@ -79,7 +79,7 @@ class DashboardUserCreate(MethodView):
         try:
             User.lock_admin_operation(db_session, current_user.id)
             user = User.create_user(db_session, form.username.data, form.email.data, form.password.data,
-                                    role=form.role.data)
+                                    role=form.role.data, temporary=True)
             # Создание и профиль — одна транзакция. Аватар, если требуется,
             # добавляется штатным редактором после создания аккаунта.
             user.update_profile(db_session, form.firstname.data.strip(),
@@ -122,6 +122,7 @@ class DashboardUserAccount(MethodView):
             User.update_account(db_session, current_user.id, user_id,
                                 form.username.data, form.email.data, form.role.data)
             db_session.commit()
+            g.admin_audit_committed = True
             flash('Параметры входа сохранены.', 'success')
         except PermissionError:
             db_session.rollback()
@@ -180,8 +181,15 @@ class DashboardUserEdit(MethodView):
     @admin_required
     @get_session
     def post(self, current_user, db_session, user_id):
-        user = User.get_user(db_session=db_session, user_id=user_id)
-        if not user:
+        # Профиль хранит роль в том же JSON: перечитываем под общей
+        # блокировкой, чтобы сохранение ФИО не перезаписало новую роль.
+        try:
+            _, user = User.lock_admin_operation(db_session, current_user.id, user_id)
+        except PermissionError:
+            db_session.rollback()
+            abort(403)
+        except LookupError:
+            db_session.rollback()
             abort(404)
 
         is_monk = 'is_monk' in request.form
@@ -246,41 +254,64 @@ class DashboardUserChangePassword(MethodView):
     @admin_required
     @get_session
     def post(self, current_user, db_session, user_id):
-        user = User.get_user(db_session=db_session, user_id=user_id)
-        if not user:
-            abort(404)
-
         form = PasswordForm()
-        if form.validate_on_submit():
-            user.set_password(form.password.data)
-            db_session.commit()
-            flash('Пароль успешно изменён.', 'success')
-        else:
+        if not form.validate_on_submit():
             for field, errors in form.errors.items():
                 for error in errors:
                     flash(f'{field}: {error}', 'error')
-
+            return redirect(url_for('admin.user_edit', user_id=user_id))
+        try:
+            own = User.reset_temporary_password(db_session, current_user.id, user_id, form.password.data)
+            db_session.commit()
+            g.admin_audit_committed = True
+        except PermissionError:
+            db_session.rollback()
+            abort(403)
+        except LookupError:
+            db_session.rollback()
+            abort(404)
+        except ValueError as exc:
+            db_session.rollback()
+            flash(str(exc), 'error')
+            return redirect(url_for('admin.user_edit', user_id=user_id))
+        except SQLAlchemyError as exc:
+            db_session.rollback()
+            current_app.logger.error('Не удалось сбросить пароль: %s', type(exc).__name__)
+            abort(500)
+        if own:
+            session.clear()
+            flash('Временный пароль установлен. Войдите заново.', 'success')
+            return redirect(url_for('auth.login'))
+        flash('Временный пароль установлен. При входе требуется смена пароля.', 'success')
         return redirect(url_for('admin.user_edit', user_id=user_id))
 
 
-class DashboardUserDelete(MethodView):
+class DashboardUserStatus(MethodView):
+    blocked = True
+
     @admin_required
     @get_session
     def post(self, current_user, db_session, user_id):
-        if current_user.id == user_id:
-            flash('Нельзя удалить свой собственный аккаунт.', 'error')
-            return redirect(url_for('admin.users_list'))
-
-        user = User.get_user(db_session=db_session, user_id=user_id)
-        if not user:
-            abort(404)
-
         try:
-            db_session.delete(user)
+            changed = User.set_blocked(db_session, current_user.id, user_id, self.blocked)
             db_session.commit()
-            flash(f'Пользователь "{user.username}" успешно удалён.', 'success')
-        except Exception:
+            g.admin_audit_committed = changed
+            flash('Пользователь заблокирован.' if self.blocked else 'Пользователь разблокирован.', 'success')
+        except PermissionError:
             db_session.rollback()
-            flash('Ошибка при удалении пользователя.', 'error')
+            abort(403)
+        except LookupError:
+            db_session.rollback()
+            abort(404)
+        except ValueError as exc:
+            db_session.rollback()
+            flash(str(exc), 'error')
+        except SQLAlchemyError as exc:
+            db_session.rollback()
+            current_app.logger.error('Не удалось изменить состояние аккаунта: %s', type(exc).__name__)
+            abort(500)
+        return redirect(url_for('admin.user_edit', user_id=user_id))
 
-        return redirect(url_for('admin.users_list'))
+
+class DashboardUserUnblock(DashboardUserStatus):
+    blocked = False

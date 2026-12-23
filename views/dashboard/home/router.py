@@ -24,3 +24,9 @@ def install(app: Flask):
         f'{config.ADMIN_ROUTE_PREFIX}/register',
         view_func=views.RegisterPage.as_view('auth.register')
     )
+
+    app.add_url_rule(
+        f'{config.ADMIN_ROUTE_PREFIX}/password',
+        view_func=views.OwnPasswordPage.as_view('auth.change_password'),
+        methods=['GET', 'POST']
+    )

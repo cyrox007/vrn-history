@@ -88,6 +88,8 @@
               <td>
                 <span class="admin-table__primary">{{ user.username }}</span>
                 <span class="admin-table__secondary">ID {{ user.id }}{% if current_user.id == user.id %} · это вы{% endif %}</span>
+                {% if user.is_blocked %}<span class="status-badge status-badge--unknown">Заблокирован</span>{% endif %}
+                {% if user.must_change_password %}<span class="admin-table__secondary">Требуется смена пароля</span>{% endif %}
               </td>
               <td>{{ full_name or '—' }}</td>
               <td><a href="mailto:{{ user.email }}" class="admin-link">{{ user.email }}</a></td>

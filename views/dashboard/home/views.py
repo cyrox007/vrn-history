@@ -2,12 +2,12 @@ import hashlib
 import logging
 from urllib.parse import urlparse
 
-from flask import flash, redirect, render_template, request, session, url_for
+from flask import g, flash, redirect, render_template, request, session, url_for
 from flask.views import MethodView
 from sqlalchemy import select,func
 from services.research_review import question_article_ids
 
-from components.decorators.auth import login_required
+from components.decorators.auth import _session_user, login_required, _login_redirect
 from components.decorators.db import get_session
 from components.forms.login import (
     CHURCH_RANK_MONK,
@@ -16,7 +16,8 @@ from components.forms.login import (
     RegistrationForm,
 )
 from components.models.article import Article, ArticleView
-from components.models.user import User, normalize_role
+from components.models.user import User
+from components.forms.profileEdit import OwnPasswordForm
 from services.admin_audit import record_activity
 from setting import cache, config
 
@@ -180,7 +181,7 @@ class LoginPage(MethodView):
 
         try:
             user = User.get_by_username_or_email(db_session, login_input)
-            if user and user.check_password(form.password.data) and normalize_role(user.role) is not None:
+            if user and user.check_password(form.password.data) and user.can_login:
                 try:
                     cache.delete(attempt_key)
                 except Exception:
@@ -192,7 +193,10 @@ class LoginPage(MethodView):
                 session.clear()
                 session["user_id"] = user.id
                 session["username"] = user.username
+                session["session_version"] = user.session_version
                 session.permanent = True
+                if user.must_change_password:
+                    return redirect(url_for("auth.change_password"))
                 return redirect(next_page)
 
             _register_failed_login(attempt_key)
@@ -203,6 +207,52 @@ class LoginPage(MethodView):
             logger.exception("Ошибка при входе в административную панель")
             flash("Не удалось выполнить вход. Повторите позднее.", "error")
             return render_template("admin/auth/login.html", form=form), 500
+
+
+class OwnPasswordPage(MethodView):
+    @get_session
+    def get(self, db_session):
+        user = _session_user()
+        if user is None:
+            return _login_redirect()
+        return self._render(user, OwnPasswordForm())
+
+    @staticmethod
+    def _render(user, form, status=200):
+        # При вынужденной смене доступна только эта форма и выход, а не меню панели.
+        return render_template("admin/auth/change_password.html", form=form,
+                               mandatory=user.must_change_password), status
+
+    @get_session
+    def post(self, db_session):
+        user = _session_user()
+        if user is None:
+            return _login_redirect()
+        form = OwnPasswordForm()
+        if not form.validate_on_submit():
+            return self._render(user, form, 400)
+        old_version = session.get("session_version", 0)
+        user = db_session.get(User, user.id, with_for_update=True, populate_existing=True)
+        if user is None or not user.can_login or user.session_version != old_version:
+            session.clear()
+            return _login_redirect()
+        if not user.check_password(form.current_password.data):
+            form.current_password.errors.append("Неверный текущий пароль")
+            return self._render(user, form, 400)
+        if form.password.data == form.current_password.data:
+            form.password.errors.append("Выберите пароль, отличный от текущего")
+            return self._render(user, form, 400)
+        user.replace_password(form.password.data, temporary=False)
+        user_id, username, version = user.id, user.username, user.session_version
+        db_session.commit()
+        g.admin_audit_committed = True
+        _clear_live_presence(user_id)
+        # После подтверждённой смены только эта сессия получает новую версию.
+        session.clear()
+        session.update(user_id=user_id, username=username, session_version=version)
+        session.permanent = True
+        flash("Пароль изменён. Прежние сеансы завершены.", "success")
+        return redirect(url_for("admin.dashboard"))
 
 
 class RegisterPage(MethodView):

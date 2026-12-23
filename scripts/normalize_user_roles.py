@@ -45,6 +45,7 @@ def run(db, mapping=None, *, apply=False):
 
     stmt = select(User).order_by(User.id).execution_options(populate_existing=True)
     if apply:
+        User._lock_admin_lifecycle(db)
         stmt = stmt.with_for_update()
     with db.no_autoflush:
         users = list(db.scalars(stmt))
@@ -72,8 +73,8 @@ def run(db, mapping=None, *, apply=False):
         elif user.id in mapping and mapping[user.id] != old_role:
             conflicts.append(user.id)
         final_role = old_role or mapping.get(user.id)
-        admins += final_role == "admin"
-        editors += final_role == "editor"
+        admins += final_role == "admin" and not user.is_blocked
+        editors += final_role == "editor" and not user.is_blocked
 
     ready = bool(admins) and not (unresolved or malformed or conflicts)
     summary = {
@@ -92,6 +93,7 @@ def run(db, mapping=None, *, apply=False):
     if apply and ready:
         for user, role in changes:
             user.user_data = {**(user.user_data or {}), "role": role}
+            user.revoke_sessions()
         if changes:
             db.flush()
         summary["updated"] = len(changes)

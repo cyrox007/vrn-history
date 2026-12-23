@@ -33,6 +33,7 @@
 					<strong>{{ current_user.username }}</strong>
 					<span>{{ current_user.email }}</span>
 				</div>
+				<a href="{{ url_for('auth.change_password') }}" class="btn btn-outline">Сменить свой пароль</a>
 				<form method="post" action="{{ url_for('auth.logout') }}">
 					<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
 					<button type="submit">

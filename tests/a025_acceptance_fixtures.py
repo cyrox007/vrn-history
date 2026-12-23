@@ -16,6 +16,8 @@ from uuid import uuid4
 
 from PIL import Image
 import sqlalchemy as sa
+from alembic.config import Config
+from alembic.script import ScriptDirectory
 from sqlalchemy.orm import Session
 
 from components.models import (Article, ArticleProfile, ArticleCitation, ArticleRevision,
@@ -62,8 +64,6 @@ def _copy_database(test, target, name, expected, admin_id, admin_name):
         raise RuntimeError("Резервное копирование разрешено только для синтетической базы")
     restored="vrn_a025_restore_"+uuid4().hex
     env={**os.environ,"PGPASSWORD":str(config.DB_PASSWORD)}
-    with target.connect() as conn:
-        source_revisions = set(conn.scalars(sa.text("SELECT version_num FROM alembic_version")))
     started=time.perf_counter()
     dump=subprocess.run(_pg_args("pg_dump","--format=c","--no-owner","--no-acl",name),
         env=env,stdout=subprocess.PIPE,stderr=subprocess.PIPE,check=True,timeout=120).stdout
@@ -79,8 +79,10 @@ def _copy_database(test, target, name, expected, admin_id, admin_name):
                 try:
                     with Session(clone) as db:
                         test.assertEqual(_snapshot(db,ALL_MODELS),expected)
-                        revisions=set(db.scalars(sa.text("SELECT version_num FROM alembic_version")))
-                        test.assertEqual(revisions, source_revisions)
+                        revisions=list(db.execute(sa.text("SELECT version_num FROM alembic_version")).scalars())
+                        # Сохранённая копия должна иметь единственную текущую вершину репозитория.
+                        head = ScriptDirectory.from_config(Config("alembic.ini")).get_current_head()
+                        test.assertEqual(revisions,[head])
                         if simulate_failure:
                             db.query(Article).filter_by(slug="a025-mixed-0").one().title="Искусственное повреждение копии"
                             db.commit()

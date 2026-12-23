@@ -63,7 +63,7 @@ class CitationSettingsView(MethodView):
             return self._render(current_user, db_session, active_version(db_session),
                                 form=None if action == "restore" else form, error=str(exc), status=400)
 
-        g.citation_settings_changed = True
+        g.admin_audit_committed = True
         flash("Предыдущий формат восстановлен." if action == "restore" else "Шаблон опубликован.", "success")
         return redirect(url_for("admin.citation_settings"))
 

@@ -15,7 +15,7 @@ from services.research_review import register_assertion_question, ReviewConflict
 def archive_admin(db, actor_id):
     """Массовый архивный проход — отдельное локальное действие администратора."""
     actor = db.get(User, actor_id, populate_existing=True) if actor_id else None
-    if actor is None or not actor.is_admin:
+    if actor is None or not actor.is_admin or not actor.has_access:
         raise PermissionError("Для обработки архива требуется действующий администратор")
     return actor
 
