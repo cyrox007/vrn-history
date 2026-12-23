@@ -1,0 +1,100 @@
+{% extends "admin/^core/base.html" %}
+{% block title %}Цитирование | Церковная генеалогия Админ-панель{% endblock %}
+
+{% block content %}
+<div class="admin-page admin-page--narrow citation-settings">
+    <header class="admin-page__header">
+        <div class="admin-page__heading">
+            <h1 class="admin-page__title">Цитирование</h1>
+            <p class="admin-page__description">Один шаблон для блока «Для цитирования» на сайте и в выгрузках DOCX и PDF.</p>
+        </div>
+    </header>
+
+    <section class="admin-card">
+        <div class="admin-card__header">
+            <h2 class="admin-card__title">Шаблон</h2>
+        </div>
+        <div class="admin-card__body">
+            <p class="citation-settings__status">Действующий шаблон: {{ current.name ~ ' · версия ' ~ current.id if current else default_name }}.</p>
+            {% if error %}<p role="alert" class="admin-callout admin-callout--warning">{{ error }}</p>{% endif %}
+            <form id="citation-editor" method="post" action="{{ url_for('admin.citation_settings') }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <input type="hidden" name="base_version" value="{{ form.base_version }}">
+                <div class="text-input">
+                    <label for="citation-name">Название новой версии</label>
+                    <input type="text" name="name" id="citation-name" maxlength="120" value="{{ form.name }}" required>
+                </div>
+                <div class="text-input">
+                    <label for="citation-pattern">Текст шаблона</label>
+                    <textarea id="citation-pattern" name="pattern" maxlength="2000" rows="5" aria-describedby="citation-help" required>{{ form.pattern }}</textarea>
+                </div>
+                <details id="citation-help">
+                    <summary>Поля и необязательные фрагменты</summary>
+                    <p>Текст внутри <code>[[…]]</code> появится, если все поля в нём заполнены. Например, <code>[[. {published_on}]]</code> добавляет дату вместе с точкой.</p>
+                    <dl>
+                    {% for field, label in fields.items() %}
+                        <dt><code>{{ '{' ~ field ~ '}' }}</code></dt><dd>{{ label }}</dd>
+                    {% endfor %}
+                    </dl>
+                </details>
+                <div class="admin-card__footer">
+                    <button class="btn btn-outline" type="submit" name="action" value="preview" formaction="{{ url_for('admin.citation_settings') }}#citation-preview-title" formnovalidate>Предпросмотр</button>
+                    <button class="btn btn-primary" type="submit" name="action" value="publish">Опубликовать версию</button>
+                </div>
+            </form>
+        </div>
+    </section>
+
+    <section class="admin-card" aria-labelledby="citation-preview-title">
+        <div class="admin-card__header">
+            <h2 class="admin-card__title" id="citation-preview-title">{{ 'Предпросмотр изменений' if preview_mode else 'Действующий формат' }}</h2>
+        </div>
+        <div class="admin-card__body citation-settings__previews">
+            <p id="citation-live-status" role="status"></p>
+            <blockquote data-citation-preview>{{ previews[0] }}</blockquote>
+            <p><strong>Без автора и даты публикации</strong></p>
+            <blockquote data-citation-preview>{{ previews[1] }}</blockquote>
+        </div>
+    </section>
+
+    <section class="admin-card" aria-labelledby="citation-history-title">
+        <div class="admin-card__header">
+            <h2 class="admin-card__title" id="citation-history-title">История версий</h2>
+        </div>
+        <div class="admin-card__body">
+            {% for version in history %}
+                <details>
+                    <summary>
+                        Версия {{ version.id }} · {{ version.name }} · {{ version.created_at.strftime('%d.%m.%Y %H:%M %z') }} · {{ version.author }}
+                        {% if current and version.id == current.id %} · Действует{% endif %}
+                    </summary>
+                    {% if version.restored_from is not none %}
+                        <p>{{ 'Восстановлен исходный формат' if version.restored_from == 0 else 'Восстановлена версия ' ~ version.restored_from }}.</p>
+                    {% endif %}
+                    {% if version.pattern %}<p class="citation-settings__version">{{ version.pattern }}</p>{% endif %}
+                    {% if not current or version.id != current.id %}
+                        {{ restore_button(version.id, 'Восстановить версию ' ~ version.id, current) }}
+                    {% endif %}
+                </details>
+            {% endfor %}
+            <p>{{ default_name }}{% if not current %} · Действует{% endif %}</p>
+            {% if current and current.pattern is not none %}
+                {{ restore_button(0, 'Восстановить исходный формат', current) }}
+            {% endif %}
+            {% if next_before %}
+                <p><a href="{{ url_for('admin.citation_settings', before=next_before) }}">Более ранние версии</a></p>
+            {% endif %}
+        </div>
+    </section>
+</div>
+<script src="{{ url_for('static', filename='js/citation-preview.js') }}" defer></script>
+{% endblock %}
+
+{% macro restore_button(version_id, label, current) %}
+<form method="post" action="{{ url_for('admin.citation_settings') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="base_version" value="{{ current.id if current else 0 }}">
+    <input type="hidden" name="restored_from" value="{{ version_id }}">
+    <button class="btn btn-outline" type="submit" name="action" value="restore">{{ label }}</button>
+</form>
+{% endmacro %}

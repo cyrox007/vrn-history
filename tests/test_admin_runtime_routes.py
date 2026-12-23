@@ -98,6 +98,76 @@ class AdminRuntimeRouteTests(unittest.TestCase):
         self.db.expire_all()
         return self.db.get(model, object_id)
 
+    def test_citation_template_preview_publish_export_and_restore(self):
+        from io import BytesIO
+        from zipfile import ZipFile
+
+        from bs4 import BeautifulSoup
+        from components.models import CitationTemplateVersion
+
+        settings = self._url("admin.citation_settings")
+        self.category.slug = "citation-churches"
+        self.db.commit()
+        article = self._url("public.article_detail_with_category",
+                            category_slug=self.category.slug, article_slug="old-article")
+        export = self._url("public.article_export", article_slug="old-article", kind="docx")
+
+        def citation():
+            response = self.client.get(article)
+            self.assertEqual(response.status_code, 200)
+            return BeautifulSoup(response.data, "html.parser").select_one("#article-citation-text").get_text()
+
+        self._login_as(self.editor_id)
+        for response in (self.client.get(settings), self.client.post(settings, data={"action": "publish"})):
+            self.assertEqual(response.status_code, 302)
+            self.assertEqual(response.location, self._url("admin.dashboard"))
+        self._login_as(self.admin_id)
+        original = citation()
+        self.assertEqual(self.client.get(settings).status_code, 200)
+        fields = {"base_version": "0", "name": "Проверка",
+                  "pattern": "{title}[[ — {category}]][[ {publication_year}]] — {url}"}
+        preview = self.client.post(settings, data={**fields, "action": "preview"})
+        self.assertEqual(preview.status_code, 200)
+        self.assertIn("Старая статья — Храмы 2026".encode(), preview.data)
+        live = self.client.post(settings, data={**fields, "action": "preview"},
+                                headers={"Accept": "application/json"})
+        self.assertEqual(live.status_code, 200)
+        self.assertIn("Старая статья — Храмы 2026", live.json["previews"][0])
+        self.assertTrue(live.json["previews"][1].startswith("Статья без автора и даты — http"))
+        self.assertEqual(self.db.query(CitationTemplateVersion).count(), 0)
+        self.assertEqual(citation(), original)
+        invalid = self.client.post(settings, data={**fields, "action": "publish", "pattern": "{unknown}"})
+        self.assertEqual(invalid.status_code, 400)
+        self.assertEqual(self.client.post(settings, data={**fields, "action": "publish"}).status_code, 302)
+        current = citation()
+        self.assertIn("Старая статья — Храмы 2026", current)
+        self.assertEqual(self.client.post(settings, data={**fields, "action": "publish"}).status_code, 400)
+
+        response = self.client.get(export)
+        self.assertEqual(response.status_code, 200)
+        with ZipFile(BytesIO(response.data)) as docx:
+            self.assertIn(current.encode(), docx.read("word/document.xml"))
+
+        with patch("views.public.scientific_export.render_pdf", return_value=b"%PDF") as render:
+            self.assertEqual(self.client.get(export.removesuffix("docx") + "pdf").status_code, 200)
+            self.assertEqual(render.call_args.args[0].article_reference, current)
+
+        version = self.db.query(CitationTemplateVersion).one()
+        response = self.client.post(settings, data={
+            "action": "restore", "base_version": str(version.id), "restored_from": "0",
+        })
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(citation(), original)
+        versions = self.db.query(CitationTemplateVersion).order_by(CitationTemplateVersion.id).all()
+        self.assertEqual(len(versions), 2)
+        self.assertIsNone(versions[-1].pattern)
+        self.assertEqual(versions[-1].restored_from, 0)
+        response = self.client.post(settings, data={
+            "action": "restore", "base_version": str(versions[-1].id), "restored_from": str(version.id),
+        })
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(citation(), current)
+
     def test_dashboard_and_major_admin_lists_render_with_sqlite_data(self):
         endpoints = (
             ("admin.dashboard", {}),

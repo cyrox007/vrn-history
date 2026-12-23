@@ -22,6 +22,7 @@ _ACTIONS = {
     "admin.user_block": ("user.block", "user", "user_id", "Блокировка пользователя"),
     "admin.user_unblock": ("user.unblock", "user", "user_id", "Разблокировка пользователя"),
     "auth.change_password": ("user.password", "user", None, "Смена собственного пароля"),
+    "admin.citation_settings": ("settings.citation", "settings", None, "Изменение шаблона цитирования"),
     "admin.reindex": ("search.reindex", "search", None, "Запуск переиндексации поиска"),
     "admin.article_revision_restore": ("article.restore", "article", "article_id", "Восстановление версии статьи"),
     "admin.article_research_suggestions_refresh": (
@@ -47,6 +48,7 @@ _MUTATING_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
 _COMMIT_REQUIRED_ENDPOINTS = {
     "admin.user_account", "admin.user_change_password", "admin.user_delete",
     "admin.user_block", "admin.user_unblock", "auth.change_password",
+    "admin.citation_settings",
 }
 
 

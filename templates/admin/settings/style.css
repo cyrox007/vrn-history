@@ -157,3 +157,32 @@
 		gap: 2px;
 	}
 }
+
+
+.citation-settings__status,
+.citation-settings__previews blockquote {
+    margin-bottom: 12px;
+}
+
+.citation-settings textarea {
+    box-sizing: border-box;
+    display: block;
+    width: 100%;
+    padding: 10px 12px;
+    border-radius: 8px;
+    resize: vertical;
+    font-size: .9rem;
+}
+
+.citation-settings__previews,
+.citation-settings__version {
+    overflow-wrap: anywhere;
+}
+
+.citation-settings__version {
+    white-space: pre-wrap;
+}
+
+.citation-settings #citation-preview-title {
+    scroll-margin-top: 84px;
+}

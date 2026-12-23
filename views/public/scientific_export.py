@@ -8,6 +8,7 @@ from flask import abort, current_app, make_response, send_file, url_for
 from flask.views import MethodView
 
 from components.decorators.db import get_session
+from services.citation_templates import active_pattern
 from services.document_export import render_docx, render_pdf
 from services.public_content import get_public_article
 from services.public_sources import get_public_source
@@ -80,6 +81,7 @@ class ArticleExport(MethodView):
                          if heavy and article.preview_image else None)
             prepared = prepare_article_export(
                 article, article_public_url(article), cover_url=cover_url, include_content=heavy,
+                citation_pattern=active_pattern(db_session) if heavy else None,
             )
             if heavy:
                 payload = render_docx(prepared) if ext == "docx" else render_pdf(prepared)

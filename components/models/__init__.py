@@ -4,6 +4,7 @@ from .article import Article
 from .category import Category
 from .tags import Tag
 from .cache_version import ContentCacheVersion
+from .citation_template import CitationTemplateVersion
 from .historical_entity import HistoricalEntity
 from .historical_geography import HistoricalEntityGeography
 from .historical_event import (

@@ -75,7 +75,9 @@ def _reference_key(group, article_id):
     return "vrn-legacy-" + sha256(raw).hexdigest()
 
 
-def prepare_article_export(article, canonical_url, *, generated_on=None, cover_url=None, include_content=True):
+def prepare_article_export(
+    article, canonical_url, *, generated_on=None, cover_url=None, include_content=True, citation_pattern=None,
+):
     """Consume only a detached public ArticleSchema, without queries or writes."""
     if article is None or article.status != "published":
         raise ValueError("Экспорт доступен только для опубликованной статьи.")
@@ -118,7 +120,8 @@ def prepare_article_export(article, canonical_url, *, generated_on=None, cover_u
         id=article.id, slug=article.slug, title=article.title,
         author=format_author_name(article.author), published_on=published, generated_on=generated,
         canonical_url=url, html=html, notes=tuple(notes), bibliography=tuple(bibliography),
-        article_reference=article_reference(article, url, generated).text, cover_url=cover_url,
+        article_reference=article_reference(article, url, generated, pattern=citation_pattern).text,
+        cover_url=cover_url,
         machine_author=author_name_parts(article.author),
     )
 

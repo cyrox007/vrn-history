@@ -79,21 +79,11 @@
 	padding-top: 2px;
 }
 
-/*
- * В create блока current нет, в edit он занимает место СПРАВА от file input,
- * а не создаёт новую вертикальную строку. Поэтому высота обеих форм одинакова.
- */
 .article-editor-page .article-sidebar__section--image .image-input {
 	display: grid;
 	grid-template-columns: minmax(0, 1fr);
-	grid-template-rows: auto auto auto;
-	column-gap: 8px;
-	align-items: center;
+	gap: 4px;
 	margin-bottom: 0;
-}
-
-.article-editor-page .article-sidebar__section--image .image-input--has-current {
-	grid-template-columns: minmax(0, 1fr) 104px;
 }
 
 .article-editor-page .article-sidebar__section--image .image-input > label[for="preview"] {
@@ -123,9 +113,9 @@
 
 .article-editor-page .article-sidebar__section--image .image-input__current {
 	display: grid;
-	grid-column: 2;
-	grid-row: 2 / span 2;
-	grid-template-columns: 42px minmax(0, 1fr);
+	grid-column: 1;
+	grid-row: 4;
+	grid-template-columns: auto minmax(0, 1fr);
 	gap: 5px;
 	align-items: center;
 	min-width: 0;
@@ -142,8 +132,8 @@
 
 .article-editor-page .article-sidebar__section--image .image-input__remove {
 	display: flex;
-	align-items: flex-start;
-	gap: 4px;
+	align-items: center;
+	gap: 6px;
 	margin: 0;
 	font-size: .64rem;
 	line-height: 1.15;
@@ -156,6 +146,18 @@
 	flex: 0 0 auto;
 }
 
+@media (min-width: 541px) {
+	.article-editor-page .article-sidebar__section--image .image-input--has-current {
+		grid-template-columns: minmax(0, 1fr) 195px;
+		column-gap: 12px;
+	}
+
+	.article-editor-page .article-sidebar__section--image .image-input__current {
+		grid-column: 2;
+		grid-row: 2 / span 2;
+	}
+}
+
 @media (max-height: 820px) {
 	.article-editor-page .article-sidebar__heading {
 		font-size: .62rem;
@@ -164,10 +166,6 @@
 	.article-editor-page .article-sidebar__section--image .image-input__current img {
 		width: 34px;
 		height: 34px;
-	}
-
-	.article-editor-page .article-sidebar__section--image .image-input--has-current {
-		grid-template-columns: minmax(0, 1fr) 96px;
 	}
 }
 
@@ -200,10 +198,6 @@
 	.article-editor-page .article-sidebar__section--image .image-input > small {
 		display: none;
 	}
-
-	.article-editor-page .article-sidebar__section--image .image-input__current {
-		grid-row: 2;
-	}
 }
 
 /* На очень узкой правой колонке публикационные пары безопасно становятся одной колонкой. */
@@ -211,9 +205,5 @@
 	.article-editor-page .article-sidebar__row {
 		grid-template-columns: 1fr;
 		gap: 0;
-	}
-
-	.article-editor-page .article-sidebar__section--image .image-input--has-current {
-		grid-template-columns: minmax(0, 1fr) 88px;
 	}
 }

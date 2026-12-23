@@ -5,6 +5,7 @@ from components.decorators.db import get_session
 from components.models.article import Article
 from utils.recommendations import get_article_recommendations
 from services.article_footnotes import render_article_footnotes
+from services.citation_templates import active_pattern
 from services.bibliographic_formatter import article_bibliography, article_reference, format_author_name
 from utils.seo import article_public_url
 from services.public_sources import get_public_source_ids
@@ -106,7 +107,9 @@ class ArticleDetail(MethodView):
             historical_groups=get_public_article_assertions(db_session, article.id),
             bibliography=article_bibliography(article.sources, article.citations,
                                              legacy_source_ids=get_public_source_ids(db_session, article)),
-            article_citation=article_reference(article, article_public_url(article), today),
+            article_citation=article_reference(
+                article, article_public_url(article), today, pattern=active_pattern(db_session),
+            ),
             article_author_name=format_author_name(article.author),
             breadcrumbs=breadcrumbs,
             recommendations=recommendations,

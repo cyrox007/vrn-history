@@ -66,13 +66,15 @@ class AdminEditorWorkspaceTests(unittest.TestCase):
         self.assertIn("Статус публикации", form)
         self.assertIn("Публикация и поминовение", form)
 
-    def test_existing_preview_does_not_add_vertical_form_block(self):
+    def test_existing_preview_stacks_only_on_narrow_screens(self):
         fields = self._read("templates/admin/^elements/UI/Fields/index.html")
         fix = self._read("templates/admin/^core/article-workspace-fix.css")
 
         self.assertIn("image-input--has-current", fields)
         self.assertIn('class="image-input__current"', fields)
-        self.assertIn("grid-template-columns: minmax(0, 1fr) 104px", fix)
+        self.assertIn("@media (min-width: 541px)", fix)
+        self.assertIn("grid-template-columns: minmax(0, 1fr) 195px", fix)
+        self.assertIn("grid-row: 4", fix)
         self.assertIn("grid-row: 2 / span 2", fix)
         self.assertNotIn("image-input__current {\n\tdisplay: block", fix)
 
