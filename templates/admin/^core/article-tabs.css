@@ -126,6 +126,11 @@
 	margin-top: 10px;
 }
 
+/* Select2's visually hidden select needs a positioning parent in the scroll panel. */
+.research-relation-target {
+	position: relative;
+}
+
 .research-field .select2-container {
 	width: 100% !important;
 	font-size: .74rem;
