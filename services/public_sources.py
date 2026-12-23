@@ -264,12 +264,29 @@ def get_public_source_ids(db_session, article):
     return dict(db_session.execute(select(matches.c.legacy_id, matches.c.source_id)).all())
 
 
+def _public_research_source_query(source_ids=None):
+    """Единая выборка источников с открытыми публикациями или событиями."""
+    uses = _public_uses()
+    articles = select(uses.c.source_id)
+    events = _public_event_citations(EventCitation.source_id)
+    if source_ids is not None:
+        articles = articles.where(uses.c.source_id.in_(source_ids))
+        events = events.where(EventCitation.source_id.in_(source_ids))
+    return union(articles, events)
+
+
 def public_research_source_ids(db_session, source_ids):
     """Проверить порог обратного указателя пакетом, не читая его публичный кеш."""
-    ids=set(source_ids)
+    ids = set(source_ids)
     if not ids:
         return set()
-    uses=_public_uses()
-    native=select(uses.c.source_id).where(uses.c.source_id.in_(ids))
-    events=_public_event_citations(EventCitation.source_id).where(EventCitation.source_id.in_(ids))
-    return set(db_session.scalars(union(native,events)))
+    return set(db_session.scalars(_public_research_source_query(ids)))
+
+
+def public_source_sitemap_ids(db_session):
+    """Возвращать лишь действующие канонические ID без N+1 и чтения кеша."""
+    visible = _public_research_source_query().subquery()
+    return db_session.scalars(
+        select(ResearchSource.id).join(visible, visible.c.source_id == ResearchSource.id)
+        .order_by(ResearchSource.id)
+    ).all()

@@ -1,4 +1,6 @@
 import unittest
+from unittest.mock import patch, MagicMock
+from setting import config
 from urllib.parse import urlencode
 
 import test_admin_runtime_routes as admin_routes
@@ -140,7 +142,13 @@ class HistoricalEventSuggestionRouteTests(unittest.TestCase):
             "admin.article_research_suggestion_review",
             suggestion_id=event["id"],
         )
-        accepted = self.fixture.client.post(review_url, json={"action": "accept_event"})
+        base = self.fixture.app.config["PUBLIC_BASE_URL"]
+        expected_urls = {base + self.fixture._url("public.person_detail", entity_slug=self.entity.slug)}
+        with patch.object(config, "INDEXNOW_KEY", "synthetic-indexnow-key"), patch(
+                "services.indexnow.requests.post", return_value=MagicMock(status_code=200)) as send:
+            accepted = self.fixture.client.post(review_url, json={"action": "accept_event"})
+            self.assertEqual(accepted.status_code, 200, accepted.data[:500])
+            self.assertEqual(set(send.call_args.kwargs["json"]["urlList"]), expected_urls)
         self.assertEqual(accepted.status_code, 200, accepted.data[:500])
         event_id = accepted.get_json()["event_id"]
 

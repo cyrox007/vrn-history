@@ -9,7 +9,7 @@ from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
 from app import create_app
-from components.models import Article, Category, User
+from components.models import Article, ArticleCitation, Category, ResearchSource, User
 from components.models.user import default_user_data
 from database import Base
 from setting import config
@@ -152,6 +152,93 @@ class PublicRouteRuntimeTests(unittest.TestCase):
         self.assertNotIn("/category/empty-leaf", body)
         self.assertNotIn(self.draft.slug, body)
         self.assertIn("public, max-age=900", response.headers["Cache-Control"])
+        # Ни дата генерации, ни дата редакции статьи не доказывают дату
+        # всей страницы после удаления независимо изменяемого свидетельства.
+        from xml.etree import ElementTree
+        self.assertFalse(ElementTree.fromstring(response.data).findall(".//{*}lastmod"))
+
+    def test_sitemap_source_urls_match_anonymous_canonical_and_revocation(self):
+        from xml.etree import ElementTree
+        from uuid import uuid4
+
+        visible = ResearchSource(title="Открытый источник", source_type="archive", fingerprint=uuid4().hex)
+        hidden = ResearchSource(title="Закрытый источник", source_type="archive", fingerprint=uuid4().hex)
+        citation = ArticleCitation(article=self.article, source=visible)
+        self.db.add_all([citation, ArticleCitation(article=self.draft, source=hidden)])
+        self.db.commit()
+        visible_url = self._url("public.source_detail", source_id=visible.id)
+        hidden_url = self._url("public.source_detail", source_id=hidden.id)
+        catalog_url = self._url("public.source_catalog")
+        def urls():
+            root = ElementTree.fromstring(self._get(self._url("public.sitemap")).data)
+            result = [node.text for node in root.findall(".//{*}loc")]
+            self.assertEqual(len(result), len(set(result)))
+            return result
+        before = urls()
+        self.assertIn(self.base_url + catalog_url, before)
+        self.assertIn(self.base_url + visible_url, before)
+        self.assertNotIn(self.base_url + hidden_url, before)
+        for path in (catalog_url, visible_url):
+            response = self._get(path)
+            self.assertEqual(200, response.status_code)
+            self.assertIn(f'rel="canonical" href="{self.base_url + path}"', response.get_data(as_text=True))
+        self.assertEqual(404, self._get(hidden_url).status_code)
+        from bs4 import BeautifulSoup
+        import json
+        def schema(path):
+            doc = BeautifulSoup(self._get(path).data, "html.parser")
+            return [json.loads(node.string) for node in doc.select('script[type="application/ld+json"]')]
+        listing = schema(catalog_url)[0]
+        self.assertEqual("CollectionPage", listing["@type"])
+        self.assertEqual([self.base_url + visible_url], [row["url"] for row in listing["mainEntity"]["itemListElement"]])
+        self.assertEqual([], schema(catalog_url + "?q=Открытый"))
+        source = schema(visible_url)[0]
+        self.assertEqual("CreativeWork", source["@type"])
+        self.assertEqual(self.base_url + visible_url, source["url"])
+        self.assertEqual(self.base_url + f"/{self.category.slug}/{self.article.slug}", source["subjectOf"][0]["url"])
+        for path in (catalog_url, visible_url):
+            response = self._get(path + "?page=1")
+            self.assertEqual(301, response.status_code)
+            self.assertTrue(response.location.endswith(path))
+        article_id = self.article.id
+        article_before = (self.article.created_at, self.article.updated_at, self.article.content)
+        self.db.delete(citation)
+        self.db.commit()
+        self.assertNotIn(self.base_url + visible_url, urls())
+        persisted = self.db.get(Article, article_id)
+        self.assertEqual(article_before, (persisted.created_at, persisted.updated_at, persisted.content))
+        self.assertEqual(404, self._get(visible_url).status_code)
+
+    def test_source_pagination_canonical_robots_and_structured_data(self):
+        from bs4 import BeautifulSoup
+        from uuid import uuid4
+        import json
+        shared = ResearchSource(title="Источник общий", source_type="archive", fingerprint=uuid4().hex)
+        self.db.add(shared)
+        for i in range(25):
+            source = ResearchSource(title=f"Источник {i:02}", source_type="archive", fingerprint=uuid4().hex)
+            article = Article(title=f"Публикация {i:02}", slug=f"seo-paged-{i}", content="<p>Текст</p>",
+                              status="published", author=self.author)
+            self.db.add_all([ArticleCitation(article=article, source=source),
+                             ArticleCitation(article=article, source=shared)])
+        self.db.commit()
+        catalog = self._url("public.source_catalog")
+        detail = self._url("public.source_detail", source_id=shared.id)
+        def page(path, query, expected, robots):
+            response = self._get(path + query)
+            self.assertEqual(response.status_code, 200)
+            soup = BeautifulSoup(response.data, "html.parser")
+            self.assertEqual([self.base_url + expected], [r["href"] for r in soup.select('link[rel="canonical"]')])
+            self.assertTrue(soup.select_one('meta[name="robots"]')["content"].startswith(robots))
+            self.assertEqual(self.base_url + expected, soup.select_one('meta[property="og:url"]')["content"])
+            return [json.loads(node.string) for node in soup.select('script[type="application/ld+json"]')]
+        catalog_schema = page(catalog, "?page=2", catalog + "?page=2", "index")[0]
+        self.assertEqual([25, 26], [r["position"] for r in catalog_schema["mainEntity"]["itemListElement"]])
+        detail_schema = page(detail, "?page=2", detail + "?page=2", "index")[0]
+        self.assertEqual(5, len(detail_schema["subjectOf"]))
+        self.assertEqual([], page(catalog, "?q=Источник", catalog, "noindex"))
+        self.assertEqual(404, self._get(catalog + "?page=99").status_code)
+        self.assertEqual(404, self._get(detail + "?page=99").status_code)
 
     def test_robots_blocks_internal_surfaces_without_exposing_admin_prefix(self):
         response = self._get(self._url("public.robots"))

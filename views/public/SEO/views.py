@@ -9,35 +9,23 @@ from components.models.historical_entity import HistoricalEntity
 from components.models.research import ArticleProfile
 from services.historical_entities import public_endpoint_for_kind
 from services.public_content import get_public_article_directory
+from services.public_sources import public_source_sitemap_ids
 from setting import config
 from utils.seo import article_public_url, category_is_indexable, public_url_for
-
-
-def _date_string(value):
-    return value.strftime("%Y-%m-%d") if value else None
 
 
 class Sitemap(MethodView):
     @get_session
     def get(self, db_session):
         """Return only canonical, indexable public URLs."""
-        overall_last_update = db_session.query(
-            func.max(func.coalesce(Article.updated_at, Article.created_at))
-        ).filter(Article.status == "published").scalar()
-
+        # У публикации есть редакционная дата, но публичная страница включает
+        # независимо изменяемые источники, связи, оценки и права доступности.
+        # Удаление последнего свидетельства не имеет собственной отметки времени.
+        # Ни MAX дат оставшихся объектов, ни время генерации не являются
+        # достоверным lastmod полной страницы. Поле sitemap необязательно.
         pages = [
-            {
-                "url": public_url_for("public.home"),
-                "lastmod": _date_string(overall_last_update),
-            },
-            {
-                "url": public_url_for("public.alphabetical"),
-                "lastmod": _date_string(overall_last_update),
-            },
-            {
-                "url": public_url_for("public.historical_map"),
-                "lastmod": _date_string(overall_last_update),
-            },
+            {"url": public_url_for(endpoint)}
+            for endpoint in ("public.home", "public.alphabetical", "public.historical_map")
         ]
 
         # Truly empty leaf categories add crawl volume without useful indexable
@@ -54,9 +42,6 @@ class Sitemap(MethodView):
             db_session.query(
                 Category,
                 func.count(Article.id).label("published_count"),
-                func.max(func.coalesce(Article.updated_at, Article.created_at)).label(
-                    "last_article_update"
-                ),
             )
             .outerjoin(
                 Article,
@@ -67,7 +52,7 @@ class Sitemap(MethodView):
             .order_by(Category.id)
             .all()
         )
-        for category, published_count, last_update in categories:
+        for category, published_count in categories:
             if not category_is_indexable(
                 category.description, published_count, category.id in parent_ids
             ):
@@ -77,16 +62,13 @@ class Sitemap(MethodView):
                     "url": public_url_for(
                         "public.articles_by_category", category_slug=category.slug
                     ),
-                    "lastmod": _date_string(last_update),
                 }
             )
 
         for article in get_public_article_directory(db_session).items:
-            updated = article.updated_at or article.created_at
             pages.append(
                 {
                     "url": article_public_url(article),
-                    "lastmod": _date_string(updated),
                 }
             )
 
@@ -98,10 +80,6 @@ class Sitemap(MethodView):
                 HistoricalEntity.id,
                 HistoricalEntity.kind,
                 HistoricalEntity.slug,
-                HistoricalEntity.updated_at.label("entity_updated_at"),
-                func.max(
-                    func.coalesce(Article.updated_at, Article.created_at)
-                ).label("last_article_update"),
             )
             .join(
                 ArticleProfile,
@@ -116,7 +94,6 @@ class Sitemap(MethodView):
                 HistoricalEntity.id,
                 HistoricalEntity.kind,
                 HistoricalEntity.slug,
-                HistoricalEntity.updated_at,
             )
             .order_by(HistoricalEntity.kind, HistoricalEntity.slug)
             .all()
@@ -125,18 +102,16 @@ class Sitemap(MethodView):
             endpoint = public_endpoint_for_kind(row.kind)
             if endpoint is None:
                 continue
-            candidates = [
-                value
-                for value in (row.entity_updated_at, row.last_article_update)
-                if value is not None
-            ]
-            updated = max(candidates) if candidates else None
             pages.append(
                 {
                     "url": public_url_for(endpoint, entity_slug=row.slug),
-                    "lastmod": _date_string(updated),
                 }
             )
+
+        # Каталог и карточки источников имеют собственные канонические URL.
+        pages.append({"url": public_url_for("public.source_catalog")})
+        for source_id in public_source_sitemap_ids(db_session):
+            pages.append({"url": public_url_for("public.source_detail", source_id=source_id)})
 
         xml = render_template("public/sitemap.xml", pages=pages)
         response = Response(xml, mimetype="application/xml")

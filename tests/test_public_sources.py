@@ -18,7 +18,8 @@ from components.models.research import ArticleProfile, ArticleSource
 from database import Base
 from services.article_footnotes import render_article_footnotes
 from services.public_content import get_public_article
-from services.public_sources import get_public_source, get_public_source_ids, get_public_sources
+from services.public_sources import (get_public_source, get_public_source_ids, get_public_sources,
+                                     public_source_sitemap_ids)
 from services.research_sources import CANONICAL_SOURCE_FIELDS
 from setting import config
 
@@ -111,11 +112,13 @@ class PublicSourcesTests(unittest.TestCase):
         self.assertEqual({old.id: source.id}, get_public_source_ids(self.db, current))
         self.assertEqual([source.id], [item["id"] for item in get_public_sources(self.db)["items"]])
         self.assertIsNone(get_public_source(self.db, isolated.id))
+        self.assertEqual([source.id], public_source_sitemap_ids(self.db))
         self.assertEqual([{"pages": "л. 4 об.", "anchor": "sources-heading"}],
                          get_public_source(self.db, source.id)["items"][0]["citations"])
         current.status = "draft"
         self.db.commit()
         self.assertIsNone(get_public_source(self.db, source.id))
+        self.assertEqual([], public_source_sitemap_ids(self.db))
 
     def test_digital_search_and_distinct_source_identity(self):
         sources = [
@@ -154,6 +157,7 @@ class PublicSourcesTests(unittest.TestCase):
             self.db.add(event)
         self.db.commit()
         self.assertEqual([sources[0].id], [item["id"] for item in get_public_sources(self.db)["items"]])
+        self.assertEqual([sources[0].id], public_source_sitemap_ids(self.db))
         detail = get_public_source(self.db, sources[0].id)
         self.assertEqual(0, detail["total"])
         self.assertEqual("public-person", detail["events"][0]["entity_slug"])

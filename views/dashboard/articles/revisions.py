@@ -13,6 +13,7 @@ from components.models.article import Article
 from components.models.article_revision import ArticleRevision
 from database import SessionFactory
 from services.admin_audit import record_activity
+from services.indexnow import capture_article_pages, notify_public_changes
 from services.article_revisions import (
     article_version,
     diff_snapshots,
@@ -292,6 +293,7 @@ class ArticleRevisionRestoreView(MethodView):
 
         before_snapshot = snapshot_article(article)
         before_version = article_version(article)
+        previous_pages = capture_article_pages(db_session, article.id)
         try:
             record_revision(
                 db_session,
@@ -326,6 +328,7 @@ class ArticleRevisionRestoreView(MethodView):
             flash("Не удалось восстановить версию статьи.", "error")
             return redirect(url_for("admin.article_revision", article_id=article_id, revision_id=revision_id))
 
+        notify_public_changes(db_session, (capture_article_pages, article.id, previous_pages))
         try:
             add_article_to_index(article)
         except Exception:

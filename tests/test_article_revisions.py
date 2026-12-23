@@ -2,10 +2,11 @@ import unittest
 from contextlib import ExitStack
 from datetime import date, datetime
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import patch, MagicMock
+from setting import config
 
 from flask import url_for
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, select
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
@@ -298,14 +299,25 @@ class ArticleRevisionRuntimeTests(unittest.TestCase):
         self.db.commit()
         current_version = self._version()
 
-        response = self.client.post(
-            self._url(
-                "admin.article_revision_restore",
-                article_id=self.article_id,
-                revision_id=old_revision.id,
-            ),
-            data={"current_version": current_version},
-        )
+        with patch.object(config, "INDEXNOW_KEY", "synthetic-indexnow-key"), patch(
+                "services.indexnow.requests.post", return_value=MagicMock(status_code=200)) as send:
+            response = self.client.post(
+                self._url("admin.article_revision_restore", article_id=self.article_id,
+                          revision_id=old_revision.id),
+                data={"current_version": current_version},
+            )
+            expected = self.app.config["PUBLIC_BASE_URL"] + self._url(
+                "public.article_detail_with_category", category_slug="history", article_slug="revision-article")
+            from components.models import ArticleCitation, ArticleProfile
+            profile = self.db.get(ArticleProfile, self.article_id)
+            source_id = self.db.scalar(select(ArticleCitation.source_id)
+                                       .where(ArticleCitation.article_id == self.article_id))
+            base = self.app.config["PUBLIC_BASE_URL"]
+            self.assertEqual(set(send.call_args.kwargs["json"]["urlList"]), {
+                expected, base + self._url("public.person_detail", entity_slug=profile.entity.slug),
+                base + self._url("public.source_catalog"),
+                base + self._url("public.source_detail", source_id=source_id),
+            })
         self.assertEqual(response.status_code, 302, response.data[:500])
         restored = self._fresh_article()
         self.assertEqual(restored.title, "Первая версия")
@@ -340,10 +352,13 @@ class ArticleRevisionRuntimeTests(unittest.TestCase):
         with self.client.session_transaction() as sess:
             sess["user_id"] = editor.id
             sess["username"] = editor.username
-        response = self.client.post(
-            self._url("admin.article_revision_restore", article_id=self.article_id, revision_id=original_id),
-            data={"current_version": version},
-        )
+        with patch.object(config, "INDEXNOW_KEY", "synthetic-indexnow-key"), patch(
+                "services.indexnow.requests.post") as send:
+            response = self.client.post(
+                self._url("admin.article_revision_restore", article_id=self.article_id, revision_id=original_id),
+                data={"current_version": version},
+            )
+            send.assert_not_called()
         self.assertEqual(response.status_code, 302)
         restored = self._fresh_article()
         self.assertEqual(restored.title, "Текущая версия")

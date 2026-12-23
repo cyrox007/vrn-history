@@ -8,6 +8,7 @@
 <meta property="og:url" content="{{ canonical_url }}">
 <meta property="og:type" content="website">
 {% endblock %}
+{% block microschema %}{% if source_schema %}<script type="application/ld+json">{{ source_schema|tojson }}</script>{% endif %}{% endblock %}
 {% block extra_head %}
 <style>
 .source-directory { overflow-wrap: anywhere; min-width: 0; }

@@ -11,7 +11,7 @@ from services.historical_map import get_public_map_points
 from services.historical_relations import public_entity_relations
 from services.public_content import get_public_category_tree
 from services.public_historical_assertions import get_public_entity_assertions
-from utils.seo import article_public_url, public_url_for
+from utils.seo import article_public_url, public_url_for, research_citations_for_schema
 
 
 _SCHEMA_TYPES = {
@@ -21,7 +21,7 @@ _SCHEMA_TYPES = {
 }
 
 
-def _public_entity_schema(bundle, canonical_url):
+def _public_entity_schema(bundle, canonical_url, historical_groups=()):
     """Schema.org projection containing only facts visible on the public card."""
     entity = bundle.entity
     profile = bundle.primary_profile
@@ -41,6 +41,10 @@ def _public_entity_schema(bundle, canonical_url):
             "@id": canonical_url,
         },
     }
+
+    citations = research_citations_for_schema(historical_groups=historical_groups)
+    if citations:
+        schema["mainEntityOfPage"]["citation"] = citations
 
     if profile.alternate_names:
         schema["alternateName"] = profile.alternate_names
@@ -92,6 +96,7 @@ class HistoricalEntityDetail(MethodView):
 
         endpoint = public_endpoint_for_kind(self.entity_kind)
         canonical_url = public_url_for(endpoint, entity_slug=entity_slug)
+        historical_groups = get_public_entity_assertions(db_session, bundle.entity.id)
         return render_template(
             "public/entities/detail.html",
             nav_categories=get_public_category_tree(db_session),
@@ -100,12 +105,12 @@ class HistoricalEntityDetail(MethodView):
             profile=bundle.primary_profile,
             articles=bundle.articles,
             events=bundle.events,
-            historical_groups=get_public_entity_assertions(db_session,bundle.entity.id),
+            historical_groups=historical_groups,
             relations=public_entity_relations(db_session, bundle.entity.id),
             geography=bundle.entity.geography,
             format_event_date=format_historical_event_date,
             canonical_url=canonical_url,
-            entity_schema=_public_entity_schema(bundle, canonical_url),
+            entity_schema=_public_entity_schema(bundle, canonical_url, historical_groups),
         )
 
 

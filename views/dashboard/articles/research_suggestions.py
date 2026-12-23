@@ -10,6 +10,8 @@ from services.historical_editor import editor_state, choices, command, locate_qu
 from services.historical_access import HistoricalAccess
 from services.historical_format import labels_for_values
 from services.bibliographic_formatter import source_reference
+from services.indexnow import capture_article_pages, capture_assertion_pages, capture_entity_card, notify_public_changes
+from setting import config
 
 from components.decorators.auth import login_required
 from components.decorators.db import get_session
@@ -119,13 +121,18 @@ class ArticleResearchSuggestionsView(MethodView):
         if data.get("mode") in {"historical","locate","refresh_question"}:
             try:
                 mode=data["mode"];article_id=int(data["article_id"])
-                if mode=="historical":result=command(db_session,current_user.id,article_id,data)
+                if mode=="historical":
+                    group_id = data.get("group_id")
+                    before = capture_assertion_pages(db_session, group_id)
+                    result=command(db_session,current_user.id,article_id,data)
                 elif mode=="refresh_question":result=refresh_question(db_session,current_user.id,article_id,int(data["question_id"]))
                 else:
                     html=data.get("content")
                     if not isinstance(html,str) or len(html)>MAX_CONTENT_CHARS:raise ValueError("Недопустимый текст")
                     result=locate_question(db_session,current_user.id,article_id,int(data["question_id"]),html)
                 if mode!="locate":db_session.commit()
+                if mode=="historical":
+                    notify_public_changes(db_session, (capture_assertion_pages, group_id, before))
                 return jsonify(result)
             except PermissionError:
                 db_session.rollback();return jsonify({"error":"Нет доступа"}),403
@@ -212,11 +219,16 @@ class ArticleResearchSuggestionReviewView(MethodView):
             try:
                 # Старый клиент А01 может отклонить ещё не изменявшийся вопрос.
                 expected = data.get("expected_version",1)
+                article_before = capture_article_pages(db_session,article.id)
+                group_id = row.assertion_group_id
+                group_before = capture_assertion_pages(db_session,group_id)
                 result = resolve_question(db_session,current_user.id,row.id,
                     expected_version=expected,action=action,
                     reason=data.get("reason") or ("Отклонено редактором" if action=="reject" else None),
                     detail=data.get("detail"))
                 db_session.commit()
+                notify_public_changes(db_session, (capture_article_pages, article.id, article_before),
+                                      (capture_assertion_pages, group_id, group_before))
                 return jsonify({"ok":True,"status":result.status,"version":result.version})
             except PermissionError:
                 db_session.rollback()
@@ -239,20 +251,31 @@ class ArticleResearchSuggestionReviewView(MethodView):
             return jsonify({"ok": True, "status": "rejected"})
         if action == "accept_event":
             try:
+                entity_id = article.profile.entity_id if config.INDEXNOW_KEY and article.profile else None
+                before = capture_entity_card(db_session, entity_id)
                 event = accept_event_suggestion(db_session, article, row, current_user.id)
                 _history(row,actor,action,data.get("reason") or "Принято редактором",previous="pending")
                 db_session.commit()
             except ValueError as exc:
                 db_session.rollback()
                 return jsonify({"error": str(exc)}), 400
+            notify_public_changes(db_session, (capture_entity_card, entity_id, before))
             return jsonify({"ok": True, "status": "accepted", "event_id": event.id})
         if action == "accept_relation":
             try:
+                entity_id = article.profile.entity_id if config.INDEXNOW_KEY and article.profile else None
+                target_id = int(json.loads(row.payload_json).get("target_entity_id") or 0) if config.INDEXNOW_KEY else None
+                before = capture_entity_card(db_session, entity_id)
+                target_before = capture_entity_card(db_session, target_id)
+                article_before = capture_article_pages(db_session, article.id)
                 relation, _ = accept_relation_suggestion(db_session, article, row, current_user.id)
                 _history(row,actor,action,data.get("reason") or "Принято редактором",previous="pending")
                 db_session.commit()
             except ValueError as exc:
                 db_session.rollback()
                 return jsonify({"error": str(exc)}), 400
+            notify_public_changes(db_session, (capture_article_pages, article.id, article_before),
+                                  (capture_entity_card, entity_id, before),
+                                  (capture_entity_card, target_id, target_before))
             return jsonify({"ok": True, "status": "accepted", "relation_id": relation.id})
         return jsonify({"error": "Неизвестное действие"}), 400

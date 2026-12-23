@@ -199,6 +199,26 @@ class PublicHistoricalAssertionsTests(unittest.TestCase):
         self.assertIsNone(self._section(article_path))
         self.assertIsNone(self._section(entity_path))
 
+    def test_schema_citations_use_live_public_projection_without_asserting_versions(self):
+        secret = self._source("НЕПУБЛИЧНАЯ-БИБЛИОГРАФИЯ")
+        secret_citation = self._cite(self.fixture.draft, secret)
+        self._assertion("СПОРНОЕ-ЗНАЧЕНИЕ", status="disputed", character="context")
+        self._assertion("ТАЙНОЕ-ЗНАЧЕНИЕ", source=secret, citation=secret_citation)
+        self.db.commit()
+        for path in self._paths():
+            schemas = [json.loads(node.string) for node in self._page(path).select('script[type="application/ld+json"]')]
+            markup = json.dumps(schemas, ensure_ascii=False)
+            self.assertIn(self.fixture.base_url + self.fixture._url("public.source_detail", source_id=self.source.id), markup)
+            self.assertNotIn("НЕПУБЛИЧНАЯ-БИБЛИОГРАФИЯ", markup)
+            self.assertNotIn("СПОРНОЕ-ЗНАЧЕНИЕ", markup)
+            self.assertNotIn("ТАЙНОЕ-ЗНАЧЕНИЕ", markup)
+            self.assertNotIn("СЛУЖЕБН", markup)
+        self.db.get(Article,self.fixture.orphan.id).status="draft"
+        self.db.commit()
+        for path in self._paths():
+            markup = " ".join(str(node.string) for node in self._page(path).select('script[type="application/ld+json"]'))
+            self.assertNotIn(self.fixture._url("public.source_detail", source_id=self.source.id),markup)
+
     def test_legacy_unknown_scope_is_not_public(self):
         unknown=self._assertion("НЕУСТАНОВЛЕННАЯ-СВЯЗЬ",citation=None)
         self.db.query(AssertionEvidence).filter_by(assertion_id=unknown.id).one().citation_scope="unknown"
