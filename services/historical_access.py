@@ -1,6 +1,6 @@
 """Актуальная пакетная авторизация вложенных снимков научного аппарата."""
 from types import SimpleNamespace
-from sqlalchemy import select, or_, func
+from sqlalchemy import select, or_, func, false, true
 from sqlalchemy.exc import OperationalError
 from components.models import (Article, HistoricalEntity, HistoricalEvent, HistoricalRelation,
     HistoricalRelationEvidence, HistoricalAssertion, AssertionEvidence, ArticleCitation, EventCitation,
@@ -8,8 +8,30 @@ from components.models import (Article, HistoricalEntity, HistoricalEvent, Histo
 from services.historical_entities import public_entity_has_profile, public_event_visibility
 
 
+def article_manageable(actor, *, include_deleted=True):
+    """Панель: администратор управляет всеми статьями, редактор только своими.
+
+    Удалённая собственная статья доступна истории и восстановлению, но не
+    научной очереди. Публичность статьи не даёт прав на её редактирование.
+    """
+    if actor is None or not actor.has_access:
+        return false()
+    scope = true() if actor.is_admin else Article.author_id == actor.id
+    return scope if include_deleted else scope & (Article.status != "deleted")
+
+
 def article_visible(actor):
-    return (Article.status != "deleted") & or_(Article.status == "published",Article.author_id == actor.id)
+    """Ссылка для научного аппарата: опубликованные и собственные материалы."""
+    if actor is None or not actor.has_access:
+        return false()
+    scope = true() if actor.is_admin else or_(Article.status == "published", Article.author_id == actor.id)
+    return (Article.status != "deleted") & scope
+
+
+def managed_article(db, actor, article_id, *, include_deleted=True):
+    return db.scalar(select(Article).where(
+        Article.id == article_id, article_manageable(actor, include_deleted=include_deleted)
+    ).execution_options(populate_existing=True))
 
 
 def event_visible(actor):

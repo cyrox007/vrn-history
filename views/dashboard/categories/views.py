@@ -2,7 +2,7 @@ from flask import abort, flash, redirect, render_template, request, url_for
 from flask.views import MethodView
 from sqlalchemy.exc import IntegrityError
 
-from components.decorators.auth import login_required
+from components.decorators.auth import admin_required
 from components.decorators.db import get_session
 from components.models.article import Article
 from components.models.category import Category
@@ -40,7 +40,7 @@ def _would_create_cycle(db_session, category_id, parent_id):
 
 
 class CategoriesCreateDashboardView(MethodView):
-    @login_required
+    @admin_required
     @get_session
     def get(self, current_user, db_session, parent_id=None):
         choices = _build_choices(db_session.query(Category).all())
@@ -51,7 +51,7 @@ class CategoriesCreateDashboardView(MethodView):
             parent_id=parent_id,
         )
 
-    @login_required
+    @admin_required
     @get_session
     def post(self, current_user, db_session, parent_id=None):
         name = request.form.get("name", "").strip()
@@ -91,7 +91,7 @@ class CategoriesCreateDashboardView(MethodView):
 
 
 class CategoriesEditDashboardView(MethodView):
-    @login_required
+    @admin_required
     @get_session
     def get(self, current_user, db_session, category_id: int = 0):
         category = db_session.get(Category, category_id)
@@ -109,7 +109,7 @@ class CategoriesEditDashboardView(MethodView):
             choices=choices,
         )
 
-    @login_required
+    @admin_required
     @get_session
     def post(self, current_user, db_session, category_id: int = 0):
         category = db_session.get(Category, category_id)
@@ -154,7 +154,7 @@ class CategoriesEditDashboardView(MethodView):
 
 
 class CategoriesDeleteDashboardView(MethodView):
-    @login_required
+    @admin_required
     @get_session
     def post(self, current_user, db_session, category_id: int):
         category = db_session.get(Category, category_id)

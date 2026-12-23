@@ -194,6 +194,40 @@ class HistoricalAssertionsPostgresTests(unittest.TestCase):
             with engine.connect().execution_options(isolation_level="AUTOCOMMIT") as conn:
                 conn.execute(sa.text(f'DROP DATABASE "{name}"'))
 
+    def test_u014_article_management_and_reference_scopes(self):
+        self.assertEqual(config.DB_NAME, "vrn_history_integration")
+        from services.historical_access import article_manageable, article_visible, managed_article
+        with Session(engine) as db:
+            suffix = uuid4().hex
+            editor = User(username="u014-editor-"+suffix, email="editor-"+suffix+"@example.test",
+                          hash_password="fixture", user_data={"role": "editor"})
+            admin = User(username="u014-admin-"+suffix, email="admin-"+suffix+"@example.test",
+                         hash_password="fixture", user_data={"role": "admin"})
+            db.add_all([editor, admin]); db.flush()
+            fixtures = [
+                Article(title=title, slug="u014-"+str(n)+"-"+suffix, content="<p>Материал</p>",
+                        status=status, author_id=actor.id)
+                for n,(title,status,actor) in enumerate((
+                    ("Своя статья", "draft", editor), ("История", "deleted", editor),
+                    ("Чужая публикация", "published", admin), ("Чужой черновик", "draft", admin),
+                ))
+            ]
+            db.add_all(fixtures); db.flush()
+            own, deleted, published, other = (a.id for a in fixtures)
+            ids = [a.id for a in fixtures]
+            def selected(scope):
+                return set(db.scalars(sa.select(Article.id).where(Article.id.in_(ids), scope)))
+            self.assertEqual(selected(article_manageable(editor)), {own, deleted})
+            self.assertEqual(selected(article_manageable(editor, include_deleted=False)), {own})
+            self.assertEqual(selected(article_visible(editor)), {own, published})
+            self.assertEqual(selected(article_manageable(admin)), set(ids))
+            self.assertEqual(selected(article_visible(admin)), {own, published, other})
+            self.assertEqual(managed_article(db, editor, own).id, own)
+            editor.is_blocked = True
+            self.assertEqual(selected(article_manageable(editor)), set())
+            self.assertEqual(selected(article_visible(editor)), set())
+            db.rollback()
+
     def test_populated_upgrade_and_downgrade(self):
         self.assertEqual(config.DB_NAME,"vrn_history_integration")
         name = "vrn_assertions_" + uuid4().hex

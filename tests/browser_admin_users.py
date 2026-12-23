@@ -7,6 +7,7 @@ from flask import url_for
 from playwright.sync_api import sync_playwright
 
 from components.models.user import User
+from components.models import Article, Category
 from database import SessionFactory
 
 
@@ -80,6 +81,28 @@ def check_admin_users(app, origin, out):
                     editor.goto(urljoin(origin,create_path))
                     assert editor.url != urljoin(origin,create_path)
                     assert editor.get_by_role("heading",name="Создать пользователя").count()==0
+                    # Штатная навигация редактора: собственные статьи,
+                    # общий раздел доступен для выбора, не для изменения.
+                    with SessionFactory() as db:
+                        category = Category(name="U014 "+nonce, slug="u014-"+nonce)
+                        db.add(category); db.flush()
+                        db.add_all([
+                            Article(title="Собственная U014 "+nonce, slug="u014-own-"+nonce,
+                                    status="draft", content="<p>Материал</p>", author_id=user_id,
+                                    category_id=category.id),
+                            Article(title="Другая U014 "+nonce, slug="u014-other-"+nonce,
+                                    status="draft", content="<p>Материал</p>", author_id=admin_id,
+                                    category_id=category.id),
+                        ])
+                        category_id=category.id
+                        db.commit()
+                    with app.test_request_context("/"):
+                        catalog_path=url_for("admin.articles_list",category_id=category_id)
+                    editor.goto(urljoin(origin,catalog_path))
+                    assert editor.get_by_text("Собственная U014 "+nonce,exact=True).is_visible()
+                    assert editor.get_by_text("Другая U014 "+nonce,exact=True).count()==0
+                    assert editor.get_by_role("link",name="Настроить текущий раздел",exact=False).count()==0
+                    editor.screenshot(path=str(out / f"u014-catalog-{width}.png"))
                 finally:
                     editor_ctx.close()
                 # Блокируем и разблокируем из карточки без удаления записи.
@@ -143,7 +166,7 @@ def check_admin_users(app, origin, out):
                     assert dimensions["scroll"] > dimensions["width"] and dimensions["moved"], dimensions
                     assert wrap.get_by_role("columnheader", name="Действия", exact=True).count() == 1
                 results.append({"engine":engine.name,"width":width,"create":True,"editor_denied":True,
-                                "edit":True,"filter":True,"password_unchanged":True,"forced_password":True,"block_unblock":True})
+                                "edit":True,"filter":True,"password_unchanged":True,"forced_password":True,"block_unblock":True,"u014_editor_catalog":True})
             finally:
                 ctx.close()
                 browser.close()

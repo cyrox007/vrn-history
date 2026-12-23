@@ -3,7 +3,7 @@ from sqlalchemy import select,or_,cast,String
 from sqlalchemy.orm import joinedload
 from components.models import (Article,HistoricalEntity,HistoricalEvent,HistoricalRelation,ResearchSource,
     ArticleCitation,EventCitation,HistoricalAssertion,HistoricalAssertionGroup,ResearchSuggestion,AssertionLink)
-from services.historical_access import article_visible,event_visible,entity_visible,relation_visible,scalar_data,HistoricalAccess
+from services.historical_access import article_manageable,article_visible,event_visible,entity_visible,relation_visible,scalar_data,HistoricalAccess
 from services.historical_assertions import (_locked_group,create_group,create_assertion,add_evidence,review_assertion,
     link_alternatives,list_groups,ASSERTION_TYPES,STATUSES,CHARACTERS,LINK_KINDS)
 from services.research_review import article_actor,ReviewConflict,serialize_questions,register_assertion_question
@@ -22,7 +22,7 @@ def _article(db,actor_id,article_id,lock=False):
 
 def _editable_entity(actor):
     return HistoricalEntity.id.is_not(None) if actor.is_admin else HistoricalEntity.primary_article_id.in_(
-        select(Article.id).where(Article.author_id==actor.id,Article.status!="deleted"))
+        select(Article.id).where(article_manageable(actor, include_deleted=False)))
 
 
 def choices(db,actor_id,article_id,kind,q="",source_id=None,page=1,selected_id=None):

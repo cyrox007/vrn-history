@@ -24,6 +24,7 @@ from services.research_data import (
     build_research_form_context, parse_research_form, sync_article_research,
 )
 from utils.seo import article_public_url
+from services.historical_access import article_manageable, article_visible
 
 from setting import config
 
@@ -60,7 +61,7 @@ def process_tags_from_string(db_session, tags_str: str):
     return Tag.resolve_many(db_session, tags_str)
 
 
-def get_form_context(db_session, article=None) -> dict:
+def get_form_context(db_session, article=None, *, actor=None) -> dict:
     """Возвращает контекст для рендеринга формы статьи."""
     categories = db_session.query(Category).all()
     category_choices = [('', 'Без раздела')] + [(c.id, c.name) for c in categories]
@@ -71,7 +72,7 @@ def get_form_context(db_session, article=None) -> dict:
         'article': article,
     }
     form = request.form if request.method == "POST" else None
-    context.update(build_research_form_context(db_session, article, form))
+    context.update(build_research_form_context(db_session, article, form, actor=actor))
     return context
 
 def is_empty_html(html: str) -> bool:
@@ -160,7 +161,7 @@ def _post_commit_operation(operation, *args):
 
 def _article_form_response(db_session, current_user, article, message, status):
     flash(message, "error")
-    context = get_form_context(db_session, article=article)
+    context = get_form_context(db_session, article=article, actor=current_user)
     context.update(current_user=current_user, article=article)
     return render_template("admin/articles/form.html", **context), status
 
@@ -190,7 +191,7 @@ class ArticlesListDashboardView(MethodView):
             ).order_by(Category.name.asc()).all()
 
         # Статьи выбираются с LIMIT/OFFSET после учёта категорий в общей странице.
-        articles_query = db_session.query(Article)
+        articles_query = db_session.query(Article).filter(article_manageable(current_user))
         if current_category:
             # Внутри категории — статьи с category_id = current_category.id
             articles_query = articles_query.filter(Article.category_id == current_category.id)
@@ -259,7 +260,7 @@ class ArticleCreateDashboardView(MethodView):
     @get_session
     def get(self, current_user, db_session):
         # Получаем категории и теги для выпадающих списков (если нужны в шаблоне)
-        context = get_form_context(db_session)
+        context = get_form_context(db_session, actor=current_user)
         context['current_user'] = current_user
         return render_template('admin/articles/form.html', **context)
     
@@ -273,13 +274,13 @@ class ArticleCreateDashboardView(MethodView):
             preview_url = _prepare_preview(fields["title"])
             new_article = Article.create_with_tags_and_preview(
                 db_session=db_session,
-                author_id=session["user_id"],
+                author_id=current_user.id,
                 tags_str=request.form.get("tags", ""),
                 preview_url=preview_url,
                 commit=False,
                 **fields,
             )
-            sync_article_research(db_session, new_article, research_payload)
+            sync_article_research(db_session, new_article, research_payload, actor=current_user)
             db_session.commit()
         except Exception as exc:
             db_session.rollback()
@@ -305,7 +306,7 @@ class ArticleEditDashboardView(MethodView):
             flash("Статья не найдена", "error")
             return redirect(url_for('admin.articles_list'))
 
-        context = get_form_context(db_session, article=article)
+        context = get_form_context(db_session, article=article, actor=current_user)
         context['current_user'] = current_user
         return render_template('admin/articles/form.html', **context)
 
@@ -332,7 +333,7 @@ class ArticleEditDashboardView(MethodView):
                 setattr(article, name, value)
             article.preview_image = preview_url
             article.tags = process_tags_from_string(db_session, request.form.get("tags", ""))
-            sync_article_research(db_session, article, research_payload)
+            sync_article_research(db_session, article, research_payload, actor=current_user)
             db_session.commit()
         except Exception as exc:
             db_session.rollback()
@@ -409,7 +410,7 @@ class ArticleRelationSearchDashboardView(MethodView):
         page_size = 20
 
         articles = db_session.query(Article.id, Article.title).filter(
-            Article.status != "deleted"
+            article_visible(current_user)
         )
         if current_article_id:
             articles = articles.filter(Article.id != current_article_id)

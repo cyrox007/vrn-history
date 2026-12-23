@@ -12,7 +12,7 @@ from sqlalchemy.orm import selectinload
 from components.models import (Article, User, ResearchSuggestion, HistoricalAssertionGroup,
     HistoricalAssertion, AssertionEvidence, ResearchSource, ArticleCitation, ArticleSource, HistoricalEntity, HistoricalEvent, EventCitation, AssertionLink)
 from services.research_extraction import content_hash, html_to_text, serialize_suggestion, review_snapshot, review_outcome
-from services.historical_access import HistoricalAccess, scalar_data
+from services.historical_access import HistoricalAccess, scalar_data, article_manageable, managed_article
 from services.research_locator import locate_fragment
 from services.historical_assertions import (
     _authorize, _get, _text, _source_refs, _locked_group, _article_visible, _event_visible, create_assertion,
@@ -36,10 +36,8 @@ def _normalized(value):
 
 
 def article_actor(db, actor_id, article):
-    article=db.get(Article,article.id,populate_existing=True)
     actor = db.get(User, actor_id, populate_existing=True) if actor_id else None
-    if actor is None or not actor.has_access or article is None or article.status=="deleted" or (
-            not actor.is_admin and article.author_id != actor.id):
+    if managed_article(db, actor, article.id, include_deleted=False) is None:
         raise PermissionError("Нет доступа к вопросам статьи")
     return actor
 
@@ -189,8 +187,8 @@ def _visible_questions(db, actor_id):
         raise PermissionError("Требуются полномочия редактора")
     groups = select(HistoricalAssertionGroup.id).join(HistoricalEntity,
         HistoricalEntity.id==HistoricalAssertionGroup.entity_id).join(Article,
-        Article.id==HistoricalEntity.primary_article_id).where(Article.author_id==actor.id,Article.status!="deleted").correlate(None)
-    return (Article.author_id==actor.id) & (Article.status!="deleted") & or_(
+        Article.id==HistoricalEntity.primary_article_id).where(article_manageable(actor, include_deleted=False)).correlate(None)
+    return article_manageable(actor, include_deleted=False) & or_(
         ResearchSuggestion.assertion_group_id.is_(None),ResearchSuggestion.assertion_group_id.in_(groups))
 
 

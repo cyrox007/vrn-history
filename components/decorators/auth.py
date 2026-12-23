@@ -1,7 +1,7 @@
 import functools
 import logging
 
-from flask import g, redirect, request, session, url_for
+from flask import abort, g, redirect, request, session, url_for
 
 from components.models.user import User
 from database import db_session
@@ -68,9 +68,30 @@ def install_admin_role_guard(app):
         if (request.endpoint or "").startswith("admin."):
             current_user = _session_user()
             if current_user is None:
+                g.admin_acl_denied = True
                 return _login_redirect()
             if not current_user.has_access:
+                g.admin_acl_denied = True
                 return redirect(url_for("auth.change_password"))
+            # Единственный источник требования admin — существующий декоратор
+            # метода. Проверить его до остальных before_request hooks.
+            view = app.view_functions.get(request.endpoint)
+            method_name = "get" if request.method == "HEAD" else request.method.lower()
+            method = getattr(getattr(view, "view_class", None), method_name, view)
+            if getattr(method, "_admin_only", False) and not current_user.is_admin:
+                g.admin_acl_denied = True
+                return redirect(url_for("admin.dashboard"))
+            # Отсечь недоступную статью до снимка истории, Redis и
+            # collaboration-hook. Для администратора сохраняется прежний
+            # контракт отсутствующей записи (redirect/404 в самом маршруте).
+            article_id = (request.view_args or {}).get("article_id")
+            if article_id is not None and not current_user.is_admin:
+                from sqlalchemy import select
+                from components.models.article import Article
+                from services.historical_access import article_manageable
+                if db_session.scalar(select(Article.id).where(
+                        Article.id == article_id, article_manageable(current_user))) is None:
+                    abort(404)
         return None
 
     @app.teardown_request
@@ -98,8 +119,10 @@ def admin_required(view):
     @functools.wraps(view)
     def wrapped_view(*args, current_user=None, **kwargs):
         if not current_user or not current_user.is_admin:
+            g.admin_acl_denied = True
             return redirect(url_for("admin.dashboard"))
         kwargs["current_user"] = current_user
         return view(*args, **kwargs)
 
+    wrapped_view._admin_only = True
     return wrapped_view

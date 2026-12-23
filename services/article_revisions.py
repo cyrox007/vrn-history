@@ -185,7 +185,7 @@ def _parse_date(value, label):
         raise ValueError(f"Некорректная дата в версии: {label}") from exc
 
 
-def restore_snapshot(db_session, article, snapshot):
+def restore_snapshot(db_session, article, snapshot, *, actor=None):
     data = _validate_snapshot(deepcopy(snapshot))
     core = data["core"]
     warnings = []
@@ -247,7 +247,7 @@ def restore_snapshot(db_session, article, snapshot):
     }
     if "entity_id" in profile:
         research_payload["profile"]["entity_id"] = profile["entity_id"]
-    sync_article_research(db_session, article, research_payload)
+    sync_article_research(db_session, article, research_payload, actor=actor)
     return warnings
 
 

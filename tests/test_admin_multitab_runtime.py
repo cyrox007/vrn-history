@@ -185,7 +185,8 @@ class AdminMultitabRuntimeTests(unittest.TestCase):
             "draft_token": token,
         }
 
-    def _live_payload(self, tab_id, article_id=10, rendered_user_id=None):
+    def _live_payload(self, tab_id, article_id=None, rendered_user_id=None):
+        article_id = self.article_id if article_id is None else article_id
         return {
             "editor_user_id": self.admin_id if rendered_user_id is None else rendered_user_id,
             "tab_id": tab_id,
@@ -313,7 +314,11 @@ class AdminMultitabRuntimeTests(unittest.TestCase):
 
     def test_live_state_delete_removes_only_closing_page(self):
         live = self._url("admin.live_state")
-        for page_id, article_id in (("page-aaaaaaaa", 10), ("page-bbbbbbbb", 20)):
+        second = Article(title="Вторая статья", slug="multitab-second", content="<p>Материал</p>",
+                         status="draft", author_id=self.admin_id, category_id=self.category_id)
+        self.db.add(second)
+        self.db.commit()
+        for page_id, article_id in (("page-aaaaaaaa", self.article_id), ("page-bbbbbbbb", second.id)):
             response = self.client.post(live, json=self._live_payload(page_id, article_id))
             self.assertEqual(response.status_code, 200, response.data)
 

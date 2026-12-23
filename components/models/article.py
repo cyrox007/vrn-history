@@ -229,6 +229,10 @@ class Article(Base):
     
     @classmethod
     def content_quality_stats(cls, session: Session, actor_id=None) -> dict:
+        from services.historical_access import article_manageable
+        from components.models.user import User
+        from sqlalchemy import true
+        scope = true() if actor_id is None else article_manageable(session.get(User, actor_id))
         stats = session.query(
             func.count().filter(cls.status == "published").label("published"),
             func.count().filter(cls.status == "draft").label("draft"),
@@ -255,7 +259,7 @@ class Article(Base):
             func.count().filter(
                 cls.category_id == None
             ).label("no_category"),
-        ).one()
+        ).filter(scope).one()
 
         result = stats._asdict()
         from services.research_review import question_stats
@@ -271,8 +275,12 @@ class Article(Base):
         if quality_offsets is not None and (not 1 <= quality_limit <= 100 or
                 any(offset < 0 for offset in quality_offsets.values())):
             raise ValueError("Недопустимая пагинация")
+        from services.historical_access import article_manageable
+        from components.models.user import User
+        from sqlalchemy import true
+        scope = true() if actor_id is None else article_manageable(session.get(User, actor_id))
         def rows(query,key):
-            query=query.order_by(cls.created_at.asc(),cls.id.asc())
+            query=query.filter(scope).order_by(cls.created_at.asc(),cls.id.asc())
             # Прежние служебные потребители получают полную выборку; панель
             # загружает только нужные строки и поля каждого модала.
             if quality_offsets is not None:
@@ -330,7 +338,10 @@ class ArticleView(Base):
     # 1. Топ статей
     # -----------------------------
     @classmethod
-    def top_articles(cls, db_session: Session) -> List[Dict[str, Any]]:
+    def top_articles(cls, db_session: Session, actor=None) -> List[Dict[str, Any]]:
+        from services.historical_access import article_manageable
+        from sqlalchemy import true
+        scope = true() if actor is None else article_manageable(actor)
         result = (
             db_session.query(
                 Article.id,
@@ -340,6 +351,7 @@ class ArticleView(Base):
                 func.avg(ArticleView.scroll_depth).label('avg_scroll')
             )
             .join(Article.views)
+            .filter(scope)
             .group_by(Article.id)
             .order_by(func.count(ArticleView.id).desc())
             .limit(10)
@@ -478,7 +490,10 @@ class ArticleView(Base):
     # 5. Средняя прокрутка и время — как прогресс-бары
     # -----------------------------
     @classmethod
-    def engagement_stats(cls, db_session: Session, limit: int = 10) -> List[Dict[str, Any]]:
+    def engagement_stats(cls, db_session: Session, limit: int = 10, actor=None) -> List[Dict[str, Any]]:
+        from services.historical_access import article_manageable
+        from sqlalchemy import true
+        scope = true() if actor is None else article_manageable(actor)
         result = (
             db_session.query(
                 Article.id,
@@ -488,6 +503,7 @@ class ArticleView(Base):
                 func.avg(ArticleView.scroll_depth).label('avg_scroll')
             )
             .join(Article.views)
+            .filter(scope)
             .group_by(Article.id)
             .order_by(func.count(ArticleView.id).desc())
             .limit(limit)

@@ -191,7 +191,8 @@ def install_admin_audit(app):
     @app.after_request
     def append_admin_audit_event(response):
         endpoint = request.endpoint or ""
-        if not _is_admin_mutation(endpoint) or response.status_code >= 400:
+        if (getattr(g, "admin_acl_denied", False)
+                or not _is_admin_mutation(endpoint) or response.status_code >= 400):
             return response
         if endpoint in _COMMIT_REQUIRED_ENDPOINTS and not getattr(g, "admin_audit_committed", False):
             return response

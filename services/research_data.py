@@ -1,5 +1,6 @@
 """Validation and persistence for structured article research data."""
 from datetime import datetime
+from sqlalchemy import select
 from urllib.parse import urlparse
 
 from components.models.article import Article
@@ -154,7 +155,7 @@ def parse_research_form(form):
     return {"profile": profile, "sources": sources, "relations": relations}
 
 
-def _apply_requested_entity(db_session, profile, requested_entity_id):
+def _apply_requested_entity(db_session, profile, requested_entity_id, *, actor=None):
     """Used by revision restore/future merge UI, not by the legacy form itself."""
     if requested_entity_id in (None, ""):
         profile.entity = None
@@ -164,6 +165,10 @@ def _apply_requested_entity(db_session, profile, requested_entity_id):
     except (TypeError, ValueError) as exc:
         raise ValueError("Некорректная историческая сущность в версии статьи.") from exc
     entity = db_session.get(HistoricalEntity, entity_id)
+    if actor is not None and not actor.is_admin and profile.entity_id != entity_id:
+        from services.historical_access import entity_visible
+        entity = db_session.scalar(select(HistoricalEntity).where(
+            HistoricalEntity.id == entity_id, entity_visible(actor)))
     if entity is None:
         raise ValueError("Историческая сущность из версии статьи больше не существует.")
     expected_kind = profile_entity_kind(profile.kind)
@@ -172,7 +177,25 @@ def _apply_requested_entity(db_session, profile, requested_entity_id):
     profile.entity = entity
 
 
-def sync_article_research(db_session, article, payload):
+def sync_article_research(db_session, article, payload, *, actor=None):
+    from services.historical_access import article_visible
+
+    # До изменения связей проверяем доступность всех новых целей одним запросом.
+    # Уже записанная связь может стать закрытой без изменения самой статьи:
+    # разрешаем сохранить её неизменной, но не создавать/менять закрытую связь.
+    target_ids = {row["related_article_id"] for row in payload["relations"]}
+    existing = {(r.related_article_id, r.relation_type, r.note) for r in article.outgoing_relations}
+    scope = article_visible(actor) if actor is not None else Article.status != "deleted"
+    valid_ids = set(db_session.scalars(
+        select(Article.id).where(Article.id.in_(target_ids), scope)
+    )) if target_ids else set()
+    for relation in payload["relations"]:
+        if relation["related_article_id"] == article.id:
+            raise ValueError("Статья не может быть связана сама с собой.")
+        if relation["related_article_id"] not in valid_ids and not (
+                actor is not None and not actor.is_admin
+                and (relation["related_article_id"], relation["relation_type"], relation.get("note")) in existing):
+            raise ValueError("Связанная статья не найдена или недоступна.")
     if article.profile is None:
         article.profile = ArticleProfile()
 
@@ -182,7 +205,7 @@ def sync_article_research(db_session, article, payload):
         setattr(article.profile, field, value)
 
     if requested_entity_id is not _ENTITY_ID_UNSET:
-        _apply_requested_entity(db_session, article.profile, requested_entity_id)
+        _apply_requested_entity(db_session, article.profile, requested_entity_id, actor=actor)
 
     # Person/temple passports automatically receive a stable research identity.
     # Ordinary articles remain unlinked. This happens before the transaction is
@@ -203,25 +226,11 @@ def sync_article_research(db_session, article, payload):
     article.outgoing_relations.clear()
     # Delete old links before inserting replacements with the same unique key.
     db_session.flush()
-    target_ids = {row["related_article_id"] for row in payload["relations"]}
-    valid_ids = set()
-    if target_ids:
-        valid_ids = {
-            article_id
-            for (article_id,) in db_session.query(Article.id).filter(
-                Article.id.in_(target_ids), Article.status != "deleted"
-            ).all()
-        }
     for relation in payload["relations"]:
-        target_id = relation["related_article_id"]
-        if target_id == article.id:
-            raise ValueError("Статья не может быть связана сама с собой.")
-        if target_id not in valid_ids:
-            raise ValueError("Одна из связанных статей не найдена.")
         article.outgoing_relations.append(ArticleRelation(**relation))
 
 
-def build_research_form_context(db_session, article=None, form=None):
+def build_research_form_context(db_session, article=None, form=None, *, actor=None):
     stored = article.profile if article else None
     if form is not None:
         profile = {
@@ -285,9 +294,11 @@ def build_research_form_context(db_session, article=None, form=None):
     selected_ids.discard(0)
     selected_titles = {}
     if selected_ids:
+        from services.historical_access import article_visible
+        scope = article_visible(actor) if actor is not None else Article.status != "deleted"
         selected_titles = dict(
             db_session.query(Article.id, Article.title)
-            .filter(Article.id.in_(selected_ids), Article.status != "deleted")
+            .filter(Article.id.in_(selected_ids), scope)
             .all()
         )
     for relation in relations:
@@ -296,6 +307,9 @@ def build_research_form_context(db_session, article=None, form=None):
         except (TypeError, ValueError):
             target_id = 0
         relation["relation_target_title"] = selected_titles.get(target_id, "")
+        if actor is not None and not actor.is_admin and target_id and not relation["relation_target_title"]:
+            # Сохраняем существующую ссылку без раскрытия названия закрытой статьи.
+            relation["relation_target_title"] = "Недоступная связанная статья"
 
     entity = stored.entity if stored else None
     return {
