@@ -307,7 +307,7 @@ class AdminRuntimeRouteTests(unittest.TestCase):
         claim=create_assertion(self.db,self.editor_id,group.id,value_kind="text",value_text="Вариант")
         evidence=add_evidence(self.db,self.editor_id,claim.id,source_id=source.id,
                               article_citation_id=exact.id,character="supports",quote="Точная выписка")
-        gid,aid,eid,cid=group.id,claim.id,evidence.id,exact.id
+        gid,aid,eid,cid,new_source_id=group.id,claim.id,evidence.id,exact.id,new_source.id
         self.db.commit()
         self._login_as(self.editor_id)
         url=next(r.rule for r in self.app.url_map.iter_rules() if r.rule.endswith("/research-suggestions") and "GET" in r.methods)
@@ -318,8 +318,11 @@ class AdminRuntimeRouteTests(unittest.TestCase):
         opened=state()
         self.assertTrue(opened["assertions"][0]["evidence"][0]["admissible"])
         # Открытый ранее редактор не предоставляет разрешения на запись.
-        exact.source_id=new_source.id
-        self.db.commit()
+        with self.Session() as mutation:
+            citation=mutation.get(ArticleCitation,cid)
+            citation.source_id=new_source_id
+            mutation.commit()
+            self.assertEqual(mutation.get(ArticleCitation,cid,populate_existing=True).source_id,new_source_id)
         current=state()["assertions"][0]["evidence"][0]
         self.assertFalse(current["admissible"])
         self.assertIsNone(current["quote"])
