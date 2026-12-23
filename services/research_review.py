@@ -275,8 +275,17 @@ def serialize_questions(db,actor_id,rows):
         value=serialize_suggestion(row)
         value["decision_history"]=row.decision_history or []
         values.append(value)
-    access=HistoricalAccess(db,actor,values)
-    return [access.sanitize(value)[0] for value in values]
+    access=HistoricalAccess(db,actor,values,inspect_evidence=True)
+    result=[]
+    for value in values:
+        clean=access.sanitize(value)[0]
+        if clean.get("suggestion_type")=="assertion":
+            for alternative in clean.get("payload",{}).get("alternatives",[]):
+                for proof in alternative.get("evidence",[]):
+                    if not proof.get("restricted"):
+                        proof["admissible"]=access.evidence_admissible(proof)
+        result.append(clean)
+    return result
 
 
 def _citation_choice(db, article, actor, row, detail):
@@ -356,6 +365,8 @@ def resolve_question(db, actor_id, question_id, *, expected_version, action, rea
         reason = _text(reason,"Основание решения",required=True)
         previous = row.status
         if row.suggestion_type == "assertion":
+            if "evidence_ids" in detail and action not in {"accept","alternative","custom"}:
+                raise ValueError("Эта операция не принимает список доказательств")
             group, _ = _locked_group(db,actor_id,row.assertion_group_id)
             payload=json.loads(row.payload_json)
             locator=locate_fragment(article.content,row.evidence_text,locator=payload.get("locator"))

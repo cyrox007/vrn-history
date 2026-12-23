@@ -1,3 +1,8 @@
+.user-list .admin-table-wrap {
+	/* Локальный контекст для доступного, визуально скрытого заголовка действий. */
+	position: relative;
+}
+
 .user-list .admin-table {
 	min-width: 760px;
 }

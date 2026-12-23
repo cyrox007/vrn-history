@@ -107,6 +107,17 @@ def check_admin_users(app, origin, out):
                 print("U01.2 filter layout:", engine.name, width, json.dumps(layout, ensure_ascii=False), flush=True)
                 page.screenshot(path=str(out / f"u02-filter-{width}.png"))
                 assert layout["scroll"] <= layout["viewport"] + 1, layout
+                if width <= 390:
+                    wrap = page.locator(".user-list .admin-table-wrap")
+                    dimensions = wrap.evaluate("""el => {
+                        const before = el.scrollLeft;
+                        el.scrollLeft = el.scrollWidth;
+                        const after = el.scrollLeft;
+                        el.scrollLeft = before;
+                        return {width: el.clientWidth, scroll: el.scrollWidth, moved: after > before};
+                    }""")
+                    assert dimensions["scroll"] > dimensions["width"] and dimensions["moved"], dimensions
+                    assert page.get_by_role("columnheader", name="Действия").count() == 1
                 results.append({"engine":engine.name,"width":width,"create":True,"editor_denied":True,
                                 "edit":True,"filter":True,"password_unchanged":True})
             finally:

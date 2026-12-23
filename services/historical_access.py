@@ -1,8 +1,10 @@
 """Актуальная пакетная авторизация вложенных снимков научного аппарата."""
 from types import SimpleNamespace
-from sqlalchemy import select, or_
+from sqlalchemy import select, or_, func
+from sqlalchemy.exc import OperationalError
 from components.models import (Article, HistoricalEntity, HistoricalEvent, HistoricalRelation,
-    HistoricalRelationEvidence, HistoricalAssertion, AssertionEvidence, ArticleCitation, EventCitation)
+    HistoricalRelationEvidence, HistoricalAssertion, AssertionEvidence, ArticleCitation, EventCitation,
+    HistoricalEventParticipant, ArticleProfile, ResearchSource, User)
 from services.historical_entities import public_entity_has_profile, public_event_visibility
 
 
@@ -34,6 +36,79 @@ def projection(row):
     return SimpleNamespace(**scalar_data(row)) if row is not None else None
 
 
+def evidence_binding_valid(value, article_sources, event_sources, direct_sources):
+    """Доступность источника не заменяет утраченную точную привязку."""
+    source = value.get("source_id")
+    article = value.get("article_citation_id")
+    event = value.get("event_citation_id")
+    scope = value.get("citation_scope")
+    if source is None:
+        return False
+    if scope == "article":
+        return article is not None and event is None and article_sources.get(article) == source
+    if scope == "event":
+        return event is not None and article is None and event_sources.get(event) == source
+    return scope == "source" and article is None and event is None and source in direct_sources
+
+
+def locked_rows(db, query, *, exclusive=False):
+    """Не ждать чужую запись в обратном порядке блокировок статьи и группы."""
+    try:
+        return db.execute(query.with_for_update(read=not exclusive, nowait=True)).all()
+    except OperationalError as exc:
+        # SAVEPOINT вызывающей команды откатывает уже взятые блокировки.
+        if (getattr(exc.orig, "pgcode", None) or getattr(exc.orig, "sqlstate", None)) == "55P03":
+            from services.research_review import ReviewConflict
+            raise ReviewConflict("Доказательство изменяется; обновите редактор") from exc
+        raise
+
+
+def lock_evidence_context(db, actor, values):
+    """Удерживаем только строки, от которых зависит допуск выбранных доказательств.
+
+    Точная цитата, её статья/событие, а для публичного события также
+    участники, сущности и паспорта. FK-блокировки событий и сущностей
+    исключают новые ссылки в проверяемом контексте до конца решения.
+    Для прямого источника достаточно одной доступной ссылки каждого типа.
+    """
+    if not values:
+        return None
+    locked_rows(db, select(User.id).where(User.id == actor.id))
+    db.refresh(actor)
+    article_ids = {v["article_citation_id"] for v in values if v.get("article_citation_id") is not None}
+    event_ids = {v["event_citation_id"] for v in values if v.get("event_citation_id") is not None}
+    direct = {v["source_id"] for v in values if v.get("citation_scope") == "source"}
+    if direct and not actor.is_admin:
+        article_ids.update(db.scalars(select(func.min(ArticleCitation.id)).where(
+            ArticleCitation.source_id.in_(direct), ArticleCitation.article.has(article_visible(actor)))
+            .group_by(ArticleCitation.source_id)))
+        event_ids.update(db.scalars(select(func.min(EventCitation.id)).where(
+            EventCitation.source_id.in_(direct), EventCitation.event.has(event_visible(actor)))
+            .group_by(EventCitation.source_id)))
+
+    articles = {r.article_id for r in locked_rows(db, select(ArticleCitation.article_id)
+        .where(ArticleCitation.id.in_(article_ids)).order_by(ArticleCitation.id))} if article_ids else set()
+    events = {r.event_id for r in locked_rows(db, select(EventCitation.event_id)
+        .where(EventCitation.id.in_(event_ids)).order_by(EventCitation.id))} if event_ids else set()
+    if events:
+        event_rows = locked_rows(db, select(HistoricalEvent.id, HistoricalEvent.origin_article_id,
+            HistoricalEvent.place_entity_id).where(HistoricalEvent.id.in_(events)).order_by(HistoricalEvent.id),
+            exclusive=True)
+        articles.update(r.origin_article_id for r in event_rows if r.origin_article_id is not None)
+        if not actor.is_admin:
+            entities = {r.place_entity_id for r in event_rows if r.place_entity_id is not None}
+            entities.update(r.entity_id for r in locked_rows(db, select(HistoricalEventParticipant.entity_id)
+                .where(HistoricalEventParticipant.event_id.in_(events)).order_by(HistoricalEventParticipant.id)))
+            if entities:
+                locked_rows(db, select(HistoricalEntity.id).where(HistoricalEntity.id.in_(entities))
+                            .order_by(HistoricalEntity.id), exclusive=True)
+                articles.update(r.article_id for r in locked_rows(db, select(ArticleProfile.article_id)
+                    .where(ArticleProfile.entity_id.in_(entities)).order_by(ArticleProfile.article_id)))
+    if articles:
+        locked_rows(db, select(Article.id).where(Article.id.in_(articles)).order_by(Article.id))
+    return article_ids, event_ids
+
+
 class HistoricalAccess:
     """Снимки не являются разрешениями. Проверяем актуальные связи одним пакетом по типу."""
     _article_keys={"article_id","origin_article_id"}
@@ -43,7 +118,7 @@ class HistoricalAccess:
                 "value_text","date_original","locator","archive_code","title","description","fragment","context"}
     _safe_strings={"action","status","previous","previous_status","new_status","value_kind","character",
                    "kind","citation_scope","date_qualifier","calendar_style","at","editor_name","actor_name","suggestion_type","basis_hash","fingerprint","extractor_version","target_key","transition_id","role"}
-    def __init__(self,db,actor,values):
+    def __init__(self,db,actor,values, *, inspect_evidence=False, locked_citations=None):
         self.admin=actor.is_admin
         self.ids={key:set() for key in ("article","entity","event","relation","source","article_citation","event_citation","assertion","evidence")}
         self.assertions={}
@@ -51,7 +126,7 @@ class HistoricalAccess:
         self.visible={}
         self.article_citations={}
         self.event_citations={}
-        if self.admin:
+        if self.admin and not inspect_evidence:
             return
         self._collect(values)
         if self.ids["evidence"]:
@@ -60,29 +135,46 @@ class HistoricalAccess:
                 .where(AssertionEvidence.id.in_(self.ids["evidence"]))).mappings()
             self.evidence={row["id"]:dict(row) for row in rows}
             self._collect(list(self.evidence.values()))
-        if self.ids["assertion"]:
+        if self.ids["assertion"] and not self.admin:
             rows=db.execute(select(HistoricalAssertion.id,HistoricalAssertion.origin_article_id,
                 HistoricalAssertion.value_entity_id,HistoricalAssertion.event_id,HistoricalAssertion.relation_id)
                 .where(HistoricalAssertion.id.in_(self.ids["assertion"]))).mappings()
             self.assertions={row["id"]:dict(row) for row in rows}
             self._collect(list(self.assertions.values()),skip_assertions=True)
-        for key,model,predicate in (("article",Article,article_visible(actor)),
-                ("entity",HistoricalEntity,entity_visible(actor)),
-                ("event",HistoricalEvent,event_visible(actor)),
-                ("relation",HistoricalRelation,relation_visible(actor))):
-            self.visible[key]=set(db.scalars(select(model.id).where(model.id.in_(self.ids[key]),predicate))) if self.ids[key] else set()
-        # Разрешённость источника выводится из действующих разрешённых ссылок, а не снимка.
-        if self.ids["source"] or self.ids["article_citation"]:
-            rows=db.execute(select(ArticleCitation.id,ArticleCitation.source_id).where(
-                or_(ArticleCitation.source_id.in_(self.ids["source"]),ArticleCitation.id.in_(self.ids["article_citation"])),
-                ArticleCitation.article.has(article_visible(actor))))
-            self.article_citations={key:source for key,source in rows}
-        if self.ids["source"] or self.ids["event_citation"]:
-            rows=db.execute(select(EventCitation.id,EventCitation.source_id).where(
-                or_(EventCitation.source_id.in_(self.ids["source"]),EventCitation.id.in_(self.ids["event_citation"])),
-                EventCitation.event.has(event_visible(actor))))
-            self.event_citations={key:source for key,source in rows}
+        if not self.admin:
+            for key,model,predicate in (("article",Article,article_visible(actor)),
+                    ("entity",HistoricalEntity,entity_visible(actor)),
+                    ("event",HistoricalEvent,event_visible(actor)),
+                    ("relation",HistoricalRelation,relation_visible(actor))):
+                self.visible[key]=set(db.scalars(select(model.id).where(model.id.in_(self.ids[key]),predicate))) if self.ids[key] else set()
+        # Проверяем действующие, а при записи только заблокированные ссылки.
+        for index,kind,model,parent,predicate in (
+            (0,"article_citation",ArticleCitation,ArticleCitation.article,
+                Article.status!="deleted" if self.admin else article_visible(actor)),
+            (1,"event_citation",EventCitation,EventCitation.event,
+                or_(HistoricalEvent.origin_article_id.is_(None),
+                    HistoricalEvent.origin_article.has(Article.status!="deleted")) if self.admin else event_visible(actor))):
+            if locked_citations is not None:
+                ids=locked_citations[index]
+                criterion=model.id.in_(ids)
+                needed=bool(ids)
+            else:
+                ids=self.ids[kind]
+                criterion=model.id.in_(ids) if self.admin else or_(model.source_id.in_(self.ids["source"]),model.id.in_(ids))
+                needed=bool(ids or (self.ids["source"] and not self.admin))
+            if needed:
+                rows=db.execute(select(model.id,model.source_id).where(criterion,parent.has(predicate)))
+                mapping={key:source for key,source in rows}
+                if kind=="article_citation":self.article_citations=mapping
+                else:self.event_citations=mapping
         self.visible["source"]=set(self.article_citations.values())|set(self.event_citations.values())
+        if self.admin and self.ids["source"]:
+            self.visible["source"]=set(db.scalars(select(ResearchSource.id).where(
+                ResearchSource.id.in_(self.ids["source"]))))
+
+    def evidence_admissible(self,value):
+        current=self.evidence.get(value.get("id"),value) if value.get("id") is not None else value
+        return evidence_binding_valid(current,self.article_citations,self.event_citations,self.visible.get("source",set()))
 
     def _collect(self,value,skip_assertions=False):
         if isinstance(value,list):
@@ -120,10 +212,7 @@ class HistoricalAccess:
     def direct(self,value,check_assertion=True):
         if self.admin:return True
         if "citation_scope" in value or {"source_id","character","article_citation_id","event_citation_id"}.issubset(value):
-            current=self.evidence.get(value.get("id"),value)
-            scope=current.get("citation_scope")
-            if scope=="unknown" or (scope=="article" and current.get("article_citation_id") is None) or (
-                    scope=="event" and current.get("event_citation_id") is None):
+            if not self.evidence_admissible(value):
                 return False
         for keys,kind in ((self._article_keys,"article"),(self._entity_keys,"entity"),
                           ({"event_id"},"event"),({"relation_id"},"relation"),({"source_id"},"source")):

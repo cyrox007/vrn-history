@@ -469,6 +469,64 @@ class AdminRuntimeRouteTests(unittest.TestCase):
         self.db.expire_all();self.assertEqual((old.content,old.updated_at),unchanged)
         self._login_as(self.editor_id)
         self.assertEqual(self.client.get(url,query_string={"article_id":self.article_id,"mode":"historical"}).status_code,403)
+    def test_a025_r01_forged_evidence_after_opening_editor(self):
+        from components.models import (HistoricalEntity,ResearchSource,ArticleCitation,HistoricalAssertion,
+                                       HistoricalAssertionGroup,AssertionEvidence,AssertionDecision)
+        from services.historical_assertions import create_group,create_assertion,add_evidence
+        self.article.author_id=self.editor_id
+        body=self.article.content
+        other=Article(title="Другая статья",slug="r01-other",status="published",
+                      content="<p>Другая публикация</p>",author_id=self.admin_id)
+        source=ResearchSource(title="Исходный источник",source_type="archive",fingerprint="a"*64)
+        new_source=ResearchSource(title="Другой источник",source_type="archive",fingerprint="b"*64)
+        entity=HistoricalEntity(kind="person",canonical_name="Исследователь",slug="r01-person",
+                                primary_article_id=self.article_id)
+        self.db.add_all([other,source,new_source,entity]);self.db.flush()
+        exact=ArticleCitation(article_id=other.id,source_id=source.id,pages="2")
+        survivor=ArticleCitation(article_id=self.article_id,source_id=source.id,pages="3")
+        self.db.add_all([exact,survivor]);self.db.flush()
+        group=create_group(self.db,self.editor_id,entity.id,"name","Факт")
+        claim=create_assertion(self.db,self.editor_id,group.id,value_kind="text",value_text="Вариант")
+        evidence=add_evidence(self.db,self.editor_id,claim.id,source_id=source.id,
+                              article_citation_id=exact.id,character="supports",quote="Точная выписка")
+        gid,aid,eid,cid,new_source_id=group.id,claim.id,evidence.id,exact.id,new_source.id
+        self.db.commit()
+        self._login_as(self.editor_id)
+        url=next(r.rule for r in self.app.url_map.iter_rules() if r.rule.endswith("/research-suggestions") and "GET" in r.methods)
+        def state():
+            response=self.client.get(url,query_string={"article_id":self.article_id,"mode":"historical"})
+            self.assertEqual(response.status_code,200)
+            return response.get_json()["groups"][0]
+        opened=state()
+        self.assertTrue(opened["assertions"][0]["evidence"][0]["admissible"])
+        # Открытый ранее редактор не предоставляет разрешения на запись.
+        with self.Session() as mutation:
+            citation=mutation.get(ArticleCitation,cid)
+            citation.source_id=new_source_id
+            mutation.commit()
+            self.assertEqual(mutation.get(ArticleCitation,cid,populate_existing=True).source_id,new_source_id)
+        current=state()["assertions"][0]["evidence"][0]
+        self.assertFalse(current["admissible"])
+        self.assertIsNone(current["quote"])
+        request={"mode":"historical","article_id":self.article_id,"group_id":gid,
+                 "operation":"review","assertion_id":aid,"expected_version":opened["editor_version"],
+                 "status":"confirmed","primary":True,"public":True,
+                 "reason":"Поддельное основание","evidence_ids":[eid]}
+        for actor in (self.editor_id,self.admin_id):
+            self._login_as(actor)
+            response=self.client.post(url,json=request)
+            self.assertEqual(response.status_code,403,response.data)
+        self.db.expire_all()
+        saved=self.db.get(HistoricalAssertion,aid)
+        self.assertEqual((saved.status,saved.is_primary,saved.is_public),("unreviewed",False,False))
+        self.assertEqual(self.db.get(HistoricalAssertionGroup,gid).editor_version,opened["editor_version"])
+        self.assertEqual(self.db.query(AssertionDecision).count(),0)
+        self.assertEqual(self.db.get(AssertionEvidence,eid).article_citation_id,cid)
+        self.assertEqual(self.db.get(Article,self.article_id).content,body)
+        historic=state()["assertions"][0]["evidence"][0]
+        self.assertFalse(historic["admissible"])
+        self.assertEqual(historic["quote"],"Точная выписка")
+
     def test_historical_catalog_page_and_selection(self):
         from components.models import ResearchSource,ArticleCitation
         sources=[ResearchSource(title=f"Ведомости {i:02}",publication_year=1862,source_type="publication",
