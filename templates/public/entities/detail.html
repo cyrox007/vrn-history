@@ -108,6 +108,14 @@
     </section>
     {% endif %}
 
+    {% if entity.kind == "person" %}
+    <section class="article-research" aria-labelledby="genealogy-link-heading">
+        <h2 id="genealogy-link-heading">Генеалогическое древо</h2>
+        <p>Родственные связи, подтверждённые открытыми источниками, и отмеченные спорные версии.</p>
+        <p><a href="{{ url_for('public.person_genealogy', entity_slug=entity.slug) }}">Открыть древо и поиск родства</a></p>
+    </section>
+    {% endif %}
+
     {% include "public/entities/_relations.html" %}
 
     {% if profile.article.sources %}

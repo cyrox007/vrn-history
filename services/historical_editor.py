@@ -1,16 +1,18 @@
 """Команды штатного редактора; бизнес-правила остаются в сервисе утверждений."""
 from sqlalchemy import select,or_,cast,String
 from sqlalchemy.orm import joinedload
-from components.models import (Article,HistoricalEntity,HistoricalEvent,HistoricalRelation,ResearchSource,
+from components.models import (Article,HistoricalEntity,HistoricalEvent,HistoricalRelation,ResearchSource,User,
     ArticleCitation,EventCitation,HistoricalAssertion,HistoricalAssertionGroup,ResearchSuggestion,AssertionLink)
-from services.historical_access import article_manageable,article_visible,event_visible,entity_visible,relation_visible,scalar_data,HistoricalAccess
+from services.historical_access import article_manageable,article_visible,event_visible,entity_visible,relation_visible,scalar_data,HistoricalAccess,locked_rows
 from services.historical_assertions import (_locked_group,create_group,create_assertion,add_evidence,review_assertion,
-    link_alternatives,list_groups,ASSERTION_TYPES,STATUSES,CHARACTERS,LINK_KINDS)
+    link_alternatives,list_groups,ASSERTION_TYPES,STATUSES,CHARACTERS,LINK_KINDS,_authorize)
 from services.research_review import article_actor,ReviewConflict,serialize_questions,register_assertion_question
 from services.research_locator import locate_fragment,fragment_locations
 from services.historical_entities import _find_origin_entity,_unique_entity_slug
 from services.bibliographic_formatter import source_reference
 from services.historical_format import labels_for_values,relation_label
+from components.models.historical_relation import GENEALOGY_TYPES, GENEALOGY_SYMMETRIC_TYPES
+from services.historical_relations import add_relation_evidence, relation_label as direction_label
 import json
 
 
@@ -31,11 +33,12 @@ def choices(db,actor_id,article_id,kind,q="",source_id=None,page=1,selected_id=N
     q=str(q)[:100].strip()
     if not 1<=page<=100000:raise ValueError("Недопустимая страница")
     sort=None
-    if kind in {"entity","editable_entity"}:
+    if kind in {"entity","editable_entity","person"}:
         model=HistoricalEntity;sort=model.canonical_name
         query=select(model)
         if not actor.is_admin or kind=="editable_entity":
             query=query.where(_editable_entity(actor) if kind=="editable_entity" else entity_visible(actor))
+        if kind=="person":query=query.where(model.kind=="person")
         filters=[sort]
         label=lambda r:r.canonical_name
     elif kind=="event":
@@ -112,9 +115,60 @@ def editor_state(db,actor_id,article_id,entity_id=None):
                 data["assertions"].append(option)
             groups.append(data)
     labels_for_values(db,[a for g in groups for a in g["assertions"]],actor)
-    return {"entity_id":entity_id,"groups":groups,"types":sorted(ASSERTION_TYPES),"statuses":sorted(STATUSES),
+    kind=db.scalar(select(HistoricalEntity.kind).where(HistoricalEntity.id==entity_id)) if entity_id is not None else None
+    return {"entity_id":entity_id,"entity_kind":kind,"groups":groups,"types":sorted(ASSERTION_TYPES),"statuses":sorted(STATUSES),
             "characters":sorted(CHARACTERS),"link_kinds":sorted(LINK_KINDS)}
 
+
+def _genealogy_variant(db, article, actor, data):
+    """Создать только закрытый неоценённый вариант существующего А02."""
+    subject_id, other_id = data.get("entity_id"), data.get("target_id")
+    relation_type, direction = data.get("relation_type"), data.get("direction")
+    if (type(subject_id) is not int or type(other_id) is not int or subject_id == other_id
+            or relation_type not in GENEALOGY_TYPES or direction not in {"outgoing", "incoming"}):
+        raise ValueError("Выберите двух разных персон и направление родственной связи")
+    subject = db.get(HistoricalEntity, subject_id, populate_existing=True)
+    if subject is None or subject.kind != "person":
+        raise ValueError("Выберите историческую персону")
+    locked_rows(db, select(User.id).where(User.id==actor.id))
+    actor=_authorize(db, actor.id, subject)
+    # Исходная публикация должна относиться к выбранной персоне; создание
+    # не предоставляет разрешения на изменение профиля второй персоны.
+    if subject.primary_article_id != article.id and (
+            article.profile is None or article.profile.entity_id != subject.id):
+        raise PermissionError("Выберите персону этой статьи")
+    query=select(HistoricalEntity.id).where(HistoricalEntity.id==other_id, HistoricalEntity.kind=="person")
+    if not actor.is_admin:
+        query=query.where(entity_visible(actor))
+    if db.scalar(query) is None:
+        raise PermissionError("Связанная персона недоступна")
+    # Адресные блокировки также сериализуют повторное добавление того же
+    # отношения и варианта из другой вкладки, включая обратный порядок ID.
+    locked_rows(db, select(HistoricalEntity.id).where(
+        HistoricalEntity.id.in_((subject_id,other_id))).order_by(HistoricalEntity.id), exclusive=True)
+    _authorize(db, actor.id, subject)
+    if db.scalar(query) is None:
+        raise PermissionError("Связанная персона недоступна")
+    source_id,target_id=(subject_id,other_id) if direction=="outgoing" else (other_id,subject_id)
+    relation,_=add_relation_evidence(db,source_entity_id=source_id,target_entity_id=target_id,
+                                     relation_type=relation_type,origin_article_id=article.id)
+    if relation_type in GENEALOGY_SYMMETRIC_TYPES:
+        direction="outgoing"
+    fact=direction_label(relation_type,direction)
+    assertion_type="marriage" if relation_type=="spouse_of" else "kinship"
+    group=db.scalar(select(HistoricalAssertionGroup).filter_by(
+        entity_id=subject_id, assertion_type=assertion_type, fact_key=fact)
+        .with_for_update().execution_options(populate_existing=True))
+    if group is None:
+        group=create_group(db,actor.id,subject_id,assertion_type,fact)
+    existing=db.scalar(select(HistoricalAssertion.id).where(
+        HistoricalAssertion.group_id==group.id, HistoricalAssertion.relation_id==relation.id,
+        HistoricalAssertion.origin_article_id==article.id))
+    if existing is None:
+        create_assertion(db,actor.id,group.id,value_kind="relation",value_text="Родственная связь",
+                         reference_id=relation.id,origin_article_id=article.id)
+        group.editor_version+=1
+    return group
 
 def command(db,actor_id,article_id,data):
     with db.begin_nested():
@@ -128,7 +182,9 @@ def command(db,actor_id,article_id,data):
                 entity=HistoricalEntity(kind=kind,canonical_name=name,slug=_unique_entity_slug(db,article.slug,kind),primary_article_id=article.id)
                 db.add(entity);db.flush()
             return editor_state(db,actor.id,article.id,entity.id)
-        if op=="group":
+        if op=="genealogy":
+            g=_genealogy_variant(db,article,actor,data)
+        elif op=="group":
             g=create_group(db,actor.id,data["entity_id"],data["assertion_type"],data["fact_key"])
         else:
             g,_=_locked_group(db,actor.id,data["group_id"])

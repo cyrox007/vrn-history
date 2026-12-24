@@ -1,0 +1,127 @@
+{% extends "public/^core/base.html" %}
+{% set title = graph.root.name ~ " — генеалогическое древо" %}
+{% block meta_robots %}noindex, follow{% endblock %}
+{% block meta %}
+<link rel="canonical" href="{{ canonical_url }}">
+{% endblock %}
+{% block content %}
+{% macro person_link(person) -%}
+<a href="{{ url_for('public.person_detail', entity_slug=person.slug) }}">{{ person.name }}</a>
+{%- endmacro %}
+{% macro generation_rows(groups, heading, prefix) %}
+<section class="genealogy__branch" aria-label="{{ heading }}">
+    <h2>{{ heading }}</h2>
+    {% for group in groups %}
+    <div class="genealogy__generation">
+        <h3>{{ prefix }} {{ loop.index }}</h3>
+        <ul>{% for person in group %}<li>{{ person_link(person) }}</li>{% endfor %}</ul>
+    </div>
+    {% else %}
+    <p>В пределах выбранной глубины подтверждённых сведений нет.</p>
+    {% endfor %}
+</section>
+{% endmacro %}
+<article class="article genealogy">
+    <header class="article__header">
+        <p><a href="{{ url_for('public.person_detail', entity_slug=graph.root.slug) }}">К карточке персоны</a></p>
+        <h1 class="article__title">Генеалогическое древо: {{ graph.root.name }}</h1>
+        <p>Доказанные открытыми источниками связи. Отсутствие связи не доказывает отсутствие родственника.</p>
+        <p>Выбранная глубина: {{ graph.depth }}. Не является полной родословной.</p>
+        {% if graph.incomplete %}<p class="genealogy__notice" role="status">Достигнут предел выборки или проверки свидетельств. Древо неполное; уменьшите глубину или откройте отдельную персону.</p>{% endif %}
+    </header>
+    <div class="genealogy__actions">
+        <form method="get" action="{{ url_for('public.person_genealogy', entity_slug=graph.root.slug) }}">
+            {% if target %}<input type="hidden" name="target" value="{{ target.slug }}">{% elif query %}<input type="hidden" name="q" value="{{ query }}">{% endif %}
+            <label for="genealogy-depth">Глубина</label>
+            <select id="genealogy-depth" name="depth">
+                {% for n in range(1, max_depth + 1) %}<option value="{{ n }}"{% if n==graph.depth %} selected{% endif %}>{{ n }}</option>{% endfor %}
+            </select>
+            <button type="submit">Показать</button>
+        </form>
+        <a href="{{ url_for('public.person_genealogy_gedcom', entity_slug=graph.root.slug, depth=graph.depth) }}">Скачать GEDCOM</a>
+        <button id="genealogy-print" type="button" hidden>Печать</button>
+    </div>
+    {% if chart.paths %}
+    <section class="genealogy__diagram{% if chart.width > 1400 or chart.height > 600 %} genealogy__diagram--large{% endif %}" aria-labelledby="genealogy-diagram-title">
+        <h2 id="genealogy-diagram-title">Схема подтверждённых поколений</h2>
+        <p>Линия идёт от родителя к ребёнку. Персоны, связанные только браком, братством или духовным родством, перечислены ниже. <span class="genealogy__scroll-hint">На узком экране схема прокручивается.</span></p>
+        <div class="genealogy__chart" tabindex="0" role="region" aria-label="Схема родительских связей, прокручивается по горизонтали">
+            <svg width="{{ chart.width }}" height="{{ chart.height }}" viewBox="0 0 {{ chart.width }} {{ chart.height }}"
+                 role="img" aria-labelledby="genealogy-svg-title genealogy-svg-desc">
+                <title id="genealogy-svg-title">Связи предков и потомков {{ graph.root.name }}</title>
+                <desc id="genealogy-svg-desc">Подтверждённые линии родитель — ребёнок. Полная текстовая расшифровка и источники ниже.</desc>
+                <defs><marker id="genealogy-arrow" markerWidth="8" markerHeight="8" refX="7" refY="3" orient="auto" markerUnits="strokeWidth">
+                    <path d="M 0 0 L 7 3 L 0 6 z" fill="#8a653d"/>
+                </marker></defs>
+                {% for edge in chart.paths %}<path class="genealogy__line" d="{{ edge.d }}" marker-end="url(#genealogy-arrow)"><title>{{ edge.label }}</title></path>{% endfor %}
+                {% for node in chart.nodes %}
+                <a href="{{ url_for('public.person_detail', entity_slug=node.person.slug) }}" aria-label="{{ node.person.name }}">
+                    <g transform="translate({{ node.x }}, {{ node.y }})" class="genealogy__chart-node{% if node.root %} genealogy__chart-node--root{% endif %}">
+                        <title>{{ node.person.name }}</title><rect width="192" height="70" rx="8"/>
+                        <text text-anchor="middle" x="96" y="{{ 36 - (node.lines|length - 1)*9 }}">{% for line in node.lines %}<tspan x="96" dy="{{ 0 if loop.first else 18 }}"{% if line|length > 18 %} textLength="174" lengthAdjust="spacingAndGlyphs"{% endif %}>{{ line }}</tspan>{% endfor %}</text>
+                    </g>
+                </a>
+                {% endfor %}
+            </svg>
+        </div>
+    </section>
+    {% endif %}
+    <div class="genealogy__board">
+        {{ generation_rows(ancestors, "Предки", "Поколение") }}
+        <div class="genealogy__root"><span>Исходная персона</span><strong>{{ person_link(graph.root) }}</strong></div>
+        {{ generation_rows(descendants, "Потомки", "Поколение") }}
+    </div>
+    <section class="article-research genealogy__edges" aria-labelledby="genealogy-edges">
+        <h2 id="genealogy-edges">Родственные и духовные связи</h2>
+        <p>Направление каждой связи указано относительно первой персоны. Предположительные, спорные и опровергнутые варианты не участвуют в поиске цепочек и выгрузке.</p>
+        {% if graph.edges %}
+        <ul>
+        {% for edge in graph.edges %}
+            <li class="genealogy__edge{% if not edge.confirmed %} genealogy__edge--uncertain{% endif %}" data-relation-status="{{ edge.status }}">
+                <div>{{ person_link(graph.people[edge.source]) }} <span class="genealogy__arrow" aria-hidden="true">→</span>
+                    <strong>{{ edge.label_from(edge.source) }}</strong>:
+                    {{ person_link(graph.people[edge.target]) }}</div>
+                <span class="genealogy__badge">{{ status_labels[edge.status] }}</span>{% if edge.reason %}<p>{{ edge.reason }}</p>{% endif %}
+                <details open><summary>Источники: {{ edge.sources|length }}</summary>
+                    <ul>{% for proof in edge.sources %}<li>{{ proof.reference }}
+                        {% if proof.archive_code %} · {{ proof.archive_code }}{% endif %}
+                        · {{ proof.character }}
+                        {% if proof.url and (proof.url.startswith('https://') or proof.url.startswith('http://')) %}<a href="{{ proof.url }}" rel="noopener noreferrer">Источник</a>{% endif %}
+                    </li>{% endfor %}</ul>
+                </details>
+            </li>
+        {% endfor %}
+        </ul>
+        {% else %}
+        <p>Открытых оценённых родственных связей пока нет.</p>
+        {% endif %}
+    </section>
+    <section class="article-research genealogy__search" aria-labelledby="genealogy-search">
+        <h2 id="genealogy-search">Поиск родства между персонами</h2>
+        <form method="get" action="{{ url_for('public.person_genealogy', entity_slug=graph.root.slug) }}#genealogy-search">
+            <input type="hidden" name="depth" value="{{ graph.depth }}">
+            <label for="genealogy-query">Имя второй персоны</label>
+            <div class="genealogy__search-row"><input id="genealogy-query" name="q" value="{{ query }}" maxlength="100" required>
+                <button type="submit">Найти</button></div>
+        </form>
+        {% if query %}
+            {% if candidates %}
+            <p>До 30 результатов: уточните имя, если необходимая персона не найдена.</p>
+            <ul>{% for person in candidates %}<li><a href="{{ url_for('public.person_genealogy', entity_slug=graph.root.slug, depth=graph.depth, target=person.slug) }}#genealogy-search">{{ person.name }}</a></li>{% endfor %}</ul>
+            {% else %}<p>Доступные персоны не найдены.</p>{% endif %}
+        {% endif %}
+        {% if target %}
+            <h3>{{ target.name }}</h3>
+            {% if path is not none %}
+                {% if path %}
+                <ol class="genealogy__path">{% for start,label,end in path %}<li>{{ person_link(start) }} → {{ label }}: {{ person_link(end) }}</li>{% endfor %}</ol>
+                <p>Это кратчайшая найденная цепочка подтверждённых связей в пределах выборки, не степень кровного родства.</p>
+                {% else %}<p>Выбрана исходная персона.</p>{% endif %}
+            {% else %}<p>В пределах выбранной глубины и допустимой выборки подтверждённая цепочка не найдена. Это не доказывает отсутствие родства.</p>{% endif %}
+        {% endif %}
+    </section>
+</article>
+{% endblock %}
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/genealogy.js') }}" defer></script>
+{% endblock %}
