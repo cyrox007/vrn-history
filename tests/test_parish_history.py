@@ -1,5 +1,6 @@
 """A05: реальная форма/HTTP, научная оценка и временная выборка."""
 import os
+import json
 from io import BytesIO
 from hashlib import sha256
 from time import perf_counter
@@ -15,6 +16,9 @@ from sqlalchemy import select, func, event as sa_event
 from sqlalchemy.orm import Session
 
 from app import create_app
+from setting import config
+from services.indexnow import capture_assertion_pages, changed_public_urls
+from services.public_historical_assertions import get_public_article_assertions
 from database import engine
 from components.models import (Article, ArticleProfile, ArticleCitation, HistoricalEntity,
     HistoricalEvent, HistoricalAssertion, HistoricalAssertionGroup, HistoricalEventParticipant, AssertionEvidence, ArchivePage, ResearchSource, User)
@@ -74,7 +78,20 @@ def exercise(case, db, client, app, ids):
     member=dict(person_id=ids['person'],role="rector")
     active=variant(group("Период"),"СЛУЖЕНИЕ-1900-1903","parish_service_period",year=1900,qualifier="between",end_year=1903,**member)
     case.assertNotIn("СЛУЖЕНИЕ-1900-1903",card())
+    def snapshot(group_id):
+        with app.test_request_context("/"), patch.object(config,"INDEXNOW_KEY","synthetic-indexnow-test-key"):
+            return capture_assertion_pages(db,group_id)
+    before=snapshot(active['id'])
     active=review(active)
+    after=snapshot(active['id'])
+    case.assertIsNotNone(before);case.assertIsNotNone(after)
+    case.assertTrue(any(url.endswith(public_url) for url in changed_public_urls(before,after)))
+    # Другие потребители универсальной проекции остаются совместимы.
+    case.assertTrue(any(g.label == 'История прихода' for g in get_public_article_assertions(db,ids['article'])))
+    page=BeautifulSoup(client.get(public_url+"?year=1901").data,"html.parser")
+    case.assertIsNone(page.select_one('section[aria-labelledby="historical-assertions-heading"]'))
+    schema=json.loads(page.select_one('script[type="application/ld+json"]').string)
+    case.assertTrue(any('Учебная клировая ведомость' in c['name'] for c in schema['mainEntityOfPage']['citation']))
     case.assertIn("СЛУЖЕНИЕ-1900-1903",card())
     case.assertIn("Учебный настоятель — Настоятель",card())
     case.assertNotIn("СЛУЖЕНИЕ-1900-1903",card(1904))
@@ -167,6 +184,9 @@ def exercise(case, db, client, app, ids):
     # Даже со свидетельством за пределами хронологии ссылка ведёт к доступному основанию.
     html=BeautifulSoup(client.get(public_url+'?year=1901').data,'html.parser')
     case.assertEqual(len(html.select('.parish-history .historical-timeline__item')),MAX_EVENTS)
+    generic=html.select_one('section[aria-labelledby="historical-assertions-heading"]')
+    case.assertIsNone(generic)  # нет второго, неограниченного вывода приходских вариантов
+    case.assertNotIn('ПОЗДНЕЕ-СЛУЖЕНИЕ', html.get_text(' ',strip=True))
     case.assertIn('Учебный настоятель — Настоятель',html.select_one('.parish-history').get_text(' ',strip=True))
     roster_html=html.select_one('.parish-history__roster')
     with app.test_request_context('/'):
@@ -188,8 +208,14 @@ def exercise(case, db, client, app, ids):
     case.assertLessEqual(large_sql,small_sql+3)
     case.assertLessEqual(cap_sql,small_sql+3)
     print(f'A05_BOUND_SQL small={small_sql}/{small_ms}ms timeline={large_sql}/{large_ms}ms roster_cap={cap_sql}/{cap_ms}ms',flush=True)
+    before=snapshot(active['id'])
     db.delete(db.get(ArticleCitation,ids['citation']));db.commit()
     case.assertNotIn("СЛУЖЕНИЕ-1900-1903",card())
+    after=snapshot(active['id'])
+    case.assertTrue(any(url.endswith(public_url) for url in changed_public_urls(before,after)))
+    page=BeautifulSoup(client.get(public_url+"?year=1901").data,"html.parser")
+    schema=json.loads(page.select_one('script[type="application/ld+json"]').string)
+    case.assertNotIn("citation",schema["mainEntityOfPage"])
     case.assertEqual(db.get(Article,ids['article']).content,initial)
 
 

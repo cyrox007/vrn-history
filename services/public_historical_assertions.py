@@ -235,9 +235,16 @@ def get_public_article_assertions(db,article_id):
                              HistoricalEntity.id.in_(profiles)))
 
 
-def get_public_entity_assertions(db,entity_id):
-    """Публичный порог карточки сущности не расширяется."""
-    return _projection(db,(HistoricalEntity.id==entity_id)&public_entity_has_profile(HistoricalEntity.id))
+def get_public_entity_assertions(db,entity_id,*,exclude_parish=False):
+    """Публичный порог карточки сущности не расширяется.
+
+    Только карточка храма использует специализированную ограниченную проекцию
+    приходских групп; обычные научные проекции других страниц остаются прежними.
+    """
+    scope=(HistoricalEntity.id==entity_id)&public_entity_has_profile(HistoricalEntity.id)
+    if exclude_parish:
+        scope=scope & (HistoricalAssertionGroup.assertion_type!="parish_history")
+    return _projection(db,scope)
 
 
 def get_public_entity_article_assertions(db, entity_id):

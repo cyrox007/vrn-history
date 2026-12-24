@@ -235,3 +235,19 @@ def public_parish_history(db, church_id, year=None):
     return {"entries": entries, "truncated": truncated, "year": year,
             "roster_truncated": roster_truncated,
             "roster": sorted(roster.values(), key=lambda row: (row["person"].canonical_name.casefold(), row["person"].id,row["role"]))}
+
+
+def parish_visible_sources(data):
+    """Библиография ровно видимых ограниченных списков, без служебных фактов."""
+    entries = [*data["entries"], *(entry for member in data["roster"] for entry in member["entries"])]
+    return tuple(dict.fromkeys(source for entry in entries for source in entry["sources"]))
+
+
+def parish_card_snapshot(db, church_id):
+    """Стабильный материал canonical карточки (без параметра года)."""
+    data = public_parish_history(db, church_id)
+    return (data["truncated"], tuple((entry["id"], entry["label"], entry["title"], entry["description"],
+        entry["date"], entry["status"], entry["conflict"],
+        tuple((entity.id,entity.slug,entity.canonical_name,role) for entity,role in entry["members"]),
+        tuple((entity.id,entity.slug,entity.canonical_name,role) for entity,role in entry["other"]),
+        entry["photos"],entry["sources"]) for entry in data["entries"]))
