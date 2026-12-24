@@ -24,6 +24,7 @@ from services.article_revisions import (
     snapshot_article,
 )
 from utils.search import add_article_to_index
+from utils.image_processor import ensure_article_preview, discard_new_preview
 
 
 logger = logging.getLogger(__name__)
@@ -300,6 +301,8 @@ class ArticleRevisionRestoreView(MethodView):
             return redirect(url_for("admin.article_revision", article_id=article_id, revision_id=revision_id))
 
         before_snapshot = snapshot_article(article)
+        generated_preview = None
+        original_preview = article.preview_image
         before_version = article_version(article)
         previous_pages = capture_article_pages(db_session, article.id)
         try:
@@ -314,6 +317,15 @@ class ArticleRevisionRestoreView(MethodView):
                 skip_if_unchanged=False,
             )
             warnings = restore_snapshot(db_session, article, revision.snapshot, actor=current_user)
+            if not article.preview_image:
+                filename, generated, warning = ensure_article_preview(article.title, fallback=original_preview)
+                article.preview_image = filename
+                if generated:
+                    generated_preview = filename
+                if warning:
+                    warnings.append(warning)
+                elif generated:
+                    warnings.append("Для восстановленной версии создана автоматическая обложка.")
             article.updated_at = datetime.utcnow()
             db_session.flush()
             restored_revision = record_revision(
@@ -328,10 +340,12 @@ class ArticleRevisionRestoreView(MethodView):
             g.admin_audit_committed = True
         except ValueError as exc:
             db_session.rollback()
+            discard_new_preview(generated_preview, original_preview)
             flash(str(exc), "error")
             return redirect(url_for("admin.article_revision", article_id=article_id, revision_id=revision_id))
         except Exception:
             db_session.rollback()
+            discard_new_preview(generated_preview, original_preview)
             logger.exception("Не удалось восстановить версию статьи %s", article_id)
             flash("Не удалось восстановить версию статьи.", "error")
             return redirect(url_for("admin.article_revision", article_id=article_id, revision_id=revision_id))

@@ -245,14 +245,12 @@
 					current_image_path=('/static/uploads/previews/' + article.preview_image) if article and article.preview_image else '',
 					help_text='Файл будет проверен и преобразован в WebP.'
 				) }}
-			{% set auto_preview_checked = request.form.get('generate_preview') if request.method == 'POST' else not (article and article.preview_image) %}
-			<label class="article-auto-preview">
-				<input type="checkbox" name="generate_preview" value="1" {% if auto_preview_checked %}checked{% endif %}>
+			<div class="article-auto-preview">
 				<span>
-					<strong>Создать превью автоматически</strong>
-					<small>Если файл не выбран, система сделает спокойную текстовую обложку из заголовка статьи.</small>
+					<strong>Автоматическая обложка</strong>
+					<small>Если изображение не выбрано или удалено, при сохранении система создаст текстовую обложку из заголовка статьи.</small>
 				</span>
-			</label>
+			</div>
 		</section>
 
 		<div class="article-editor__secondary-actions">

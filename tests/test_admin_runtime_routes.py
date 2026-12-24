@@ -1298,6 +1298,91 @@ class AdminRuntimeRouteTests(unittest.TestCase):
             article = self.db.query(Article).filter_by(slug="new-preview-test").one()
             self.assertTrue((Path(folder) / article.preview_image).is_file())
 
+    def test_published_article_automatically_generates_and_replaces_missing_cover(self):
+        from utils.image_processor import preview_image_is_valid
+
+        with TemporaryDirectory() as folder, patch("setting.config.UPLOAD_FOLDER", folder):
+            create = self._editor_url("admin.articles_create")
+            fields = {"title": "Автоматическая обложка", "content": "<p>Текст</p>",
+                      "status": "published", "slug": "auto-cover"}
+            # Даже если checkbox для черновика не передан.
+            self.assertEqual(self.client.post(create, data=fields).status_code, 302)
+            row = self.db.query(Article).filter_by(slug="auto-cover").one()
+            self.assertTrue(preview_image_is_valid(row.preview_image))
+            with Image.open(Path(folder) / row.preview_image) as cover:
+                self.assertEqual((cover.format, cover.size), ("WEBP", (1600, 900)))
+            edit = self._editor_url("admin.articles_edit", article_id=row.id)
+
+            def save(**extra):
+                current = self._fresh(Article, row.id)
+                data = {**fields, "base_updated_at": current.updated_at.isoformat(), **extra}
+                self.assertEqual(self.client.post(edit, data=data).status_code, 302)
+                return self._fresh(Article, row.id).preview_image
+
+            # Загрузка имеет приоритет; изменение текста сохраняет файл; удаление
+            # заменяет его обложкой, старый файл доступен историческим версиям.
+            original = save(preview=self._preview_upload(), remove_preview="1")
+            self.assertTrue(preview_image_is_valid(original))
+            original_bytes = (Path(folder) / original).read_bytes()
+            self.assertEqual(save(title="Новый заголовок"), original)
+            self.assertEqual((Path(folder) / original).read_bytes(), original_bytes)
+            replacement = save(remove_preview="1")
+            self.assertNotEqual(replacement, original)
+            self.assertTrue(preview_image_is_valid(replacement))
+            with Image.open(Path(folder) / replacement) as cover:
+                self.assertEqual((cover.format, cover.size), ("WEBP", (1600, 900)))
+            self.assertEqual((Path(folder) / original).read_bytes(), original_bytes)
+
+    def test_draft_generates_cover_and_publication_preserves_it(self):
+        with TemporaryDirectory() as folder, patch("setting.config.UPLOAD_FOLDER", folder):
+            fields = {"title": "Черновик", "content": "<p>Текст</p>",
+                      "status": "draft", "slug": "draft-cover"}
+            self.assertEqual(self.client.post(self._editor_url("admin.articles_create"), data=fields).status_code, 302)
+            row = self.db.query(Article).filter_by(slug="draft-cover").one()
+            original = row.preview_image
+            self.assertTrue((Path(folder) / original).is_file())
+            edit = self._editor_url("admin.articles_edit", article_id=row.id)
+            self.assertEqual(self.client.post(edit, data={**fields, "status": "published",
+                "base_updated_at": row.updated_at.isoformat()}).status_code, 302)
+            self.assertEqual(self._fresh(Article, row.id).preview_image, original)
+
+    def test_cover_failure_is_visible_on_dashboard_only_while_unresolved(self):
+        from bs4 import BeautifulSoup
+
+        dashboard = self._url("admin.dashboard")
+        def card():
+            response = self.client.get(dashboard)
+            self.assertEqual(response.status_code, 200)
+            return BeautifulSoup(response.data, "html.parser").select_one(
+                ".quality-card[onclick=\"openModal('quality-no_preview')\"]")
+
+        with TemporaryDirectory() as folder, patch("setting.config.UPLOAD_FOLDER", folder):
+            # Единственная исходная статья без превью сохраняется обычным POST.
+            edit = self._editor_url("admin.articles_edit", article_id=self.article_id)
+            self.assertEqual(self.client.post(edit, data=self._article_edit_data()).status_code, 302)
+            self.assertIsNone(card())
+            with patch("utils.image_processor.generate_article_preview", side_effect=OSError("disk full")):
+                # При неудачной замене старая валидная обложка сохраняется.
+                previous = self._fresh(Article, self.article_id).preview_image
+                self.assertEqual(self.client.post(edit, data=self._article_edit_data(remove_preview="1")).status_code, 302)
+                self.assertEqual(self._fresh(Article, self.article_id).preview_image, previous)
+                self.assertIsNone(card())
+                # Реальная потеря исходной обложки возвращает диагностику.
+                (Path(folder) / previous).unlink()
+                response = self.client.post(edit, data=self._article_edit_data(remove_preview="1"))
+                self.assertEqual(response.status_code, 302)
+            with self.client.session_transaction() as sess:
+                self.assertTrue(any("Не удалось создать автоматическое превью" in m for _, m in sess["_flashes"]))
+            self.assertIsNone(self._fresh(Article, self.article_id).preview_image)
+            diagnostic = card()
+            self.assertIsNotNone(diagnostic)
+            self.assertEqual(diagnostic.select_one(".value").get_text(strip=True), "1")
+            response = self.client.get(dashboard, query_string={"quality_kind": "no_preview"})
+            modal = BeautifulSoup(response.data, "html.parser").select_one("#quality-no_preview")
+            self.assertIn(str(self.article_id), modal.select_one('td[data-label="ID"]').get_text(strip=True))
+            self.assertEqual(self.client.post(edit, data=self._article_edit_data()).status_code, 302)
+            self.assertIsNone(card())
+
     def test_create_and_edit_share_content_and_status_validation(self):
         create_url = self._editor_url("admin.articles_create")
         edit_url = self._editor_url("admin.articles_edit", article_id=self.article_id)

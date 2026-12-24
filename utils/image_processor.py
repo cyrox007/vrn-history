@@ -1,4 +1,5 @@
 import os
+import logging
 import uuid
 from pathlib import Path
 
@@ -139,6 +140,30 @@ def generate_article_preview(title: str, *, filename: str | None = None) -> str:
     destination = preview_image_path(filename)
     _atomic_save_webp(image, destination, quality=88)
     return filename
+
+
+def ensure_article_preview(title: str, preferred: str | None = None, *, fallback: str | None = None):
+    """Сохраняет валидную обложку или генерирует её; при ошибке сохраняет прежнюю валидную."""
+    if preview_image_is_valid(preferred):
+        return preferred, False, None
+    try:
+        return generate_article_preview(title), True, None
+    except (OSError, ValueError):
+        logging.getLogger(__name__).warning("Не удалось создать автоматическое превью", exc_info=True)
+        if preview_image_is_valid(fallback):
+            return fallback, False, "Не удалось создать автоматическое превью; сохранено предыдущее изображение."
+        return None, False, "Не удалось создать автоматическое превью; статья сохранится без него."
+
+
+def discard_new_preview(filename, original=None):
+    """Убирает только новый файл после отката записи; исторические изображения не трогает."""
+    if filename and filename != original:
+        try:
+            os.remove(preview_image_path(filename))
+        except FileNotFoundError:
+            pass
+        except (OSError, ValueError):
+            logging.getLogger(__name__).warning("Не удалось удалить несохранённое превью", exc_info=True)
 
 
 def save_avatar_image(file):
