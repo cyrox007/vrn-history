@@ -23,7 +23,7 @@ def seed(start, end):
         author = db.scalar(sa.select(User).where(User.username == "seo-fixture"))
         if author is None:
             author = User(username="seo-fixture", email="seo@example.test",
-                          hash_password="fixture-disabled", user_data={"role": "admin"})
+                          hash_password="fixture-disabled", role="admin", user_data={})
             db.add(author)
             db.flush()
             hidden = Article(title="Скрытая статья", slug="seo-draft", status="draft",

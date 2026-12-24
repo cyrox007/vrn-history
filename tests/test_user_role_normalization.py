@@ -20,9 +20,9 @@ def exercise_role_normalization(case, engine):
         legacy = User(username="legacy-u01", email="legacy-u01@example.test", hash_password="fixture",
                       user_data={"firstname": "Автор", "extra": {"unchanged": 7}})
         unknown = User(username="unknown-u01", email="unknown-u01@example.test", hash_password="fixture2",
-                       user_data={"role": "unknown", "firstname": "Редактор"})
+                       user_data={"_u016_legacy_role": "unknown", "firstname": "Редактор"})
         editor = User(username="editor-u01", email="editor-u01@example.test", hash_password="fixture3",
-                      user_data={"role": "editor", "firstname": "Явный"})
+                      role="editor", user_data={"firstname": "Явный"})
         article = Article(title="Исходный текст", slug="u01-legacy", status="published",
                           content="<p>Сохранить</p>", author=legacy)
         db.add_all([legacy, unknown, editor, article]); db.commit()
@@ -79,9 +79,10 @@ def exercise_role_normalization(case, engine):
             case.assertTrue(result["ready"])
             db.commit()
             db.expire_all()
-            case.assertEqual(db.get(User, lid).user_data, {**original_user_data, "role": "admin"})
-            case.assertEqual(db.get(User, uid).user_data, {"role": "editor", "firstname": "Редактор"})
-            case.assertEqual(db.get(User, eid).user_data, {"role": "editor", "firstname": "Явный"})
+            case.assertEqual(db.get(User, lid).user_data, original_user_data)
+            case.assertEqual(db.get(User, uid).user_data, {"_u016_legacy_role": "unknown", "firstname": "Редактор"})
+            case.assertEqual(db.get(User, eid).user_data, {"firstname": "Явный"})
+            case.assertEqual([db.get(User, i).role for i in [lid, uid, eid]], ["admin", "editor", "editor"])
             case.assertEqual(db.get(User, lid).hash_password, "fixture")
             case.assertTrue(archive_admin(db, lid).is_admin)
             case.assertEqual(article_actor(db, lid, db.get(Article, aid)).id, lid)

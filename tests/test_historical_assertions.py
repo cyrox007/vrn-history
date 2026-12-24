@@ -43,7 +43,7 @@ class HistoricalAssertionsTests(unittest.TestCase):
         self.db.commit()
 
     def user(self, name, role):
-        row = User(username=name, email=name+"@example.test", hash_password="fixture", user_data={"role":role})
+        row = User(username=name, email=name+"@example.test", hash_password="fixture", role=role, user_data={})
         self.db.add(row)
         self.db.flush()
         return row

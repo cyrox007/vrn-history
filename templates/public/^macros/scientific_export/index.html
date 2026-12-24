@@ -1,18 +1,52 @@
+{% macro export_action(article, kind, label, badge, icon='document') %}
+<a class="article-export__action" href="{{ url_for('public.article_export', article_slug=article.slug, kind=kind) }}"
+   aria-label="{{ label }}" data-tooltip="{{ label }}">
+    <svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" width="20" height="20"
+         fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+        {% if icon == 'sources' %}
+        <path d="M7 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h3"/>
+        <path d="M8 3h7l5 5v12a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1Z"/>
+        <path d="M15 3v5h5M10 12h7m-7 4h7"/>
+        {% elif icon == 'citation' %}
+        <path d="M5 3h9l5 5v12a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1Z"/>
+        <path d="M14 3v5h5M8 11v4m0-4h3m-3 4h3m3-4v4m0-4h2m-2 4h2"/>
+        {% else %}
+        <path d="M5 3h9l5 5v12a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1Z"/>
+        <path d="M14 3v5h5M11.5 10v7m-3-3 3 3 3-3"/>
+        {% endif %}
+    </svg>
+    <span aria-hidden="true">{{ badge }}</span>
+</a>
+{% endmacro %}
+
 {% macro document_links(article) %}
-<details class="article-research" id="scientific-export">
+<details class="article-research article-export" id="scientific-export" data-article-export>
     <summary>Скачать / Экспорт</summary>
-    <p><strong>Скачать статью</strong></p>
-    <ul>
-        <li><a href="{{ url_for('public.article_export', article_slug=article.slug, kind='docx') }}">Скачать DOCX</a></li>
-        <li><a href="{{ url_for('public.article_export', article_slug=article.slug, kind='pdf') }}">Скачать PDF</a></li>
-    </ul>
-    <p><strong>Экспорт библиографии</strong></p>
-    <ul>
-        <li><a href="{{ url_for('public.article_export', article_slug=article.slug, kind='cite.bib') }}">BibTeX: цитировать статью</a></li>
-        <li><a href="{{ url_for('public.article_export', article_slug=article.slug, kind='cite.ris') }}">RIS: цитировать статью</a></li>
-        <li><a href="{{ url_for('public.article_export', article_slug=article.slug, kind='sources.bib') }}">BibTeX: источники статьи</a></li>
-        <li><a href="{{ url_for('public.article_export', article_slug=article.slug, kind='sources.ris') }}">RIS: источники статьи</a></li>
-    </ul>
+    <div class="article-export__content">
+        <div class="article-export__actions">
+            <div class="article-export__group" role="group" aria-label="Скачать статью">
+                <span class="article-export__group-label" aria-hidden="true">Документы</span>
+                <div class="article-export__links">
+                    {{ export_action(article, 'docx', 'Скачать DOCX', 'DOCX') }}
+                    {{ export_action(article, 'pdf', 'Скачать PDF', 'PDF') }}
+                </div>
+            </div>
+            <div class="article-export__group" role="group" aria-label="Цитировать статью">
+                <span class="article-export__group-label" aria-hidden="true">Цитата</span>
+                <div class="article-export__links">
+                    {{ export_action(article, 'cite.bib', 'BibTeX: цитировать статью', 'BIB', 'citation') }}
+                    {{ export_action(article, 'cite.ris', 'RIS: цитировать статью', 'RIS', 'citation') }}
+                </div>
+            </div>
+            <div class="article-export__group" role="group" aria-label="Экспорт источников статьи">
+                <span class="article-export__group-label" aria-hidden="true">Источники</span>
+                <div class="article-export__links">
+                    {{ export_action(article, 'sources.bib', 'BibTeX: источники статьи', 'BIB', 'sources') }}
+                    {{ export_action(article, 'sources.ris', 'RIS: источники статьи', 'RIS', 'sources') }}
+                </div>
+            </div>
+        </div>
+    </div>
 </details>
 {% endmacro %}
 

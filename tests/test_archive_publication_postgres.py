@@ -15,14 +15,14 @@ from alembic.config import Config
 from sqlalchemy.orm import Session
 
 from app import create_app
-from components.models import ArchiveClassification, ArchivePage, ArchivePageRevision, ResearchSource, User, UserActivity
+from components.models import ArchiveClassification, ArchivePage, ArchivePageRevision, ResearchSource, UserActivity
 from database import engine
 from services.archive_classification import set_document_visibility
 from services.archive_pages import change_page_visibility, replace_page_scan, scan_info
 from services.public_sources import public_research_source_ids
 from setting import config
 from test_archive_pages import sample_scan
-from a025_acceptance_fixtures import _pg_args
+from a025_acceptance_fixtures import _pg_args, seed_legacy_admin_ids
 
 
 @unittest.skipUnless(os.getenv("RUN_SERVICE_INTEGRATION") == "1", "requires isolated PostgreSQL/Redis")
@@ -41,13 +41,12 @@ class ArchivePublicationPostgresTests(unittest.TestCase):
                     command.upgrade(cfg, "a0702_archive_classification")
                     old, new = sample_scan(), sample_scan("JPEG", (40, 30))
                     with Session(target) as db:
-                        users = [User(username=f"admin-{i}", email=f"fixture-{i}@example.test",
-                                      hash_password="fixture-disabled", user_data={"role": "admin"}) for i in range(2)]
+                        ids = seed_legacy_admin_ids(db, (f"admin-{i}" for i in range(2)))
                         source = ResearchSource(title="Независимый синтетический источник", source_type="archive",
                                                 fingerprint=uuid4().hex, archive_code="Ф. 1")
-                        db.add_all([*users, source])
+                        db.add(source)
                         db.commit()
-                        ids, source_id = [u.id for u in users], source.id
+                        source_id = source.id
                         # Заполненная база предыдущей миграции: модели отражены без новых колонок.
                         metadata = sa.MetaData()
                         pages = sa.Table("archive_pages", metadata, autoload_with=target)

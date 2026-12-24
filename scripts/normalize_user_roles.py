@@ -93,7 +93,7 @@ def run(db, mapping=None, *, apply=False):
     }
     if apply and ready:
         for user, role in changes:
-            user.user_data = {**(user.user_data or {}), "role": role}
+            user.role = role
             user.revoke_sessions()
             stage_user_activity(db, actor_id=None, username="system:normalize_user_roles",
                                 target_id=user.id, action="user.role",

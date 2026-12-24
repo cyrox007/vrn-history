@@ -27,7 +27,7 @@ def _fixture(app):
     suffix = uuid4().hex[:12]
     with SessionFactory() as db:
         user = User(username=f"quill-ci-{suffix}", email=f"quill-ci-{suffix}@example.test",
-                    hash_password="fixture-disabled", user_data={"role": "admin"})
+                    hash_password="fixture-disabled", role="admin", user_data={})
         article = Article(slug=f"quill-ci-{suffix}", title="Редактор научных сносок",
                           content=ORIGINAL, status="published", author=user)
         db.add(article)
@@ -148,7 +148,7 @@ def _queue_case(app,browser,origin,width,engine,out):
     suffix=uuid4().hex[:12]
     with SessionFactory() as db:
         user=User(username=f"queue-ci-{suffix}",email=f"queue-ci-{suffix}@example.test",
-                  hash_password="fixture-disabled",user_data={"role":"editor"})
+                  hash_password="fixture-disabled",role="editor", user_data={})
         article=Article(slug=f"queue-ci-{suffix}",title="Очередь старых ссылок",
                         content="<p>"+" ".join(f"[{i}]" for i in range(1,206))+"</p>",
                         status="published",author=user)
@@ -212,7 +212,7 @@ def _historical_case(app,browser,origin,width,engine,out):
     html="<p>Первое место: дата 1862</p><p>Второе место: дата 1862 [12]</p>"
     with SessionFactory() as db:
         user=User(username=f"history-{suffix}",email=f"history-{suffix}@example.test",
-                  hash_password="fixture-disabled",user_data={"role":"editor"})
+                  hash_password="fixture-disabled",role="editor", user_data={})
         article=Article(slug=f"history-{suffix}",title="Историческое исследование",status="published",content=html,author=user)
         db.add(article);db.flush()
         entity=HistoricalEntity(kind="person",canonical_name="Исследователь",slug=f"entity-{suffix}",primary_article_id=article.id)
@@ -470,11 +470,11 @@ def _archive_acceptance_case(app,browser,origin,width,engine,out):
     html='<p><strong>Дата 1862</strong> — спорное место.</p><p><em>Место А</em> — второй фрагмент.</p>'
     with SessionFactory() as db:
         admin=User(username="a025-admin-"+suffix,email="admin-"+suffix+"@example.test",
-            hash_password="fixture-disabled",user_data={"role":"admin"})
+            hash_password="fixture-disabled",role="admin", user_data={})
         editor=User(username="a025-editor-"+suffix,email="editor-"+suffix+"@example.test",
-            hash_password="fixture-disabled",user_data={"role":"editor"})
+            hash_password="fixture-disabled",role="editor", user_data={})
         stranger=User(username="a025-stranger-"+suffix,email="stranger-"+suffix+"@example.test",
-            hash_password="fixture-disabled",user_data={"role":"editor"})
+            hash_password="fixture-disabled",role="editor", user_data={})
         article=Article(slug="a025-archive-"+suffix,title=title,content=html,status="published",author=editor)
         db.add_all([admin,editor,stranger,article]);db.flush()
         entity=HistoricalEntity(kind="person",canonical_name="Лабораторная персона",slug="a025-entity-"+suffix,

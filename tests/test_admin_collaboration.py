@@ -81,11 +81,10 @@ class AdminCollaborationRuntimeTests(unittest.TestCase):
             username="collab-admin",
             email="collab-admin@example.test",
             hash_password="unused",
-            user_data={
+            role="admin", user_data={
                 **default_user_data(),
                 "firstname": "Александр",
                 "surname": "Администратор",
-                "role": "admin",
             },
         )
         self.admin.set_password("admin-password")
@@ -93,11 +92,10 @@ class AdminCollaborationRuntimeTests(unittest.TestCase):
             username="collab-editor",
             email="collab-editor@example.test",
             hash_password="unused",
-            user_data={
+            role="editor", user_data={
                 **default_user_data(),
                 "firstname": "Иван",
                 "surname": "Редактор",
-                "role": "editor",
             },
         )
         self.editor.set_password("editor-password")

@@ -18,8 +18,8 @@ def check_article_copy(app, origin, out, profiles=(("chromium", 390), ("firefox"
             '<p>Третий абзац.</p>')
     with SessionFactory() as db:
         author = User(username="article-copy-" + unique, email=unique + "@example.test",
-                      hash_password="fixture-disabled", user_data={"firstname": "Иван", "surname": "Петров",
-                      "middlename": "Иванович", "role": "editor"})
+                      hash_password="fixture-disabled", role="editor", user_data={"firstname": "Иван", "surname": "Петров",
+                      "middlename": "Иванович"})
         article = Article(title="Учебная статья & <пример>", slug="article-copy-" + unique,
                           status="published", content=body, author=author, created_at=datetime(2026, 1, 1))
         draft = Article(title="Закрытая статья", slug="article-copy-draft-" + unique,

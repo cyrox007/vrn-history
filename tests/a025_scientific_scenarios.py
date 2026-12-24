@@ -18,7 +18,7 @@ from services.research_review import resolve_question
 def exercise_scientific_scenarios(test,target):
     """Даты, родство, служение, храм, хронология и новое свидетельство."""
     with Session(target) as db:
-        admin=User(username="scientific-admin",email="scientific@example.test",hash_password="fixture-disabled",user_data={"role":"admin"})
+        admin=User(username="scientific-admin",email="scientific@example.test",hash_password="fixture-disabled",role="admin", user_data={})
         db.add(admin);db.flush()
         source_a=ResearchSource(title="Метрическая книга (синтетическая)",source_type="archive",fingerprint="1"*64)
         source_b=ResearchSource(title="Исповедная ведомость (синтетическая)",source_type="archive",fingerprint="2"*64)

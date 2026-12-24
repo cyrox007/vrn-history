@@ -76,11 +76,10 @@ class AdminMultitabRuntimeTests(unittest.TestCase):
             username="multitab-admin",
             email="multitab-admin@example.test",
             hash_password="unused",
-            user_data={
+            role="admin", user_data={
                 **default_user_data(),
                 "firstname": "Александр",
                 "surname": "Многовкладочный",
-                "role": "admin",
             },
         )
         self.admin.set_password("password")
@@ -88,11 +87,10 @@ class AdminMultitabRuntimeTests(unittest.TestCase):
             username="second-admin",
             email="second-admin@example.test",
             hash_password="unused",
-            user_data={
+            role="admin", user_data={
                 **default_user_data(),
                 "firstname": "Второй",
                 "surname": "Администратор",
-                "role": "admin",
             },
         )
         self.other_admin.set_password("second-password")

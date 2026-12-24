@@ -104,7 +104,7 @@ class ResearchSyncTests(unittest.TestCase):
             username="research",
             email="research@example.test",
             hash_password="unused",
-            user_data=default_user_data(),
+            role="editor", user_data=default_user_data(),
         )
         category = Category(name="Исследования", slug="research")
         self.article = Article(
