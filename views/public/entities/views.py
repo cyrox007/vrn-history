@@ -1,4 +1,4 @@
-from flask import abort, render_template, url_for
+from flask import abort, render_template, url_for, request, Response, make_response
 from flask.views import MethodView
 
 from components.decorators.db import get_session
@@ -148,3 +148,47 @@ class HistoricalMap(MethodView):
             points=points,
             canonical_url=public_url_for("public.historical_map"),
         )
+
+
+class PublicGenealogy(MethodView):
+    """Публичное дерево, печать и экспорт на одной текущей проекции."""
+
+    def __init__(self, *, export=False):
+        self.export = export
+
+    @get_session
+    def get(self, db_session, entity_slug):
+        from services.genealogy import (DEFAULT_DEPTH, MAX_DEPTH, STATUS_LABELS,
+                                       public_person, public_genealogy, search_people)
+        from services.genealogy_gedcom import render_gedcom
+        root = public_person(db_session, entity_slug)
+        if root is None:
+            abort(404)
+        depth = request.args.get("depth", DEFAULT_DEPTH, type=int)
+        if not 1 <= depth <= MAX_DEPTH:
+            abort(400)
+        graph = public_genealogy(db_session, root, depth)
+        if public_person(db_session, entity_slug) is None:
+            abort(404)
+        if self.export:
+            response = Response(render_gedcom(graph), content_type="application/x-gedcom; charset=utf-8",
+                                headers={"Content-Disposition": "attachment; filename=genealogy.ged"})
+        else:
+            query = request.args.get("q", "")[:100].strip()
+            target_slug = request.args.get("target", "")[:255]
+            target = public_person(db_session, target_slug) if target_slug else None
+            if target_slug and target is None:
+                abort(404)
+            path = graph.path(target.id) if target is not None else None
+            response = make_response(render_template(
+                "public/entities/genealogy.html", graph=graph, ancestors=graph.generations(ancestors=True),
+                descendants=graph.generations(ancestors=False), chart=graph.tree_layout(), status_labels=STATUS_LABELS,
+                max_depth=MAX_DEPTH, query=query, candidates=search_people(db_session, query),
+                target=target, path=path, nav_categories=get_public_category_tree(db_session),
+                canonical_url=public_url_for("public.person_detail", entity_slug=root.slug),
+            ))
+        # Разрешения источника/утверждения/персоны могут быть отозваны без
+        # пересохранения статьи. Не индексировать производные обходы и поиск.
+        response.headers["Cache-Control"] = "no-store"
+        response.headers["X-Robots-Tag"] = "noindex, follow"
+        return response

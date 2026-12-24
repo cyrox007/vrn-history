@@ -346,6 +346,22 @@
                 const create=draftKey(elem('details',undefined,'history-form'),'new-group:'+selectedEntity);create.append(elem('summary','Новая группа утверждений'));
                 const type=options(field(create,'Тип','select'),state.types.map(x=>[x,assertionLabels[x]||x]));
                 const fact=field(create,'Название факта');create.append(button('Создать группу',()=>groupCommand({operation:'group',entity_id:selectedEntity,assertion_type:type.value,fact_key:fact.value})));groupBox.append(create);
+                if(state.entity_kind==='person'){
+                    const form=draftKey(elem('details',undefined,'history-form'),'genealogy:'+selectedEntity);
+                    form.append(elem('summary','Добавить родственную связь'));
+                    form.append(elem('p','Выберите персону и вид связи относительно открытой персоны. Затем добавьте источник, оцените утверждение и разрешите публикацию.'));
+                    const relation=options(field(form,'Степень родства','select'),[
+                        ['father_of:incoming','Отец'],['mother_of:incoming','Мать'],['parent_of:incoming','Родитель (уточнение неизвестно)'],
+                        ['parent_of:outgoing','Ребёнок (родитель)'],['father_of:outgoing','Ребёнок (я — отец)'],['mother_of:outgoing','Ребёнок (я — мать)'],
+                        ['spouse_of:outgoing','Супруг(а)'],['sibling_of:outgoing','Брат/сестра'],
+                        ['godparent_of:incoming','Восприемник'],['godparent_of:outgoing','Крестник(ца)']]);
+                    const target=catalog(form,'Связанная персона','person');
+                    form.append(button('Создать вариант связи',()=>{
+                        const [relation_type,direction]=relation.value.split(':');
+                        return groupCommand({operation:'genealogy',entity_id:selectedEntity,target_id:Number(target.value),relation_type,direction});
+                    }));
+                    groupBox.append(form);
+                }
                 for(const g of state.groups){const panel=elem('details',undefined,'history-form');panel.dataset.groupKey=String(g.id);panel.open=openGroups.has(panel.dataset.groupKey);panel.append(elem('summary',g.fact_key));
                     const cmd=(data)=>groupCommand({group_id:g.id,expected_version:g.editor_version,...data});
                     const add=draftKey(elem('details',undefined,'history-form'),'variant:'+g.id);add.append(elem('summary','Добавить вариант'));const value=dateFields(add);add.append(button('Добавить вариант',()=>cmd({operation:'variant',value:value()})));panel.append(add);
@@ -380,7 +396,7 @@
         function groupChanges(before,after){if(!after)return 'Группа недоступна.';if(!before)return 'Версия: '+after.editor_version;const changes=[];const old=new Map(before.assertions.map(a=>[a.id,a]));for(const a of after.assertions){const b=old.get(a.id);if(!b)changes.push('Новый вариант: '+valueLabel(a));else{if(a.status!==b.status||a.is_primary!==b.is_primary||a.is_public!==b.is_public)changes.push(valueLabel(a)+': '+statusLabels[b.status]+' → '+statusLabels[a.status]+', основной '+(a.is_primary?'да':'нет')+', публичный '+(a.is_public?'да':'нет'));if(a.evidence.length!==b.evidence.length)changes.push(valueLabel(a)+': доказательства '+b.evidence.length+' → '+a.evidence.length);old.delete(a.id);}}if(old.size)changes.push('Часть вариантов больше недоступна.');return 'Версия '+before.editor_version+' → '+after.editor_version+'. '+changes.join('; ');}
         async function groupCommand(data){
             if(groupBusy)return;
-            const key=({entity:'new-entity',group:'new-group:'+selectedEntity,variant:'variant:'+data.group_id,
+            const key=({entity:'new-entity',group:'new-group:'+selectedEntity,genealogy:'genealogy:'+selectedEntity,variant:'variant:'+data.group_id,
                 review:'review:'+data.assertion_id,evidence:'evidence:'+data.assertion_id,link:'link:'+data.group_id})[data.operation];
             const node=groupBox.querySelector('[data-draft-key="'+key+'"]');
             if(unavailable(node)){notify('Выберите доступный объект',node);return;}

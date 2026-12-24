@@ -1,6 +1,6 @@
 from flask import Flask
 
-from views.public.entities.views import HistoricalEntityDetail, HistoricalMap
+from views.public.entities.views import HistoricalEntityDetail, HistoricalMap, PublicGenealogy
 
 
 def install(app: Flask):
@@ -25,4 +25,12 @@ def install(app: Flask):
         view_func=HistoricalEntityDetail.as_view(
             "public.place_detail", entity_kind="place"
         ),
+    )
+    app.add_url_rule(
+        "/people/<entity_slug>/genealogy",
+        view_func=PublicGenealogy.as_view("public.person_genealogy"),
+    )
+    app.add_url_rule(
+        "/people/<entity_slug>/genealogy.ged",
+        view_func=PublicGenealogy.as_view("public.person_genealogy_gedcom", export=True),
     )

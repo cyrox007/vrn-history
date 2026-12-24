@@ -11,3 +11,5 @@
 {% include 'public/search/style.css' %}
 
 {% include 'public/home/style.css' %}
+
+{% include 'public/entities/genealogy.css' %}
