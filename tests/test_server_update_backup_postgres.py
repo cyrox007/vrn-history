@@ -1,0 +1,140 @@
+"""Реальная лабораторная копия/восстановление и частичная миграция."""
+import json
+import os
+from pathlib import Path
+import subprocess
+import tarfile
+import tempfile
+from types import SimpleNamespace
+import unittest
+from uuid import uuid4
+
+import sqlalchemy as sa
+from alembic import command
+from alembic.config import Config
+
+from database import engine
+from scripts import server_update_backup as backup
+from setting import config
+from test_server_update_backup import state
+
+
+@unittest.skipUnless(os.getenv("RUN_SERVICE_INTEGRATION") == "1", "requires isolated PostgreSQL")
+class ServerUpdateBackupPostgresTests(unittest.TestCase):
+    def test_dump_restore_and_retry_after_committed_partial_migration(self):
+        # Не использовать реальную базу сайта: только уникальные временные БД
+        # на том же изолированном лабораторном сервере, что и прежние тесты.
+        self.assertEqual(config.DB_NAME, "vrn_history_integration")
+        self.assertIn(config.DB_HOST, {"localhost", "127.0.0.1", "::1"})
+        names = ["vrn_updater_" + uuid4().hex for _ in range(2)]
+        for name in names:
+            with engine.connect().execution_options(isolation_level="AUTOCOMMIT") as conn:
+                conn.execute(sa.text(f'CREATE DATABASE "{name}"'))
+            self.addCleanup(self.drop_database, name)
+        source, restored = [
+            sa.create_engine(sa.URL.create("postgresql", username=config.DB_USER,
+                                           password=config.DB_PASSWORD, host=config.DB_HOST,
+                                           port=int(config.DB_PORT), database=name),
+                             poolclass=sa.pool.NullPool) for name in names
+        ]
+        self.addCleanup(source.dispose)
+        self.addCleanup(restored.dispose)
+
+        with tempfile.TemporaryDirectory(prefix="updater-backup-lab-") as directory:
+            root = Path(directory)
+            project = root / "checkout"
+            project.mkdir()
+            (project / ".env").write_text("SYNTHETIC=never-in-passport\n")
+            previews, avatars = project / "previews", project / "avatars"
+            previews.mkdir()
+            avatars.mkdir()
+            (previews / "image.bin").write_bytes(b"synthetic preview")
+            (avatars / "avatar.bin").write_bytes(b"synthetic avatar")
+            subprocess.run(["git", "init", "-q", "-b", "master", str(project)], check=True)
+            subprocess.run(["git", "-C", str(project), "add", "."], check=True)
+            subprocess.run(["git", "-C", str(project), "-c", "user.name=Synthetic",
+                            "-c", "user.email=synthetic@example.invalid", "commit", "-qm", "Synthetic"],
+                           check=True)
+
+            migrations = root / "migrations"
+            versions = migrations / "versions"
+            versions.mkdir(parents=True)
+            (migrations / "env.py").write_text(
+                'from alembic import context\n'
+                'connection = context.config.attributes["connection"]\n'
+                'context.configure(connection=connection, transaction_per_migration=True)\n'
+                'with context.begin_transaction():\n'
+                '    context.run_migrations()\n'
+            )
+            for rev, down, body in [
+                ("r1", None, '    op.execute("CREATE TABLE sample (name text primary key)")\n'),
+                ("r2", "r1", '    op.execute("INSERT INTO sample VALUES (\'r2 committed\')")\n'),
+                ("r3", "r2", '    op.execute("INSERT INTO sample VALUES (\'r3 committed\')")\n'
+                             '    if context.config.attributes.get("fail_r3"):\n'
+                             '        raise RuntimeError("synthetic failure")\n'),
+            ]:
+                (versions / f"{rev}.py").write_text(
+                    "from alembic import op, context\n"
+                    + f"revision = {rev!r}\ndown_revision = {down!r}\n"
+                    + "branch_labels = None\ndepends_on = None\ndef upgrade():\n"
+                    + body + "def downgrade():\n    raise RuntimeError('no downgrade')\n")
+            cfg = Config()
+            cfg.set_main_option("script_location", str(migrations))
+
+            def upgrade(target, fail=False):
+                with source.connect() as conn:
+                    cfg.attributes["connection"] = conn
+                    cfg.attributes["fail_r3"] = fail
+                    command.upgrade(cfg, target)
+
+            upgrade("r1")
+            with source.begin() as conn:
+                conn.execute(sa.text("INSERT INTO sample VALUES ('source data')"))
+
+            db_config = SimpleNamespace(DB_HOST=config.DB_HOST, DB_PORT=config.DB_PORT,
+                                        DB_USER=config.DB_USER, DB_PASSWORD=config.DB_PASSWORD,
+                                        DB_NAME=names[0], UPLOAD_FOLDER=previews, AVATARS_FOLDER=avatars)
+            dest = root / "new-copy"
+            manifest = backup.create_backup(project, dest, db_config, state)
+            before = {name: backup.digest(dest / name) for name in (*backup.NAMES, backup.PASSPORT)}
+            self.assertEqual(manifest["source_revision"], "r1")
+            self.assertEqual(manifest["source_commit"], backup.git_sha(project))
+            self.assertEqual(dest.stat().st_mode & 0o077, 0)
+            self.assertTrue(all((dest / name).stat().st_mode & 0o077 == 0 for name in before))
+            self.assertNotIn("never-in-passport", (dest / backup.PASSPORT).read_text())
+            self.assertEqual(backup.validated_passport(dest)[0], manifest)
+
+            with self.assertRaisesRegex(RuntimeError, "synthetic failure"):
+                upgrade("head", fail=True)
+            # r2 действительно закоммичена, r3 откатилась транзакционно.
+            self.assertEqual(backup.revision(db_config), "r2")
+            with source.connect() as conn:
+                self.assertEqual(conn.execute(sa.text("SELECT name FROM sample ORDER BY name")).scalars().all(),
+                                 ["r2 committed", "source data"])
+            self.assertEqual(backup.validated_passport(dest)[0]["source_revision"], "r1")
+            upgrade("head")
+            self.assertEqual(backup.revision(db_config), "r3")
+            with source.connect() as conn:
+                self.assertEqual(conn.execute(sa.text("SELECT name FROM sample ORDER BY name")).scalars().all(),
+                                 ["r2 committed", "r3 committed", "source data"])
+
+            restored_config = SimpleNamespace(**vars(db_config))
+            restored_config.DB_NAME = names[1]
+            subprocess.run(["pg_restore", "--exit-on-error", "--no-owner", "--no-acl",
+                            "--dbname", names[1], str(dest / "database.dump")],
+                           env=backup.pg_env(restored_config), stdout=subprocess.DEVNULL,
+                           stderr=subprocess.DEVNULL, check=True, timeout=60)
+            self.assertEqual(backup.revision(restored_config), "r1")
+            with restored.connect() as conn:
+                self.assertEqual(conn.execute(sa.text("SELECT name FROM sample")).scalars().all(),
+                                 ["source data"])
+            with tarfile.open(dest / "files.tar.gz", "r:gz") as archive:
+                self.assertEqual(archive.extractfile(".env").read(), b"SYNTHETIC=never-in-passport\n")
+                self.assertEqual(archive.extractfile("previews/image.bin").read(), b"synthetic preview")
+                self.assertEqual(archive.extractfile("avatars/avatar.bin").read(), b"synthetic avatar")
+            self.assertEqual({name: backup.digest(dest / name) for name in before}, before)
+
+    @staticmethod
+    def drop_database(name):
+        with engine.connect().execution_options(isolation_level="AUTOCOMMIT") as conn:
+            conn.execute(sa.text(f'DROP DATABASE "{name}"'))

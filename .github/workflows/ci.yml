@@ -120,12 +120,21 @@ jobs:
         run: |
           python -m pip install --upgrade pip setuptools wheel
           python -m pip install -r requirements.txt
+      - name: Ensure native PostgreSQL 16 client for server backup regression
+        run: |
+          major=$(pg_dump --version 2>/dev/null | sed -nE 's/.*PostgreSQL\) ([0-9]+).*/\1/p' || true)
+          if [ -z "$major" ] || [ "$major" -lt 16 ]; then
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends postgresql-client-16
+          fi
+          pg_dump --version
+          pg_restore --version
       - name: Apply migration chain to empty PostgreSQL
         run: python -m alembic upgrade head
       - name: Run real service integration tests
         env:
           A025_POSTGRES_CONTAINER: ${{ job.services.postgres.id }}
-        run: PYTHONPATH=tests python -m unittest -v test_content_cache_regressions.ServiceIntegrationTests test_legacy_footnotes_postgres.LegacyFootnotesPostgresTests test_public_sources.PublicSourcesTests test_legacy_structured_sources.StructuredLegacyBackfillTests test_public_source_safety_review.PublicSourceSafetyReviewTests test_historical_assertions_postgres.HistoricalAssertionsPostgresTests test_archive_pages_postgres.ArchivePagePostgresTests test_archive_import_postgres.ArchiveImportPostgresTests test_archive_publication_postgres.ArchivePublicationPostgresTests test_archive_acceptance_postgres.ArchiveAcceptancePostgresTests test_user_role_column_postgres.UserRoleColumnPostgresTests test_genealogy_postgres.GenealogyPostgresTests
+        run: PYTHONPATH=tests python -m unittest -v test_content_cache_regressions.ServiceIntegrationTests test_legacy_footnotes_postgres.LegacyFootnotesPostgresTests test_public_sources.PublicSourcesTests test_legacy_structured_sources.StructuredLegacyBackfillTests test_public_source_safety_review.PublicSourceSafetyReviewTests test_historical_assertions_postgres.HistoricalAssertionsPostgresTests test_archive_pages_postgres.ArchivePagePostgresTests test_archive_import_postgres.ArchiveImportPostgresTests test_archive_publication_postgres.ArchivePublicationPostgresTests test_archive_acceptance_postgres.ArchiveAcceptancePostgresTests test_user_role_column_postgres.UserRoleColumnPostgresTests test_genealogy_postgres.GenealogyPostgresTests test_server_update_backup_postgres.ServerUpdateBackupPostgresTests
 
   browser:
     runs-on: ubuntu-24.04
