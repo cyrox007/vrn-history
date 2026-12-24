@@ -8,7 +8,7 @@ from sqlalchemy.orm import joinedload
 
 from components.models.article import Article
 from components.models.historical_entity import HistoricalEntity
-from components.models.historical_event import EVENT_TYPES, EventCitation, HistoricalEvent
+from components.models.historical_event import EventCitation, HistoricalEvent
 from components.models.historical_relation import HistoricalRelation, HistoricalRelationEvidence
 from components.models.research import ArticleProfile
 from services.historical_entities import public_event_visibility
@@ -188,7 +188,7 @@ def structured_search_public_entities(
     """
     if limit <= 0 or (kind and kind not in ENTITY_KIND_LABELS):
         return []
-    if event_type and event_type not in EVENT_TYPES:
+    if event_type and event_type not in EVENT_TYPE_LABELS:
         return []
     if year_from is not None and year_to is not None and year_from > year_to:
         return []
@@ -212,7 +212,7 @@ def structured_search_public_entities(
     if needs_events:
         event_query = (
             db_session.query(HistoricalEvent)
-            .filter(public_event_visibility())
+            .filter(public_event_visibility(), HistoricalEvent.event_type.in_(tuple(EVENT_TYPE_LABELS)))
             .options(
                 joinedload(HistoricalEvent.participants),
                 joinedload(HistoricalEvent.place_entity),

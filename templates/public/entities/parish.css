@@ -1,0 +1,6 @@
+.parish-history { overflow-wrap: anywhere; min-width: 0; }
+.parish-history__filter { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; margin-block: 1rem; }
+.parish-history__filter input { width: 10rem; max-width: 100%; padding: .5rem; box-sizing: border-box; }
+.parish-history__filter button { padding: .5rem .75rem; }
+.parish-history figure { margin-inline: 0; }
+.parish-history img { max-width: 100%; height: auto; }

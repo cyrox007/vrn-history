@@ -83,7 +83,7 @@ def article_public_url(article) -> str:
     return f"{public_base_url()}{article_public_path(article)}"
 
 
-def research_citations_for_schema(bibliography=(), historical_groups=()):
+def research_citations_for_schema(bibliography=(), historical_groups=(), *, extra_sources=()):
     """Только видимые библиографические ссылки, без превращения версий в факты.
 
     Передаются уже сформированные публичные проекции. Тексты свидетельств,
@@ -108,6 +108,8 @@ def research_citations_for_schema(bibliography=(), historical_groups=()):
         for variant in group.alternatives:
             for source in variant.sources:
                 add(source.reference, source.source_id)
+    for source in extra_sources:
+        add(source.reference, source.source_id)
     return list(result.values())
 
 

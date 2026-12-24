@@ -22,7 +22,7 @@ _SCHEMA_TYPES = {
 }
 
 
-def _public_entity_schema(bundle, canonical_url, historical_groups=()):
+def _public_entity_schema(bundle, canonical_url, historical_groups=(), parish=None):
     """Schema.org projection containing only facts visible on the public card."""
     entity = bundle.entity
     profile = bundle.primary_profile
@@ -43,7 +43,11 @@ def _public_entity_schema(bundle, canonical_url, historical_groups=()):
         },
     }
 
-    citations = research_citations_for_schema(historical_groups=historical_groups)
+    extra = ()
+    if parish is not None:
+        from services.parish_history import parish_visible_sources
+        extra = parish_visible_sources(parish)
+    citations = research_citations_for_schema(historical_groups=historical_groups, extra_sources=extra)
     if citations:
         schema["mainEntityOfPage"]["citation"] = citations
 
@@ -97,7 +101,18 @@ class HistoricalEntityDetail(MethodView):
 
         endpoint = public_endpoint_for_kind(self.entity_kind)
         canonical_url = public_url_for(endpoint, entity_slug=entity_slug)
-        historical_groups = get_public_entity_assertions(db_session, bundle.entity.id)
+        historical_groups = get_public_entity_assertions(db_session, bundle.entity.id, exclude_parish=self.entity_kind == "church")
+        parish = None
+        if self.entity_kind == "church":
+            from services.parish_history import public_parish_history
+            raw_year = request.args.get("year", "")
+            try:
+                year = int(raw_year) if raw_year else None
+            except ValueError:
+                abort(400)
+            if year is not None and not 1 <= year <= 9999:
+                abort(400)
+            parish = public_parish_history(db_session, bundle.entity.id, year)
         archive_page_links = page_links(db_session, [(citation.source_id, citation.pages)
                                          for event in bundle.events for citation in event.citations])
         return render_template(
@@ -114,7 +129,8 @@ class HistoricalEntityDetail(MethodView):
             geography=bundle.entity.geography,
             format_event_date=format_historical_event_date,
             canonical_url=canonical_url,
-            entity_schema=_public_entity_schema(bundle, canonical_url, historical_groups),
+            entity_schema=_public_entity_schema(bundle, canonical_url, historical_groups, parish),
+            parish=parish,
         )
 
 

@@ -10,9 +10,18 @@ from sqlalchemy.orm import backref, relationship
 from database import Base
 
 
+PARISH_EVENT_LABELS = {
+    "parish_appointment": "Назначение", "parish_service": "Служение",
+    "parish_service_period": "Засвидетельствованный период служения",
+    "parish_transfer": "Перевод", "parish_construction": "Строительство",
+    "parish_dedication": "Посвящение / освящение", "parish_affiliation": "Приписной храм",
+    "parish_school": "Школа", "parish_population": "Численность", "parish_photo": "Фотография",
+}
+
 EVENT_TYPES = (
     "birth", "death", "ordination", "appointment", "service",
     "founded", "consecrated", "closed", "destroyed", "restored", "other",
+    *PARISH_EVENT_LABELS,
 )
 DATE_QUALIFIERS = ("exact", "circa", "before", "after", "between", "unknown")
 SUGGESTION_TYPES = ("profile", "event", "relation", "citation", "assertion")
@@ -25,7 +34,7 @@ class HistoricalEvent(Base):
     __tablename__ = "historical_events"
     __table_args__ = (
         CheckConstraint(
-            "event_type IN ('birth','death','ordination','appointment','service','founded','consecrated','closed','destroyed','restored','other')",
+            "event_type IN (" + ",".join(repr(kind) for kind in EVENT_TYPES) + ")",
             name="ck_historical_events_type",
         ),
         CheckConstraint(

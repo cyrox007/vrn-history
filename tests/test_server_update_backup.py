@@ -28,7 +28,8 @@ class ServerUpdateBackupTests(unittest.TestCase):
         for name in backup.NAMES:
             (self.dest / name).write_bytes(b"synthetic")
         self.now = datetime.now(timezone.utc).replace(microsecond=0)
-        self.data = {"version": 1, "source_commit": "a" * 40, "source_revision": "r1",
+        self.data = {"version": 2, "database_identity": {"salt": "a"*64, "database": "b"*64,
+                                     "configuration": "c"*64}, "source_commit": "a" * 40, "source_revision": "r1",
                      "created_at": self.now.strftime(backup.TIME),
                      "sha256": {name: backup.digest(self.dest / name) for name in backup.NAMES},
                      "service_state": state()}
@@ -73,12 +74,14 @@ class ServerUpdateBackupTests(unittest.TestCase):
             backup.validated_passport(self.dest, self.now)
 
     def test_service_transition_refused_except_explicit_resume(self):
-        with patch.object(backup, "services_stopped", return_value=state()):
-            self.assertEqual(backup.verify_for_update(self.dest, "ks")[0], self.data)
-        with patch.object(backup, "services_stopped", return_value=state("123")):
+        with patch.object(backup, "services_stopped", return_value=state()), \
+                patch.object(backup, "verify_database", return_value="r1"):
+            self.assertEqual(backup.verify_for_update(self.dest, "ks", None)[0], self.data)
+        with patch.object(backup, "services_stopped", return_value=state("123")), \
+                patch.object(backup, "verify_database", return_value="r1"):
             with self.assertRaises(backup.BackupError):
-                backup.verify_for_update(self.dest, "ks")
-            self.assertEqual(backup.verify_for_update(self.dest, "ks", resume=True)[0], self.data)
+                backup.verify_for_update(self.dest, "ks", None)
+            self.assertEqual(backup.verify_for_update(self.dest, "ks", None, resume=True)[0], self.data)
 
     def test_stopped_state_checked_on_each_service(self):
         def show(args, **kwargs):
@@ -125,13 +128,35 @@ class ServerUpdateBackupTests(unittest.TestCase):
 
     def test_postgres_client_major_matches_source_not_just_newer(self):
         with patch.object(backup, "server_major", return_value=16), \
+                patch.object(backup, "connection"), patch.object(backup, "database_identity"), \
                 patch.object(backup.subprocess, "check_output", return_value="pg_dump (PostgreSQL) 18.7"):
             with self.assertRaisesRegex(backup.BackupError, "PostgreSQL 16"):
                 backup.require_pg_clients(None)
         with patch.object(backup, "server_major", return_value=16), \
+                patch.object(backup, "connection"), patch.object(backup, "database_identity"), \
                 patch.object(backup.subprocess, "check_output",
                              side_effect=["pg_dump (PostgreSQL) 16.1", "pg_restore (PostgreSQL) 16.2"]):
             backup.require_pg_clients(None)
+
+    def test_legacy_or_malformed_database_identity_refused(self):
+        for change in ({"version": 1}, {"database_identity": {}},
+                       {"database_identity": {"salt": "bad", "database": "b"*64,
+                                              "configuration": "c"*64}}):
+            with self.subTest(change=change):
+                before = self.data.copy()
+                self.data.update(change)
+                self.write()
+                with self.assertRaises(backup.BackupError):
+                    backup.validated_passport(self.dest, self.now)
+                self.data = before
+
+    def test_different_database_and_configuration_fail_closed(self):
+        expected = self.data["database_identity"]
+        for field in ("database", "configuration"):
+            with patch.object(backup, "connection"), \
+                    patch.object(backup, "database_identity", return_value={**expected, field: "d"*64}):
+                with self.assertRaisesRegex(backup.BackupError, "отличаются"):
+                    backup.verify_database(None, expected)
 
     def test_readiness_uses_only_loopback_and_canonical_host(self):
         config = SimpleNamespace(PUBLIC_BASE_URL="https://example.invalid")

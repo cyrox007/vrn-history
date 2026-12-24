@@ -6,7 +6,7 @@ from pathlib import Path
 import subprocess
 import tarfile
 import tempfile
-from types import SimpleNamespace
+from copy import copy
 import unittest
 from uuid import uuid4
 from unittest.mock import patch
@@ -132,9 +132,10 @@ class ServerUpdateBackupPostgresTests(unittest.TestCase):
             with source.begin() as conn:
                 conn.execute(sa.text("INSERT INTO sample VALUES ('source data')"))
 
-            db_config = SimpleNamespace(DB_HOST=config.DB_HOST, DB_PORT=config.DB_PORT,
-                                        DB_USER=config.DB_USER, DB_PASSWORD=config.DB_PASSWORD,
-                                        DB_NAME=names[0], UPLOAD_FOLDER=previews, AVATARS_FOLDER=avatars)
+            db_config = copy(config)
+            db_config.DB_NAME = names[0]
+            db_config.UPLOAD_FOLDER = previews
+            db_config.AVATARS_FOLDER = avatars
             dest = root / "new-copy"
             manifest = backup.create_backup(project, dest, db_config, state)
             before = {name: backup.digest(dest / name) for name in (*backup.NAMES, backup.PASSPORT)}
@@ -144,11 +145,26 @@ class ServerUpdateBackupPostgresTests(unittest.TestCase):
             self.assertTrue(all((dest / name).stat().st_mode & 0o077 == 0 for name in before))
             self.assertNotIn("never-in-passport", (dest / backup.PASSPORT).read_text())
             self.assertEqual(backup.validated_passport(dest)[0], manifest)
+            self.assertEqual(backup.verify_database(db_config, manifest["database_identity"]), "r1")
+            # Тот же кластер и та же ревизия, но другая БД (импортируется
+            # копия ниже). Подмена имени приводит к отказу даже при совпадающей схеме.
+            alias = copy(db_config)
+            alias.DB_HOST = "localhost" if db_config.DB_HOST != "localhost" else "127.0.0.1"
+            self.assertEqual(backup.revision(alias), "r1")
+            with backup.connection(alias) as db:
+                alias_identity = backup.database_identity(db, alias, manifest["database_identity"]["salt"])
+            self.assertEqual(alias_identity["database"], manifest["database_identity"]["database"])
+            self.assertNotEqual(alias_identity["configuration"], manifest["database_identity"]["configuration"])
+            with self.assertRaisesRegex(backup.BackupError, "отличаются"):
+                backup.verify_database(alias, manifest["database_identity"])
+            for value in (db_config.DB_PASSWORD, db_config.DB_NAME, db_config.DB_USER):
+                self.assertNotIn(value, (dest / backup.PASSPORT).read_text())
 
             with self.assertRaisesRegex(RuntimeError, "synthetic failure"):
                 upgrade("head", fail=True)
             # r2 действительно закоммичена, r3 откатилась транзакционно.
             self.assertEqual(backup.revision(db_config), "r2")
+            self.assertEqual(backup.verify_database(db_config, manifest["database_identity"]), "r2")
             with source.connect() as conn:
                 self.assertEqual(conn.execute(sa.text("SELECT name FROM sample ORDER BY name")).scalars().all(),
                                  ["r2 committed", "source data"])
@@ -159,13 +175,18 @@ class ServerUpdateBackupPostgresTests(unittest.TestCase):
                 self.assertEqual(conn.execute(sa.text("SELECT name FROM sample ORDER BY name")).scalars().all(),
                                  ["r2 committed", "r3 committed", "source data"])
 
-            restored_config = SimpleNamespace(**vars(db_config))
+            restored_config = copy(db_config)
             restored_config.DB_NAME = names[1]
             subprocess.run(["pg_restore", "--exit-on-error", "--no-owner", "--no-acl",
                             "--dbname", names[1], str(dest / "database.dump")],
                            env=backup.pg_env(restored_config), stdout=subprocess.DEVNULL,
                            stderr=subprocess.DEVNULL, check=True, timeout=60)
             self.assertEqual(backup.revision(restored_config), "r1")
+            with backup.connection(restored_config) as db:
+                restored_identity = backup.database_identity(db, restored_config, manifest["database_identity"]["salt"])
+            self.assertNotEqual(restored_identity["database"], manifest["database_identity"]["database"])
+            with self.assertRaisesRegex(backup.BackupError, "отличаются"):
+                backup.verify_database(restored_config, manifest["database_identity"])
             with restored.connect() as conn:
                 self.assertEqual(conn.execute(sa.text("SELECT name FROM sample")).scalars().all(),
                                  ["source data"])

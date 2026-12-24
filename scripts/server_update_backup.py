@@ -8,6 +8,7 @@ import os
 from pathlib import Path
 import re
 import subprocess
+import secrets
 import sys
 import tarfile
 import time
@@ -45,21 +46,79 @@ def git_sha(root):
                                    stderr=subprocess.DEVNULL, text=True).strip()
 
 
+def connection_parameters(config):
+    # Сверяем фактический URL ORM/Alembic и отдельные DB_* параметры
+    # pg_dump. Не допускаем неоднозначный DSN (например, неэкранированный
+    # специальный символ в пароле). Не записываем его даже в паспорт.
+    from sqlalchemy.engine import make_url
+    url = make_url(config.database_url())
+    params = {"host": str(config.DB_HOST), "port": int(config.DB_PORT),
+              "dbname": str(config.DB_NAME), "user": str(config.DB_USER),
+              "password": str(config.DB_PASSWORD)}
+    if (url.drivername not in ("postgresql", "postgresql+psycopg2") or url.query
+            or (url.host, url.port, url.database, url.username, url.password)
+            != tuple(params.values())):
+        raise BackupError("Параметры PostgreSQL не совпадают с эффективным URL ORM/Alembic")
+    return params
+
+
 def connection(config):
     import psycopg2
-    return closing(psycopg2.connect(host=config.DB_HOST, port=config.DB_PORT, dbname=config.DB_NAME,
-                                    user=config.DB_USER, password=config.DB_PASSWORD,
+    return closing(psycopg2.connect(**connection_parameters(config),
                                     connect_timeout=5, options="-c default_transaction_read_only=on"))
+
+
+def connection_revision(db):
+    with db.cursor() as curs:
+        curs.execute("SELECT version_num FROM alembic_version ORDER BY version_num")
+        rows = curs.fetchall()
+    if len(rows) != 1 or not isinstance(rows[0][0], str) or not REV.fullmatch(rows[0][0]):
+        raise BackupError("Требуется одна однозначная ревизия Alembic")
+    return rows[0][0]
 
 
 def revision(config):
     with connection(config) as db:
+        return connection_revision(db)
+
+
+def fingerprint(salt, values):
+    # Случайная соль не позволяет сопоставлять одинаковые отпечатки разных
+    # копий. Не включаем пароль и другие секреты даже в хеш.
+    return hashlib.sha256(json.dumps([salt, values], separators=(",", ":"),
+                                    ensure_ascii=False).encode()).hexdigest()
+
+
+def database_identity(db, config, salt):
+    params = connection_parameters(config)
+    nonsecret = [params[name] for name in ("host", "port", "dbname", "user")]
+    import psycopg2
+    try:
         with db.cursor() as curs:
-            curs.execute("SELECT version_num FROM alembic_version ORDER BY version_num")
-            rows = curs.fetchall()
-    if len(rows) != 1 or not isinstance(rows[0][0], str) or not REV.fullmatch(rows[0][0]):
-        raise BackupError("Требуется одна однозначная ревизия Alembic")
-    return rows[0][0]
+            curs.execute("""
+                SELECT c.system_identifier::text, d.oid::text,
+                       current_database(), current_user,
+                       inet_server_addr()::text, inet_server_port(),
+                       current_schema(), current_schemas(true)
+                FROM pg_catalog.pg_control_system() AS c
+                CROSS JOIN pg_catalog.pg_database AS d
+                WHERE d.datname = current_database()
+            """)
+            row = curs.fetchone()
+    except psycopg2.errors.InsufficientPrivilege:
+        raise BackupError("Нет права EXECUTE на pg_catalog.pg_control_system() для проверки идентичности БД") from None
+    if not row or len(row) != 8 or not row[0] or not row[1]:
+        raise BackupError("Не удалось однозначно определить кластер и базу PostgreSQL")
+    return {"salt": salt, "database": fingerprint(salt, list(row)),
+            "configuration": fingerprint(salt, nonsecret)}
+
+
+def verify_database(config, expected):
+    with connection(config) as db:
+        observed = database_identity(db, config, expected["salt"])
+        if observed != expected:
+            raise BackupError("База PostgreSQL или конфигурация подключения отличаются от паспорта")
+        return connection_revision(db)
 
 
 def server_major(config):
@@ -69,6 +128,8 @@ def server_major(config):
 
 def require_pg_clients(config):
     major = server_major(config)
+    with connection(config) as db:
+        database_identity(db, config, secrets.token_hex(32))
     # pg_dump более новой major может добавить команды, не понимаемые
     # исходной версией СУБД (например transaction_timeout). Требуем точное
     # совпадение, чтобы копия была пригодна для восстановления на этой версии.
@@ -126,16 +187,25 @@ def create_backup(root, dest, config, check_stopped):
     state = check_stopped()
     require_pg_clients(config)
     src = git_sha(root)
-    rev = revision(config)
     if not SHA.fullmatch(src):
         raise BackupError("Не удалось определить исходный коммит")
     # mkdir не перезаписывает существующий каталог. Незавершённая копия
     # остаётся без паспорта и не принимается обновлятором.
     dest.mkdir(mode=0o700, parents=False, exist_ok=False)
-    with (dest / NAMES[0]).open("xb") as dump:
-        os.fchmod(dump.fileno(), 0o600)
-        subprocess.run(["pg_dump", "--format=custom", "--no-password"], env=pg_env(config),
-                       stdout=dump, stderr=subprocess.DEVNULL, check=True)
+    # Одна read-only snapshot-транзакция идентифицирует именно базу,
+    # которую читает pg_dump. PostgreSQL не импортирует snapshot из иной
+    # базы; смена конфигурации/идентичности после снимка также отклоняется.
+    with connection(config) as db:
+        db.set_session(isolation_level="REPEATABLE READ", readonly=True)
+        db_identity = database_identity(db, config, secrets.token_hex(32))
+        rev = connection_revision(db)
+        with db.cursor() as curs:
+            curs.execute("SELECT pg_catalog.pg_export_snapshot()")
+            snapshot = curs.fetchone()[0]
+        with (dest / NAMES[0]).open("xb") as dump:
+            os.fchmod(dump.fileno(), 0o600)
+            subprocess.run(["pg_dump", "--format=custom", "--no-password", "--snapshot=" + snapshot],
+                           env=pg_env(config), stdout=dump, stderr=subprocess.DEVNULL, check=True)
     with (dest / NAMES[1]).open("xb") as files:
         os.fchmod(files.fileno(), 0o600)
         with tarfile.open(fileobj=files, mode="w:gz") as archive:
@@ -143,16 +213,16 @@ def create_backup(root, dest, config, check_stopped):
                 archive.add(path, arcname=name, recursive=True)
     if check_stopped() != state:
         raise BackupError("Службы меняли состояние во время резервирования")
-    if git_sha(root) != src or revision(config) != rev:
+    if git_sha(root) != src or verify_database(config, db_identity) != rev:
         raise BackupError("Исходный коммит или ревизия изменились при резервировании")
     for name in NAMES:
         if not (dest / name).stat().st_size:
             raise BackupError("Архив пуст")
     check_archives(dest)
     sums = {name: digest(dest / name) for name in NAMES}
-    if check_stopped() != state or git_sha(root) != src or revision(config) != rev:
+    if check_stopped() != state or git_sha(root) != src or verify_database(config, db_identity) != rev:
         raise BackupError("Исходное состояние изменилось во время резервирования")
-    passport = {"version": 1, "service_state": state, "source_commit": src, "source_revision": rev,
+    passport = {"version": 2, "database_identity": db_identity, "service_state": state, "source_commit": src, "source_revision": rev,
                 "created_at": datetime.now(timezone.utc).strftime(TIME),
                 "sha256": sums}
     with (dest / PASSPORT).open("x", encoding="utf-8") as file:
@@ -178,12 +248,18 @@ def validated_passport(dest, now=None):
         return result
     data = json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=unique_pairs)
     if not isinstance(data, dict) or set(data) != {
-            "version", "source_commit", "source_revision", "created_at", "sha256", "service_state"}:
+            "version", "source_commit", "source_revision", "created_at", "sha256", "service_state", "database_identity"}:
         raise BackupError("Некорректная схема паспорта")
     fields = [(data["source_commit"], SHA), (data["source_revision"], REV)]
-    if type(data["version"]) is not int or data["version"] != 1 or any(
+    if type(data["version"]) is not int or data["version"] != 2 or any(
             not isinstance(v, str) or not p.fullmatch(v) for v, p in fields):
         raise BackupError("Некорректные исходные реквизиты паспорта")
+    db_identity = data["database_identity"]
+    if (not isinstance(db_identity, dict)
+            or set(db_identity) != {"salt", "database", "configuration"}
+            or any(not isinstance(value, str) or not DIGEST.fullmatch(value)
+                   for value in db_identity.values())):
+        raise BackupError("Некорректный отпечаток базы PostgreSQL")
     if not isinstance(data["created_at"], str):
         raise BackupError("Некорректное время копии")
     created = datetime.strptime(data["created_at"], TIME).replace(tzinfo=timezone.utc)
@@ -257,31 +333,39 @@ def services_stopped(prefix):
     return {"boot_id": Path("/proc/sys/kernel/random/boot_id").read_text().strip(), "units": stamps}
 
 
-def verify_for_update(dest, prefix, resume=False):
+def verify_for_update(dest, prefix, config, resume=False):
     data, identity = validated_passport(dest)
     observed = services_stopped(prefix)
     if not resume and observed != data["service_state"]:
         raise BackupError("Состояние служб изменилось после резервирования")
     if set(observed["units"]) != set(data["service_state"]["units"]):
         raise BackupError("Паспорт относится к другому набору служб")
-    return data, identity
+    current_revision = verify_database(config, data["database_identity"])
+    return data, identity, current_revision
 
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("action", choices=("create", "verify", "revision", "ready", "clients"))
+    parser.add_argument("action", choices=("create", "verify", "revision", "ready", "clients", "database"))
     parser.add_argument("root", type=Path)
     parser.add_argument("value", nargs="?")
     parser.add_argument("--service-prefix")
     parser.add_argument("--resume", action="store_true")
+    parser.add_argument("--expected-revision")
+    parser.add_argument("--passport-digest")
     args = parser.parse_args()
     try:
+        config = project_config(args.root)
         if args.action == "verify":
-            data, identity = verify_for_update(Path(args.value), args.service_prefix, args.resume)
+            data, identity, current_revision = verify_for_update(
+                Path(args.value), args.service_prefix, config, args.resume)
             check_archives(Path(args.value))
-            print(data["source_commit"], data["source_revision"], identity)
+            print(data["source_commit"], data["source_revision"], identity, current_revision)
+        elif args.action == "database":
+            data, identity = validated_passport(Path(args.value))
+            if identity != args.passport_digest or verify_database(config, data["database_identity"]) != args.expected_revision:
+                raise BackupError("Паспорт или ревизия изменились после предварительной проверки")
         else:
-            config = project_config(args.root)
             if args.action == "create":
                 create_backup(args.root, Path(args.value), config,
                               lambda: services_stopped(args.service_prefix))

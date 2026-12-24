@@ -18,7 +18,7 @@ ASSERTION_TYPES = {
     "education", "church_rank", "ordination", "appointment", "transfer",
     "retirement", "service", "award", "kinship", "marriage", "origin",
     "family", "construction", "consecration", "closure", "destruction",
-    "parish", "deanery", "other",
+    "parish", "deanery", "parish_history", "other",
 }
 STATUSES = {"unreviewed", "tentative", "confirmed", "disputed", "refuted"}
 CHARACTERS = {"supports", "refutes", "indirect", "context"}
@@ -84,6 +84,8 @@ def create_group(db, actor_id, entity_id, assertion_type, fact_key):
         _authorize(db, actor_id, entity)
         if assertion_type not in ASSERTION_TYPES:
             raise ValueError("Неизвестный тип утверждения")
+        if assertion_type == "parish_history" and entity.kind != "church":
+            raise ValueError("История прихода относится к храму")
         key = _text(fact_key, "Ключ факта", 120, True)
         row = HistoricalAssertionGroup(entity_id=entity_id, assertion_type=assertion_type, fact_key=key)
         db.add(row)

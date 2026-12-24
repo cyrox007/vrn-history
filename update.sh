@@ -177,10 +177,26 @@ fi
 [[ $(git symbolic-ref --quiet --short HEAD) == master ]] || fail "Рабочая ветка должна быть master"
 git diff --quiet -- && git diff --cached --quiet -- || fail "Есть незакоммиченные изменения отслеживаемых файлов"
 old=$(git rev-parse --verify HEAD)
-run_step "Получить origin/master" git fetch --no-tags origin refs/heads/master
-target=$(git rev-parse --verify 'FETCH_HEAD^{commit}')
-git merge-base --is-ancestor "$old" "$target" || fail "Локальная master расходится с origin/master; автоматического исправления нет"
-[[ -z $expected_commit || ${target,,} == ${expected_commit,,} ]] || fail "Удалённый коммит не совпал с ожидаемым SHA"
+if $resume; then
+    # Запись создана до смены кода после проверки исходного master.
+    # Новые релизы не должны менять уже подтверждённую цель продолжения.
+    [[ -f $resume_file ]] || fail "Нет записи о прерванном обновлении"
+    mapfile -t resume_lines < "$resume_file"
+    [[ ${#resume_lines[@]} == 1 ]] || fail "Некорректная запись продолжения"
+    read -r saved_source saved_revision saved_target saved_digest extra <<< "${resume_lines[0]}"
+    [[ -z $extra && $saved_source =~ ^[0-9a-f]{40}$ && $saved_target =~ ^[0-9a-f]{40}$
+        && $saved_revision =~ ^[A-Za-z0-9_]{1,64}$ && $saved_digest =~ ^[0-9a-f]{64}$
+        && $saved_target == ${expected_commit,,} ]] || fail "Продолжение возможно только с записанным SHA"
+    target=$(git rev-parse --verify "$saved_target^{commit}") || fail "Сохранённый целевой коммит отсутствует локально"
+    [[ $target == "$saved_target" && ( $old == "$saved_source" || $old == "$target" ) ]] ||
+        fail "Checkout не соответствует прерванному обновлению"
+    git merge-base --is-ancestor "$saved_source" "$target" || fail "Сохранённая цель не является fast-forward источника"
+else
+    run_step "Получить origin/master" git fetch --no-tags origin refs/heads/master
+    target=$(git rev-parse --verify 'FETCH_HEAD^{commit}')
+    git merge-base --is-ancestor "$old" "$target" || fail "Локальная master расходится с origin/master; автоматического исправления нет"
+    [[ -z $expected_commit || ${target,,} == ${expected_commit,,} ]] || fail "Удалённый коммит не совпал с ожидаемым SHA"
+fi
 log "Текущий коммит: $old; целевой: $target"
 # Сравниваем только пути, которые входящая версия добавляет или меняет.
 # Git тоже не перезапишет untracked; здесь обнаруживаем конфликт до простоя.
@@ -306,19 +322,13 @@ run_step "Проверить совместимость PostgreSQL-клиент�
 verify_args=(verify "$root" "$backup_dir" --service-prefix "$prefix")
 if $resume; then verify_args+=(--resume); fi
 identity=$("${operator_python[@]}" "${verify_args[@]}" 2>/dev/null) ||
-    fail "Паспорт, возраст или контрольные суммы резервной копии не прошли проверку"
-read -r source_commit source_revision passport_digest <<< "$identity"
-[[ $source_commit =~ ^[0-9a-f]{40}$ && $source_revision =~ ^[A-Za-z0-9_]{1,64}$ && $passport_digest =~ ^[0-9a-f]{64}$ ]] ||
+    fail "Паспорт, возраст, контрольные суммы резервной копии или идентичность базы PostgreSQL не прошли проверку"
+read -r source_commit source_revision passport_digest current_revision extra <<< "$identity"
+[[ -z $extra && $source_commit =~ ^[0-9a-f]{40}$ && $source_revision =~ ^[A-Za-z0-9_]{1,64}$ && $passport_digest =~ ^[0-9a-f]{64}$ ]] ||
     fail "Некорректный паспорт"
-current_revision=$("${operator_python[@]}" revision "$root" 2>/dev/null) ||
-    fail "Не удалось определить однозначную текущую ревизию Alembic"
 [[ $current_revision =~ ^[A-Za-z0-9_]{1,64}$ ]] || fail "Некорректная текущая ревизия"
 if $resume; then
-    [[ -f $resume_file ]] || fail "Нет записи о прерванном обновлении"
-    mapfile -t resume_lines < "$resume_file"
-    [[ ${#resume_lines[@]} == 1 ]] || fail "Некорректная запись продолжения"
-    read -r saved_source saved_revision saved_target saved_digest extra <<< "${resume_lines[0]}"
-    [[ -z $extra && $saved_source == "$source_commit" && $saved_revision == "$source_revision"
+    [[ $saved_source == "$source_commit" && $saved_revision == "$source_revision"
         && $saved_target == "$target" && $saved_digest == "$passport_digest" ]] ||
         fail "Продолжение возможно только с исходным паспортом и целевым SHA"
     [[ $old == "$source_commit" || $old == "$target" ]] || fail "Checkout не соответствует прерванному обновлению"
@@ -362,6 +372,8 @@ run_step "Проверить зависимости" "${runtime_env[@]}" "$pytho
 # Не выполняем downgrade, очистку Redis, пересоздание окружения и не
 # запускаем сервисы, если миграция завершилась ошибкой.
 phase=migrating
+run_step "Повторно сверить целевую базу после смены кода" "${operator_python[@]}" database "$root" "$backup_dir" \
+    --passport-digest "$passport_digest" --expected-revision "$current_revision"
 run_step "Alembic upgrade head" "${runtime_env[@]}" "$python" -m alembic upgrade head
 run_step "Текущая ревизия Alembic" "${runtime_env[@]}" "$python" -m alembic current
 

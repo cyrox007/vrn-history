@@ -175,7 +175,11 @@ def capture_assertion_pages(db, group_id):
             if endpoint and db.scalar(select(ArticleProfile.article_id).join(Article)
                                        .where(ArticleProfile.entity_id == entity.id,
                                               Article.status == "published").limit(1)) is not None:
-                result[public_url_for(endpoint, entity_slug=entity.slug)] = get_public_entity_assertions(db, entity.id)
+                groups = get_public_entity_assertions(db, entity.id, exclude_parish=entity.kind == "church")
+                if entity.kind == "church":
+                    from services.parish_history import parish_card_snapshot
+                    groups = (groups, parish_card_snapshot(db, entity.id))
+                result[public_url_for(endpoint, entity_slug=entity.slug)] = groups
             return result
     except Exception as exc:
         logger.warning("Не удалось получить научный снимок IndexNow: %s", type(exc).__name__)
@@ -247,7 +251,10 @@ def capture_entity_card(db, entity_id):
                 "location", "founded_year", "closed_year", "current_state")),
                 tuple((article_public_url(a), a.title, a.preview_image) for a in bundle.articles),
                 tuple(source_reference(source, pages=source.pages) for source in profile.article.sources),
-                get_public_entity_assertions(db, entity.id), events, relations)
+                get_public_entity_assertions(db, entity.id, exclude_parish=entity.kind == "church"), events, relations)
+            if entity.kind == "church":
+                from services.parish_history import parish_card_snapshot
+                material += (parish_card_snapshot(db, entity.id),)
             return {public_url_for(endpoint, entity_slug=entity.slug): material}
     except Exception as exc:
         logger.warning("Не удалось получить снимок карточки IndexNow: %s", type(exc).__name__)

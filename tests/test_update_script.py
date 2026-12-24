@@ -56,7 +56,8 @@ class UpdateScriptTests(unittest.TestCase):
         self.git("push", "-u", "origin", "master")
         self.old = self.git("rev-parse", "HEAD").strip()
         self.passport = {
-            "version": 1, "source_commit": self.old, "source_revision": "r1",
+            "version": 2, "database_identity": {"salt": "a"*64, "database": "b"*64,
+                                         "configuration": "c"*64}, "source_commit": self.old, "source_revision": "r1",
             "created_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
             "sha256": {name: hashlib.sha256((self.backup / name).read_bytes()).hexdigest()
                        for name in ("database.dump", "files.tar.gz")},
@@ -92,7 +93,12 @@ if [[ "$1" == -B ]]; then
     revision) cat "$data/db-revision"; exit 0 ;;
     clients) [[ ! -e "$data/wrong-pg-major" ]] || exit 5; exit 0 ;;
     verify)
-      exec @REAL_PYTHON@ -B -c 'import runpy,sys,pathlib; m=runpy.run_path(sys.argv[1]); d,i=m["validated_passport"](pathlib.Path(sys.argv[2])); print(d["source_commit"],d["source_revision"],i)' "$2" "$5"
+      [[ ! -e "$data/wrong-identity" ]] || exit 5
+      exec @REAL_PYTHON@ -B -c 'import runpy,sys,pathlib; m=runpy.run_path(sys.argv[1]); d,i=m["validated_passport"](pathlib.Path(sys.argv[2])); print(d["source_commit"],d["source_revision"],i,pathlib.Path(sys.argv[3]).read_text().strip())' "$2" "$5" "$data/db-revision"
+      ;;
+    database)
+      [[ ! -e "$data/wrong-identity-after-merge" ]] || exit 5
+      exit 0
       ;;
     ready)
       echo "ready $5" >> "$data/calls"
@@ -258,6 +264,16 @@ printf '%s\n' "$data" | /usr/bin/tee "$@"
         self.assertNotEqual(refused.returncode, 0)
         wrong_rev = self.run_update("--resume", "--expected-revision", "r1")
         self.assertNotEqual(wrong_rev.returncode, 0)
+        # Новая версия опубликована во время остановки, но не меняет запись resume.
+        self.write(self.publisher / "revision", "newer")
+        self.git("add", "revision", cwd=self.publisher)
+        self.git("commit", "-m", "Later release", cwd=self.publisher)
+        self.git("push", "origin", "master", cwd=self.publisher)
+        newer = self.git("rev-parse", "HEAD", cwd=self.publisher).strip()
+        self.assertNotEqual(self.target, newer)
+        wrong_target = self.run_script("--backup-dir", str(self.backup), "--expected-commit",
+                                       newer, "--resume", "--expected-revision", "r2_partial")
+        self.assertNotEqual(wrong_target.returncode, 0)
         second = self.run_update("--resume", "--expected-revision", "r2_partial")
         self.assertEqual(second.returncode, 0, second.stdout)
         self.assertEqual(self.git("rev-parse", "HEAD").strip(), self.target)
@@ -270,6 +286,23 @@ printf '%s\n' "$data" | /usr/bin/tee "$@"
         self.assertEqual((dump.read_bytes(), files.read_bytes()), before)
         for unit in ("ks.service", "ks-celery.service", "ks-celery-beat.service"):
             self.assertEqual((self.state / unit).read_text().strip(), "active")
+
+    def test_database_identity_changed_before_update(self):
+        (self.base / "wrong-identity").touch()
+        result = self.run_update()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("идентичность базы PostgreSQL", result.stdout)
+        self.assertEqual(self.logged_calls(), [])
+        self.assertEqual(self.git("rev-parse", "HEAD").strip(), self.old)
+
+    def test_database_identity_changed_after_checkout_before_migration(self):
+        (self.base / "wrong-identity-after-merge").touch()
+        result = self.run_update()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(self.git("rev-parse", "HEAD").strip(), self.target)
+        self.assertNotIn("-m alembic upgrade head", self.logged_calls())
+        self.assert_no_start()
+        self.assertTrue((self.repo / "logs/update.resume").is_file())
 
     def test_start_failure_stops_partially_started_services(self):
         (self.base / "fail-start").touch()

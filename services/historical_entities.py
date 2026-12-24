@@ -16,7 +16,7 @@ from sqlalchemy.orm import joinedload, selectinload
 from components.models.article import Article
 from components.models.historical_entity import HistoricalEntity, PROFILE_TO_ENTITY_KIND
 from components.models.historical_event import (
-    EventCitation, HistoricalEvent, HistoricalEventParticipant,
+    EventCitation, HistoricalEvent, HistoricalEventParticipant, PARISH_EVENT_LABELS,
 )
 from components.models.research import ArticleProfile
 
@@ -172,13 +172,40 @@ def public_entity_has_profile(entity_id):
     )
 
 
+def public_parish_assertion_visibility():
+    """Точная действующая ссылка обязательна для каждого приходского варианта."""
+    from components.models import HistoricalAssertion, HistoricalAssertionGroup, AssertionEvidence, ArticleCitation
+    return and_(
+        HistoricalAssertion.group.has(HistoricalAssertionGroup.assertion_type == "parish_history"),
+        HistoricalAssertion.is_public.is_(True),
+        HistoricalAssertion.status.in_(("confirmed", "tentative", "disputed", "refuted")),
+        HistoricalAssertion.origin_article.has(Article.status == "published"),
+        HistoricalAssertion.evidence.any(and_(
+            AssertionEvidence.citation_scope == "article",
+            AssertionEvidence.article_citation.has(and_(
+                ArticleCitation.source_id == AssertionEvidence.source_id,
+                ArticleCitation.article.has(Article.status == "published"),
+            )),
+            or_(HistoricalAssertion.status.notin_(("confirmed", "refuted")),
+                and_(HistoricalAssertion.status == "confirmed", AssertionEvidence.character == "supports"),
+                and_(HistoricalAssertion.status == "refuted", AssertionEvidence.character == "refutes")),
+        )),
+    )
+
+
 def public_event_visibility():
     """Only publish proven events; an absent/deleted origin is not permission."""
+    from components.models import HistoricalAssertion
     public_entity = and_(
         HistoricalEntity.kind.in_(tuple(PUBLIC_ENTITY_ENDPOINTS)),
         public_entity_has_profile(HistoricalEntity.id),
     )
+    reviewed_parish = select(HistoricalAssertion.id).where(
+        HistoricalAssertion.event_id == HistoricalEvent.id,
+        public_parish_assertion_visibility(),
+    ).correlate(HistoricalEvent).exists()
     return and_(
+        or_(HistoricalEvent.event_type.notin_(tuple(PARISH_EVENT_LABELS)), reviewed_parish),
         HistoricalEvent.origin_article.has(Article.status == "published"),
         ~HistoricalEvent.participants.any(~HistoricalEventParticipant.entity.has(public_entity)),
         or_(HistoricalEvent.place_entity_id.is_(None), HistoricalEvent.place_entity.has(public_entity)),
@@ -198,6 +225,7 @@ def _public_events(db_session, entity_id: int) -> tuple[HistoricalEvent, ...]:
         )
         .filter(
             HistoricalEventParticipant.entity_id == entity_id,
+            HistoricalEvent.event_type.notin_(tuple(PARISH_EVENT_LABELS)),
             public_event_visibility(),
         )
         .distinct()
