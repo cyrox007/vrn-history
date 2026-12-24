@@ -152,12 +152,46 @@ esac
         self.assertNotIn("never-log-me", logged)
         self.assertNotIn("never-log-me", result.stdout)
 
+    def test_corrected_migration_retry_preserves_backup_and_target(self):
+        dump = self.backup / "database.dump"
+        files = self.backup / "files.tar.gz"
+        before = (dump.read_bytes(), files.read_bytes())
+        failure = self.base / "fail-migration"
+        failure.touch()
+        first = self.run_update()
+        self.assertEqual(first.returncode, 7, first.stdout)
+        self.assertEqual(self.git("rev-parse", "HEAD").strip(), self.target)
+        self.assert_no_start()
+        for unit in ("ks.service", "ks-celery.service", "ks-celery-beat.service"):
+            self.assertEqual((self.state / unit).read_text().strip(), "inactive")
+        self.assertEqual((dump.read_bytes(), files.read_bytes()), before)
+        count = len(self.logged_calls())
+
+        # Исправили искусственную причину отказа; службы и backup не менялись.
+        # Повторный запуск использует тот же проверенный SHA, не делает reset
+        # или downgrade, не перезаписывает копию.
+        failure.unlink()
+        second = self.run_update()
+        self.assertEqual(second.returncode, 0, second.stdout)
+        self.assertEqual(self.git("rev-parse", "HEAD").strip(), self.target)
+        self.assertEqual(self.logged_calls()[count:], [
+            "stop ks-celery-beat.service", "stop ks-celery.service", "stop ks.service",
+            "-m pip install --disable-pip-version-check -r requirements.txt",
+            "-m pip check", "-m alembic upgrade head", "-m alembic current",
+            "start ks.service", "start ks-celery.service", "start ks-celery-beat.service",
+        ])
+        self.assertEqual((dump.read_bytes(), files.read_bytes()), before)
+        for unit in ("ks.service", "ks-celery.service", "ks-celery-beat.service"):
+            self.assertEqual((self.state / unit).read_text().strip(), "active")
+
     def test_start_failure_stops_partially_started_services(self):
         (self.base / "fail-start").touch()
         result = self.run_update()
         self.assertEqual(result.returncode, 9, result.stdout)
         self.assertEqual(self.logged_calls()[-3:], [
             "stop ks-celery-beat.service", "stop ks-celery.service", "stop ks.service"])
+        for unit in ("ks.service", "ks-celery.service", "ks-celery-beat.service"):
+            self.assertEqual((self.state / unit).read_text().strip(), "inactive")
 
     def test_check_does_not_write_to_checkout_or_touch_services(self):
         result = self.run_script("--check")
