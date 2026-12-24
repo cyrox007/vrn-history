@@ -1148,6 +1148,82 @@ class AdminRuntimeRouteTests(unittest.TestCase):
         self.assertEqual(self.client.post(reset, data=changed).status_code, 302)
         self.assertEqual(count("user.password"), 1)
         self.assertTrue(self._fresh(User, self.editor_id).must_change_password)
+        self.assertEqual(count("user.sessions.revoke"), 3)
+
+    def test_u015_audit_account_changes_and_noop(self):
+        from components.models import UserActivity
+        from json import dumps
+        fields = {"account-username": "renamed-editor", "account-email": "renamed@example.com",
+                  "account-role": "admin"}
+        path = self._url("admin.user_account", user_id=self.editor_id)
+        self.assertEqual(self.client.post(path, data=fields).status_code, 302)
+        self.assertEqual(self.client.post(path, data=fields).status_code, 302)
+        rows = self.db.query(UserActivity).filter_by(entity_id=self.editor_id, entity_type="user").all()
+        by_action = {row.action: row for row in rows}
+        self.assertEqual(len(rows), 3)
+        self.assertEqual(set(by_action), {"user.update", "user.role", "user.sessions.revoke"})
+        self.assertEqual(by_action["user.role"].changes, {"role_before": "editor", "role_after": "admin"})
+        self.assertEqual(by_action["user.update"].changes, {"username_changed": True, "email_changed": True})
+        self.assertTrue(all(row.user_id == self.admin_id for row in rows))
+        current = self._fresh(User, self.editor_id)
+        self.assertEqual(current.session_version, 1)
+        for secret in ("renamed@example.com", current.hash_password, "editor-password"):
+            self.assertNotIn(secret, dumps([r.changes for r in rows]))
+
+    def test_u015_registration_audit_is_atomic_even_with_existing_session(self):
+        from components.models import UserActivity
+        from setting import config
+        path = self._url("auth.register")
+        fields = {"username": "registered-editor", "email": "registered@example.com",
+                  "password": "synthetic-password", "confirm_password": "synthetic-password",
+                  "firstname": "Имя", "surname": "Автор", "church_rank": ""}
+        # self.client уже имеет действующий административный сеанс.
+        with patch.object(config, "REGISTRATION_ENABLED", False):
+            self.assertEqual(self.client.post(path, data=fields).status_code, 302)
+            self.assertEqual(0, self.db.query(UserActivity).count())
+        with patch.object(config, "REGISTRATION_ENABLED", True):
+            self.assertEqual(self.client.post(path, data={**fields, "email": "invalid"}).status_code, 400)
+            self.assertEqual(0, self.db.query(UserActivity).count())
+            with patch("views.dashboard.home.views.stage_user_activity", side_effect=ValueError("test rollback")) as stage:
+                self.assertEqual(self.client.post(path, data=fields).status_code, 400)
+                stage.assert_called_once()
+            self.assertIsNone(User.get_by_username_or_email(self.db, fields["username"]))
+            self.assertEqual(0, self.db.query(UserActivity).count())
+            self.assertEqual(self.client.post(path, data=fields).status_code, 302)
+            # Повторный отказ не создаёт ещё одну запись.
+            self.assertEqual(self.client.post(path, data=fields).status_code, 400)
+        user = User.get_by_username_or_email(self.db, fields["username"])
+        self.assertIsNotNone(user)
+        rows = self.db.query(UserActivity).all()
+        self.assertEqual(1, len(rows))
+        self.assertEqual(("user.register", user.id, user.id), (rows[0].action, rows[0].user_id, rows[0].entity_id))
+
+    def test_u015_audit_failure_rolls_back_lifecycle(self):
+        from components.models import UserActivity
+        from sqlalchemy import event
+        from sqlalchemy.exc import SQLAlchemyError
+        current = self._fresh(User, self.editor_id)
+        original = (current.role, current.session_version, current.hash_password, current.is_blocked)
+        def fail_audit(mapper, connection, target):
+            raise SQLAlchemyError("synthetic audit write failure")
+        event.listen(UserActivity, "before_insert", fail_audit)
+        try:
+            self.assertEqual(self.client.post(self._url("admin.user_block", user_id=self.editor_id)).status_code, 500)
+            self.assertEqual(self.client.post(self._url("admin.user_change_password", user_id=self.editor_id),
+                            data={"password": "synthetic-new-password", "confirm_password": "synthetic-new-password"}).status_code, 500)
+            self.assertEqual(self.client.post(self._url("admin.user_account", user_id=self.editor_id),
+                            data={"account-username": "renamed-editor", "account-email": "renamed@example.com",
+                                  "account-role": "admin"}).status_code, 500)
+            self.assertEqual(self.client.post(self._url("admin.user_create"), data={
+                "username":"audit-rollback", "email":"audit-rollback@example.com", "role":"editor",
+                "password":"synthetic-password", "confirm_password":"synthetic-password",
+                "firstname":"Имя", "surname":"Автор", "church_rank":""}).status_code, 500)
+        finally:
+            event.remove(UserActivity, "before_insert", fail_audit)
+        current = self._fresh(User, self.editor_id)
+        self.assertEqual((current.role, current.session_version, current.hash_password, current.is_blocked), original)
+        self.assertEqual(self.db.query(UserActivity).count(), 0)
+        self.assertIsNone(User.get_by_username_or_email(self.db, "audit-rollback"))
 
     def test_user_invalid_profile_password_and_missing_user(self):
         response = self.client.post(

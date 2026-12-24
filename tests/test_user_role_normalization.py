@@ -10,7 +10,7 @@ from pathlib import Path
 from sqlalchemy import create_engine, event
 from sqlalchemy.orm import Session
 
-from components.models import User, Article
+from components.models import User, Article, UserActivity
 from database import Base
 from scripts.normalize_user_roles import main, read_mapping, run
 
@@ -72,6 +72,7 @@ def exercise_role_normalization(case, engine):
             db.rollback()  # авария до commit не должна давать доступ.
             db.expire_all()
             case.assertIsNone(db.get(User, lid).role)
+            case.assertEqual(db.query(UserActivity).count(), 0)
             case.assertIsNone(db.get(User, uid).role)
             case.assertEqual(db.get(User, lid).user_data, original_user_data)
             result = run(db, mapping, apply=True)
@@ -85,6 +86,8 @@ def exercise_role_normalization(case, engine):
             case.assertTrue(archive_admin(db, lid).is_admin)
             case.assertEqual(article_actor(db, lid, db.get(Article, aid)).id, lid)
             case.assertEqual((db.get(Article, aid).content, db.get(Article, aid).author_id, db.get(Article, aid).slug), original)
+            case.assertEqual(db.query(UserActivity).filter_by(action="user.role").count(), 2)
+            case.assertEqual(db.query(UserActivity).filter_by(action="user.sessions.revoke").count(), 2)
             writes.clear()
             repeat = run(db, mapping, apply=True)
             case.assertTrue(repeat["ready"])

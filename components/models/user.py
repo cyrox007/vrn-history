@@ -188,7 +188,7 @@ class User(Base):
         return new_user
 
     @classmethod
-    def update_account(cls, db_session, actor_id, target_id, username, email, role):
+    def update_account(cls, db_session, actor_id, target_id, username, email, role, *, with_changes=False):
         actor, user = cls.lock_admin_operation(db_session, actor_id, target_id)
         username, email = cls._identity_values(username, email)
         if normalize_role(role) is None:
@@ -199,6 +199,13 @@ class User(Base):
             raise ValueError("Повреждён профиль: требуется ручная проверка")
         cls._lock_identity_values(db_session, user.username, user.email, username, email)
         cls._ensure_unique_identity(db_session, username, email, exclude_id=user.id)
+        changes = {
+            "username_changed": user.username != username,
+            "email_changed": user.email != email,
+            "role_before": user.role,
+            "role_after": role,
+        }
+        actor_username = actor.username
         if user.role != role:
             if user.is_admin:
                 cls._require_other_admin(db_session, user)
@@ -206,7 +213,7 @@ class User(Base):
         user.username, user.email = username, email
         user.user_data = {**(user.user_data or {}), "role": role}
         db_session.flush()
-        return user
+        return (user, actor_username, changes) if with_changes else user
 
     @classmethod
     def set_blocked(cls, db_session, actor_id, target_id, blocked):

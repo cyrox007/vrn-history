@@ -51,6 +51,32 @@ def activity_period_utc(date_from=None, date_to=None):
     return start, end
 
 
+def stage_activity(*, user_id, username, action, entity_type=None, entity_id=None, description=None, changes=None, ip_address=None, db_session):
+    """Добавить событие в транзакцию вызывающего; не выполнять commit и не подавлять ошибки."""
+    db_session.add(UserActivity(
+        user_id=user_id,
+        username=(username or "unknown")[:80],
+        action=(action or "unknown")[:80],
+        entity_type=(entity_type or "")[:50] or None,
+        entity_id=entity_id,
+        description=(description or "")[:4000] or None,
+        changes=changes or {},
+        ip_address=(ip_address or "")[:64] or None,
+        created_at=_utc_naive_now(),
+    ))
+
+
+def stage_user_activity(db_session, *, actor_id, username, target_id, action,
+                        description, changes=None, revoke=False, ip_address=None):
+    """Фиксировать изменение аккаунта и отзыв прежних сеансов атомарно."""
+    common = dict(db_session=db_session, user_id=actor_id, username=username,
+                  entity_type="user", entity_id=target_id, ip_address=ip_address)
+    stage_activity(**common, action=action, description=description, changes=changes)
+    if revoke:
+        stage_activity(**common, action="user.sessions.revoke",
+                       description="Отзыв прежних сеансов", changes={"reason": action})
+
+
 def record_activity(*, user_id, username, action, entity_type=None, entity_id=None, description=None, changes=None, ip_address=None, db_session=None):
     owns_session = db_session is None
     db = db_session or SessionFactory()
@@ -61,17 +87,10 @@ def record_activity(*, user_id, username, action, entity_type=None, entity_id=No
     if not owns_session and original_expire_on_commit is not None:
         db.expire_on_commit = False
     try:
-        db.add(UserActivity(
-            user_id=user_id,
-            username=(username or "unknown")[:80],
-            action=(action or "unknown")[:80],
-            entity_type=(entity_type or "")[:50] or None,
-            entity_id=entity_id,
-            description=(description or "")[:4000] or None,
-            changes=changes or {},
-            ip_address=(ip_address or "")[:64] or None,
-            created_at=_utc_naive_now(),
-        ))
+        stage_activity(user_id=user_id, username=username, action=action,
+                       entity_type=entity_type, entity_id=entity_id,
+                       description=description, changes=changes,
+                       ip_address=ip_address, db_session=db)
         db.commit()
         # Explicitly written events (for example article.restore) must not be
         # duplicated by the generic after_request fallback hook.

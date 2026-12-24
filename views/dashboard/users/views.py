@@ -11,6 +11,8 @@ from components.forms.login import CHURCH_RANK_MONK, CHURCH_RANK_NON_MONK, Admin
 from components.forms.profileEdit import PasswordForm, ProfileForm
 from components.models.user import User, USER_ROLES
 
+from services.admin_audit import stage_user_activity
+from services.admin_audit_hooks import _client_ip
 from setting import config
 from utils.image_processor import save_avatar_image
 
@@ -77,7 +79,7 @@ class DashboardUserCreate(MethodView):
         if not form.validate_on_submit():
             return self._render(current_user, form, 400)
         try:
-            User.lock_admin_operation(db_session, current_user.id)
+            actor, _ = User.lock_admin_operation(db_session, current_user.id)
             user = User.create_user(db_session, form.username.data, form.email.data, form.password.data,
                                     role=form.role.data, temporary=True)
             # Создание и профиль — одна транзакция. Аватар, если требуется,
@@ -87,6 +89,10 @@ class DashboardUserCreate(MethodView):
                                 form.surname.data.strip(), form.church_rank.data or None,
                                 bool(form.is_monk.data), commit=False)
             user_id = user.id
+            stage_user_activity(db_session, actor_id=actor.id, username=actor.username,
+                                target_id=user_id, action="user.create",
+                                description="Создание пользователя",
+                                changes={"role": user.role}, ip_address=_client_ip())
             db_session.commit()
         except PermissionError:
             db_session.rollback()
@@ -119,10 +125,23 @@ class DashboardUserAccount(MethodView):
                     flash(error, 'error')
             return redirect(url_for('admin.user_edit', user_id=user_id))
         try:
-            User.update_account(db_session, current_user.id, user_id,
-                                form.username.data, form.email.data, form.role.data)
+            _, actor_username, changes = User.update_account(
+                db_session, current_user.id, user_id, form.username.data,
+                form.email.data, form.role.data, with_changes=True)
+            role_changed = changes["role_before"] != changes["role_after"]
+            if changes["username_changed"] or changes["email_changed"]:
+                stage_user_activity(db_session, actor_id=current_user.id, username=actor_username,
+                                    target_id=user_id, action="user.update",
+                                    description="Изменение параметров входа",
+                                    changes={key: changes[key] for key in ("username_changed", "email_changed")},
+                                    ip_address=_client_ip())
+            if role_changed:
+                stage_user_activity(db_session, actor_id=current_user.id, username=actor_username,
+                                    target_id=user_id, action="user.role",
+                                    description="Изменение роли пользователя",
+                                    changes={key: changes[key] for key in ("role_before", "role_after")},
+                                    revoke=True, ip_address=_client_ip())
             db_session.commit()
-            g.admin_audit_committed = True
             flash('Параметры входа сохранены.', 'success')
         except PermissionError:
             db_session.rollback()
@@ -237,6 +256,7 @@ class DashboardUserEdit(MethodView):
             try:
                 db_session.add(user)
                 db_session.commit()
+                g.admin_audit_committed = True
                 flash('Данные пользователя сохранены.', 'success')
             except Exception:
                 db_session.rollback()
@@ -262,8 +282,11 @@ class DashboardUserChangePassword(MethodView):
             return redirect(url_for('admin.user_edit', user_id=user_id))
         try:
             own = User.reset_temporary_password(db_session, current_user.id, user_id, form.password.data)
+            stage_user_activity(db_session, actor_id=current_user.id, username=current_user.username,
+                                target_id=user_id, action="user.password",
+                                description="Установка временного пароля",
+                                changes={"temporary": True}, revoke=True, ip_address=_client_ip())
             db_session.commit()
-            g.admin_audit_committed = True
         except PermissionError:
             db_session.rollback()
             abort(403)
@@ -294,8 +317,13 @@ class DashboardUserStatus(MethodView):
     def post(self, current_user, db_session, user_id):
         try:
             changed = User.set_blocked(db_session, current_user.id, user_id, self.blocked)
+            if changed:
+                stage_user_activity(db_session, actor_id=current_user.id, username=current_user.username,
+                                    target_id=user_id,
+                                    action="user.block" if self.blocked else "user.unblock",
+                                    description="Блокировка пользователя" if self.blocked else "Разблокировка пользователя",
+                                    revoke=True, ip_address=_client_ip())
             db_session.commit()
-            g.admin_audit_committed = changed
             flash('Пользователь заблокирован.' if self.blocked else 'Пользователь разблокирован.', 'success')
         except PermissionError:
             db_session.rollback()

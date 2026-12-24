@@ -7,7 +7,7 @@ from flask import url_for
 from playwright.sync_api import sync_playwright
 
 from components.models.user import User
-from components.models import Article, Category
+from components.models import Article, Category, UserActivity
 from database import SessionFactory
 
 
@@ -17,6 +17,7 @@ def check_admin_users(app, origin, out):
         list_path = url_for("admin.users_list")
         create_path = url_for("admin.user_create")
         password_path = url_for("auth.change_password")
+        activity_path = url_for("admin.activity_list")
     results = []
     with sync_playwright() as playwright:
         for engine, width in ((playwright.chromium, 390), (playwright.firefox, 1440)):
@@ -165,8 +166,19 @@ def check_admin_users(app, origin, out):
                     }""")
                     assert dimensions["scroll"] > dimensions["width"] and dimensions["moved"], dimensions
                     assert wrap.get_by_role("columnheader", name="Действия", exact=True).count() == 1
+                with SessionFactory() as db:
+                    rows = db.query(UserActivity).filter_by(entity_type="user", entity_id=user_id).all()
+                    actions = [row.action for row in rows]
+                    assert actions.count("user.create") == 1, actions
+                    assert actions.count("user.role") == 1, actions
+                    assert actions.count("user.block") == 1, actions
+                    assert actions.count("user.unblock") == 1, actions
+                    assert actions.count("user.sessions.revoke") == 4, actions
+                page.goto(urljoin(origin, activity_path) + f"?user_id={admin_id}&action=user.role&entity_type=user")
+                assert page.locator(".activity-table code").filter(has_text="Изменение роли").is_visible()
+                page.screenshot(path=str(out / f"u05-activity-{width}.png"))
                 results.append({"engine":engine.name,"width":width,"create":True,"editor_denied":True,
-                                "edit":True,"filter":True,"password_unchanged":True,"forced_password":True,"block_unblock":True,"u014_editor_catalog":True})
+                                "edit":True,"filter":True,"password_unchanged":True,"forced_password":True,"block_unblock":True,"u014_editor_catalog":True,"u015_audit":True})
             finally:
                 ctx.close()
                 browser.close()
