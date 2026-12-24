@@ -327,6 +327,121 @@ class AdminRuntimeRouteTests(unittest.TestCase):
         self.assertEqual(page.select(".user-list__table tbody tr"), [])
         self.assertIsNotNone(page.select_one(".admin-empty"))
 
+    def test_admin_identity_check_uses_both_columns_and_excludes_edited_user(self):
+        from components.models import UserActivity
+
+        create = self._url("admin.user_identity_check")
+        edit = self._url("admin.user_identity_check_edit", user_id=self.editor_id)
+        self.admin.username = "shared@example.com"
+        self.admin.email = "admin@example.com"
+        self.editor.email = "editor@example.com"
+        self.db.commit()
+        before = self.db.query(UserActivity).count()
+
+        def check(path, field, value, state, status=200):
+            response = self.client.post(path, json={"field": field, "value": value})
+            self.assertEqual(response.status_code, status, response.get_json())
+            self.assertEqual(response.json["state"], state)
+            self.assertEqual(response.headers["Cache-Control"], "private, no-store")
+            if status == 200:
+                self.assertEqual(response.json, {"state": state})
+            return response
+
+        check(create, "username", "fresh-user", "available")
+        check(create, "username", "admin@example.com", "occupied")
+        check(create, "email", "shared@example.com", "occupied")
+        check(create, "email", "fresh@example.com", "available")
+        check(edit, "username", "editoruser", "available")
+        check(edit, "email", "editor@example.com", "available")
+        check(edit, "email", "shared@example.com", "occupied")
+        check(create, "username", "   a   ", "invalid", 422)
+        check(create, "email", "bad-email", "invalid", 422)
+        check(self._url("admin.user_identity_check_edit", user_id=999999), "username",
+              "fresh-user", "unavailable", 404)
+        self.assertEqual(self.client.post(create, json={"field": "other", "value": "x"}).status_code, 400)
+        self.assertEqual(self.client.post(create, json={"field": "username", "value": []}).status_code, 400)
+        self.assertEqual(self.client.post(create, json={"field": "username", "value": "x" * 256}).status_code, 400)
+        # Только подсказки: нет записей аудита, изменений аккаунтов и резервирования логина.
+        self.assertEqual(self.db.query(UserActivity).count(), before)
+        self.assertEqual(self.db.query(User).count(), 2)
+        fields = {"username": "fresh-user", "email": "fresh@example.com", "role": "editor",
+                  "password": "Temporary-fixture", "confirm_password": "Temporary-fixture",
+                  "firstname": "Имя", "surname": "Фамилия", "church_rank": ""}
+        self.assertEqual(self.client.post(self._url("admin.user_create"), data=fields).status_code, 302)
+        check(create, "username", "fresh-user", "occupied")
+        self.assertIn(self.client.post(self._url("admin.user_create"), data=fields).status_code, (400, 409))
+
+    def test_identity_check_admin_and_csrf_required_and_quota_shared(self):
+        from bs4 import BeautifulSoup
+        from time import time
+        from uuid import uuid4
+
+        create = self._url("admin.user_identity_check")
+        edit = self._url("admin.user_identity_check_edit", user_id=self.editor_id)
+        data = {"field": "username", "value": "fresh-user"}
+        self._login_as(self.editor_id)
+        with patch("views.dashboard.users.views.User.identity_available") as availability:
+            self.assertEqual(self.client.post(create, json=data).status_code, 302)
+            self.assertEqual(self.client.post(edit, json=data).status_code, 302)
+            availability.assert_not_called()
+        with self.client.session_transaction() as sess:
+            sess.clear()
+        self.assertEqual(self.client.post(create, json=data).status_code, 302)
+        self._login_as(self.admin_id)
+        old_csrf = self.app.config["WTF_CSRF_ENABLED"]
+        self.app.config["WTF_CSRF_ENABLED"] = True
+        try:
+            page = BeautifulSoup(self.client.get(self._url("admin.user_create")).data, "html.parser")
+            token = page.select_one('meta[name="csrf-token"]')["content"]
+            self.assertEqual(self.client.post(create, json=data).status_code, 400)
+            headers = {"X-CSRFToken": token}
+            random_bucket = int(time()) + uuid4().int % 10**8
+            with patch("views.dashboard.users.views.time", return_value=random_bucket), patch(
+                "views.dashboard.users.views._IDENTITY_CHECK_LIMIT", 2
+            ):
+                self.assertEqual(self.client.post(create, json=data, headers=headers).status_code, 200)
+                self.assertEqual(self.client.post(edit, json=data, headers=headers).status_code, 200)
+                with patch("views.dashboard.users.views.User.identity_available") as available:
+                    exhausted = self.client.post(create, json=data, headers=headers)
+                    self.assertEqual(exhausted.status_code, 429)
+                    self.assertEqual(exhausted.headers["Retry-After"], "60")
+                    available.assert_not_called()
+            with patch("views.dashboard.users.views._identity_check_quota", side_effect=RuntimeError):
+                self.assertEqual(self.client.post(create, json=data, headers=headers).status_code, 503)
+        finally:
+            self.app.config["WTF_CSRF_ENABLED"] = old_csrf
+
+    def test_user_form_sections_required_fields_and_monk_without_javascript(self):
+        from bs4 import BeautifulSoup
+        create = self._url("admin.user_create")
+        page = BeautifulSoup(self.client.get(create).data, "html.parser")
+        self.assertEqual([x.get_text(strip=True) for x in page.select("fieldset.user-edit__section legend")],
+                         ["Учётные данные", "Фамилия, имя, отчество", "Церковный сан и монашество"])
+        self.assertEqual({field["name"] for field in page.select("form.user-edit__form [required]")},
+                         {"username", "email", "password", "confirm_password", "role", "firstname", "surname"})
+        self.assertEqual(len(page.select("select[name=church_rank] optgroup")), 2)
+        self.assertIsNotNone(page.select_one('button[data-password-generate][type=button]'))
+        self.assertIsNotNone(page.select_one('button[data-password-show][aria-pressed=false]'))
+        fields = {"username": "monk-synthetic", "email": "monk@example.com", "role": "editor",
+                  "password": "SecretFixtureNeverEcho", "confirm_password": "SecretFixtureNeverEcho",
+                  "firstname": "Имя", "surname": "Фамилия", "is_monk": "y", "church_rank": "priest"}
+        invalid = self.client.post(create, data=fields)
+        self.assertEqual(invalid.status_code, 400)
+        self.assertNotIn(fields["password"].encode(), invalid.data)
+        self.assertEqual(self.client.post(create, data={**fields, "church_rank": "hieromonk"}).status_code, 302)
+        user = User.get_by_username_or_email(self.db, fields["username"])
+        self.assertTrue(user.user_data["is_monk"])
+        self.assertEqual(user.user_data["church_rank"], "hieromonk")
+        edit = self._url("admin.user_edit", user_id=user.id)
+        page = BeautifulSoup(self.client.get(edit).data, "html.parser")
+        self.assertEqual(page.select_one("select[name=church_rank] option[selected]")["value"], "hieromonk")
+        self.assertTrue(page.select_one('input[name=is_monk]').has_attr("checked"))
+        self.assertEqual(self.client.post(edit, data={"firstname": "Имя", "surname": "Фамилия",
+                                                     "church_rank": "priest"}).status_code, 302)
+        user = self._fresh(User, user.id)
+        self.assertFalse(user.user_data["is_monk"])
+        self.assertEqual(user.user_data["church_rank"], "priest")
+
     def test_admin_creation_rolls_back_if_profile_write_fails(self):
         from sqlalchemy.exc import SQLAlchemyError
         fields = {"username":"atomic-u02","email":"atomic-u02@example.com","role":"editor",

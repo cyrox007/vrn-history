@@ -4,14 +4,14 @@ from urllib.parse import urljoin
 from uuid import uuid4
 
 from flask import url_for
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import sync_playwright, expect
 
 from components.models.user import User
 from components.models import Article, Category, UserActivity
 from database import SessionFactory
 
 
-def check_admin_users(app, origin, out):
+def check_admin_users(app, origin, out, *, profiles=(("chromium", 390), ("firefox", 1440))):
     with app.test_request_context("/"):
         login_path = url_for("auth.login")
         list_path = url_for("admin.users_list")
@@ -20,14 +20,15 @@ def check_admin_users(app, origin, out):
         activity_path = url_for("admin.activity_list")
     results = []
     with sync_playwright() as playwright:
-        for engine, width in ((playwright.chromium, 390), (playwright.firefox, 1440)):
+        for engine_name, width in profiles:
+            engine = getattr(playwright, engine_name)
             nonce = uuid4().hex[:8]
             admin_login = "u02-admin-" + nonce
             user_login = "u02-editor-" + nonce
             renamed = "u02-renamed-" + nonce
             password = "fixture-user-password"
             with SessionFactory() as db:
-                admin = User.create_user(db, admin_login, f"{admin_login}@example.test",
+                admin = User.create_user(db, admin_login, f"{admin_login}@example.com",
                                          password, role="admin")
                 admin_id = admin.id
                 db.commit()
@@ -43,13 +44,152 @@ def check_admin_users(app, origin, out):
                 page.get_by_role("link", name="Создать пользователя").click()
                 page.wait_for_url("**" + create_path)
                 assert page.get_by_role("heading", name="Создать пользователя").is_visible()
+                assert page.locator("fieldset.user-edit__section").count() == 3
+                assert page.locator('input[name="username"]').evaluate("el => el.required")
+                assert not page.locator('input[name="middlename"]').evaluate("el => el.required")
+                page.locator('input[name="username"]').evaluate("el => el.reportValidity()")
+                expect(page.locator('#username-feedback')).to_have_text("Заполните обязательное поле.")
+                assert page.locator('input[name="username"]').get_attribute("aria-invalid") == "true"
+                password_input = page.locator('input[name="password"]')
+                strength = page.locator('[data-password-strength]')
+                bar = page.locator('[data-password-strength-bar]')
+                strength_text = page.locator('[data-password-strength-text]')
+                expect(strength).to_be_hidden()
+                assert bar.evaluate("el => el.value") == 0
+                manual_values = ("short", "aaaaaaaa", "Abcdef1234", "LongManualFixture9_123")
+                leaked_requests = []
+                def observe_request(req):
+                    # Только синтетические маркеры ручного ввода. Не журналируем
+                    # тело запроса даже при сбое проверки.
+                    if any(value in req.url or value in (req.post_data or "") for value in manual_values):
+                        leaked_requests.append(True)
+                page.on("request", observe_request)
+                for value, level, title in (
+                    (manual_values[0], 1, "Недостаточная длина"),
+                    (manual_values[1], 2, "Низкая"),
+                    (manual_values[2], 3, "Средняя"),
+                    (manual_values[3], 4, "Выше базовой"),
+                ):
+                    password_input.fill(value)
+                    expect(strength).to_be_visible()
+                    expect(strength).to_have_attribute("data-strength-level", str(level))
+                    assert bar.evaluate("el => el.value") == level
+                    expect(strength_text).to_contain_text(title)
+                password_input.fill("")
+                expect(strength).to_be_hidden()
+                assert bar.evaluate("el => el.value") == 0
+                generate = page.get_by_role("button", name="Сгенерировать пароль")
+                show = page.locator('[data-password-show]')
+                expect(page.get_by_role("button", name="Показать пароль")).to_be_visible()
+                expect(generate).to_have_attribute("title", "Сгенерировать пароль")
+                expect(show).to_have_attribute("title", "Показать пароль")
+                expect(generate).to_have_attribute("type", "button")
+                expect(show).to_have_attribute("type", "button")
+                expect(show.locator("[data-eye-open]")).to_be_visible()
+                expect(show.locator("[data-eye-closed]")).to_be_hidden()
+                geometry = password_input.evaluate("""el => {
+                    const field = el.getBoundingClientRect();
+                    const buttons = [...el.parentElement.querySelectorAll('button')];
+                    const tools = el.parentElement.querySelector('.user-edit__password-tools').getBoundingClientRect();
+                    return {inside: tools.right <= field.right && tools.left >= field.left &&
+                                      tools.top >= field.top && tools.bottom <= field.bottom,
+                            padding: parseFloat(getComputedStyle(el).paddingInlineEnd),
+                            toolsWidth: tools.width,
+                            minTouch: Math.min(...buttons.map(b => Math.min(b.offsetWidth, b.offsetHeight)))};
+                }""")
+                assert geometry["inside"] and geometry["padding"] >= geometry["toolsWidth"] + 4, geometry
+                assert geometry["minTouch"] >= 32, geometry
+                # Tab и Enter активируют генератор без отправки формы.
+                password_input.focus()
+                password_input.press("Tab")
+                expect(generate).to_be_focused()
+                assert generate.evaluate("el => getComputedStyle(el, '::after').content") != "none"
+                generate.press("Enter")
+                expect(strength).to_be_hidden()
+                assert not leaked_requests, "Оценка пароля не должна отправлять синтетические значения."
+                generated = password_input.input_value()
+                assert len(generated) == 10 and all(c.isascii() and (c.isalnum() or c in "-_") for c in generated)
+                assert page.locator('input[name="confirm_password"]').input_value() == generated
+                assert page.locator('input[name="password"]').get_attribute("type") == "password"
+                generate.press("Tab")
+                expect(show).to_be_focused()
+                show.press("Enter")
+                assert password_input.get_attribute("type") == "text"
+                assert page.locator('input[name="confirm_password"]').get_attribute("type") == "text"
+                expect(show).to_have_attribute("title", "Скрыть пароль")
+                expect(page.get_by_role("button", name="Скрыть пароль")).to_be_visible()
+                expect(show.locator("[data-eye-open]")).to_be_hidden()
+                expect(show.locator("[data-eye-closed]")).to_be_visible()
+                show.press("Enter")
+                assert password_input.get_attribute("type") == "password"
+                expect(show).to_have_attribute("title", "Показать пароль")
+                expect(page.get_by_role("button", name="Показать пароль")).to_be_visible()
+                password_input.fill(manual_values[3])
+                expect(strength).to_be_visible()
+                expect(strength_text).to_contain_text("Выше базовой")
+                assert not leaked_requests
+                page.locator('input[name="confirm_password"]').fill("different-password")
+                expect(page.locator('#confirm_password-feedback')).to_have_text("Пароли должны совпадать")
+                expect(page.locator('[data-password-status]')).to_have_text("")
+                assert page.get_by_role("switch", name="Монашество", exact=False).is_visible()
+                page.locator('input[name="is_monk"]').check()
+                rank = page.locator('select[name="church_rank"]')
+                assert rank.evaluate("el => el.required")
+                assert rank.locator('option[value="priest"]').count() == 0
+                rank.select_option("hieromonk")
+                page.locator('input[name="is_monk"]').uncheck()
+                assert not rank.evaluate("el => el.required")
+                assert rank.locator('option[value="hieromonk"]').count() == 0
+                rank.select_option("priest")
+                username = page.locator('input[name="username"]')
+                username.fill(admin_login)
+                expect(page.locator('#username-feedback')).to_have_text("Уже занято")
+                username.fill(user_login)
+                expect(page.locator('#username-feedback')).to_have_text("Свободно")
+                # Проверяем задержанный ответ без зависимости от тайминга сети:
+                # фактический HTTP первой проверки уже завершён, возвращаем
+                # её JSON клиентскому коду после более свежего ответа.
+                page.evaluate("""oldValue => {
+                    const original = window.fetch;
+                    window.fetch = async (...args) => {
+                        const response = await original(...args);
+                        if (String(args[0]).endsWith('/check-identity') &&
+                            JSON.parse(args[1].body).value === oldValue) {
+                            await new Promise(resolve => setTimeout(resolve, 1200));
+                        }
+                        return response;
+                    };
+                }""", admin_login)
+                with page.expect_response(lambda response: response.url.endswith('/check-identity')):
+                    username.fill(admin_login)
+                username.fill(user_login)
+                expect(page.locator('#username-feedback')).to_have_text("Свободно")
+                page.wait_for_timeout(1250)
+                assert page.locator('#username-feedback').inner_text() == "Свободно"
+                page.route("**/check-identity", lambda route: route.abort())
+                page.locator('input[name="email"]').fill(f"{user_login}@example.com")
+                expect(page.locator('#email-feedback')).to_contain_text("Не удалось проверить.")
+                page.unroute("**/check-identity")
+                page.locator('input[name="email"]').fill(f"{admin_login}@example.com")
+                # Адрес администратора занят в отдельной записи.
+                expect(page.locator('#email-feedback')).to_have_text("Уже занято")
+                page.locator('input[name="email"]').fill(f"{user_login}@example.com")
+                expect(page.locator('#email-feedback')).to_have_text("Свободно")
+                assert page.evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1")
                 data = {"username":user_login, "email":f"{user_login}@example.com",
                         "firstname":"Синтетическое", "surname":"Имя",
                         "password":password,"confirm_password":password}
                 for key, value in data.items():
                     page.locator(f'input[name="{key}"]').fill(value)
                 page.locator('select[name="role"]').select_option("editor")
-                page.screenshot(path=str(out / f"u02-create-{width}.png"))
+                for name in ("firstname", "surname", "password", "confirm_password"):
+                    assert page.locator(f'input[name="{name}"]').evaluate("el => el.validity.valid")
+                    expect(page.locator(f'input[name="{name}"]')).not_to_have_attribute("aria-invalid", "true")
+                expect(page.locator('[data-password-status]')).to_have_text("")
+                expect(strength).to_be_visible()
+                page.evaluate("document.querySelector('.admin-content').scrollTo(0,0); window.scrollTo(0,0)")
+                # Полная форма в артефакте и проверка валидных заполненных полей.
+                page.screenshot(path=str(out / f"u02-create-{width}.png"), full_page=True, animations="disabled")
                 # Скриншот до отправки содержит только синтетические данные;
                 # password widget скрывает содержимое.
                 with page.expect_navigation():
@@ -58,7 +198,23 @@ def check_admin_users(app, origin, out):
                 with SessionFactory() as db:
                     user = User.get_by_username_or_email(db,user_login)
                     assert user and user.role=="editor" and user.check_password(password) and user.must_change_password
+                    assert user.user_data["church_rank"] == "priest" and not user.user_data["is_monk"]
                     user_id, old_hash = user.id, user.hash_password
+                # Текущее значение редактируемого аккаунта свободно для него.
+                page.locator('input[name="account-username"]').fill(user_login)
+                page.locator('input[name="account-username"]').press("Tab")
+                expect(page.locator('#account-username-feedback')).to_have_text("Свободно")
+                page.locator('input[name="account-email"]').fill(f"{user_login}@example.com")
+                page.locator('input[name="account-email"]').press("Tab")
+                expect(page.locator('#account-email-feedback')).to_have_text("Свободно")
+                page.get_by_role("button", name="Сгенерировать пароль").click()
+                assert len(page.locator('input[name="password"]').input_value()) == 10
+                assert page.locator('input[name="password"]').get_attribute("type") == "password"
+                page.locator('input[name="password"]').fill("")
+                page.locator('input[name="confirm_password"]').fill("")
+                assert page.evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1")
+                page.evaluate("document.querySelector('.admin-content').scrollTo(0,0); window.scrollTo(0,0)")
+                page.screenshot(path=str(out / f"u01-user-form-edit-{width}.png"), full_page=True, animations="disabled")
                 # Первый вход с временным паролем требует штатной смены пароля.
                 editor_ctx = browser.new_context(viewport={"width":width,"height":900})
                 try:
@@ -178,7 +334,7 @@ def check_admin_users(app, origin, out):
                 assert page.locator(".activity-table code").filter(has_text="Изменение роли").is_visible()
                 page.screenshot(path=str(out / f"u05-activity-{width}.png"))
                 results.append({"engine":engine.name,"width":width,"create":True,"editor_denied":True,
-                                "edit":True,"filter":True,"password_unchanged":True,"forced_password":True,"block_unblock":True,"u014_editor_catalog":True,"u015_audit":True})
+                                "edit":True,"filter":True,"password_unchanged":True,"forced_password":True,"block_unblock":True,"u014_editor_catalog":True,"u015_audit":True,"u01_user_form":True,"u01_password_icons_strength":True})
             finally:
                 ctx.close()
                 browser.close()
