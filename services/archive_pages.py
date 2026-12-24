@@ -4,12 +4,12 @@ from io import BytesIO
 
 from PIL import Image, UnidentifiedImageError
 from sqlalchemy import select, tuple_
-from sqlalchemy.orm import joinedload
+from sqlalchemy.orm import joinedload, undefer
 
-from components.models import ArchivePage, ResearchSource, User
+from components.models import ArchivePage, ArchivePageRevision, ResearchSource, User
 from services.admin_audit import stage_activity
 from services.bibliographic_formatter import locator_text
-from services.public_sources import public_research_source_query
+from services.public_sources import public_catalog_source_query
 
 MAX_SCAN_BYTES = 6 * 1024 * 1024
 MAX_SCAN_PIXELS = 20_000_000
@@ -88,7 +88,7 @@ def stage_pages(db, actor, source_id, entries):
     return pages
 
 
-def change_page_visibility(db, actor_id, source_id, page_id, *, public):
+def change_page_visibility(db, actor_id, source_id, page_id, *, public, expected_revision):
     if type(public) is not bool:
         raise ValueError("Некорректное состояние публичности.")
     actor = _actor(db, actor_id)
@@ -97,6 +97,8 @@ def change_page_visibility(db, actor_id, source_id, page_id, *, public):
                      .execution_options(populate_existing=True))
     if page is None:
         raise ValueError("Страница не найдена.")
+    if type(expected_revision) is not int or page.revision != expected_revision:
+        raise ValueError("Скан изменился. Обновите страницу.")
     if page.is_public == public:
         return False
     page.is_public = public
@@ -105,10 +107,46 @@ def change_page_visibility(db, actor_id, source_id, page_id, *, public):
     return True
 
 
+def replace_page_scan(db, actor_id, source_id, page_id, *, expected_revision, reason, stream):
+    if type(expected_revision) is not int or expected_revision < 1:
+        raise ValueError("Некорректная версия скана.")
+    if not isinstance(reason, str) or not (reason := " ".join(reason.split())) or len(reason) > 255 or "\x00" in reason:
+        raise ValueError("Укажите причину замены (до 255 символов).")
+    new_data = scan_info(stream)
+    actor = _actor(db, actor_id)
+    page = db.scalar(select(ArchivePage).options(undefer(ArchivePage.scan_data)).where(ArchivePage.id == page_id,
+                     ArchivePage.source_id == source_id).with_for_update()
+                     .execution_options(populate_existing=True))
+    if page is None or page.revision != expected_revision:
+        raise ValueError("Скан изменился или не найден. Обновите страницу.")
+    if page.sha256 == new_data["sha256"]:
+        return False
+    old = {key: getattr(page, key) for key in new_data}
+    db.add(ArchivePageRevision(page_id=page.id, revision=page.revision,
+                               was_public=page.is_public, reason=reason, **old))
+    for key, value in new_data.items():
+        setattr(page, key, value)
+    page.revision += 1
+    page.is_public = False
+    stage_activity(db_session=db, user_id=actor.id, username=actor.username,
+                   action="archive.page.replace", entity_type="archive_page", entity_id=page.id,
+                   description="Замена скана с сохранением прежнего оригинала",
+                   changes={"source_id": source_id, "revision": page.revision, "is_public": False})
+    db.flush()
+    return True
+
+
+def revision_bytes(db, source_id, page_id, revision):
+    return db.execute(select(ArchivePageRevision.media_type, ArchivePageRevision.scan_data)
+                      .join(ArchivePage, ArchivePage.id == ArchivePageRevision.page_id)
+                      .where(ArchivePage.source_id == source_id, ArchivePage.id == page_id,
+                             ArchivePageRevision.revision == revision)).one_or_none()
+
+
 def public_page_filter(source_ids=None):
-    """Публичность скана не расширяет ранее установленный порог источника."""
+    """Публичность скана и независимое разрешение карточки или открытое свидетельство."""
     return (ArchivePage.is_public.is_(True) &
-            ArchivePage.source_id.in_(public_research_source_query(source_ids)))
+            ArchivePage.source_id.in_(public_catalog_source_query(source_ids)))
 
 
 def page_links(db, pairs):
@@ -163,7 +201,7 @@ def capture_source_archive_pages(db, source_id):
         with db.begin_nested():
             row = db.execute(select(ResearchSource.id, ResearchSource.url).where(
                 ResearchSource.id == source_id,
-                ResearchSource.id.in_(public_research_source_query({source_id})))).one_or_none()
+                ResearchSource.id.in_(public_catalog_source_query({source_id})))).one_or_none()
             if row is None:
                 return {}
             has_archive = db.scalar(select(ArchivePage.id).where(

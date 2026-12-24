@@ -6,6 +6,7 @@ from sqlalchemy import String, and_, cast, func, or_, select, union
 
 from components.models.article import Article
 from components.models.archive_page import ArchivePage
+from components.models.archive_classification import ArchiveClassification
 from components.models.category import Category
 from components.models.historical_entity import HistoricalEntity
 from components.models.historical_event import EventCitation, HistoricalEvent, HistoricalEventParticipant
@@ -135,6 +136,11 @@ def _public_events_for_source(db_session, source_id):
     return list(events.values())
 
 
+def _standalone_source_ids(source_ids=None):
+    query = select(ArchiveClassification.source_id).where(ArchiveClassification.is_public.is_(True))
+    return query if source_ids is None else query.where(ArchiveClassification.source_id.in_(source_ids))
+
+
 def _source_has_archive_pages():
     # Использовать только в уже ограниченной открытыми источниками выборке.
     return select(ArchivePage.id).where(ArchivePage.source_id == ResearchSource.id,
@@ -171,7 +177,8 @@ def get_public_sources(db_session, page=1, q="", source_type="", year=None, digi
                    has_archive.label("has_archive"))
             .outerjoin(counts, counts.c.source_id == ResearchSource.id)
             .outerjoin(event_sources, event_sources.c.source_id == ResearchSource.id)
-            .where(or_(counts.c.source_id.is_not(None), event_sources.c.source_id.is_not(None)))
+            .where(or_(counts.c.source_id.is_not(None), event_sources.c.source_id.is_not(None),
+                       ResearchSource.id.in_(_standalone_source_ids())))
         )
         if q:
             query = query.where(or_(*(field.icontains(q, autoescape=True) for field in (
@@ -206,7 +213,7 @@ def get_public_source(db_session, source_id, page=1, per_page=20):
         uses = _public_uses(source_id)
         count = db_session.scalar(select(func.count()).select_from(uses))
         events = _public_events_for_source(db_session, source_id)
-        if not count and not events:
+        if not count and not events and db_session.scalar(_standalone_source_ids({source_id})) is None:
             return None
         source_row = db_session.execute(select(ResearchSource, _source_has_archive_pages())
                                         .where(ResearchSource.id == source_id)).one_or_none()
@@ -286,8 +293,16 @@ def public_research_source_query(source_ids=None):
     return union(articles, events)
 
 
+def public_catalog_source_query(source_ids=None):
+    """Каталог: прежнее открытое свидетельство ИЛИ самостоятельное разрешение.
+    Не использовать как доказательство опубликованности исторического утверждения.
+    """
+    evidence = public_research_source_query(source_ids).subquery()
+    return union(select(evidence.c.source_id), _standalone_source_ids(source_ids))
+
+
 def public_research_source_ids(db_session, source_ids):
-    """Проверить порог обратного указателя пакетом, не читая его публичный кеш."""
+    """Проверить наличие открытого научного свидетельства, без публичного кеша."""
     ids = set(source_ids)
     if not ids:
         return set()
@@ -296,7 +311,7 @@ def public_research_source_ids(db_session, source_ids):
 
 def public_source_sitemap_ids(db_session):
     """Возвращать лишь действующие канонические ID без N+1 и чтения кеша."""
-    visible = public_research_source_query().subquery()
+    visible = public_catalog_source_query().subquery()
     return db_session.scalars(
         select(ResearchSource.id).join(visible, visible.c.source_id == ResearchSource.id)
         .order_by(ResearchSource.id)

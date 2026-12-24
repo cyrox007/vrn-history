@@ -1,5 +1,5 @@
 """Служебное описание архивной единицы, без изменения библиографии."""
-from sqlalchemy import CheckConstraint, Column, ForeignKey, Index, Integer, String
+from sqlalchemy import Boolean, false, CheckConstraint, Column, ForeignKey, Index, Integer, String
 from database import Base
 
 DOCUMENT_KINDS = {
@@ -32,3 +32,4 @@ class ArchiveClassification(Base):
     inventory = Column(String(80), nullable=True)
     file_number = Column(String(80), nullable=True)
     version = Column(Integer, nullable=False, default=1)
+    is_public = Column(Boolean, nullable=False, default=False, server_default=false())

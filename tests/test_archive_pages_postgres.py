@@ -74,7 +74,7 @@ class ArchivePagePostgresTests(unittest.TestCase):
                         self.assertEqual(1, db.query(ArchivePage).count())
                         self.assertEqual(1, db.query(UserActivity).filter_by(action="archive.page.create").count())
                         self.assertIsNone(scan_bytes(db, source_id, page_id))
-                        self.assertTrue(change_page_visibility(db, ids[0], source_id, page_id, public=True))
+                        self.assertTrue(change_page_visibility(db, ids[0], source_id, page_id, public=True, expected_revision=1))
                         private = add_page(db, ids[0], source_id, locator="13", position=2,
                                            stream=BytesIO(sample_scan("JPEG", (100, 100))))
                         private_id = private.id
@@ -126,13 +126,13 @@ class ArchivePagePostgresTests(unittest.TestCase):
                                         self.assertIn(f"{source_path}pages/".encode(),
                                                       client.get(source_path, base_url=base_url).data)
                                     with Session(clone) as writer:
-                                        change_page_visibility(writer, ids[0], source_id, page_id, public=False)
+                                        change_page_visibility(writer, ids[0], source_id, page_id, public=False, expected_revision=1)
                                         writer.commit()
                                     self.assertEqual(404, client.get(path, base_url=base_url).status_code)
                                     self.assertNotIn(f"{source_path}pages/".encode(),
                                                      client.get(source_path, base_url=base_url).data)
                                     with Session(clone) as writer:
-                                        change_page_visibility(writer, ids[0], source_id, page_id, public=True)
+                                        change_page_visibility(writer, ids[0], source_id, page_id, public=True, expected_revision=1)
                                         writer.commit()
                                     self.assertIn(f"{source_path}pages/".encode(),
                                                   client.get(source_path, base_url=base_url).data)

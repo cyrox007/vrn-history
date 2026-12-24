@@ -23,6 +23,19 @@
             <div><button class="btn btn-primary" type="submit">Сохранить классификацию</button></div>
         </form>
     </section>
+    {% if classification %}
+    <section class="admin-card">
+        <div class="admin-card__header"><h2 class="admin-card__title">Самостоятельная публичность документа</h2></div>
+        <form method="post" class="admin-card__body admin-form-grid">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="version" value="{{ classification.version }}">
+            <p>{{ "Самостоятельная публикация разрешена" if classification.is_public else "Самостоятельная публикация не разрешена" }}.
+                Разрешение открывает библиографическую карточку и только отдельно разрешённые сканы даже без открытой цитаты.
+                Отзыв самостоятельного разрешения не скрывает уже открытые научные свидетельства.</p>
+            <div><button class="btn btn-secondary" name="action" value="{{ 'document_withdraw' if classification.is_public else 'document_publish' }}" type="submit">{{ "Отозвать самостоятельную публикацию" if classification.is_public else "Разрешить самостоятельную публикацию" }}</button></div>
+        </form>
+    </section>
+    {% endif %}
     <section class="admin-card">
         <div class="admin-card__header"><h2 class="admin-card__title">Добавить скан</h2></div>
         <form method="post" enctype="multipart/form-data" class="admin-card__body admin-form-grid">
@@ -44,14 +57,28 @@
             {% for row in rows %}
             <div class="admin-stack">
                 <strong>{{ row.position }}. {{ row.locator }}</strong>
-                <span>{{ row.width }} × {{ row.height }} · {{ row.byte_size }} байт</span>
+                <span>{{ row.width }} × {{ row.height }} · {{ row.byte_size }} байт · Версия {{ row.revision }}</span>
                 <span>{{ "Публикация разрешена (если источник открыт)" if row.is_public else "Закрыта" }}</span>
                 <a href="{{ url_for('admin.archive_image', source_id=source.id, page_id=row.id) }}">Просмотреть скан</a>
                 <form method="post">
                     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                     <input type="hidden" name="page_id" value="{{ row.id }}">
+                    <input type="hidden" name="revision" value="{{ row.revision }}">
                     <button class="btn btn-secondary" name="action" value="{{ 'withdraw' if row.is_public else 'publish' }}" type="submit">{{ "Отозвать публикацию" if row.is_public else "Разрешить публикацию" }}</button>
                 </form>
+                <a href="{{ url_for('admin.archive_history', source_id=source.id, page_id=row.id) }}">История скана</a>
+                <details><summary>Заменить скан</summary>
+                    <form method="post" enctype="multipart/form-data" class="admin-form-grid">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <input type="hidden" name="page_id" value="{{ row.id }}">
+                        <input type="hidden" name="revision" value="{{ row.revision }}">
+                        <input type="hidden" name="action" value="replace">
+                        <label class="form__group"><span class="form__label">Причина замены</span><input class="form__input" name="reason" maxlength="255" required></label>
+                        <label class="form__group"><span class="form__label">Новый оригинал</span><input class="form__input" style="max-width:100%; min-width:0;" type="file" name="scan" accept="image/jpeg,image/png,image/webp" required></label>
+                        <p>Прежние байты сохранятся в закрытой истории. Новая версия будет закрыта до повторного разрешения; локатор и ID страницы останутся прежними.</p>
+                        <div><button class="btn btn-secondary" type="submit">Сохранить новую версию</button></div>
+                    </form>
+                </details>
             </div><hr>
             {% else %}<p>Сканы пока не загружены.</p>{% endfor %}
             {% if pages > 1 %}<nav aria-label="Страницы документа">

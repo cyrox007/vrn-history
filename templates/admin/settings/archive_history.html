@@ -1,0 +1,26 @@
+{% extends "admin/^core/base.html" %}
+{% block title %}История скана | Админ-панель{% endblock %}
+{% block content %}
+<div class="admin-page">
+    <header class="admin-page__header"><div class="admin-page__heading">
+        <h1 class="admin-page__title">История скана: {{ current.locator }}</h1>
+        <p>Текущая версия {{ current.revision }}. Прежние оригиналы доступны только администратору.</p>
+        <a href="{{ url_for('admin.archive_source_pages', source_id=current.source_id) }}">К страницам источника</a>
+    </div></header>
+    <section class="admin-card"><div class="admin-card__body">
+        {% for row in rows %}
+        <div class="admin-stack"><strong>Версия {{ row.revision }}</strong>
+            <span>{{ row.replaced_at }} · {{ row.byte_size }} байт</span>
+            <span>{{ row.reason }}</span>
+            <span>Прежнее разрешение страницы: {{ "да" if row.was_public else "нет" }}</span>
+            <a href="{{ url_for('admin.archive_revision_image', source_id=current.source_id, page_id=current.id, revision=row.revision) }}">Посмотреть прежний оригинал</a>
+        </div><hr>
+        {% else %}<p>Прежних версий пока нет.</p>{% endfor %}
+        {% if pages > 1 %}<nav aria-label="Версии скана">
+            {% if page > 1 %}<a href="{{ url_for('admin.archive_history', source_id=current.source_id, page_id=current.id, page=page-1) }}">Назад</a>{% endif %}
+            <span>{{ page }} из {{ pages }}</span>
+            {% if page < pages %}<a href="{{ url_for('admin.archive_history', source_id=current.source_id, page_id=current.id, page=page+1) }}">Далее</a>{% endif %}
+        </nav>{% endif %}
+    </div></section>
+</div>
+{% endblock %}
