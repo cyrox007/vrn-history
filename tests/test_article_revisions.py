@@ -244,6 +244,40 @@ class ArticleRevisionRuntimeTests(unittest.TestCase):
         finally:
             revision_db.close()
 
+    def test_indexnow_nested_commits_do_not_consume_history_hook(self):
+        path = self._url("admin.articles_edit", article_id=self.article_id)
+
+        def history():
+            self.db.expire_all()
+            return self.db.query(ArticleRevision).filter_by(article_id=self.article_id).order_by(ArticleRevision.id).all()
+
+        with patch.object(config, "INDEXNOW_KEY", "synthetic-indexnow-key"), patch(
+                "services.indexnow.requests.post", return_value=MagicMock(status_code=200)) as send:
+            self.assertEqual(302, self.client.post(path, data=self._edit_payload()).status_code)
+            rows = history()
+            self.assertEqual(["baseline", "update"], [row.reason for row in rows])
+            self.assertEqual(["Первая версия", "Вторая версия"], [row.snapshot["core"]["title"] for row in rows])
+            self.assertEqual(self._version(), rows[-1].article_version)
+            send.assert_called_once()
+            send.reset_mock()
+            self.assertEqual(302, self.client.post(path, data=self._edit_payload()).status_code)
+            self.assertEqual(2, len(history()))
+            send.assert_not_called()
+            self.assertEqual(400, self.client.post(path, data=self._edit_payload(title="")).status_code)
+            self.assertEqual(2, len(history()))
+            send.assert_not_called()
+            # Сбой необязательного SEO-снимка откатывает только его SAVEPOINT.
+            with patch("services.public_content.get_public_article", side_effect=RuntimeError("synthetic snapshot failure")):
+                self.assertEqual(302, self.client.post(path, data=self._edit_payload(title="Третья версия")).status_code)
+            self.assertEqual(["baseline", "update", "update"], [row.reason for row in history()])
+            self.assertEqual("Третья версия", history()[-1].snapshot["core"]["title"])
+            send.assert_not_called()
+            self.assertEqual(302, self.client.post(self._url("admin.articles_delete", article_id=self.article_id)).status_code)
+            rows = history()
+            self.assertEqual(["baseline", "update", "update", "delete"], [row.reason for row in rows])
+            self.assertEqual("deleted", rows[-1].snapshot["core"]["status"])
+            send.assert_called_once()
+
     def test_failed_edit_does_not_create_revision(self):
         response = self.client.post(
             self._url("admin.articles_edit", article_id=self.article_id),

@@ -98,8 +98,16 @@ def install_article_revision_hooks(app):
 
             user_id, username = _actor()
             reason = _TRACKED_MUTATIONS[endpoint]
+            processed = False
 
             def persist_revision_before_commit(active_session):
+                nonlocal processed
+                # SQLAlchemy вызывает before_commit и при release SAVEPOINT.
+                # Не расходовать обработчик на SEO-снимки, а также не входить
+                # повторно из собственного SAVEPOINT или после основного commit.
+                if processed or active_session.in_nested_transaction():
+                    return
+                processed = True
                 article = _find_article_for_revision(active_session, endpoint, article_id)
                 if article is None:
                     return
@@ -157,7 +165,7 @@ def install_article_revision_hooks(app):
                         exc_info=True,
                     )
 
-            event.listen(db, "before_commit", persist_revision_before_commit, once=True)
+            event.listen(db, "before_commit", persist_revision_before_commit)
             g.article_revision_listener_session = db
             g.article_revision_listener = persist_revision_before_commit
         except Exception:
@@ -173,7 +181,7 @@ def install_article_revision_hooks(app):
         try:
             event.remove(db, "before_commit", listener)
         except Exception:
-            # A once=True listener removes itself after a successful commit.
+            # Сессия могла уже быть освобождена при завершении запроса.
             pass
         return None
 
