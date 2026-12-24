@@ -17,7 +17,7 @@ def _seed(app):
     body="<p>Исторический текст без пересохранения, ѣ и і.</p>"
     with SessionFactory() as db:
         admin=User(username="public-history-"+suffix,email=suffix+"@example.test",
-                   hash_password="fixture-disabled",user_data={"role":"admin"})
+                   hash_password="fixture-disabled",role="admin", user_data={})
         article=Article(title="Историческое исследование",slug="a023-"+suffix,status="published",content=body,author=admin)
         hidden=Article(title="Черновик",slug="a023-draft-"+suffix,status="draft",content="<p>Закрытый текст</p>")
         db.add_all([article,hidden]);db.flush()

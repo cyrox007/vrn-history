@@ -66,7 +66,7 @@ class ContentCacheRegressionTests(unittest.TestCase):
             username="editor",
             email="editor@example.test",
             hash_password="unused",
-            user_data={"firstname": "Иван", "role": "editor"},
+            role="editor", user_data={"firstname": "Иван"},
         )
         self.article = Article(
             title="Первоначальный заголовок",

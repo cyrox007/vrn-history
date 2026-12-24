@@ -32,6 +32,15 @@ from setting import config
 from test_archive_research_review import make_conflict
 
 
+def seed_legacy_admin_ids(db, logins):
+    """Фикстура прежней схемы до U01.6; ORM User требует новую колонку."""
+    users = sa.Table("users", sa.MetaData(), autoload_with=db.connection())
+    return [db.scalar(users.insert().values(
+        username=login, email=f"{login}@example.test",
+        hash_password="fixture-disabled", user_data={"role": "admin"},
+    ).returning(users.c.id)) for login in logins]
+
+
 MODELS=(Article,ArticleProfile,ArticleCitation,ArticleRevision,ArticleSource,ArticleRelation,ResearchSource,HistoricalEntity,
         HistoricalEvent,HistoricalEventParticipant,EventCitation,HistoricalRelation,HistoricalRelationEvidence,HistoricalAssertionGroup,HistoricalAssertion,
         AssertionEvidence,AssertionLink,AssertionDecision)
@@ -158,7 +167,7 @@ def exercise_mixed_archive_and_restore(test,target,name):
     """Проверить все пять типов на одном архиве и реальный pg_dump/pg_restore."""
     with Session(target) as db:
         admin=User(username="mixed-admin",email="mixed-admin@example.test",hash_password="fixture-disabled",
-                   user_data={"role":"admin"})
+                   role="admin", user_data={})
         church_article=Article(title="Казанский храм",slug="a025-mixed-church",content="<p>История храма</p>",status="published")
         source=ResearchSource(title="Источник лабораторного архива",source_type="archive",fingerprint="b"*64)
         db.add_all([admin,church_article,source]);db.flush()

@@ -23,6 +23,7 @@ from services.archive_classification import save_classification
 from services.archive_import import run, prepare_manifest
 from setting import config
 from test_archive_pages import sample_scan
+from a025_acceptance_fixtures import seed_legacy_admin_ids
 
 
 @unittest.skipUnless(os.getenv("RUN_SERVICE_INTEGRATION") == "1", "requires isolated PostgreSQL/Redis")
@@ -40,13 +41,11 @@ class ArchiveImportPostgresTests(unittest.TestCase):
                     cfg = Config("alembic.ini")
                     command.upgrade(cfg, "a0701_archive_pages")
                     with Session(target) as db:
-                        admins = [User(username=f"admin-{n}", email=f"fixture-{n}@example.test",
-                                       hash_password="fixture-disabled", user_data={"role": "admin"}) for n in range(2)]
+                        ids = seed_legacy_admin_ids(db, (f"admin-{n}" for n in range(2)))
                         source = ResearchSource(title="Синтетический архив", source_type="archive",
                                                 fingerprint=uuid4().hex, archive_code="Ф. 1")
-                        db.add_all([*admins, source])
+                        db.add(source)
                         db.commit()
-                        ids = [row.id for row in admins]
                         source_id = source.id
                         original = (source.title, source.archive_code, source.fingerprint, source.updated_at)
                     command.upgrade(cfg, "head")
@@ -124,7 +123,7 @@ class ArchiveImportPostgresTests(unittest.TestCase):
                     def revoke(path):
                         prepared = prepare_manifest(path)
                         with Session(target) as other:
-                            other.get(User, ids[0]).user_data = {"role": "editor"}
+                            other.get(User, ids[0]).role = "editor"
                             other.commit()
                         return prepared
                     with Session(target) as db, patch("services.archive_import.prepare_manifest", side_effect=revoke):

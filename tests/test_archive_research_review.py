@@ -288,7 +288,7 @@ def exercise_postgres_archive(test, target):
     """Тот же штатный пакет на новой мигрированной PostgreSQL, без внешнего архива."""
     with Session(target) as db:
         admin = User(username="archive_admin", email="archive@example.test", hash_password="fixture",
-                     user_data={"role": "admin"})
+                     role="admin", user_data={})
         db.add(admin)
         db.flush()
         article = Article(title="До обработки", slug="archive-pg", content="<p>Дата 1862 или 1863</p>",
@@ -600,7 +600,7 @@ def exercise_postgres_archive(test, target):
             if not revoked and message.startswith("Обработано статей:"):
                 with Session(target) as db:
                     user = db.get(User, actor_id)
-                    user.user_data = {**user.user_data, "role": "editor"}
+                    user.role = "editor"
                     db.commit()
                 revoked = True
         try:
@@ -610,5 +610,5 @@ def exercise_postgres_archive(test, target):
         finally:
             with Session(target) as db:
                 user = db.get(User, actor_id)
-                user.user_data = {**user.user_data, "role": "admin"}
+                user.role = "admin"
                 db.commit()

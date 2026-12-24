@@ -31,7 +31,7 @@ OUT=Path("artifacts/a025-scale")
 def seed(size):
     with SessionFactory() as db:
         admin=User(username="scale-admin",email="scale-admin@example.test",hash_password="fixture-disabled",
-            user_data={"role":"admin"})
+            role="admin", user_data={})
         church_doc=Article(title="Казанский храм",slug="scale-church",content="<p>История храма</p>",status="published",author=admin)
         place_doc=Article(title="Поселение",slug="scale-place",content="<p>История поселения</p>",status="published",author=admin)
         source=ResearchSource(title="Метрическая книга (синтетическая)",source_type="archive",fingerprint="d"*64)

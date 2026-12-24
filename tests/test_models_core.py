@@ -35,7 +35,7 @@ class ModelTestCase(unittest.TestCase):
             username=username,
             email=email,
             hash_password="unused",
-            user_data={**default_user_data(), "role": role},
+            role=role, user_data=default_user_data(),
         )
         self.session.add(user)
         self.session.flush()
@@ -44,7 +44,7 @@ class ModelTestCase(unittest.TestCase):
 
 class UserModelTests(ModelTestCase):
     def test_default_and_legacy_roles_are_fail_closed(self):
-        self.assertEqual(default_user_data()["role"], "editor")
+        self.assertNotIn("role", default_user_data())
         legacy = User(
             username="legacy",
             email="legacy@example.test",
@@ -53,7 +53,10 @@ class UserModelTests(ModelTestCase):
         )
         self.assertIsNone(legacy.role)
         self.assertFalse(legacy.is_admin)
-        for data in (None, {}, {"role": None}, {"role": "Admin"}, {"role": "guest"}, {"role": []}, {"role": {}}, {"role": False}, {"role": 0}, [], "admin"):
+        self.session.add(legacy)
+        self.session.flush()
+        self.assertIsNone(self.session.get(User, legacy.id).role)
+        for data in (None, {}, {"role": None}, {"role": "admin"}, {"role": "editor"}, {"role": "Admin"}, {"role": "guest"}, {"role": []}, {"role": {}}, {"role": False}, {"role": 0}, [], "admin"):
             with self.subTest(data=data):
                 legacy.user_data = data
                 self.assertIsNone(legacy.role)
@@ -61,6 +64,7 @@ class UserModelTests(ModelTestCase):
 
     def test_editing_unassigned_profile_does_not_assign_a_role(self):
         user = self.make_user()
+        user.role = None
         user.user_data = {"firstname": "Старый"}
         self.session.commit()
         user.update_profile(self.session, "Новый", None, "Автор", None, False)
@@ -88,6 +92,7 @@ class UserModelTests(ModelTestCase):
         self.session.commit()
         self.assertEqual(admin.role, "admin")
         original_hash = editor.hash_password
+        original_metadata = editor.user_data.copy()
         with self.assertRaises(PermissionError):
             User.update_account(self.session, editor.id, admin.id, "x-admin", "x@example.test", "editor")
         with self.assertRaises(ValueError):
@@ -101,6 +106,7 @@ class UserModelTests(ModelTestCase):
         user = User.update_account(self.session, admin.id, editor.id, "updated-u02", "updated@example.test", "admin")
         self.session.commit()
         self.assertEqual(user.hash_password, original_hash)
+        self.assertEqual(user.user_data, original_metadata)
         self.assertEqual(user.role, "admin")
         self.assertEqual(User.get_by_username_or_email(self.session, "updated@example.test").id, editor.id)
         self.assertIsNone(User.get_by_username_or_email(self.session, "editor-u02"))
@@ -117,8 +123,9 @@ class UserModelTests(ModelTestCase):
         admin = self.make_user(username="admin-u02", email="a@example.test", role="admin")
         editor = self.make_user(username="editor-u02", email="e@example.test", role="editor")
         unknown = self.make_user(username="old-u02", email="u@example.test")
-        unknown.user_data = {"firstname": "Редактор Икс"}
-        editor.user_data = {"firstname": "Редактор Икс", "role": "editor"}
+        unknown.role = None
+        unknown.user_data = {"firstname": "Редактор Икс", "role": "admin"}
+        editor.user_data = {"firstname": "Редактор Икс", "role": "admin"}
         self.session.commit()
         users, pages = User.get_users(self.session, per_page=1, query="Редактор Икс")
         self.assertEqual((len(users), pages), (1, 2))

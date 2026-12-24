@@ -305,10 +305,10 @@ class ResearchReviewTests(unittest.TestCase):
         private.status="published";self.db.flush()
         safe=json.dumps(serialize_questions(self.db,self.editor.id,[row]),ensure_ascii=False)
         self.assertNotIn("Секретная цитата",safe)
-        self.editor.user_data={"role":"viewer"};self.db.flush()
+        self.editor.role=None;self.db.flush()
         with self.assertRaises(PermissionError):
             serialize_questions(self.db,self.editor.id,[row])
-        self.editor.user_data={"role":"editor"};self.db.flush()
+        self.editor.role="editor";self.db.flush()
         self.article.author_id=self.other.id;self.db.flush()
         with self.assertRaises(PermissionError):
             serialize_questions(self.db,self.editor.id,[row])
