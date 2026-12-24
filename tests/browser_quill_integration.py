@@ -13,6 +13,7 @@ from database import SessionFactory
 from scripts.backfill_legacy_footnotes import run
 from services.legacy_footnotes import refresh_article_citation_suggestions
 from utils.seo import article_public_path
+from browser_admin_fields import assert_admin_fields
 
 
 ORIGINAL = (
@@ -27,7 +28,7 @@ def _fixture(app):
     suffix = uuid4().hex[:12]
     with SessionFactory() as db:
         user = User(username=f"quill-ci-{suffix}", email=f"quill-ci-{suffix}@example.test",
-                    hash_password="fixture-disabled", user_data={"role": "admin"})
+                    hash_password="fixture-disabled", role="admin", user_data={})
         article = Article(slug=f"quill-ci-{suffix}", title="Редактор научных сносок",
                           content=ORIGINAL, status="published", author=user)
         db.add(article)
@@ -75,6 +76,7 @@ def _check_case(app, browser, origin, width, engine, out):
         page.get_by_role("button", name="Вставить сноску").click()
         dialog = page.locator("#article-footnote-dialog")
         expect(dialog).to_be_visible()
+        assert_admin_fields(dialog)
         dialog.locator('[data-footnote-field="title"]').fill(NEW_SOURCE)
         dialog.locator('[data-footnote-field="pages"]').fill("22")
         dialog.locator('[data-footnote-field="note"]').fill("Помета на обороте")
@@ -148,7 +150,7 @@ def _queue_case(app,browser,origin,width,engine,out):
     suffix=uuid4().hex[:12]
     with SessionFactory() as db:
         user=User(username=f"queue-ci-{suffix}",email=f"queue-ci-{suffix}@example.test",
-                  hash_password="fixture-disabled",user_data={"role":"editor"})
+                  hash_password="fixture-disabled",role="editor", user_data={})
         article=Article(slug=f"queue-ci-{suffix}",title="Очередь старых ссылок",
                         content="<p>"+" ".join(f"[{i}]" for i in range(1,206))+"</p>",
                         status="published",author=user)
@@ -212,7 +214,7 @@ def _historical_case(app,browser,origin,width,engine,out):
     html="<p>Первое место: дата 1862</p><p>Второе место: дата 1862 [12]</p>"
     with SessionFactory() as db:
         user=User(username=f"history-{suffix}",email=f"history-{suffix}@example.test",
-                  hash_password="fixture-disabled",user_data={"role":"editor"})
+                  hash_password="fixture-disabled",role="editor", user_data={})
         article=Article(slug=f"history-{suffix}",title="Историческое исследование",status="published",content=html,author=user)
         db.add(article);db.flush()
         entity=HistoricalEntity(kind="person",canonical_name="Исследователь",slug=f"entity-{suffix}",primary_article_id=article.id)
@@ -232,7 +234,7 @@ def _historical_case(app,browser,origin,width,engine,out):
         register_assertion_question(db,user.id,article_id=article.id,group_id=group.id,
                                     fragment="дата 1862",reason="Противоречие",occurrence=1)
         refresh_article_citation_suggestions(db,article)
-        db.commit();article_id,user_id,username,aid,source_id=article.id,user.id,user.username,a.id,source.id
+        db.commit();article_id,user_id,username,aid,source_id,entity_id=article.id,user.id,user.username,a.id,source.id,entity.id
     with app.test_request_context():
         path=url_for("admin.articles_edit",article_id=article_id,research=1)
         dashboard=url_for("admin.dashboard")
@@ -244,11 +246,43 @@ def _historical_case(app,browser,origin,width,engine,out):
         card=page.get_by_role("button",name="Требуется научная проверка",exact=False)
         expect(card).to_be_visible();page.screenshot(path=out/f"{engine}-{width}-a022-dashboard.png")
         card.click();expect(page.get_by_role("link",name="Научная проверка").first).to_be_visible()
+        assert_admin_fields(page.locator("form.quality-modal-intro"))
         page.screenshot(path=out/f"{engine}-{width}-a022-queue.png")
         assert page.goto(origin+path).ok
         panel=page.locator(".research-suggestions")
         target=panel.locator(".research-suggestion").filter(has_text="Историческое утверждение:").first
         expect(target).to_be_visible(timeout=20000)
+        assertions = page.locator("section.history-form")
+        expect(assertions.get_by_role("heading", name="Исторические утверждения")).to_be_visible()
+        assertions.get_by_text("Создать сущность для статьи", exact=True).click()
+        kind = assertions.get_by_label("Вид", exact=True)
+        name = assertions.get_by_label("Историческое имя", exact=True)
+        expect(name).to_be_visible()
+        assert_admin_fields(assertions)
+        assert_admin_fields(page.locator(".research-suggestions__queue"))
+        assert_admin_fields(page.locator(".research-panel").first)
+        k, n = kind.bounding_box(), name.bounding_box()
+        if width >= 1101:
+            assert abs(k["y"] - n["y"]) <= 2 and n["x"] > k["x"] + k["width"], (width, k, n)
+            find = assertions.get_by_role("button", name="Найти", exact=True).bounding_box()
+            opened = assertions.get_by_role("button", name="Открыть сущность", exact=True).bounding_box()
+            assert abs(find["y"] - opened["y"]) <= 2, (width, find, opened)
+        elif width <= 760:
+            assert n["y"] > k["y"] + k["height"], (width, k, n)
+        assert assertions.evaluate("(e)=>e.scrollWidth<=e.clientWidth+2"), "Переполнение исторической панели"
+        page.screenshot(path=out/f"{engine}-{width}-history-fields.png")
+        assertions.get_by_text("Создать сущность для статьи", exact=True).click()
+        expect(name).not_to_be_visible()
+        chooser = assertions.get_by_label("Историческая сущность", exact=True)
+        query = assertions.get_by_label("Историческая сущность (поиск)", exact=True)
+        query.fill("Исследователь")
+        with page.expect_response(lambda r:r.request.method=="GET" and "kind=editable_entity" in r.url and r.status==200):
+            query.press("Enter")
+        expect(chooser.locator(f'option[value="{entity_id}"]')).to_be_attached()
+        chooser.select_option(str(entity_id))
+        with page.expect_response(lambda r:r.request.method=="GET" and "mode=historical" in r.url and r.status==200):
+            assertions.get_by_role("button", name="Открыть сущность", exact=True).click()
+        expect(assertions.get_by_text("Рождение", exact=True)).to_be_visible()
         # Ответ локатора вычисляется по старому снимку; изменение Quill до ответа запрещает выделение.
         def stale_location(route):
             if route.request.method=="POST" and route.request.post_data_json.get("mode")=="locate":
@@ -274,6 +308,7 @@ def _historical_case(app,browser,origin,width,engine,out):
         target.get_by_label("Календарь").select_option("julian")
         target.get_by_label("Исходная запись даты").fill("Около 1864")
         target.get_by_label("Происхождение утверждения").fill("Архивная выписка")
+        assert_admin_fields(target)
         target.get_by_label("Аргументация").fill("Собственное решение")
         with SessionFactory() as db:
             question=db.query(ResearchSuggestion).filter_by(article_id=article_id,suggestion_type="assertion").one()
@@ -456,6 +491,7 @@ def _historical_case(app,browser,origin,width,engine,out):
         expect(evidence.get_by_label("Происхождение")).to_have_value("Копия архива")
         page.screenshot(path=out/f"{engine}-{width}-a022-evidence-conflict.png")
         assert evidence.evaluate("(e)=>e.scrollWidth<=e.clientWidth+2"),"Переполнение формы доказательства"
+        assert_admin_fields(evidence)
         return {"browser":engine,"width":width,"resolved":True,"html_unchanged":True,"conflict_draft_preserved":True}
     finally:context.close()
 
@@ -470,11 +506,11 @@ def _archive_acceptance_case(app,browser,origin,width,engine,out):
     html='<p><strong>Дата 1862</strong> — спорное место.</p><p><em>Место А</em> — второй фрагмент.</p>'
     with SessionFactory() as db:
         admin=User(username="a025-admin-"+suffix,email="admin-"+suffix+"@example.test",
-            hash_password="fixture-disabled",user_data={"role":"admin"})
+            hash_password="fixture-disabled",role="admin", user_data={})
         editor=User(username="a025-editor-"+suffix,email="editor-"+suffix+"@example.test",
-            hash_password="fixture-disabled",user_data={"role":"editor"})
+            hash_password="fixture-disabled",role="editor", user_data={})
         stranger=User(username="a025-stranger-"+suffix,email="stranger-"+suffix+"@example.test",
-            hash_password="fixture-disabled",user_data={"role":"editor"})
+            hash_password="fixture-disabled",role="editor", user_data={})
         article=Article(slug="a025-archive-"+suffix,title=title,content=html,status="published",author=editor)
         db.add_all([admin,editor,stranger,article]);db.flush()
         entity=HistoricalEntity(kind="person",canonical_name="Лабораторная персона",slug="a025-entity-"+suffix,

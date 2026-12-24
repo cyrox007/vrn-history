@@ -9,7 +9,9 @@ _GENITIVE=("января","февраля","марта","апреля","мая",
 
 
 _RELATIONS={"served_at":"служил в","associated_with":"связан с","relative":"родственник",
-            "dedicated_to":"посвящён","located_in":"находится в","mentioned_with":"упоминается вместе"}
+            "dedicated_to":"посвящён","located_in":"находится в","mentioned_with":"упоминается вместе",
+            "parent_of":"родитель", "father_of":"отец", "mother_of":"мать",
+            "spouse_of":"супруг(а)", "sibling_of":"брат/сестра", "godparent_of":"восприемник"}
 
 
 def relation_label(relation):

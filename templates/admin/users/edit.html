@@ -26,11 +26,14 @@
 	<section class="admin-card user-edit__identity" aria-label="Учетная запись">
 		<div class="admin-card__body">
 			<div class="admin-user-summary">
-				{% if user_data.get('avatar') %}
-					<img class="admin-avatar" src="{{ user_data.get('avatar') }}" alt="Аватар {{ full_name or user.username }}">
-				{% else %}
-					<div class="admin-avatar user-edit__avatar-placeholder" aria-hidden="true"><i class="fa-solid fa-user"></i></div>
-				{% endif %}
+				{% set surname = user_data.get('surname')|default('', true)|trim %}
+				{% set firstname = user_data.get('firstname')|default('', true)|trim %}
+				<span class="admin-avatar user-edit__avatar-placeholder" aria-hidden="true">
+					<span data-avatar-initials>{{ (surname[:1] ~ firstname[:1] or user.username[:2])|upper }}</span>
+					{% if user_data.get('avatar') %}
+						<img class="user-edit__avatar-image" data-avatar-image src="{{ user_data.get('avatar') }}" alt="" hidden>
+					{% endif %}
+				</span>
 				<div class="admin-user-summary__meta">
 					<div class="admin-user-summary__name">{{ full_name or user.username }}</div>
 					<div class="admin-user-summary__email">{{ user.username }} · {{ user.email }}</div>

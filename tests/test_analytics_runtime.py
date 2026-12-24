@@ -26,7 +26,7 @@ class ArticleViewRuntimeTests(unittest.TestCase):
             username="stats",
             email="stats@example.test",
             hash_password="unused",
-            user_data=default_user_data(),
+            role="editor", user_data=default_user_data(),
         )
         category = Category(name="Статистика", slug="stats")
         self.first = Article(

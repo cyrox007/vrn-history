@@ -11,6 +11,7 @@ from sqlalchemy import select
 
 from components.models import ArchivePage, Article, ArticleCitation, ResearchSource, User
 from database import SessionFactory
+from browser_admin_fields import assert_admin_fields
 
 
 def check_archive_pages(app, origin, out):
@@ -52,12 +53,14 @@ def check_archive_pages(app, origin, out):
                 page.locator('input[name="password"]').fill(password)
                 page.locator('form').locator('input[type="submit"],button[type="submit"]').first.click()
                 page.goto(urljoin(origin, archive_path), wait_until="domcontentloaded")
+                assert_admin_fields(page.locator(".admin-page"))
                 page.locator('input[name="q"]').fill(suffix)
                 with page.expect_navigation():
                     page.get_by_role("button", name="Найти", exact=True).click()
                 page.get_by_role("link", name="Лабораторный скан " + suffix, exact=True).click()
                 page.wait_for_url(urljoin(origin, source_path))
                 assert page.get_by_role("heading", name="Добавить скан").is_visible()
+                assert_admin_fields(page.locator(".admin-page"))
                 page.locator('select[name="kind"]').select_option("metric")
                 page.locator('input[name="repository"]').fill("Лабораторный архив")
                 page.locator('input[name="fund"]').fill("01")

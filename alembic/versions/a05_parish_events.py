@@ -3,7 +3,7 @@ from alembic import op
 from sqlalchemy import text
 
 revision = "a05_parish_events"
-down_revision = "a0703_archive_public_history"
+down_revision = "u016_user_role_column"
 branch_labels = None
 depends_on = None
 

@@ -24,7 +24,7 @@ def check_preview_cards(app, origin, out, profiles=(("chromium", 390), ("firefox
             slug = f"cover-article-{suffix}"
             with SessionFactory() as db:
                 user = User(username=username, email=f"{username}@example.test", hash_password="fixture-disabled",
-                            user_data={"role": "editor"})
+                            role="editor", user_data={})
                 legacy = Article(title="Лабораторная статья без обложки", slug=f"legacy-{slug}",
                                  content="<p>Исторический материал</p>", status="published", author=user)
                 db.add(legacy)

@@ -2,6 +2,7 @@
 import os
 from io import BytesIO
 from hashlib import sha256
+from time import perf_counter
 from PIL import Image
 import unittest
 from contextlib import ExitStack
@@ -10,14 +11,14 @@ from unittest.mock import patch
 
 from bs4 import BeautifulSoup
 from flask import url_for
-from sqlalchemy import select, func
+from sqlalchemy import select, func, event as sa_event
 from sqlalchemy.orm import Session
 
 from app import create_app
 from database import engine
 from components.models import (Article, ArticleProfile, ArticleCitation, HistoricalEntity,
     HistoricalEvent, HistoricalAssertion, HistoricalAssertionGroup, HistoricalEventParticipant, AssertionEvidence, ArchivePage, ResearchSource, User)
-from services.parish_history import public_parish_history
+from services.parish_history import public_parish_history, MAX_EVENTS, MAX_ROSTER_FACTS
 import test_admin_runtime_routes as admin_routes
 
 
@@ -114,19 +115,79 @@ def exercise(case, db, client, app, ids):
     case.assertEqual(client.get(public_url).status_code,404)
     db.get(Article,ids['article']).status="published";db.commit()
     case.assertIn("СЛУЖЕНИЕ-1900-1903",card())
-    # Большой архив других лет: SQL ограничивает выборку после фильтра года.
-    large=HistoricalAssertionGroup(entity_id=ids['church'],assertion_type='parish_history',fact_key='Предел')
-    db.add(large);db.flush()
-    for i in range(305):
-        event=HistoricalEvent(event_type='parish_school',title=f'Школа {i}',description='Учебная запись',date_qualifier='exact',start_year=1800,origin_article_id=ids['article'])
+    def measured(year):
+        queries=[]
+        conn=db.connection()
+        def observe(*args): queries.append(args[2])
+        sa_event.listen(conn,"before_cursor_execute",observe)
+        start=perf_counter()
+        try: result=public_parish_history(db,ids['church'],year)
+        finally: sa_event.remove(conn,"before_cursor_execute",observe)
+        return result,len(queries),round((perf_counter()-start)*1000,2)
+    small,small_sql,small_ms=measured(1901)
+    case.assertFalse(small['roster_truncated'])
+    def bulk(kind,title,year,qualifier="exact",month=None,group=None,clergy=False):
+        if group is None:
+            group=HistoricalAssertionGroup(entity_id=ids['church'],assertion_type='parish_history',fact_key=title)
+        event=HistoricalEvent(event_type=kind,title=title,description='Учебная запись',date_qualifier=qualifier,
+                              start_year=year,start_month=month,origin_article_id=ids['article'])
         event.participants=[HistoricalEventParticipant(entity_id=ids['church'],role='parish')]
-        variant=HistoricalAssertion(group=large,value_kind='event',event=event,value_text=event.title,
+        if clergy: event.participants.append(HistoricalEventParticipant(entity_id=ids['person'],role='rector'))
+        assertion=HistoricalAssertion(group=group,value_kind='event',event=event,value_text=title,
             origin_article_id=ids['article'],status='confirmed',is_public=True)
-        variant.evidence=[AssertionEvidence(source_id=ids['source'],article_citation_id=ids['citation'],citation_scope='article',character='supports')]
-        db.add(variant)
+        assertion.evidence=[AssertionEvidence(source_id=ids['source'],article_citation_id=ids['citation'],citation_scope='article',character='supports')]
+        db.add(assertion)
+    # Без года точные свидетельства должны опережать более ранние неточные
+    # и неизвестные даты даже при переполнении лимита. Порядок стабилен при равенстве дат.
+    older=HistoricalAssertionGroup(entity_id=ids['church'],assertion_type='parish_history',fact_key='Другие годы')
+    for i in range(MAX_EVENTS+5):
+        bulk('parish_school',f'ДАТИРОВАНО-{i:03d}',1800,group=older)
+        bulk('parish_school',f'ПРИБЛИЗИТЕЛЬНО-{i:03d}',1700,qualifier='circa',group=older)
+    bulk('parish_school','НЕИЗВЕСТНАЯ ДАТА',None,qualifier='unknown',group=older)
     db.commit()
-    all_years=public_parish_history(db,ids['church']);case.assertTrue(all_years['truncated']);case.assertEqual(len(all_years['entries']),300)
-    specific=public_parish_history(db,ids['church'],1901);case.assertFalse(specific['truncated']);case.assertIn('СЛУЖЕНИЕ-1900-1903',[r['title'] for r in specific['entries']])
+    all_years=public_parish_history(db,ids['church']);case.assertTrue(all_years['truncated'])
+    case.assertEqual([r['title'] for r in all_years['entries']],[f'ДАТИРОВАНО-{i:03d}' for i in range(MAX_EVENTS)])
+    case.assertEqual([r['id'] for r in all_years['entries']], [r['id'] for r in public_parish_history(db,ids['church'])['entries']])
+    # Большая хронология того же года не вытесняет редкое свидетельство причта.
+    specific=public_parish_history(db,ids['church'],1901);case.assertTrue(specific['truncated'])  # неопределённые события также видимы
+    case.assertFalse(any(r['title'].startswith('ДАТИРОВАНО-') for r in specific['entries']))
+    same_year=HistoricalAssertionGroup(entity_id=ids['church'],assertion_type='parish_history',fact_key='События за год')
+    for i in range(MAX_EVENTS+5): bulk('parish_school',f'Школа {i:03d}',1901,group=same_year)
+    bulk('parish_service','ПОЗДНЕЕ-СЛУЖЕНИЕ',1901,month=12,clergy=True)
+    db.commit()
+    specific,large_sql,large_ms=measured(1901)
+    case.assertTrue(specific['truncated']);case.assertFalse(specific['roster_truncated'])
+    case.assertEqual(len(specific['entries']),MAX_EVENTS)
+    case.assertNotIn('ПОЗДНЕЕ-СЛУЖЕНИЕ',[r['title'] for r in specific['entries']])
+    clergy_entries=[e for member in specific['roster'] for e in member['entries']]
+    late=next(r for r in clergy_entries if r['title']=='ПОЗДНЕЕ-СЛУЖЕНИЕ')
+    case.assertFalse(late['in_timeline']);case.assertTrue(late['sources'])
+    case.assertNotIn('СЛУЖЕНИЕ-1900-1903',[r['title'] for r in clergy_entries])  # конкурирующая версия за 1910
+    case.assertNotIn('ЗАКРЫТЫЙ МАРКЕР',[r['title'] for r in clergy_entries])
+    # Даже со свидетельством за пределами хронологии ссылка ведёт к доступному основанию.
+    html=BeautifulSoup(client.get(public_url+'?year=1901').data,'html.parser')
+    case.assertEqual(len(html.select('.parish-history .historical-timeline__item')),MAX_EVENTS)
+    case.assertIn('Учебный настоятель — Настоятель',html.select_one('.parish-history').get_text(' ',strip=True))
+    roster_html=html.select_one('.parish-history__roster')
+    with app.test_request_context('/'):
+        source_url=url_for('public.source_detail',source_id=ids['source'])
+    case.assertIsNotNone(roster_html.select_one(f'a[href="{source_url}"]'))
+    for link in roster_html.select('a[href^="#parish-event-"]'):
+        case.assertIsNotNone(html.select_one(link['href']))
+    # Превышение собственного лимита причта ограничивается отдельно, с явной
+    # неполнотой, не маскируя ни одну выборку полной статистикой.
+    for i in range(MAX_ROSTER_FACTS+1):
+        bulk('parish_service',f'Член причта {i:03d}',1901,month=11,clergy=True)
+    db.commit()
+    capped,cap_sql,cap_ms=measured(1901)
+    case.assertTrue(capped['truncated']);case.assertTrue(capped['roster_truncated'])
+    facts=[e['id'] for member in capped['roster'] for e in member['entries']]
+    case.assertEqual(len(facts),MAX_ROSTER_FACTS)
+    case.assertEqual(facts,[e['id'] for member in public_parish_history(db,ids['church'],1901)['roster'] for e in member['entries']])
+    case.assertIn('Перечень причта неполон',card())
+    case.assertLessEqual(large_sql,small_sql+3)
+    case.assertLessEqual(cap_sql,small_sql+3)
+    print(f'A05_BOUND_SQL small={small_sql}/{small_ms}ms timeline={large_sql}/{large_ms}ms roster_cap={cap_sql}/{cap_ms}ms',flush=True)
     db.delete(db.get(ArticleCitation,ids['citation']));db.commit()
     case.assertNotIn("СЛУЖЕНИЕ-1900-1903",card())
     case.assertEqual(db.get(Article,ids['article']).content,initial)

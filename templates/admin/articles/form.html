@@ -149,28 +149,28 @@
 					<summary>Паспорт материала</summary>
 					<div class="research-panel__body">
 						<label class="research-field">
-							<span>Тип материала</span>
-							<select name="profile_kind" id="profile-kind">
+							<span class="form__label">Тип материала</span>
+							<select class="form__select" name="profile_kind" id="profile-kind">
 								{% for value, label in research.kind_choices %}
 								<option value="{{ value }}" {% if research.profile.kind == value %}selected{% endif %}>{{ label }}</option>
 								{% endfor %}
 							</select>
 						</label>
 						<label class="research-field">
-							<span>Другие названия и варианты имени</span>
-							<textarea name="alternate_names" rows="2" placeholder="Через запятую или с новой строки">{{ research.profile.alternate_names }}</textarea>
+							<span class="form__label">Другие названия и варианты имени</span>
+							<textarea class="form__input" name="alternate_names" rows="2" placeholder="Через запятую или с новой строки">{{ research.profile.alternate_names }}</textarea>
 						</label>
 						<div class="research-kind-fields" data-research-kind="person">
-							<label class="research-field"><span>Дата рождения</span><input type="date" name="birth_date" value="{{ research.profile.birth_date }}"></label>
-							<label class="research-field"><span>Дата смерти</span><input type="date" name="death_date" value="{{ research.profile.death_date }}"></label>
-							<label class="research-field"><span>Церковный сан</span><input type="text" name="church_rank" maxlength="120" value="{{ research.profile.church_rank }}"></label>
-							<label class="research-field"><span>Мирское имя</span><input type="text" name="secular_name" maxlength="255" value="{{ research.profile.secular_name }}"></label>
+							<label class="research-field"><span class="form__label">Дата рождения</span><input class="form__input" type="date" name="birth_date" value="{{ research.profile.birth_date }}"></label>
+							<label class="research-field"><span class="form__label">Дата смерти</span><input class="form__input" type="date" name="death_date" value="{{ research.profile.death_date }}"></label>
+							<label class="research-field"><span class="form__label">Церковный сан</span><input class="form__input" type="text" name="church_rank" maxlength="120" value="{{ research.profile.church_rank }}"></label>
+							<label class="research-field"><span class="form__label">Мирское имя</span><input class="form__input" type="text" name="secular_name" maxlength="255" value="{{ research.profile.secular_name }}"></label>
 						</div>
 						<div class="research-kind-fields" data-research-kind="temple">
-							<label class="research-field research-field--wide"><span>Местоположение</span><input type="text" name="location" maxlength="255" value="{{ research.profile.location }}"></label>
-							<label class="research-field"><span>Год основания</span><input type="number" name="founded_year" min="1" max="2100" value="{{ research.profile.founded_year }}"></label>
-							<label class="research-field"><span>Год закрытия / утраты</span><input type="number" name="closed_year" min="1" max="2100" value="{{ research.profile.closed_year }}"></label>
-							<label class="research-field research-field--wide"><span>Современное состояние</span><input type="text" name="current_state" maxlength="120" value="{{ research.profile.current_state }}" placeholder="Действует, утрачен, восстановлен…"></label>
+							<label class="research-field research-field--wide"><span class="form__label">Местоположение</span><input class="form__input" type="text" name="location" maxlength="255" value="{{ research.profile.location }}"></label>
+							<label class="research-field"><span class="form__label">Год основания</span><input class="form__input" type="number" name="founded_year" min="1" max="2100" value="{{ research.profile.founded_year }}"></label>
+							<label class="research-field"><span class="form__label">Год закрытия / утраты</span><input class="form__input" type="number" name="closed_year" min="1" max="2100" value="{{ research.profile.closed_year }}"></label>
+							<label class="research-field research-field--wide"><span class="form__label">Современное состояние</span><input class="form__input" type="text" name="current_state" maxlength="120" value="{{ research.profile.current_state }}" placeholder="Действует, утрачен, восстановлен…"></label>
 						</div>
 					</div>
 				</details>
@@ -184,15 +184,15 @@
                                 <input name="source_citation_key" type="hidden" value="{{ source.source_citation_key|default('') }}">
 								<div class="research-row__header"><strong>Источник</strong><button type="button" class="research-row__remove" data-remove-row aria-label="Удалить источник">×</button></div>
 								<div class="research-grid">
-									<label class="research-field research-field--wide"><span>Название источника</span><input type="text" name="source_title" maxlength="255" value="{{ source.source_title|default('') }}"></label>
-									<label class="research-field"><span>Издание</span><input type="text" name="source_publication" maxlength="255" value="{{ source.source_publication|default('') }}" placeholder="Воронежские епархиальные ведомости"></label>
-									<label class="research-field"><span>Год</span><input type="number" name="source_year" min="1" max="2100" value="{{ source.source_year|default('') }}"></label>
-									<label class="research-field"><span>Выпуск</span><input type="text" name="source_issue" maxlength="80" value="{{ source.source_issue|default('') }}"></label>
-									<label class="research-field"><span>Страницы</span><input type="text" name="source_pages" maxlength="80" value="{{ source.source_pages|default('') }}"></label>
-									<label class="research-field research-field--wide"><span>Архивный шифр</span><input type="text" name="source_archive_code" maxlength="160" value="{{ source.source_archive_code|default('') }}"></label>
-									<label class="research-field research-field--wide"><span>Ссылка на цифровую копию</span><input type="url" name="source_url" maxlength="500" value="{{ source.source_url|default('') }}"></label>
-									<label class="research-field research-field--wide"><span>Цитата</span><textarea name="source_quote" maxlength="4000" rows="2">{{ source.source_quote|default('') }}</textarea></label>
-									<label class="research-field research-field--wide"><span>Примечание</span><textarea name="source_note" rows="2">{{ source.source_note|default('') }}</textarea></label>
+									<label class="research-field research-field--wide"><span class="form__label">Название источника</span><input class="form__input" type="text" name="source_title" maxlength="255" value="{{ source.source_title|default('') }}"></label>
+									<label class="research-field"><span class="form__label">Издание</span><input class="form__input" type="text" name="source_publication" maxlength="255" value="{{ source.source_publication|default('') }}" placeholder="Воронежские епархиальные ведомости"></label>
+									<label class="research-field"><span class="form__label">Год</span><input class="form__input" type="number" name="source_year" min="1" max="2100" value="{{ source.source_year|default('') }}"></label>
+									<label class="research-field"><span class="form__label">Выпуск</span><input class="form__input" type="text" name="source_issue" maxlength="80" value="{{ source.source_issue|default('') }}"></label>
+									<label class="research-field"><span class="form__label">Страницы</span><input class="form__input" type="text" name="source_pages" maxlength="80" value="{{ source.source_pages|default('') }}"></label>
+									<label class="research-field research-field--wide"><span class="form__label">Архивный шифр</span><input class="form__input" type="text" name="source_archive_code" maxlength="160" value="{{ source.source_archive_code|default('') }}"></label>
+									<label class="research-field research-field--wide"><span class="form__label">Ссылка на цифровую копию</span><input class="form__input" type="url" name="source_url" maxlength="500" value="{{ source.source_url|default('') }}"></label>
+									<label class="research-field research-field--wide"><span class="form__label">Цитата</span><textarea class="form__input" name="source_quote" maxlength="4000" rows="2">{{ source.source_quote|default('') }}</textarea></label>
+									<label class="research-field research-field--wide"><span class="form__label">Примечание</span><textarea class="form__input" name="source_note" rows="2">{{ source.source_note|default('') }}</textarea></label>
 								</div>
 							</div>
 							{% endfor %}
@@ -210,8 +210,8 @@
 								<div class="research-row__header"><strong>Связь</strong><button type="button" class="research-row__remove" data-remove-row aria-label="Удалить связь">×</button></div>
 								<div class="research-grid">
 									<div class="research-field research-field--wide research-relation-target">
-										<label for="relation-target-{{ loop.index }}">Материал</label>
-										<select id="relation-target-{{ loop.index }}" name="relation_target_id" class="relation-article-select" data-placeholder="Начните вводить название статьи">
+										<label class="form__label" for="relation-target-{{ loop.index }}">Материал</label>
+										<select id="relation-target-{{ loop.index }}" name="relation_target_id" class="relation-article-select form__select" data-placeholder="Начните вводить название статьи">
 											<option value="">— Выберите статью —</option>
 											{% if relation.relation_target_id|default('') and relation.relation_target_title|default('') %}
 											<option value="{{ relation.relation_target_id }}" selected>{{ relation.relation_target_title }}</option>
@@ -219,15 +219,15 @@
 										</select>
 									</div>
 									<label class="research-field">
-										<span>Тип связи</span>
-										<select name="relation_type">
+										<span class="form__label">Тип связи</span>
+										<select class="form__select" name="relation_type">
 											<option value="">— Не указан —</option>
 											{% for value, label in research.relation_choices %}
 											<option value="{{ value }}" {% if relation.relation_type|default('') == value %}selected{% endif %}>{{ label }}</option>
 											{% endfor %}
 										</select>
 									</label>
-									<label class="research-field"><span>Пояснение</span><input type="text" name="relation_note" maxlength="255" value="{{ relation.relation_note|default('') }}"></label>
+									<label class="research-field"><span class="form__label">Пояснение</span><input class="form__input" type="text" name="relation_note" maxlength="255" value="{{ relation.relation_note|default('') }}"></label>
 								</div>
 							</div>
 							{% endfor %}
@@ -262,12 +262,12 @@
 
         <dialog id="article-footnote-dialog" aria-labelledby="article-footnote-title">
             <h2 id="article-footnote-title">Сноска</h2>
-            <label>Цитата или источник <select name="footnote_choice"></select></label>
+            <label><span class="form__label">Цитата или источник</span> <select class="form__select" name="footnote_choice"></select></label>
             <label class="footnote-duplicate"><input type="checkbox" data-footnote-duplicate> Новая цитата из этого источника</label>
-            <label data-footnote-title>Название источника <input data-footnote-field="title" maxlength="255"></label>
-            <label>Страницы <input data-footnote-field="pages" maxlength="80"></label>
-            <label>Цитата <textarea data-footnote-field="quote" maxlength="4000" rows="2"></textarea></label>
-            <label>Примечание <textarea data-footnote-field="note" rows="2"></textarea></label>
+            <label data-footnote-title><span class="form__label">Название источника</span> <input class="form__input" data-footnote-field="title" maxlength="255"></label>
+            <label><span class="form__label">Страницы</span> <input class="form__input" data-footnote-field="pages" maxlength="80"></label>
+            <label><span class="form__label">Цитата</span> <textarea class="form__input" data-footnote-field="quote" maxlength="4000" rows="2"></textarea></label>
+            <label><span class="form__label">Примечание</span> <textarea class="form__input" data-footnote-field="note" rows="2"></textarea></label>
             <p data-footnote-error role="alert" hidden>Укажите название нового источника.</p>
             <div class="footnote-dialog-actions">
                 <button type="button" class="btn btn-primary" data-footnote-save>Подтвердить</button>

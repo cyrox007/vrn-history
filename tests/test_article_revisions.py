@@ -45,11 +45,10 @@ class ArticleRevisionRuntimeTests(unittest.TestCase):
             username="revision-admin",
             email="revision-admin@example.test",
             hash_password="unused",
-            user_data={
+            role="admin", user_data={
                 **default_user_data(),
                 "firstname": "Редактор",
                 "surname": "Версий",
-                "role": "admin",
             },
         )
         self.admin.set_password("password")
@@ -409,7 +408,7 @@ class ArticleRevisionRuntimeTests(unittest.TestCase):
     def test_restore_unavailable_historical_relation_rolls_back_without_success_audit(self):
         from components.models import UserActivity
         editor = User(username="revision-editor", email="revision-editor@example.test",
-                      hash_password="fixture", user_data={**default_user_data(), "role": "editor"})
+                      hash_password="fixture", role="editor", user_data={**default_user_data()})
         self.db.add(editor)
         self.db.flush()
         self.article.author_id = editor.id

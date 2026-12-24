@@ -22,7 +22,7 @@
                 <input type="hidden" name="base_version" value="{{ form.base_version }}">
                 <div class="text-input">
                     <label for="citation-pattern">Текст шаблона</label>
-                    <textarea id="citation-pattern" name="pattern" maxlength="2000" rows="5" aria-describedby="citation-help" required>{{ form.pattern }}</textarea>
+                    <textarea class="form__input" id="citation-pattern" name="pattern" maxlength="2000" rows="5" aria-describedby="citation-help" required>{{ form.pattern }}</textarea>
                 </div>
                 <section class="citation-settings__previews" aria-labelledby="citation-preview-title">
                     <h3 id="citation-preview-title">{{ 'Предпросмотр изменений' if preview_mode else 'Действующий формат' }}</h3>

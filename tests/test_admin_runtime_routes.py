@@ -38,14 +38,14 @@ class AdminRuntimeRouteTests(unittest.TestCase):
             username="administrator",
             email="admin@example.test",
             hash_password="unused",
-            user_data={**default_user_data(), "firstname": "Админ", "surname": "Тестов", "role": "admin"},
+            role="admin", user_data={**default_user_data(), "firstname": "Админ", "surname": "Тестов"},
         )
         self.admin.set_password("admin-password")
         self.editor = User(
             username="editoruser",
             email="editor@example.test",
             hash_password="unused",
-            user_data={**default_user_data(), "firstname": "Иван", "surname": "Редактор", "role": "editor"},
+            role="editor", user_data={**default_user_data(), "firstname": "Иван", "surname": "Редактор"},
         )
         self.editor.set_password("editor-password")
         self.category = Category(name="Храмы", slug="churches", description="<p>Описание</p>")
@@ -233,7 +233,8 @@ class AdminRuntimeRouteTests(unittest.TestCase):
     def test_unknown_role_cannot_use_any_admin_endpoint_and_session_is_cleared(self):
         from sqlalchemy import event
         editor = self.db.get(User, self.editor_id)
-        editor.user_data = {"firstname": "Старый профиль"}
+        editor.role = None
+        editor.user_data = {"firstname": "Старый профиль", "role": "admin"}
         self.db.commit()
         statements = []
         def capture(conn, cursor, statement, params, context, many):
@@ -262,9 +263,10 @@ class AdminRuntimeRouteTests(unittest.TestCase):
 
     def test_correct_password_does_not_authorize_unassigned_role(self):
         login = self._url("auth.login")
-        for data in ({"firstname": "Старый"}, {"role": "unknown"}, {"role": []}):
+        for data in ({"firstname": "Старый"}, {"role": "unknown"}, {"role": []}, {"role": "admin"}):
             with self.subTest(data=data):
                 user = self.db.get(User, self.editor_id)
+                user.role = None
                 user.user_data = data
                 self.db.commit()
                 client = self.app.test_client()
@@ -274,7 +276,8 @@ class AdminRuntimeRouteTests(unittest.TestCase):
                 with client.session_transaction() as sess:
                     self.assertNotIn("user_id", sess)
         user = self.db.get(User, self.editor_id)
-        user.user_data = {"role": "editor"}
+        user.role = "editor"
+        user.user_data = {"role": "admin"}
         self.db.commit()
         client = self.app.test_client()
         with patch("views.dashboard.home.views._get_login_attempts", return_value=0):
@@ -284,7 +287,8 @@ class AdminRuntimeRouteTests(unittest.TestCase):
             self.assertEqual(sess["user_id"], self.editor_id)
         # После законного входа удаляем роль: прежняя cookie больше не даёт прав.
         user = self.db.get(User, self.editor_id)
-        user.user_data = {"role": "unknown"}
+        user.role = None
+        user.user_data = {"role": "admin"}
         self.db.commit()
         self.assertIn(login, client.get(self._url("admin.dashboard")).location)
         self.assertEqual(client.get(self._url("admin.dashboard")).status_code, 302)
@@ -309,6 +313,7 @@ class AdminRuntimeRouteTests(unittest.TestCase):
 
     def test_admin_can_inspect_unassigned_roles_without_granting_rights(self):
         user = self.db.get(User, self.editor_id)
+        user.role = None
         user.user_data = {"firstname": "Старый", "surname": "Автор"}
         self.db.commit()
         self.assertIn("Нет доступа: роль не назначена".encode(),
@@ -1439,7 +1444,7 @@ class AdminRuntimeRouteTests(unittest.TestCase):
 
         # Второй администратор пока завершает первичную настройку.
         other = self._fresh(User, self.editor_id)
-        other.user_data = {**other.user_data, "role": "admin"}
+        other.role = "admin"
         other.must_change_password = True
         self.db.commit()
         original = self._fresh(User, self.admin_id)

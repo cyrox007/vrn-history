@@ -12,4 +12,5 @@
 
 {% include 'public/home/style.css' %}
 
+{% include 'public/entities/genealogy.css' %}
 {% include "public/entities/parish.css" %}

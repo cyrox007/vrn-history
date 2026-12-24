@@ -1,7 +1,7 @@
 import os
 import hashlib
 
-from sqlalchemy import JSON, BigInteger, Boolean, Column, Integer, String, false, func, or_, select, text
+from sqlalchemy import JSON, BigInteger, Boolean, CheckConstraint, Column, Integer, String, false, func, or_, select, text
 from sqlalchemy.orm import Session, relationship
 from werkzeug.security import check_password_hash, generate_password_hash
 from email_validator import EmailNotValidError, validate_email
@@ -29,18 +29,20 @@ def default_user_data():
         "is_monk": False,
         "church_rank": None,
         "avatar": "/static/uploads/us_avatars/user_default.jpg",
-        "role": "editor",
     }
 
 
 class User(Base):
     __tablename__ = "users"
+    __table_args__ = (CheckConstraint("role IS NULL OR role IN ('admin', 'editor')",
+                                      name="ck_users_role"),)
 
     id = Column(Integer, primary_key=True)
     username = Column(String(50), nullable=False, unique=True)
     hash_password = Column(String(255), nullable=False)
     email = Column(String(255), nullable=False, unique=True)
     user_data = Column(JSON, default=default_user_data)
+    role = Column(String(6), nullable=True)
     is_blocked = Column(Boolean, nullable=False, default=False, server_default=false())
     must_change_password = Column(Boolean, nullable=False, default=False, server_default=false())
     session_version = Column(BigInteger, nullable=False, default=0, server_default=text("0"))
@@ -49,11 +51,6 @@ class User(Base):
 
     def __repr__(self):
         return f"<User {self.username}>"
-
-    @property
-    def role(self) -> str | None:
-        data = self.user_data
-        return normalize_role(data.get("role")) if isinstance(data, dict) else None
 
     @property
     def is_admin(self) -> bool:
@@ -166,7 +163,7 @@ class User(Base):
             other = db_session.scalar(select(cls.id).where(
                 cls.id != user.id, cls.is_blocked.is_(False),
                 cls.must_change_password.is_(False),
-                cls.user_data["role"].as_string() == "admin").limit(1))
+                cls.role == "admin").limit(1))
             if other is None:
                 raise ValueError("Нельзя лишить доступа последнего активного администратора")
 
@@ -201,7 +198,8 @@ class User(Base):
         new_user = cls(
             username=username,
             email=email,
-            user_data={**default_user_data(), "role": role},
+            role=role,
+            user_data=default_user_data(),
             must_change_password=temporary,
         )
         new_user.set_password(password)
@@ -233,7 +231,7 @@ class User(Base):
                 cls._require_other_admin(db_session, user)
             user.revoke_sessions()
         user.username, user.email = username, email
-        user.user_data = {**(user.user_data or {}), "role": role}
+        user.role = role
         db_session.flush()
         return (user, actor_username, changes) if with_changes else user
 
@@ -275,8 +273,6 @@ class User(Base):
         if self.user_data is not None and not isinstance(self.user_data, dict):
             raise ValueError("Повреждён профиль: требуется ручная проверка")
         data = dict(self.user_data or default_user_data())
-        if not self.user_data:
-            data.pop("role", None)
         data.update(
             {
                 "firstname": firstname,
@@ -321,11 +317,10 @@ class User(Base):
             columns = (cls.username, cls.email, *(cls.user_data[key].as_string()
                        for key in ("firstname", "surname", "middlename")))
             users_query = users_query.filter(or_(*(column.ilike(pattern, escape="\\") for column in columns)))
-        role_column = cls.user_data["role"].as_string()
         if normalize_role(role) is not None:
-            users_query = users_query.filter(role_column == role)
+            users_query = users_query.filter(cls.role == role)
         elif role == "unassigned":
-            users_query = users_query.filter(or_(role_column.is_(None), ~role_column.in_(USER_ROLES)))
+            users_query = users_query.filter(cls.role.is_(None))
         if sort == "username":
             sort_column = cls.username
         else:

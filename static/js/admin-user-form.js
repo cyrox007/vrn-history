@@ -1,6 +1,16 @@
 (() => {
     'use strict';
 
+    // До успешной загрузки и при недоступном изображении остаются инициалы.
+    document.querySelectorAll('[data-avatar-image]').forEach(image => {
+        const updateAvatar = () => {
+            image.hidden = !image.complete || image.naturalWidth === 0;
+        };
+        image.addEventListener('load', updateAvatar);
+        image.addEventListener('error', updateAvatar);
+        updateAvatar();
+    });
+
     function feedback(field, state, message = '') {
         const node = document.getElementById(field.id + '-feedback');
         if (node) {

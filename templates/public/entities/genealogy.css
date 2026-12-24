@@ -1,0 +1,60 @@
+.genealogy { overflow-wrap: anywhere; }
+@media (min-width: 1100px) { .genealogy { width: min(100% - 32px, var(--content-width)); } }
+.genealogy__actions, .genealogy__actions form, .genealogy__search-row {
+    display: flex; flex-wrap: wrap; align-items: center; gap: .75rem;
+}
+.genealogy__actions { margin: 1.25rem 0; }
+.genealogy__actions a, .genealogy__actions button, .genealogy__search button {
+    border: 1px solid #aa8968; border-radius: .4rem; padding: .55rem .85rem;
+    color: #473423; background: #faf6ef; font: inherit; text-decoration: none; cursor: pointer;
+}
+.genealogy__actions select, .genealogy__search input {
+    border: 1px solid #aa8968; border-radius: .4rem; padding: .55rem; font: inherit;
+    min-width: 0; max-width: 100%; color: #473423; background: #fff;
+}
+.genealogy__search input { flex: 1 1 12rem; }
+.genealogy__board {
+    display: grid; grid-template-columns: minmax(0,1fr) minmax(0,.8fr) minmax(0,1fr);
+    gap: .75rem; align-items: start; padding: 1rem; border: 1px solid #dbc9b5;
+    background: #faf6ef; border-radius: .6rem;
+}
+.genealogy__diagram { margin: 1.25rem 0; }
+.genealogy__diagram h2 { font-size: 1.25rem; }
+.genealogy__chart { overflow-x: auto; overflow-y: hidden; max-width: 100%; background: #faf6ef;
+    border: 1px solid #dbc9b5; border-radius: .6rem; }
+.genealogy__chart svg { display: block; margin-inline: auto; min-width: max-content; }
+.genealogy__line { fill: none; stroke: #8a653d; stroke-width: 1.8; }
+.genealogy__chart-node rect { fill: white; stroke: #bba186; stroke-width: 1.5; }
+.genealogy__chart-node--root rect { fill: #f2e3d3; stroke: #8a653d; stroke-width: 2; }
+.genealogy__chart-node text { fill: #473423; font-family: system-ui,sans-serif; font-size: 12px; }
+.genealogy__chart a:hover rect, .genealogy__chart a:focus-visible rect { stroke: #473423; stroke-width: 3; }
+.genealogy__branch { min-width: 0; }
+.genealogy__branch h2, .genealogy__generation h3 { margin: .25rem 0 .65rem; font-size: 1.1rem; text-align: center; }
+.genealogy__generation { padding: .6rem; border-bottom: 2px solid #bf9e7a; }
+.genealogy__generation ul, .genealogy__edges > ul { list-style: none; padding: 0; margin: 0; }
+.genealogy__generation li, .genealogy__root { background: white; border: 1px solid #bba186; border-radius: .4rem; padding: .65rem; text-align: center; margin: .35rem 0; }
+.genealogy__root { align-self: center; border: 2px solid #8a653d; }
+.genealogy__root span, .genealogy__root strong { display: block; }
+.genealogy__edge { padding: .8rem 1rem; margin: .65rem 0; border-left: 4px solid #557e5b; background: #f7f9f4; }
+.genealogy__edge--uncertain, .genealogy__notice { padding: .8rem 1rem; border-left: 4px dashed #aa7a35; background: #fffaef; }
+.genealogy__badge { display: inline-block; font-weight: 600; margin: .35rem 0; }
+.genealogy__arrow { padding: 0 .2rem; }
+.genealogy__path { padding-left: 1.4rem; }
+.genealogy__search form label { display: block; margin-bottom: .4rem; }
+@media (max-width: 700px) {
+    .genealogy__board { grid-template-columns: minmax(0,1fr); padding: .65rem; }
+    .genealogy__root { grid-row: 1; }
+    .genealogy__actions form { flex-basis: 100%; }
+}
+@media print {
+    body:has(.genealogy) > .header, body:has(.genealogy) > .sub_header,
+    body:has(.genealogy) > .floating-categories, body:has(.genealogy) > footer,
+    .genealogy__actions, .genealogy__search, .genealogy .article__header > p:first-child { display: none !important; }
+    .genealogy__diagram--large, .genealogy__scroll-hint { display: none; }
+    .genealogy__chart { overflow: visible; }
+    .genealogy__chart svg { width: 100%; max-width: 100%; min-width: 0; height: auto; }
+    .genealogy__diagram { break-inside: avoid; }
+    .genealogy__board { display: block; }
+    .genealogy__generation, .genealogy__root, .genealogy__edge { break-inside: avoid; }
+    .genealogy__board, .genealogy__edge, .genealogy__notice { background: white; }
+}

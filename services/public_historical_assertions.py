@@ -119,6 +119,61 @@ def _evidence(db, rows):
     return result
 
 
+def public_relation_claims(db, relation_ids, *, max_assertions=480, max_evidence=1440):
+    """Научные статусы для ограниченной порции отношений.
+
+    Использует тот же публичный порог источников, что карточка А02. Если
+    порция не помещается в лимит, не выбираем произвольно первые доказательства
+    или версии: вызывающий отмечает неполноту, а вся порция не публикуется.
+    """
+    from types import SimpleNamespace
+    if not relation_ids:
+        return {}, False
+    # Сначала конечные точки, чтобы задействовать существующие индексы
+    # group(entity_id, assertion_type) и assertion(group_id, id), вместо
+    # обхода всего корпуса утверждений по неиндексированному relation_id.
+    relations={r.id:(r.source_entity_id,r.target_entity_id) for r in db.execute(
+        select(HistoricalRelation.id,HistoricalRelation.source_entity_id,HistoricalRelation.target_entity_id)
+        .where(HistoricalRelation.id.in_(relation_ids),public_relation_visibility()))}
+    if not relations:
+        return {}, False
+    entities={i for pair in relations.values() for i in pair}
+    rows=db.execute(select(HistoricalAssertion.id,HistoricalAssertion.relation_id,
+                           HistoricalAssertion.status,HistoricalAssertionGroup.entity_id)
+        .select_from(HistoricalAssertionGroup)
+        .join(HistoricalAssertion,HistoricalAssertion.group_id==HistoricalAssertionGroup.id)
+        .where(HistoricalAssertionGroup.entity_id.in_(entities),
+               HistoricalAssertion.relation_id.in_(relations),
+               HistoricalAssertion.value_kind=="relation",
+               HistoricalAssertionGroup.assertion_type.in_(("kinship","marriage","family")),
+               HistoricalAssertion.is_public.is_(True),
+               HistoricalAssertion.status.in_(tuple(_STATUSES)),
+               HistoricalAssertion.origin_article.has(Article.status=="published"))
+        .order_by(HistoricalAssertion.id).limit(max_assertions+1)).all()
+    if len(rows)>max_assertions:
+        return {}, True
+    rows=[row for row in rows if row.entity_id in relations[row.relation_id]]
+    if not rows:
+        return {}, False
+    proofs=db.scalars(select(AssertionEvidence).where(
+        AssertionEvidence.assertion_id.in_([r.id for r in rows]))
+        .options(joinedload(AssertionEvidence.source)).order_by(AssertionEvidence.id)
+        .limit(max_evidence+1).execution_options(populate_existing=True)).all()
+    if len(proofs)>max_evidence:
+        return {}, True
+    by_id=defaultdict(list)
+    for proof in proofs:
+        by_id[proof.assertion_id].append(proof)
+    admissible=_evidence(db,[SimpleNamespace(id=r.id,evidence=by_id[r.id]) for r in rows])
+    claims=defaultdict(list)
+    for row in rows:
+        values=admissible.get(row.id,[])
+        required={"confirmed":"supports","refuted":"refutes"}.get(row.status)
+        if values and (not required or any(c==required for c,_ in values)):
+            claims[row.relation_id].append((row.status,tuple(dict.fromkeys(item for _,item in values))))
+    return dict(claims), False
+
+
 def _projection(db, entity_predicate):
     # Не использовать кеш статьи или ранее загруженные связи: разрешение может
     # быть отозвано без пересохранения публикации.

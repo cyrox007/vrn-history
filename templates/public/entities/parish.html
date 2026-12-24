@@ -7,11 +7,12 @@
         {% if parish.year %}<a href="{{ canonical_url }}">Все годы</a>{% endif %}
     </form>
     <p>Показаны только опубликованные научные свидетельства. Назначение не доказывает непрерывное служение; отсутствие записи не означает отсутствие человека в причте.</p>
-    {% if parish.truncated %}<p role="status">Показано не более 300 вариантов. Выберите конкретный год; выборка может оставаться неполной.</p>{% endif %}
+    {% if parish.truncated %}<p role="status">Хронология содержит не более 300 вариантов. {% if not parish.year %}Выберите конкретный год. {% endif %}Хронология неполна.</p>{% endif %}
     {% if parish.year %}
     <h3>Члены причта, засвидетельствованные в {{ parish.year }} году</h3>
-    {% if parish.roster %}<ul>{% for member in parish.roster %}<li><a href="{{ url_for('public.person_detail', entity_slug=member.person.slug) }}">{{ member.person.canonical_name }}</a> — {{ member.role }}{% for entry in member.entries %}{% if loop.first %}, {% else %}; {% endif %}<a href="#parish-event-{{ entry.id }}">{{ entry.date }}</a>{% endfor %}</li>{% endfor %}</ul>
-    {% else %}<p>Достаточных сведений для составления списка нет либо выборка неполна.</p>{% endif %}
+    {% if parish.roster_truncated %}<p role="status">Показано не более 300 засвидетельствованных фактов служения. Перечень причта неполон.</p>{% endif %}
+    {% if parish.roster %}<ul class="parish-history__roster">{% for member in parish.roster %}<li><a href="{{ url_for('public.person_detail', entity_slug=member.person.slug) }}">{{ member.person.canonical_name }}</a> — {{ member.role }}{% for entry in member.entries %}{% if loop.first %}, {% else %}; {% endif %}{% if entry.in_timeline %}<a href="#parish-event-{{ entry.id }}">{{ entry.date }}</a>{% else %}{{ entry.date }} ({% for source in entry.sources %}{% if not loop.first %}; {% endif %}<a href="{{ url_for('public.source_detail',source_id=source.source_id) }}">{{ source.reference }}</a>{% endfor %}){% endif %}{% endfor %}</li>{% endfor %}</ul>
+    {% else %}<p>Достаточных сведений для составления списка нет.</p>{% endif %}
     {% endif %}
     {% for section, heading in [('dated','Датированные сведения'),('uncertain','Неопределённые даты — не включены в состав причта'),('all','Свидетельства разных лет')] %}
     {% set items = parish.entries|selectattr('relation','equalto',section)|list %}

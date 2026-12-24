@@ -137,7 +137,7 @@ def seed_stress_variants():
         user = db.query(User).filter_by(username=LOGIN_USER).one_or_none()
         if user is None:
             user = User(username=LOGIN_USER, email=f"{LOGIN_USER}@example.test",
-                        user_data={"role": "admin"})
+                        role="admin", user_data={})
             db.add(user)
         user.set_password(LOGIN_PASSWORD)
         for slug in ("export-ci-small", "export-ci-notes100", "source-ci-article-000"):

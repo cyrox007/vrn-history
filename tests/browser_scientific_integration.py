@@ -88,9 +88,8 @@ def check_scientific_integration(origin, out):
     date = datetime(2021, 2, 3)
     with SessionFactory() as db:
         author = User(username="a015-ci-editor", email="a015-ci-editor@example.test",
-                      hash_password="fixture-disabled", user_data={
+                      hash_password="fixture-disabled", role="editor", user_data={
                           "firstname": "Александр", "middlename": "Иванович", "surname": "Петров",
-                          "role": "editor",
                       })
         old = Article(title="Старая статья", slug="a015-old", status="published",
                       content=OLD, created_at=date, author=author)

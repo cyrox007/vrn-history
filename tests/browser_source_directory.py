@@ -22,6 +22,7 @@ from browser_quill_integration import check_quill_browser
 from browser_scientific_integration import check_scientific_integration
 from browser_parish_history import check_parish_history
 from browser_public_historical_assertions import check_public_historical_assertions
+from browser_genealogy import check_genealogy
 from browser_admin_users import check_admin_users
 from browser_citation_settings import check_citation_settings
 from browser_article_copy import check_article_copy
@@ -62,10 +63,10 @@ def seed():
 
         # У образца CI есть структурированное имя и смешанная историческая разметка.
         author = User(username="export-ci-editor", email="export-ci-editor@example.test",
-                      hash_password="fixture-disabled", user_data={
+                      hash_password="fixture-disabled", role="editor", user_data={
                           "firstname": "Александр", "middlename": "Иванович",
                           "surname": "Петров", "church_rank": "priest",
-                          "is_monk": False, "role": "editor",
+                          "is_monk": False,
                       })
         db.add(author)
         articles[126].author = author
@@ -367,6 +368,7 @@ def main():
         check_archive_pages(app, origin, OUT)
         check_article_copy(app, origin, OUT)
         check_preview_cards(app, origin, OUT)
+        check_genealogy(app, origin, OUT)
         document_profiles(origin, hot)
         check_citation_settings(app, origin, OUT)
         check_article_export_ui(origin, OUT, ARTICLE_DOWNLOADS)

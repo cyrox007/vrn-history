@@ -52,11 +52,10 @@ class PublicContentTests(unittest.TestCase):
             username="author",
             email="private@example.test",
             hash_password="secret-hash",
-            user_data={
+            role="admin", user_data={
                 **default_user_data(),
                 "firstname": "Иван",
                 "surname": "Петров",
-                "role": "admin",
                 "private_note": "не публиковать",
             },
         )

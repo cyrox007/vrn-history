@@ -6,6 +6,12 @@ from sqlalchemy.orm import relationship
 
 from database import Base
 
+# Направление всегда от родителя/восприемника к ребёнку/крестнику.
+# Для симметричных отношений порядок задаётся стабильными ID.
+GENEALOGY_TYPES = ("parent_of", "father_of", "mother_of", "spouse_of", "sibling_of", "godparent_of")
+GENEALOGY_PARENT_TYPES = ("parent_of", "father_of", "mother_of")
+GENEALOGY_SYMMETRIC_TYPES = ("spouse_of", "sibling_of")
+
 
 class HistoricalRelation(Base):
     __tablename__ = "historical_relations"

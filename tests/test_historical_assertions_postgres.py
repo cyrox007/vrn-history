@@ -44,7 +44,7 @@ class HistoricalAssertionsPostgresTests(unittest.TestCase):
                         user_id = legacy.id
                         self.assertTrue(run(reader, {user_id: "admin"})["ready"])
                         with Session(target) as writer:
-                            writer.get(User, user_id).user_data = {"role": "editor", "firstname": "Старый"}
+                            writer.get(User, user_id).role = "editor"
                             writer.commit()
                         result = run(reader, {user_id: "admin"}, apply=True)
                         self.assertFalse(result["ready"])
@@ -221,9 +221,9 @@ class HistoricalAssertionsPostgresTests(unittest.TestCase):
         with Session(engine) as db:
             suffix = uuid4().hex
             editor = User(username="u014-editor-"+suffix, email="editor-"+suffix+"@example.test",
-                          hash_password="fixture", user_data={"role": "editor"})
+                          hash_password="fixture", role="editor", user_data={})
             admin = User(username="u014-admin-"+suffix, email="admin-"+suffix+"@example.test",
-                         hash_password="fixture", user_data={"role": "admin"})
+                         hash_password="fixture", role="admin", user_data={})
             db.add_all([editor, admin]); db.flush()
             fixtures = [
                 Article(title=title, slug="u014-"+str(n)+"-"+suffix, content="<p>Материал</p>",
@@ -292,7 +292,7 @@ class HistoricalAssertionsPostgresTests(unittest.TestCase):
                     from services.public_historical_assertions import get_public_article_assertions
                     with Session(target) as db:
                         admin = User(username="a025-admin", email="a025@example.test",
-                            hash_password="fixture-disabled", user_data={"role": "admin"})
+                            hash_password="fixture-disabled", role="admin", user_data={})
                         article = Article(title="Публикация", slug="a025-article", content="<p>Исходник</p>",
                             status="published", author=admin)
                         other = Article(title="Другой открытый материал", slug="a025-other",

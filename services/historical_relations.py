@@ -7,8 +7,9 @@ from sqlalchemy import and_, or_, select
 from sqlalchemy.orm import joinedload
 
 from components.models.article import Article
-from components.models.historical_relation import HistoricalRelation, HistoricalRelationEvidence
+from components.models.historical_relation import HistoricalRelation, HistoricalRelationEvidence, GENEALOGY_TYPES, GENEALOGY_SYMMETRIC_TYPES
 from components.models.research import ArticleProfile, ArticleRelation, RELATION_TYPES
+from components.models.historical_entity import HistoricalEntity
 from services.historical_entities import public_entity_has_profile
 
 
@@ -19,6 +20,12 @@ RELATION_LABELS = {
     "mentioned_with": ("Упоминается вместе", "Упоминается вместе"),
     "dedicated_to": ("Посвящён", "Посвящено этой сущности"),
     "located_in": ("Находится в", "Здесь находится"),
+    "parent_of": ("Ребёнок", "Родитель"),
+    "father_of": ("Ребёнок (отец)", "Отец"),
+    "mother_of": ("Ребёнок (мать)", "Мать"),
+    "spouse_of": ("Супруг(а)", "Супруг(а)"),
+    "sibling_of": ("Брат/сестра", "Брат/сестра"),
+    "godparent_of": ("Крестник(ца)", "Восприемник"),
 }
 
 
@@ -37,10 +44,20 @@ def relation_label(relation_type: str, direction: str = "outgoing") -> str:
 
 
 def _get_or_create_relation(db_session, source_entity_id: int, target_entity_id: int, relation_type: str):
-    if relation_type not in RELATION_TYPES:
+    if relation_type not in (*RELATION_TYPES, *GENEALOGY_TYPES):
         raise ValueError("Неизвестный тип исторической связи.")
     if source_entity_id == target_entity_id:
         raise ValueError("Историческая сущность не может быть связана сама с собой.")
+
+    if relation_type in GENEALOGY_TYPES:
+        from services.historical_access import locked_rows
+        ids = sorted((source_entity_id, target_entity_id))
+        rows = locked_rows(db_session, select(HistoricalEntity.id, HistoricalEntity.kind)
+                           .where(HistoricalEntity.id.in_(ids)).order_by(HistoricalEntity.id), exclusive=True)
+        if len(rows) != 2 or any(row.kind != "person" for row in rows):
+            raise ValueError("Родственные связи возможны только между двумя персонами.")
+        if relation_type in GENEALOGY_SYMMETRIC_TYPES:
+            source_entity_id, target_entity_id = ids
 
     relation = db_session.query(HistoricalRelation).filter(
         HistoricalRelation.source_entity_id == source_entity_id,
@@ -104,6 +121,7 @@ def sync_article_entity_relations(db_session, article: Article) -> int:
         .filter(
             HistoricalRelationEvidence.origin_article_id == article.id,
             HistoricalRelationEvidence.evidence_text.is_(None),
+            ~HistoricalRelationEvidence.relation.has(HistoricalRelation.relation_type.in_(GENEALOGY_TYPES)),
         )
         .all()
     )
@@ -206,6 +224,7 @@ def public_entity_relations(db_session, entity_id: int) -> tuple[PublicRelation,
                 HistoricalRelation.target_entity_id == entity_id,
             ),
             public_relation_visibility(),
+            ~HistoricalRelation.relation_type.in_(GENEALOGY_TYPES),
         )
         .order_by(HistoricalRelation.relation_type.asc(), HistoricalRelation.id.asc())
         .all()
