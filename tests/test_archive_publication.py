@@ -83,6 +83,10 @@ class ArchivePublicationTests(unittest.TestCase):
             self.assertNotIn(source_url.encode(), self.client.get(catalog_url).data)
             self.assertEqual(404, self.client.get(export_url).status_code)
         self.assertTrue(self.db.get(ArchivePage, self.page_id).is_public)
+        self.assertEqual(["archive.source.classify", "archive.page.create", "archive.page.publish",
+                          "archive.source.publish", "archive.source.withdraw"],
+                         [r.action for r in self.db.query(UserActivity).order_by(UserActivity.id)])
+
 
     def test_withdraw_standalone_permission_does_not_remove_public_evidence(self):
         self.permission("document_publish", 1)
@@ -133,9 +137,13 @@ class ArchivePublicationTests(unittest.TestCase):
         page = self.db.get(ArchivePage, self.page_id)
         self.assertEqual((self.old, 1, True), (page.scan_data, page.revision, page.is_public))
         self.assertEqual(0, self.db.query(ArchivePageRevision).count())
+        self.assertEqual(["archive.source.classify", "archive.page.create", "archive.page.publish"],
+                         [r.action for r in self.db.query(UserActivity).order_by(UserActivity.id)])
         self.replacement()
         with self.assertRaises(ValueError):
             replace_page_scan(self.db, self.actor_id, self.source_id, self.page_id,
                               expected_revision=1, reason="устаревшая", stream=BytesIO(self.old))
         self.db.rollback()
         self.assertEqual(self.new, self.db.get(ArchivePage, self.page_id).scan_data)
+        self.assertEqual(["archive.source.classify", "archive.page.create", "archive.page.publish", "archive.page.replace"],
+                         [r.action for r in self.db.query(UserActivity).order_by(UserActivity.id)])

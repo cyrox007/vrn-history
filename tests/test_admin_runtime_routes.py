@@ -944,6 +944,7 @@ class AdminRuntimeRouteTests(unittest.TestCase):
         self.assertEqual(self._fresh(Article, created_id).status, "deleted")
 
     def test_indexnow_committed_publication_withdrawal_and_rollback(self):
+        from components.models import ArticleRevision
         from setting import config
         from unittest.mock import MagicMock
         base = self.app.config["PUBLIC_BASE_URL"]
@@ -955,6 +956,10 @@ class AdminRuntimeRouteTests(unittest.TestCase):
             self.assertEqual(response.status_code, 302)
             row = self.db.query(Article).filter_by(slug=form["slug"]).one()
             article_id = row.id
+            def history_reasons():
+                return [r.reason for r in self.db.query(ArticleRevision)
+                        .filter_by(article_id=article_id).order_by(ArticleRevision.id)]
+            self.assertEqual(["create"], history_reasons())
             canonical = base + self._url("public.article_detail", article_slug=row.slug)
             self.assertEqual(send.call_args.kwargs["json"]["urlList"], [canonical])
             send.reset_mock()
@@ -962,12 +967,14 @@ class AdminRuntimeRouteTests(unittest.TestCase):
             response = self.client.post(self._editor_url("admin.articles_edit", article_id=article_id), data=form)
             self.assertEqual(response.status_code, 302)
             send.assert_not_called()
+            self.assertEqual(["create"], history_reasons())
             row = self._fresh(Article, article_id)
             form.update(base_updated_at=row.updated_at.isoformat(), title="Не пусто",
                         content="<p><br></p>")
             self.assertEqual(self.client.post(self._editor_url("admin.articles_edit", article_id=article_id),
                                              data=form).status_code, 400)
             send.assert_not_called()
+            self.assertEqual(["create"], history_reasons())
             row = self._fresh(Article, article_id)
             from components.models import ArticleCitation, ResearchSource
             source = ResearchSource(title="Источник для снятия публикации", fingerprint="8"*64)
@@ -979,9 +986,11 @@ class AdminRuntimeRouteTests(unittest.TestCase):
             self.assertEqual(self.client.post(self._editor_url("admin.articles_edit", article_id=article_id),
                                              data=form).status_code, 302)
             self.assertEqual(set(send.call_args.kwargs["json"]["urlList"]), {canonical, source_url, catalog_url})
+            self.assertEqual(["create", "update"], history_reasons())
             send.reset_mock()
             self.assertEqual(self.client.post(self._url("admin.articles_delete", article_id=article_id)).status_code, 302)
             send.assert_not_called()
+            self.assertEqual(["create", "update", "delete"], history_reasons())
 
     def test_indexnow_research_public_projection_change_only(self):
         from components.models import HistoricalEntity, ResearchSource, ArticleCitation, ArticleProfile
@@ -1260,6 +1269,34 @@ class AdminRuntimeRouteTests(unittest.TestCase):
         self.assertEqual(current.session_version, 1)
         for secret in ("renamed@example.com", current.hash_password, "editor-password"):
             self.assertNotIn(secret, dumps([r.changes for r in rows]))
+
+    def test_u015_registration_audit_is_atomic_even_with_existing_session(self):
+        from components.models import UserActivity
+        from setting import config
+        path = self._url("auth.register")
+        fields = {"username": "registered-editor", "email": "registered@example.com",
+                  "password": "synthetic-password", "confirm_password": "synthetic-password",
+                  "firstname": "Имя", "surname": "Автор", "church_rank": ""}
+        # self.client уже имеет действующий административный сеанс.
+        with patch.object(config, "REGISTRATION_ENABLED", False):
+            self.assertEqual(self.client.post(path, data=fields).status_code, 302)
+            self.assertEqual(0, self.db.query(UserActivity).count())
+        with patch.object(config, "REGISTRATION_ENABLED", True):
+            self.assertEqual(self.client.post(path, data={**fields, "email": "invalid"}).status_code, 400)
+            self.assertEqual(0, self.db.query(UserActivity).count())
+            with patch("views.dashboard.home.views.stage_user_activity", side_effect=ValueError("test rollback")) as stage:
+                self.assertEqual(self.client.post(path, data=fields).status_code, 400)
+                stage.assert_called_once()
+            self.assertIsNone(User.get_by_username_or_email(self.db, fields["username"]))
+            self.assertEqual(0, self.db.query(UserActivity).count())
+            self.assertEqual(self.client.post(path, data=fields).status_code, 302)
+            # Повторный отказ не создаёт ещё одну запись.
+            self.assertEqual(self.client.post(path, data=fields).status_code, 400)
+        user = User.get_by_username_or_email(self.db, fields["username"])
+        self.assertIsNotNone(user)
+        rows = self.db.query(UserActivity).all()
+        self.assertEqual(1, len(rows))
+        self.assertEqual(("user.register", user.id, user.id), (rows[0].action, rows[0].user_id, rows[0].entity_id))
 
     def test_u015_audit_failure_rolls_back_lifecycle(self):
         from components.models import UserActivity
