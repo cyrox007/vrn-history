@@ -96,17 +96,30 @@ class User(Base):
         return db_session.query(cls).filter(cls.username == login).first()
 
     @staticmethod
-    def _identity_values(username, email):
+    def _identity_value(field, value):
+        if not isinstance(value, str):
+            raise ValueError("Укажите логин и Email")
+        value = value.strip()
+        if field == "username":
+            if not 4 <= len(value) <= 50:
+                raise ValueError("Проверьте длину логина и Email")
+        elif field == "email":
+            if not 1 <= len(value) <= 255:
+                raise ValueError("Проверьте длину логина и Email")
+            try:
+                validate_email(value, check_deliverability=False, test_environment=True)
+            except EmailNotValidError:
+                raise ValueError("Неверный формат Email") from None
+        else:
+            raise ValueError("Недопустимое поле")
+        return value
+
+    @classmethod
+    def _identity_values(cls, username, email):
+        # И предварительная проверка, и сохранение используют одну нормализацию.
         if not isinstance(username, str) or not isinstance(email, str):
             raise ValueError("Укажите логин и Email")
-        username, email = username.strip(), email.strip()
-        if not 4 <= len(username) <= 50 or not 1 <= len(email) <= 255:
-            raise ValueError("Проверьте длину логина и Email")
-        try:
-            validate_email(email, check_deliverability=False, test_environment=True)
-        except EmailNotValidError:
-            raise ValueError("Неверный формат Email") from None
-        return username, email
+        return cls._identity_value("username", username), cls._identity_value("email", email)
 
     @staticmethod
     def _lock_identity_values(db_session, *values):
@@ -121,12 +134,21 @@ class User(Base):
                 db_session.execute(select(func.pg_advisory_xact_lock(key)))
 
     @classmethod
-    def _ensure_unique_identity(cls, db_session, username, email, *, exclude_id=None):
-        stmt = select(cls.id).where(or_(cls.username.in_((username, email)),
-                                        cls.email.in_((username, email))))
+    def _identity_conflicts(cls, db_session, values, *, exclude_id=None):
+        stmt = select(cls.id).where(or_(cls.username.in_(values), cls.email.in_(values)))
         if exclude_id is not None:
             stmt = stmt.where(cls.id != exclude_id)
-        if db_session.scalar(stmt.limit(1)) is not None:
+        return db_session.scalar(stmt.limit(1)) is not None
+
+    @classmethod
+    def identity_available(cls, db_session, field, value, *, exclude_id=None):
+        """Read-only подсказка. Блокировки и окончательная проверка — при сохранении."""
+        value = cls._identity_value(field, value)
+        return not cls._identity_conflicts(db_session, (value,), exclude_id=exclude_id)
+
+    @classmethod
+    def _ensure_unique_identity(cls, db_session, username, email, *, exclude_id=None):
+        if cls._identity_conflicts(db_session, (username, email), exclude_id=exclude_id):
             raise ValueError("Логин или Email уже заняты")
 
     @staticmethod

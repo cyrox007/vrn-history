@@ -38,6 +38,15 @@ def setup_logger(app):
 
     @app.before_request
     def log_request_info():
+        # Не журналируем значения учётных данных, CSRF, cookie и параметры
+        # предварительной проверки даже при явно включённом debug-логгере.
+        if request.endpoint in {
+            "auth.login", "auth.register", "auth.change_password",
+            "admin.user_create", "admin.user_account", "admin.user_change_password",
+            "admin.user_identity_check", "admin.user_identity_check_edit",
+        }:
+            app.logger.debug("Запрос: %s %s (учётные данные скрыты)", request.method, request.path)
+            return
         app.logger.debug(f"Запрос: {request.method} {request.url}")
         app.logger.debug(f"Headers: {dict(request.headers)}")
         if request.method == "POST" or request.method == "PUT":

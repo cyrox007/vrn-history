@@ -15,6 +15,8 @@ engine = create_engine(
     pool_pre_ping=True,      # ✅ Главное — защита от разрывов
     pool_recycle=300,        # ✅ Против таймаутов
     pool_timeout=30,
+    # Не выводить бинарные оригиналы и другие значения bind-параметров в ORM-журналы.
+    hide_parameters=True,
     echo=False
 )
 

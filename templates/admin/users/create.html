@@ -1,5 +1,6 @@
 {% extends "admin/^core/base.html" %}
 {% block title %}Создание пользователя | Церковная генеалогия Админ-панель{% endblock %}
+{% from "admin/users/_fields.html" import field_group, password_fields, church_fields %}
 {% block content %}
 <div class="admin-page admin-page--narrow">
     <header class="admin-page__header">
@@ -12,30 +13,31 @@
     </header>
     <section class="admin-card">
         <div class="admin-card__body">
-            <form method="post" action="{{ url_for('admin.user_create') }}" class="user-edit__form">
+            <form method="post" action="{{ url_for('admin.user_create') }}" class="user-edit__form"
+                  data-user-identity-form data-check-url="{{ url_for('admin.user_identity_check') }}">
                 {{ form.hidden_tag() }}
-                <div class="admin-form-grid">
-                    {% for field, css in [(form.username, 'form__input'), (form.email, 'form__input'),
-                         (form.role, 'form__select'), (form.surname, 'form__input'),
-                         (form.firstname, 'form__input'), (form.middlename, 'form__input'),
-                         (form.church_rank, 'form__select'), (form.password, 'form__input'),
-                         (form.confirm_password, 'form__input')] %}
-                    <div class="form__group">
-                        {{ field.label(class="form__label") }}
-                        {% if field.type == 'PasswordField' %}
-                            {{ field(class=css, autocomplete="new-password") }}
-                        {% else %}
-                            {{ field(class=css) }}
-                        {% endif %}
-                        {% for error in field.errors %}<span class="form__error">{{ error }}</span>{% endfor %}
+                <p class="user-edit__help user-edit__required-note"><span class="user-edit__required" aria-hidden="true">*</span> Обязательные поля</p>
+                <fieldset class="user-edit__section">
+                    <legend>Учётные данные</legend>
+                    <div class="admin-form-grid">
+                        {{ field_group(form.username, autocomplete='username', identity='username') }}
+                        {{ field_group(form.email, autocomplete='email', identity='email', inputmode='email') }}
+                        {{ field_group(form.role, css='form__select', wide=true) }}
                     </div>
-                    {% endfor %}
-                    <div class="form__group admin-form-grid__wide">
-                        <label class="user-edit__checkbox-card" for="{{ form.is_monk.id }}">
-                            {{ form.is_monk() }} <span>{{ form.is_monk.label.text }}</span>
-                        </label>
+                    {{ password_fields(form) }}
+                </fieldset>
+                <fieldset class="user-edit__section">
+                    <legend>Фамилия, имя, отчество</legend>
+                    <div class="admin-form-grid">
+                        {{ field_group(form.surname, autocomplete='family-name') }}
+                        {{ field_group(form.firstname, autocomplete='given-name') }}
+                        {{ field_group(form.middlename, autocomplete='additional-name') }}
                     </div>
-                </div>
+                </fieldset>
+                <fieldset class="user-edit__section">
+                    <legend>Церковный сан и монашество</legend>
+                    {{ church_fields(form, CHURCH_RANK_NON_MONK, CHURCH_RANK_MONK) }}
+                </fieldset>
                 <div class="admin-form-actions">
                     <a class="btn btn-outline" href="{{ url_for('admin.users_list') }}">Отмена</a>
                     {{ form.submit(class="btn btn-primary") }}
@@ -44,19 +46,5 @@
         </div>
     </section>
 </div>
-<script>
-document.addEventListener('DOMContentLoaded', () => {
-    const checkbox = document.getElementById('{{ form.is_monk.id }}');
-    const select = document.getElementById('{{ form.church_rank.id }}');
-    const nonMonk = {{ CHURCH_RANK_NON_MONK | tojson }};
-    const monk = {{ CHURCH_RANK_MONK | tojson }};
-    function update() {
-        const previous = select.value;
-        const options = checkbox.checked ? monk : nonMonk;
-        select.replaceChildren(...options.map(([value, label]) => new Option(label, value)));
-        if (options.some(([value]) => value === previous)) select.value = previous;
-    }
-    checkbox.addEventListener('change', update);
-});
-</script>
+<script src="{{ url_for('static', filename='js/admin-user-form.js') }}" defer></script>
 {% endblock %}

@@ -159,8 +159,7 @@
 }
 
 
-.citation-settings__status,
-.citation-settings__previews blockquote {
+.citation-settings__status {
     margin-bottom: 12px;
 }
 
@@ -179,10 +178,135 @@
     overflow-wrap: anywhere;
 }
 
+.citation-settings__previews {
+    margin-top: 16px;
+    padding: 14px;
+    border: 1px solid var(--admin-border);
+    border-radius: var(--admin-radius);
+    background: var(--admin-surface-subtle);
+    line-height: 1.55;
+}
+
+.citation-settings__previews h3 {
+    margin: 0;
+    font-weight: 600;
+    font-size: .9rem;
+    color: var(--admin-text);
+}
+
+.citation-settings__previews blockquote {
+    margin: 8px 0 0;
+    color: var(--admin-text);
+    font-size: .9rem;
+}
+
+#citation-live-status {
+    margin: 0;
+    color: var(--admin-muted);
+    font-size: .82rem;
+    line-height: 1.45;
+}
+
+#citation-live-status:not(:empty) {
+    margin-top: 8px;
+}
+
+.citation-settings #citation-preview-fallback[hidden] {
+    display: none;
+}
+
 .citation-settings__version {
     white-space: pre-wrap;
 }
 
 .citation-settings #citation-preview-title {
     scroll-margin-top: 84px;
+}
+
+
+/* Справочник расположен внутри формы, но не изменяет её контракт. */
+.citation-settings__help {
+    margin-top: 16px;
+    border: 1px solid var(--admin-border);
+    border-radius: var(--admin-radius);
+    background: var(--admin-surface-subtle);
+}
+
+.citation-settings__help > summary {
+    padding: 12px 14px;
+    color: var(--admin-text);
+    font-weight: 600;
+    font-size: .88rem;
+    line-height: 1.5;
+    cursor: pointer;
+    border-radius: var(--admin-radius);
+}
+
+.citation-settings__help[open] > summary {
+    border-bottom: 1px solid var(--admin-border);
+    border-radius: var(--admin-radius) var(--admin-radius) 0 0;
+}
+
+.citation-settings__help-body {
+    display: grid;
+    gap: 12px;
+    padding: 14px;
+    min-width: 0;
+}
+
+.citation-settings__syntax {
+    margin: 0;
+    color: var(--admin-muted);
+    font-size: .85rem;
+    line-height: 1.55;
+    overflow-wrap: anywhere;
+}
+
+.citation-settings__fields {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
+    gap: 8px;
+    margin: 0;
+    min-width: 0;
+}
+
+.citation-settings__field {
+    display: grid;
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+    align-items: center;
+    gap: 8px;
+    padding: 8px 10px;
+    border: 1px solid var(--admin-border);
+    border-radius: var(--admin-radius-sm);
+    background: var(--admin-surface);
+    min-width: 0;
+    font-size: .82rem;
+    line-height: 1.45;
+}
+
+.citation-settings__field dt,
+.citation-settings__field dd {
+    margin: 0;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.citation-settings__field code,
+.citation-settings__syntax code {
+    padding: 2px 5px;
+    border-radius: 5px;
+    background: var(--admin-secondary-soft);
+    color: var(--admin-text);
+    font-size: .9em;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    box-decoration-break: clone;
+    -webkit-box-decoration-break: clone;
+}
+
+.citation-settings .citation-settings__actions {
+    margin-top: 16px;
+    padding: 14px 0 0;
+    background: transparent;
+    border-radius: 0;
 }
