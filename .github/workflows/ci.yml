@@ -120,15 +120,6 @@ jobs:
         run: |
           python -m pip install --upgrade pip setuptools wheel
           python -m pip install -r requirements.txt
-      - name: Ensure native PostgreSQL 16 client for server backup regression
-        run: |
-          if [ ! -x /usr/lib/postgresql/16/bin/pg_dump ]; then
-            sudo apt-get update -qq
-            sudo apt-get install -y --no-install-recommends postgresql-client-16
-          fi
-          /usr/lib/postgresql/16/bin/pg_dump --version
-          /usr/lib/postgresql/16/bin/pg_restore --version
-          echo /usr/lib/postgresql/16/bin >> "$GITHUB_PATH"
       - name: Apply migration chain to empty PostgreSQL
         run: python -m alembic upgrade head
       - name: Run real service integration tests

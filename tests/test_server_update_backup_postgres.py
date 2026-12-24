@@ -1,5 +1,6 @@
 """Реальная лабораторная копия/восстановление и частичная миграция."""
-import json
+from contextlib import contextmanager
+import re
 import os
 from pathlib import Path
 import subprocess
@@ -8,6 +9,7 @@ import tempfile
 from types import SimpleNamespace
 import unittest
 from uuid import uuid4
+from unittest.mock import patch
 
 import sqlalchemy as sa
 from alembic import command
@@ -17,6 +19,44 @@ from database import engine
 from scripts import server_update_backup as backup
 from setting import config
 from test_server_update_backup import state
+
+
+@contextmanager
+def matching_clients(root):
+    """В CI берём точный клиент из уже запущенного service container.
+
+    Runner может иметь только PostgreSQL 18; контейнер с сервером16 содержит
+    клиент16. Wrapper лишь передаёт аргументы и байты custom dump через stdin/
+    stdout. Локально используются установленные matching native tools.
+    """
+    container = os.getenv("A025_POSTGRES_CONTAINER")
+    if not container:
+        yield
+        return
+    if not re.fullmatch(r"[a-fA-F0-9]{12,64}", container):
+        raise RuntimeError("Некорректный ID изолированного PostgreSQL service container")
+    binaries = root / "pg-clients"
+    binaries.mkdir(mode=0o700)
+    for program in ("pg_dump", "pg_restore"):
+        script = binaries / program
+        # Не монтируем каталоги и не создаём контейнеры, используем штатный
+        # service. Секрет синтетической CI БД передаётся только через env.
+        script.write_text(
+            "#!/bin/bash\nset -euo pipefail\n"
+            f"program={program}\ncontainer={container}\n"
+            'args=("$@")\n'
+            'if [[ "$program" == pg_restore && $# -gt 0 && -f "${!#}" ]]; then\n'
+            '  file="${!#}"\n  args=("${@:1:$(($#-1))}")\n'
+            '  exec docker exec -i -e PGHOST=127.0.0.1 -e PGPORT=5432 '
+            '-e PGDATABASE -e PGUSER -e PGPASSWORD "$container" "$program" "${args[@]}" < "$file"\n'
+            'fi\n'
+            'exec docker exec -i -e PGHOST=127.0.0.1 -e PGPORT=5432 '
+            '-e PGDATABASE -e PGUSER -e PGPASSWORD "$container" "$program" "${args[@]}"\n'
+        )
+        script.chmod(0o700)
+        subprocess.run(["bash", "-n", str(script)], check=True)
+    with patch.dict(os.environ, {"PATH": str(binaries) + os.pathsep + os.environ["PATH"]}):
+        yield
 
 
 @unittest.skipUnless(os.getenv("RUN_SERVICE_INTEGRATION") == "1", "requires isolated PostgreSQL")
@@ -40,7 +80,8 @@ class ServerUpdateBackupPostgresTests(unittest.TestCase):
         self.addCleanup(source.dispose)
         self.addCleanup(restored.dispose)
 
-        with tempfile.TemporaryDirectory(prefix="updater-backup-lab-") as directory:
+        with tempfile.TemporaryDirectory(prefix="updater-backup-lab-") as directory, \
+                matching_clients(Path(directory)):
             root = Path(directory)
             project = root / "checkout"
             project.mkdir()
