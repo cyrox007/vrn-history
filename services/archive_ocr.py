@@ -1,0 +1,165 @@
+"""Встроенная закрытая OCR-очередь: неизменяемые сканы, короткие транзакции."""
+from datetime import datetime, timedelta
+from hashlib import sha256
+from io import BytesIO
+import os
+import re
+import subprocess
+import unicodedata
+from uuid import uuid4
+
+from PIL import Image
+from sqlalchemy import and_, or_, select
+
+from components.models import ArchiveOCR, ArchivePage
+from services.archive_pages import _actor, MAX_SCAN_BYTES, MAX_SCAN_PIXELS
+from services.admin_audit import stage_activity
+
+MAX_TEXT = 100_000
+LEASE_MINUTES = 5
+MAX_ATTEMPTS = 3
+LANGUAGES = {'rus', 'rus+eng', 'eng'}
+
+
+def normalize_transcription(text):
+    """Только поисковая копия; оригинальная орфография не меняется."""
+    folded = unicodedata.normalize('NFC', text).casefold().translate(str.maketrans('ѣіѳѵё', 'еифие'))
+    folded = re.sub(r'ъ(?![а-яѣіѳѵ])', '', folded)
+    return ' '.join(folded.split())
+
+
+def _text(value):
+    if not isinstance(value, str) or not value.strip() or len(value) > MAX_TEXT or any(ord(c) < 32 and c not in '\n\r\t' for c in value):
+        raise ValueError('Текст должен содержать 1–100 000 допустимых символов.')
+    return value
+
+
+def current_page(db, source_id, page_id, *, lock=False):
+    query = select(ArchivePage).where(ArchivePage.source_id == source_id, ArchivePage.id == page_id)
+    if lock:
+        query = query.with_for_update()
+    return db.scalar(query.execution_options(populate_existing=True))
+
+
+def _locked_job(db, page):
+    return db.scalar(select(ArchiveOCR).where(ArchiveOCR.page_id == page.id, ArchiveOCR.revision == page.revision)
+                     .with_for_update().execution_options(populate_existing=True))
+
+
+def _record(db, actor, page, action, description):
+    stage_activity(db_session=db, user_id=actor.id, username=actor.username,
+                   action=action, entity_type='archive_page', entity_id=page.id,
+                   description=description, changes={'source_id': page.source_id,
+                                                     'revision': page.revision})
+
+
+def request_ocr(db, actor_id, source_id, page_id, revision):
+    actor = _actor(db, actor_id)
+    page = current_page(db, source_id, page_id, lock=True)
+    if page is None or revision != page.revision:
+        raise ValueError('Версия скана изменилась. Обновите страницу.')
+    job = _locked_job(db, page)
+    if job is None:
+        job = ArchiveOCR(page_id=page.id, revision=page.revision, scan_sha256=page.sha256)
+        db.add(job)
+    elif job.status == 'failed' and job.scan_sha256 == page.sha256:
+        job.status, job.attempts, job.error_code = 'queued', 0, None
+    else:
+        return False
+    _record(db, actor, page, 'archive.ocr.queue', 'Поставлено закрытое OCR-задание')
+    db.flush()
+    return True
+
+
+def review_ocr(db, actor_id, source_id, page_id, revision, text):
+    text = _text(text)
+    actor = _actor(db, actor_id)
+    page = current_page(db, source_id, page_id, lock=True)
+    if page is None or page.revision != revision:
+        raise ValueError('Версия скана изменилась. Обновите страницу.')
+    job = _locked_job(db, page)
+    if job is None or job.scan_sha256 != page.sha256 or job.status != 'recognized':
+        raise ValueError('Нет нового результата OCR для проверки.')
+    job.reviewed_text = text
+    job.normalized_text = normalize_transcription(text)
+    job.reviewed_by = actor.id
+    job.reviewed_at = datetime.utcnow()
+    job.status = 'reviewed'
+    _record(db, actor, page, 'archive.ocr.review', 'Проверена закрытая транскрипция')
+    return True
+
+
+def recognize_scan(data, language=None):
+    # Запускается только для сохранённых и проверенных страниц, без внешнего API.
+    language = language or os.getenv('ARCHIVE_OCR_LANGUAGE', 'rus')
+    if language not in LANGUAGES:
+        raise ValueError('invalid_language')
+    if not data or len(data) > MAX_SCAN_BYTES:
+        raise ValueError('invalid_scan')
+    with Image.open(BytesIO(data), formats=['PNG','JPEG','WEBP']) as image:
+        if image.width * image.height > MAX_SCAN_PIXELS or getattr(image, 'n_frames', 1) != 1:
+            raise ValueError('invalid_scan')
+        png = BytesIO()
+        image.convert('L').save(png, format='PNG')
+    result = subprocess.run(['tesseract', 'stdin', 'stdout', '-l', language], input=png.getvalue(),
+                            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=60, check=True,
+                            env={**os.environ, 'OMP_THREAD_LIMIT':'1'})
+    return _text(result.stdout.decode('utf-8', errors='strict')), f'tesseract/{language}'
+
+
+def _take(factory):
+    now = datetime.utcnow()
+    with factory() as db:
+        job = db.scalar(select(ArchiveOCR).where(or_(ArchiveOCR.status == 'queued',
+             and_(ArchiveOCR.status == 'running', ArchiveOCR.lease_until <= now)))
+             .order_by(ArchiveOCR.created_at, ArchiveOCR.page_id, ArchiveOCR.revision)
+             .with_for_update(skip_locked=True).limit(1))
+        if job is None:
+            return None
+        if job.attempts >= MAX_ATTEMPTS:
+            job.status, job.error_code, job.lease_token, job.lease_until = 'failed', 'lease_expired', None, None
+            db.commit()
+            return None
+        token = uuid4().hex
+        job.status, job.attempts, job.lease_token, job.lease_until = 'running', job.attempts + 1, token, now + timedelta(minutes=LEASE_MINUTES)
+        identity = job.page_id, job.revision, job.scan_sha256, token
+        db.commit()
+        return identity
+
+
+def process_one(factory, recognise=recognize_scan):
+    """Берёт максимум одну страницу; тяжёлый OCR выполняется вне транзакции."""
+    identity = _take(factory)
+    if identity is None:
+        return False
+    page_id, revision, checksum, token = identity
+    with factory() as db:
+        data = db.scalar(select(ArchivePage.scan_data).where(ArchivePage.id == page_id,
+                         ArchivePage.revision == revision, ArchivePage.sha256 == checksum))
+    error = raw = engine = None
+    try:
+        if data is None or sha256(data).hexdigest() != checksum:
+            error = 'scan_changed'
+        else:
+            raw, engine = recognise(data)
+            raw = _text(raw)
+            if not isinstance(engine, str) or not 1 <= len(engine) <= 80:
+                raise ValueError('invalid_engine')
+    except (OSError, ValueError, UnicodeError, subprocess.SubprocessError):
+        # Не журналировать закрытые строки, stderr или исходное изображение.
+        error = 'engine_failed'
+    with factory() as db:
+        page = db.scalar(select(ArchivePage).where(ArchivePage.id == page_id).with_for_update())
+        job = db.scalar(select(ArchiveOCR).where(ArchiveOCR.page_id == page_id, ArchiveOCR.revision == revision)
+                        .with_for_update())
+        if job is None or job.status != 'running' or job.lease_token != token:
+            return False  # другой worker уже получил истёкшую аренду
+        job.lease_token = job.lease_until = None
+        if page is None or page.revision != revision or page.sha256 != checksum:
+            job.status, job.error_code = 'obsolete', 'scan_changed'
+        elif error:
+            job.status, job.error_code = 'failed', error
+        else:
+            job.status, job.error_code, job.raw_text, job.engine = 'recognized', None, raw, engine
+        db.commit()
+    return True

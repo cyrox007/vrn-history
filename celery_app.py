@@ -20,7 +20,7 @@ celery_app = Celery(
     "vrn_history",
     broker=redis_url,
     backend=redis_url,
-    include=["tasks.recommendations"],
+    include=["tasks.recommendations", "tasks.archive_ocr"],
 )
 
 celery_app.conf.update(
@@ -52,6 +52,10 @@ def reconcile_search_index():
 
 
 celery_app.conf.beat_schedule = {
+    "archive-ocr-bounded": {
+        "task": "archive.ocr.process_one",
+        "schedule": crontab(minute="*/1"),
+    },
     "reconcile-search-index-every-10-minutes": {
         "task": "search.reconcile_index",
         "schedule": crontab(minute="*/10"),

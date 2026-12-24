@@ -11,6 +11,7 @@ from sqlalchemy import select
 
 from components.models import ArchivePage, Article, ArticleCitation, ResearchSource, User
 from database import SessionFactory
+from services.archive_ocr import process_one
 from browser_admin_fields import assert_admin_fields
 
 
@@ -96,6 +97,30 @@ def check_archive_pages(app, origin, out):
                     scan_path = url_for("public.archive_page_image", source_id=source_id, page_id=page_id)
                     detail_path = url_for("public.archive_page_detail", source_id=source_id, page_id=page_id)
                 assert anon.request.get(urljoin(origin, scan_path)).status == 404
+                # OCR остаётся закрытым даже после ручной проверки и публикации скана.
+                page.get_by_role("link", name="OCR / транскрипция").click()
+                ocr_url = page.url
+                assert anon.request.get(ocr_url, max_redirects=0).status != 200
+                with page.expect_navigation():
+                    page.get_by_role("button", name="Запустить OCR").click()
+                assert page.get_by_text("В очереди", exact=True).is_visible()
+                assert process_one(SessionFactory, lambda raw: ("Синтетическое мѣсто", "fixture/browser"))
+                page.reload(wait_until="domcontentloaded")
+                page.locator('textarea[name="transcription"]').fill("Ѳеодоръ: проверенное мѣсто")
+                assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
+                assert_admin_fields(page.locator(".admin-page"))
+                page.screenshot(path=str(out / f"a061-ocr-review-{width}.png"))
+                with page.expect_navigation():
+                    page.get_by_role("button", name="Подтвердить транскрипцию").click()
+                assert page.get_by_text("Транскрипция проверена", exact=False).is_visible()
+                page.get_by_role("link", name="К страницам источника").click()
+                page.wait_for_url(urljoin(origin, source_path))
+                page.locator('input[name="ocr_q"]').fill("Феодор")
+                with page.expect_navigation():
+                    page.get_by_role("button", name="Найти", exact=True).click()
+                assert page.get_by_role("link", name="OCR / транскрипция").is_visible()
+                page.goto(urljoin(origin, source_path), wait_until="domcontentloaded")
+                assert anon.request.get(urljoin(origin, scan_path)).status == 404
                 with page.expect_navigation():
                     page.get_by_role("button", name="Разрешить публикацию", exact=True).click()
                 public_article = anon.new_page()
@@ -107,6 +132,7 @@ def check_archive_pages(app, origin, out):
                 public_article.wait_for_function("document.querySelector('figure img')?.naturalWidth === 850")
                 assert public_article.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
                 assert anon.request.get(urljoin(origin, scan_path)).body() == data.getvalue()
+                assert "проверенное мѣсто" not in public_article.content()
                 public_article.screenshot(path=str(out / f"a0701-public-{width}.png"))
                 with page.expect_navigation():
                     page.get_by_role("button", name="Отозвать публикацию", exact=True).click()
@@ -160,7 +186,7 @@ def check_archive_pages(app, origin, out):
                 assert anon.request.get(urljoin(origin, card_path)).status == 404
                 results.append({"engine": engine.name, "width": width, "upload": True,
                                 "private_denied": True, "page_link": True, "image": True,
-                                "withdrawn": True, "classification": True, "classification_filter": True, "standalone": True, "replacement_history": True, "standalone_withdrawn": True, "overflow": False})
+                                "withdrawn": True, "classification": True, "classification_filter": True, "standalone": True, "replacement_history": True, "standalone_withdrawn": True, "ocr_review_private": True, "overflow": False})
             finally:
                 anon.close()
                 ctx.close()
