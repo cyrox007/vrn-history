@@ -39,6 +39,7 @@ def _filename(title, identity, ext):
 def _private(response):
     response.headers["Cache-Control"] = "private, no-store"
     response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Robots-Tag"] = "noindex, nofollow"
     return response
 
 

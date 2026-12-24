@@ -943,6 +943,106 @@ class AdminRuntimeRouteTests(unittest.TestCase):
         self.assertEqual(response.status_code, 302)
         self.assertEqual(self._fresh(Article, created_id).status, "deleted")
 
+    def test_indexnow_committed_publication_withdrawal_and_rollback(self):
+        from components.models import ArticleRevision
+        from setting import config
+        from unittest.mock import MagicMock
+        base = self.app.config["PUBLIC_BASE_URL"]
+        with patch.object(config, "INDEXNOW_KEY", "synthetic-indexnow-key"), patch(
+                "services.indexnow.requests.post", return_value=MagicMock(status_code=200)) as send:
+            form = {"title": "Публикация", "content": "<p>Текст</p>", "slug": "indexnow-fixture",
+                    "status": "published"}
+            response = self.client.post(self._editor_url("admin.articles_create"), data=form)
+            self.assertEqual(response.status_code, 302)
+            row = self.db.query(Article).filter_by(slug=form["slug"]).one()
+            article_id = row.id
+            def history_reasons():
+                return [r.reason for r in self.db.query(ArticleRevision)
+                        .filter_by(article_id=article_id).order_by(ArticleRevision.id)]
+            self.assertEqual(["create"], history_reasons())
+            canonical = base + self._url("public.article_detail", article_slug=row.slug)
+            self.assertEqual(send.call_args.kwargs["json"]["urlList"], [canonical])
+            send.reset_mock()
+            form["base_updated_at"] = row.updated_at.isoformat()
+            response = self.client.post(self._editor_url("admin.articles_edit", article_id=article_id), data=form)
+            self.assertEqual(response.status_code, 302)
+            send.assert_not_called()
+            self.assertEqual(["create"], history_reasons())
+            row = self._fresh(Article, article_id)
+            form.update(base_updated_at=row.updated_at.isoformat(), title="Не пусто",
+                        content="<p><br></p>")
+            self.assertEqual(self.client.post(self._editor_url("admin.articles_edit", article_id=article_id),
+                                             data=form).status_code, 400)
+            send.assert_not_called()
+            self.assertEqual(["create"], history_reasons())
+            row = self._fresh(Article, article_id)
+            from components.models import ArticleCitation, ResearchSource
+            source = ResearchSource(title="Источник для снятия публикации", fingerprint="8"*64)
+            self.db.add(ArticleCitation(article=row, source=source))
+            self.db.commit()
+            source_url = base + self._url("public.source_detail", source_id=source.id)
+            catalog_url = base + self._url("public.source_catalog")
+            form.update(base_updated_at=row.updated_at.isoformat(), content="<p>Текст</p>", status="draft")
+            self.assertEqual(self.client.post(self._editor_url("admin.articles_edit", article_id=article_id),
+                                             data=form).status_code, 302)
+            self.assertEqual(set(send.call_args.kwargs["json"]["urlList"]), {canonical, source_url, catalog_url})
+            self.assertEqual(["create", "update"], history_reasons())
+            send.reset_mock()
+            self.assertEqual(self.client.post(self._url("admin.articles_delete", article_id=article_id)).status_code, 302)
+            send.assert_not_called()
+            self.assertEqual(["create", "update", "delete"], history_reasons())
+
+    def test_indexnow_research_public_projection_change_only(self):
+        from components.models import HistoricalEntity, ResearchSource, ArticleCitation, ArticleProfile
+        from services.historical_assertions import create_group, create_assertion, add_evidence
+        from setting import config
+        from unittest.mock import MagicMock
+        entity = HistoricalEntity(kind="person", canonical_name="Персона", slug="indexnow-person",
+                                  primary_article_id=self.article_id)
+        source = ResearchSource(title="Источник", source_type="archive", fingerprint="9"*64)
+        self.db.add_all([entity, source])
+        self.db.flush()
+        self.db.add(ArticleProfile(article_id=self.article_id, entity_id=entity.id, kind="person"))
+        self.db.add(ArticleCitation(article_id=self.article_id, source_id=source.id, pages="1"))
+        self.db.flush()
+        group = create_group(self.db, self.admin_id, entity.id, "name", "Имя")
+        assertion = create_assertion(self.db, self.admin_id, group.id, value_kind="text",
+                                     value_text="Историческое имя", origin_article_id=self.article_id)
+        proof = add_evidence(self.db, self.admin_id, assertion.id, source_id=source.id, character="supports")
+        self.db.commit()
+        group_id, assertion_id, proof_id = group.id, assertion.id, proof.id
+        rule = next(rule for rule in self.app.url_map.iter_rules()
+                    if rule.rule.endswith("/research-suggestions") and "POST" in rule.methods)
+        base = self.app.config["PUBLIC_BASE_URL"]
+        article_url = base + self._url("public.article_detail_with_category",
+                                      category_slug="churches", article_slug="old-article")
+        entity_url = base + self._url("public.person_detail", entity_slug=entity.slug)
+        original = (self.article.content, self.article.updated_at)
+        def change(public, version):
+            return self.client.post(rule.rule, json={
+                "mode": "historical", "operation": "review", "article_id": self.article_id,
+                "group_id": group_id, "assertion_id": assertion_id, "expected_version": version,
+                "status": "confirmed", "public": public, "reason": "Проверка", "evidence_ids": [proof_id],
+            })
+        with patch.object(config, "INDEXNOW_KEY", "synthetic-indexnow-key"), patch(
+                "services.indexnow.requests.post", return_value=MagicMock(status_code=200)) as send:
+            version = group.editor_version
+            response = change(False, version)
+            self.assertEqual(response.status_code, 200, response.data[:500])
+            send.assert_not_called()
+            version = response.get_json()["groups"][0]["editor_version"]
+            response = change(True, version)
+            self.assertEqual(response.status_code, 200, response.data[:500])
+            self.assertEqual(set(send.call_args.kwargs["json"]["urlList"]), {article_url, entity_url})
+            send.reset_mock()
+            self.assertEqual(change(False, version).status_code, 409)
+            send.assert_not_called()
+            version = response.get_json()["groups"][0]["editor_version"]
+            response = change(False, version)
+            self.assertEqual(response.status_code, 200, response.data[:500])
+            self.assertEqual(set(send.call_args.kwargs["json"]["urlList"]), {article_url, entity_url})
+        self.assertEqual(original, (self._fresh(Article, self.article_id).content, self.article.updated_at))
+
     def test_article_validation_and_missing_entities_have_safe_responses(self):
         response = self.client.post(
             self._editor_url("admin.articles_create"),

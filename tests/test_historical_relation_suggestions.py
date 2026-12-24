@@ -1,4 +1,6 @@
 import unittest
+from unittest.mock import patch, MagicMock
+from setting import config
 
 import test_admin_runtime_routes as admin_routes
 from components.models import (
@@ -89,7 +91,15 @@ class HistoricalRelationSuggestionRouteTests(unittest.TestCase):
             "admin.article_research_suggestion_review",
             suggestion_id=relation["id"],
         )
-        accepted = self.fixture.client.post(review_url, json={"action": "accept_relation"})
+        base = self.fixture.app.config["PUBLIC_BASE_URL"]
+        expected_urls = {base + self.fixture._url("public.person_detail", entity_slug=self.person.slug),
+                        base + self.fixture._url("public.church_detail", entity_slug=self.church.slug),
+                        base + self.fixture._url("public.article_detail_with_category", category_slug="churches", article_slug=self.article.slug)}
+        with patch.object(config, "INDEXNOW_KEY", "synthetic-indexnow-key"), patch(
+                "services.indexnow.requests.post", return_value=MagicMock(status_code=200)) as send:
+            accepted = self.fixture.client.post(review_url, json={"action": "accept_relation"})
+            self.assertEqual(accepted.status_code, 200, accepted.data[:500])
+            self.assertEqual(set(send.call_args.kwargs["json"]["urlList"]), expected_urls)
         self.assertEqual(accepted.status_code, 200, accepted.data[:500])
 
         graph = self.fixture.db.get(HistoricalRelation, accepted.get_json()["relation_id"])

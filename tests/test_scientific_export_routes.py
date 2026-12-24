@@ -44,6 +44,7 @@ class ScientificExportRouteTests(unittest.TestCase):
         self.assertIn("filename*=UTF-8", response.headers["Content-Disposition"])
         self.assertIn("no-store", response.headers["Cache-Control"])
         self.assertEqual("nosniff", response.headers["X-Content-Type-Options"])
+        self.assertIn("noindex", response.headers["X-Robots-Tag"])
         return response
 
     def test_exact_formats_and_native_docx_text(self):
@@ -95,6 +96,7 @@ class ScientificExportRouteTests(unittest.TestCase):
             response = self.fixture._get(path)
         self.assertEqual(422, response.status_code)
         self.assertNotIn("Content-Disposition", response.headers)
+        self.assertIn("noindex", response.headers["X-Robots-Tag"])
         with patch("views.public.scientific_export.DOCUMENT_SLOTS") as slot:
             slot.acquire.return_value = False
             response = self.fixture._get(path)

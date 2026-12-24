@@ -1,5 +1,4 @@
 import unittest
-from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 import requests
@@ -94,19 +93,12 @@ class IndexNowKeyRouteTests(unittest.TestCase):
 
 
 class IndexNowEditorialHookTests(unittest.TestCase):
-    def test_article_writes_notify_only_after_persistence_points(self):
-        source = Path("views/dashboard/articles/views.py").read_text(
-            encoding="utf-8"
-        )
-        self.assertIn(
-            'notify_indexnow([article_public_url(new_article)])',
-            source,
-        )
-        self.assertIn("([previous_public_url] if previous_public_url else [])", source)
-        self.assertIn(
-            "_post_commit_operation(notify_indexnow, [previous_public_url] if previous_public_url else [])",
-            source,
-        )
+    def test_change_set_tracks_withdrawals_and_noops(self):
+        from services.indexnow import changed_public_urls
+        self.assertEqual(changed_public_urls({"public": 1}, {"public": 1}), [])
+        self.assertEqual(changed_public_urls({"old": 1}, {"new": 1}), ["new", "old"])
+        self.assertEqual(changed_public_urls(None, {"new": 1}), [])
+        self.assertEqual(changed_public_urls({"old": 1}, None), [])
 
 
 if __name__ == "__main__":

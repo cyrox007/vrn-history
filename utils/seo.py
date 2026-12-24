@@ -83,6 +83,34 @@ def article_public_url(article) -> str:
     return f"{public_base_url()}{article_public_path(article)}"
 
 
+def research_citations_for_schema(bibliography=(), historical_groups=()):
+    """Только видимые библиографические ссылки, без превращения версий в факты.
+
+    Передаются уже сформированные публичные проекции. Тексты свидетельств,
+    редакционные пометки, исторические статусы и внутренние идентификаторы
+    утверждений в машинную разметку не переносятся.
+    """
+    result = {}
+
+    def add(reference, source_id=None, digital_url=None):
+        if not reference:
+            return
+        url = (public_url_for("public.source_detail", source_id=source_id)
+               if source_id is not None else digital_url)
+        item = {"@type": "CreativeWork", "name": reference}
+        if url:
+            item["url"] = url
+        result.setdefault((reference, url), item)
+
+    for entry in bibliography:
+        add(entry.reference.text, entry.source_id, entry.reference.url)
+    for group in historical_groups:
+        for variant in group.alternatives:
+            for source in variant.sources:
+                add(source.reference, source.source_id)
+    return list(result.values())
+
+
 def _forwarded_scheme() -> str | None:
     value = request.headers.get("X-Forwarded-Proto", "")
     if not value:

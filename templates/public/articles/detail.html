@@ -56,7 +56,8 @@
     "@id": {{ canonical_url|tojson }}
   },
   "inLanguage": "ru",
-  "isAccessibleForFree": true{% if article.category %},
+  "isAccessibleForFree": true{% if schema_citations %},
+  "citation": {{ schema_citations|tojson }}{% endif %}{% if article.category %},
   "articleSection": {{ article.category.name|tojson }}{% endif %}{% if article.tags %},
   "keywords": {{ article.tags|map(attribute='name')|list|tojson }}{% endif %}
 }

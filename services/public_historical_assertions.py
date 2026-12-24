@@ -183,3 +183,12 @@ def get_public_article_assertions(db,article_id):
 def get_public_entity_assertions(db,entity_id):
     """Публичный порог карточки сущности не расширяется."""
     return _projection(db,(HistoricalEntity.id==entity_id)&public_entity_has_profile(HistoricalEntity.id))
+
+
+def get_public_entity_article_assertions(db, entity_id):
+    """Материал одной сущности для статей с открытым паспортом/первичной статьёй."""
+    primary_published = HistoricalEntity.primary_article_id.in_(
+        select(Article.id).where(Article.status == "published")
+    )
+    return _projection(db, (HistoricalEntity.id == entity_id) &
+                       or_(primary_published, public_entity_has_profile(HistoricalEntity.id)))

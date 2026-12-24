@@ -2,10 +2,11 @@ import unittest
 from contextlib import ExitStack
 from datetime import date, datetime
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import patch, MagicMock
+from setting import config
 
 from flask import url_for
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, select
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
@@ -243,6 +244,40 @@ class ArticleRevisionRuntimeTests(unittest.TestCase):
         finally:
             revision_db.close()
 
+    def test_indexnow_nested_commits_do_not_consume_history_hook(self):
+        path = self._url("admin.articles_edit", article_id=self.article_id)
+
+        def history():
+            self.db.expire_all()
+            return self.db.query(ArticleRevision).filter_by(article_id=self.article_id).order_by(ArticleRevision.id).all()
+
+        with patch.object(config, "INDEXNOW_KEY", "synthetic-indexnow-key"), patch(
+                "services.indexnow.requests.post", return_value=MagicMock(status_code=200)) as send:
+            self.assertEqual(302, self.client.post(path, data=self._edit_payload()).status_code)
+            rows = history()
+            self.assertEqual(["baseline", "update"], [row.reason for row in rows])
+            self.assertEqual(["Первая версия", "Вторая версия"], [row.snapshot["core"]["title"] for row in rows])
+            self.assertEqual(self._version(), rows[-1].article_version)
+            send.assert_called_once()
+            send.reset_mock()
+            self.assertEqual(302, self.client.post(path, data=self._edit_payload()).status_code)
+            self.assertEqual(2, len(history()))
+            send.assert_not_called()
+            self.assertEqual(400, self.client.post(path, data=self._edit_payload(title="")).status_code)
+            self.assertEqual(2, len(history()))
+            send.assert_not_called()
+            # Сбой необязательного SEO-снимка откатывает только его SAVEPOINT.
+            with patch("services.public_content.get_public_article", side_effect=RuntimeError("synthetic snapshot failure")):
+                self.assertEqual(302, self.client.post(path, data=self._edit_payload(title="Третья версия")).status_code)
+            self.assertEqual(["baseline", "update", "update"], [row.reason for row in history()])
+            self.assertEqual("Третья версия", history()[-1].snapshot["core"]["title"])
+            send.assert_not_called()
+            self.assertEqual(302, self.client.post(self._url("admin.articles_delete", article_id=self.article_id)).status_code)
+            rows = history()
+            self.assertEqual(["baseline", "update", "update", "delete"], [row.reason for row in rows])
+            self.assertEqual("deleted", rows[-1].snapshot["core"]["status"])
+            send.assert_called_once()
+
     def test_failed_edit_does_not_create_revision(self):
         response = self.client.post(
             self._url("admin.articles_edit", article_id=self.article_id),
@@ -298,14 +333,25 @@ class ArticleRevisionRuntimeTests(unittest.TestCase):
         self.db.commit()
         current_version = self._version()
 
-        response = self.client.post(
-            self._url(
-                "admin.article_revision_restore",
-                article_id=self.article_id,
-                revision_id=old_revision.id,
-            ),
-            data={"current_version": current_version},
-        )
+        with patch.object(config, "INDEXNOW_KEY", "synthetic-indexnow-key"), patch(
+                "services.indexnow.requests.post", return_value=MagicMock(status_code=200)) as send:
+            response = self.client.post(
+                self._url("admin.article_revision_restore", article_id=self.article_id,
+                          revision_id=old_revision.id),
+                data={"current_version": current_version},
+            )
+            expected = self.app.config["PUBLIC_BASE_URL"] + self._url(
+                "public.article_detail_with_category", category_slug="history", article_slug="revision-article")
+            from components.models import ArticleCitation, ArticleProfile
+            profile = self.db.get(ArticleProfile, self.article_id)
+            source_id = self.db.scalar(select(ArticleCitation.source_id)
+                                       .where(ArticleCitation.article_id == self.article_id))
+            base = self.app.config["PUBLIC_BASE_URL"]
+            self.assertEqual(set(send.call_args.kwargs["json"]["urlList"]), {
+                expected, base + self._url("public.person_detail", entity_slug=profile.entity.slug),
+                base + self._url("public.source_catalog"),
+                base + self._url("public.source_detail", source_id=source_id),
+            })
         self.assertEqual(response.status_code, 302, response.data[:500])
         restored = self._fresh_article()
         self.assertEqual(restored.title, "Первая версия")
@@ -340,10 +386,13 @@ class ArticleRevisionRuntimeTests(unittest.TestCase):
         with self.client.session_transaction() as sess:
             sess["user_id"] = editor.id
             sess["username"] = editor.username
-        response = self.client.post(
-            self._url("admin.article_revision_restore", article_id=self.article_id, revision_id=original_id),
-            data={"current_version": version},
-        )
+        with patch.object(config, "INDEXNOW_KEY", "synthetic-indexnow-key"), patch(
+                "services.indexnow.requests.post") as send:
+            response = self.client.post(
+                self._url("admin.article_revision_restore", article_id=self.article_id, revision_id=original_id),
+                data={"current_version": version},
+            )
+            send.assert_not_called()
         self.assertEqual(response.status_code, 302)
         restored = self._fresh_article()
         self.assertEqual(restored.title, "Текущая версия")

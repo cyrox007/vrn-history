@@ -19,11 +19,10 @@ from components.models.article import Article
 from utils.image_processor import generate_article_preview, save_preview_image, preview_image_path
 from utils.html_sanitizer import sanitize_rich_html
 from utils.search import add_article_to_index, delete_article_from_index
-from services.indexnow import notify_indexnow
+from services.indexnow import capture_article_pages, notify_public_changes
 from services.research_data import (
     build_research_form_context, parse_research_form, sync_article_research,
 )
-from utils.seo import article_public_url
 from services.historical_access import article_manageable, article_visible
 
 from setting import config
@@ -290,8 +289,8 @@ class ArticleCreateDashboardView(MethodView):
             logger.exception("Failed to create article")
             return _article_form_response(db_session, current_user, None, "Ошибка при создании статьи", 500)
 
-        if fields["status"] == "published":
-            _post_commit_operation(lambda: notify_indexnow([article_public_url(new_article)]))
+        _post_commit_operation(notify_public_changes, db_session,
+                               (capture_article_pages, new_article.id, {}))
         _post_commit_operation(add_article_to_index, new_article)
         flash("Статья успешно создана", "success")
         return redirect(url_for("admin.articles_list"))
@@ -318,9 +317,7 @@ class ArticleEditDashboardView(MethodView):
             flash("Статья не найдена", "error")
             return redirect(url_for('admin.articles_list'))
 
-        previous_public_url = (
-            article_public_url(article) if article.status == "published" else None
-        )
+        previous_pages = capture_article_pages(db_session, article.id)
 
         original_preview = article.preview_image
         preview_url = original_preview
@@ -345,10 +342,8 @@ class ArticleEditDashboardView(MethodView):
 
         # Keep original_preview on disk: historical snapshots can still reference it.
         _post_commit_operation(add_article_to_index, article)
-        _post_commit_operation(lambda: notify_indexnow(
-            ([previous_public_url] if previous_public_url else [])
-            + ([article_public_url(article)] if fields["status"] == "published" else [])
-        ))
+        _post_commit_operation(notify_public_changes, db_session,
+                               (capture_article_pages, article.id, previous_pages))
         flash("Статья успешно обновлена", "success")
         return redirect(url_for("admin.articles_list"))
 
@@ -362,9 +357,7 @@ class ArticleDeleteDashboardView(MethodView):
             flash("Статья не найдена", "error")
             return redirect(url_for('admin.articles_list'))
 
-        previous_public_url = (
-            article_public_url(article) if article.status == "published" else None
-        )
+        previous_pages = capture_article_pages(db_session, article.id)
         article.status = "deleted"
         
         try:
@@ -375,7 +368,8 @@ class ArticleDeleteDashboardView(MethodView):
             flash("Ошибка при удалении статьи", "error")
         else:
             _post_commit_operation(delete_article_from_index, article_id)
-            _post_commit_operation(notify_indexnow, [previous_public_url] if previous_public_url else [])
+            _post_commit_operation(notify_public_changes, db_session,
+                                   (capture_article_pages, article.id, previous_pages))
             flash("Статья успешно удалена", "success")
 
         return redirect(url_for('admin.articles_list'))

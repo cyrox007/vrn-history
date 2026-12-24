@@ -13,6 +13,7 @@ from components.models.article import Article
 from components.models.article_revision import ArticleRevision
 from database import SessionFactory
 from services.admin_audit import record_activity
+from services.indexnow import capture_article_pages, notify_public_changes
 from services.article_revisions import (
     article_version,
     diff_snapshots,
@@ -97,8 +98,16 @@ def install_article_revision_hooks(app):
 
             user_id, username = _actor()
             reason = _TRACKED_MUTATIONS[endpoint]
+            processed = False
 
             def persist_revision_before_commit(active_session):
+                nonlocal processed
+                # SQLAlchemy вызывает before_commit и при release SAVEPOINT.
+                # Не расходовать обработчик на SEO-снимки, а также не входить
+                # повторно из собственного SAVEPOINT или после основного commit.
+                if processed or active_session.in_nested_transaction():
+                    return
+                processed = True
                 article = _find_article_for_revision(active_session, endpoint, article_id)
                 if article is None:
                     return
@@ -156,7 +165,7 @@ def install_article_revision_hooks(app):
                         exc_info=True,
                     )
 
-            event.listen(db, "before_commit", persist_revision_before_commit, once=True)
+            event.listen(db, "before_commit", persist_revision_before_commit)
             g.article_revision_listener_session = db
             g.article_revision_listener = persist_revision_before_commit
         except Exception:
@@ -172,7 +181,7 @@ def install_article_revision_hooks(app):
         try:
             event.remove(db, "before_commit", listener)
         except Exception:
-            # A once=True listener removes itself after a successful commit.
+            # Сессия могла уже быть освобождена при завершении запроса.
             pass
         return None
 
@@ -292,6 +301,7 @@ class ArticleRevisionRestoreView(MethodView):
 
         before_snapshot = snapshot_article(article)
         before_version = article_version(article)
+        previous_pages = capture_article_pages(db_session, article.id)
         try:
             record_revision(
                 db_session,
@@ -326,6 +336,7 @@ class ArticleRevisionRestoreView(MethodView):
             flash("Не удалось восстановить версию статьи.", "error")
             return redirect(url_for("admin.article_revision", article_id=article_id, revision_id=revision_id))
 
+        notify_public_changes(db_session, (capture_article_pages, article.id, previous_pages))
         try:
             add_article_to_index(article)
         except Exception:

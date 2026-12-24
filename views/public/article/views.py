@@ -7,7 +7,7 @@ from utils.recommendations import get_article_recommendations
 from services.article_footnotes import render_article_footnotes
 from services.citation_templates import active_pattern
 from services.bibliographic_formatter import article_bibliography, article_reference, format_author_name
-from utils.seo import article_public_url
+from utils.seo import article_public_url, research_citations_for_schema
 from services.public_sources import get_public_source_ids
 from services.public_historical_assertions import get_public_article_assertions
 from services.public_content import (
@@ -98,15 +98,19 @@ class ArticleDetail(MethodView):
 
         article_body, footnotes = render_article_footnotes(article, source_href=lambda source_id: url_for('public.source_detail', source_id=source_id))
 
+        historical_groups = get_public_article_assertions(db_session, article.id)
+        bibliography = article_bibliography(article.sources, article.citations,
+                                             legacy_source_ids=get_public_source_ids(db_session, article))
+
         return render_template(
             "public/articles/detail.html",
             nav_categories=category_tree,
             article=article,
             article_body=article_body,
             footnotes=footnotes,
-            historical_groups=get_public_article_assertions(db_session, article.id),
-            bibliography=article_bibliography(article.sources, article.citations,
-                                             legacy_source_ids=get_public_source_ids(db_session, article)),
+            historical_groups=historical_groups,
+            bibliography=bibliography,
+            schema_citations=research_citations_for_schema(bibliography, historical_groups),
             article_citation=article_reference(
                 article, article_public_url(article), today, pattern=active_pattern(db_session),
             ),
