@@ -27,7 +27,9 @@
 .form__select,
 .form__file {
 	display: block;
+	box-sizing: border-box;
 	width: 100%;
+	min-width: 0;
 	min-height: 42px;
 	padding: 9px 11px;
 	color: var(--admin-text, #1f2937);

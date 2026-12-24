@@ -8,6 +8,7 @@ from sqlalchemy import func, select
 
 from components.models import CitationTemplateVersion, User
 from database import SessionFactory
+from browser_admin_fields import assert_admin_fields
 from services.citation_templates import DEFAULT_NAME, FIELDS, NEW_VERSION_NAME, active_version
 
 
@@ -50,6 +51,7 @@ def check_citation_settings(app, origin, out, *, chromium_only=False):
                 page.locator('form').locator('input[type="submit"],button[type="submit"]').first.click()
                 page.goto(settings_url)
                 expect(page.get_by_role("heading", name="Цитирование", exact=True)).to_be_visible()
+                assert_admin_fields(page.locator("#citation-editor"))
                 before = _version_state()
                 expect(page.locator('#citation-editor input[name="name"]')).to_have_count(0)
                 preview = page.locator("[data-citation-preview]")
