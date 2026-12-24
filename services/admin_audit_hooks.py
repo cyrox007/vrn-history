@@ -52,7 +52,7 @@ _COMMIT_REQUIRED_ENDPOINTS = {
 _ATOMIC_USER_ENDPOINTS = {
     "admin.user_create", "admin.user_account", "admin.user_change_password",
     "admin.user_delete", "admin.user_block", "admin.user_unblock",
-    "auth.change_password",
+    "auth.change_password", "auth.register",
 }
 
 

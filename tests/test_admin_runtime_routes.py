@@ -1170,6 +1170,34 @@ class AdminRuntimeRouteTests(unittest.TestCase):
         for secret in ("renamed@example.com", current.hash_password, "editor-password"):
             self.assertNotIn(secret, dumps([r.changes for r in rows]))
 
+    def test_u015_registration_audit_is_atomic_even_with_existing_session(self):
+        from components.models import UserActivity
+        from setting import config
+        path = self._url("auth.register")
+        fields = {"username": "registered-editor", "email": "registered@example.com",
+                  "password": "synthetic-password", "confirm_password": "synthetic-password",
+                  "firstname": "Имя", "surname": "Автор", "church_rank": ""}
+        # self.client уже имеет действующий административный сеанс.
+        with patch.object(config, "REGISTRATION_ENABLED", False):
+            self.assertEqual(self.client.post(path, data=fields).status_code, 302)
+            self.assertEqual(0, self.db.query(UserActivity).count())
+        with patch.object(config, "REGISTRATION_ENABLED", True):
+            self.assertEqual(self.client.post(path, data={**fields, "email": "invalid"}).status_code, 400)
+            self.assertEqual(0, self.db.query(UserActivity).count())
+            with patch("views.dashboard.home.views.stage_user_activity", side_effect=ValueError("test rollback")) as stage:
+                self.assertEqual(self.client.post(path, data=fields).status_code, 400)
+                stage.assert_called_once()
+            self.assertIsNone(User.get_by_username_or_email(self.db, fields["username"]))
+            self.assertEqual(0, self.db.query(UserActivity).count())
+            self.assertEqual(self.client.post(path, data=fields).status_code, 302)
+            # Повторный отказ не создаёт ещё одну запись.
+            self.assertEqual(self.client.post(path, data=fields).status_code, 400)
+        user = User.get_by_username_or_email(self.db, fields["username"])
+        self.assertIsNotNone(user)
+        rows = self.db.query(UserActivity).all()
+        self.assertEqual(1, len(rows))
+        self.assertEqual(("user.register", user.id, user.id), (rows[0].action, rows[0].user_id, rows[0].entity_id))
+
     def test_u015_audit_failure_rolls_back_lifecycle(self):
         from components.models import UserActivity
         from sqlalchemy import event
