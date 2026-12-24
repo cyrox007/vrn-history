@@ -22,6 +22,7 @@ usage() {
 --resume       Явное продолжение после проверки состояния БД и причины отказа.
 --expected-revision Текущая однозначная ревизия Alembic при продолжении.
 --readiness-port Локальный HTTP порт Gunicorn (127.0.0.1), по умолчанию 8000.
+--pg-bin       Каталог pg_dump/pg_restore той же major версии PostgreSQL.
 HELP
 }
 
@@ -32,6 +33,7 @@ project_dir=
 resume=false
 expected_revision=
 readiness_port=8000
+pg_bin=
 prefix=ks
 venv=nvenv
 expected_commit=
@@ -39,7 +41,7 @@ while (($#)); do
     case "$1" in
         --check) check_only=true; shift ;;
         --resume) resume=true; shift ;;
-        --backup-dir|--create-backup|--project-dir|--service-prefix|--venv|--expected-commit|--expected-revision|--readiness-port)
+        --backup-dir|--create-backup|--project-dir|--service-prefix|--venv|--expected-commit|--expected-revision|--readiness-port|--pg-bin)
             (($# >= 2)) || { echo "Не указано значение $1" >&2; exit 2; }
             case "$1" in
                 --backup-dir) backup_dir=$2 ;;
@@ -47,6 +49,7 @@ while (($#)); do
                 --project-dir) project_dir=$2 ;;
                 --expected-revision) expected_revision=$2 ;;
                 --readiness-port) readiness_port=$2 ;;
+                --pg-bin) pg_bin=$2 ;;
                 --service-prefix) prefix=$2 ;;
                 --venv) venv=$2 ;;
                 --expected-commit) expected_commit=$2 ;;
@@ -257,14 +260,22 @@ fi
 # фактический запуск обязательно проверит доступ от пользователя служб.
 font_check='import os; from pathlib import Path; root=Path("/usr/share/fonts/truetype/dejavu"); names=("DejaVuSans.ttf","DejaVuSans-Bold.ttf","DejaVuSans-Oblique.ttf","DejaVuSans-BoldOblique.ttf"); raise SystemExit(0 if all((root/n).is_file() and os.access(root/n,os.R_OK) for n in names) else 1)'
 if $runtime_unavailable; then
-    "$python" -c "$font_check" >/dev/null 2>&1 || fail "Не найдены доступные шрифты DejaVu Sans; установите fonts-dejavu-core"
+    "$python" -c "$font_check" >/dev/null 2>&1 || fail "Не найдены доступные шрифты DejaVu Sans; установите fonts-dejavu-core fonts-dejavu-extra"
 else
     "${runtime_env[@]}" "$python" -c "$font_check" >/dev/null 2>&1 ||
-        fail "Шрифты DejaVu Sans недоступны пользователю служб; установите fonts-dejavu-core и проверьте права"
+        fail "Шрифты DejaVu Sans недоступны пользователю служб; установите fonts-dejavu-core fonts-dejavu-extra и проверьте права"
 fi
 operator_home=$(getent passwd "$(id -un)" | cut -d: -f6)
 [[ -n $operator_home ]] || fail "Нет домашнего каталога оператора"
-operator_python=(env -i PATH=/usr/bin:/bin LANG=C.UTF-8 HOME="$operator_home" "$python" -B "$helper")
+backup_path=/usr/bin:/bin
+if [[ -n $pg_bin ]]; then
+    [[ $pg_bin == /* ]] || fail "--pg-bin должен быть абсолютным путём"
+    pg_bin=$(realpath -e -- "$pg_bin") || fail "Каталог PostgreSQL-клиентов не найден"
+    [[ -d $pg_bin && -x $pg_bin/pg_dump && -x $pg_bin/pg_restore ]] ||
+        fail "Не найдены pg_dump и pg_restore в --pg-bin"
+    backup_path=$pg_bin:$backup_path
+fi
+operator_python=(env -i PATH="$backup_path" LANG=C.UTF-8 HOME="$operator_home" "$python" -B "$helper")
 require_stopped() {
     for unit in "${services[@]}"; do
         [[ $(systemctl show --property=ActiveState --value "$unit") == inactive ]] ||
@@ -272,6 +283,7 @@ require_stopped() {
     done
 }
 if $check_only; then
+    run_step "Проверить совместимость PostgreSQL-клиентов" "${operator_python[@]}" clients "$root"
     phase='предварительная проверка завершена, службы не изменены'
     exit 0
 fi
@@ -284,13 +296,13 @@ if [[ -n $create_dir ]]; then
     phase='новая резервная копия создана; проверьте восстановление отдельно'
     exit 0
 fi
-command -v pg_restore >/dev/null && command -v tar >/dev/null || fail "Нет pg_restore или tar для проверки копии"
 backup_input=$backup_dir
 backup_dir=$(realpath -e -- "$backup_input") || fail "Каталог резервной копии не найден"
 [[ $(realpath -ms -- "$backup_input") == "$backup_dir" ]] ||
     fail "Каталог резервной копии не должен проходить через символическую ссылку"
 [[ $backup_dir != "$root" && $backup_dir != "$root/"* ]] || fail "Копия должна храниться вне проекта"
 require_stopped
+run_step "Проверить совместимость PostgreSQL-клиентов" "${operator_python[@]}" clients "$root"
 verify_args=(verify "$root" "$backup_dir" --service-prefix "$prefix")
 if $resume; then verify_args+=(--resume); fi
 identity=$("${operator_python[@]}" "${verify_args[@]}" 2>/dev/null) ||
@@ -317,8 +329,6 @@ else
     [[ $source_commit == "$old" && $source_revision == "$current_revision" ]] ||
         fail "Паспорт копии не соответствует исходному Git SHA и ревизии Alembic"
 fi
-pg_restore --list "$backup_dir/database.dump" >/dev/null 2>&1 || fail "pg_restore не смог прочитать копию БД"
-tar -tzf "$backup_dir/files.tar.gz" >/dev/null 2>&1 || fail "tar не смог прочитать архив файлов"
 log "Паспорт и структура копии проверены; полноценное восстановление проверяется отдельно"
 phase=stopping
 for unit in "${services[@]}"; do

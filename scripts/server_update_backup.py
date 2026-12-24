@@ -45,17 +45,45 @@ def git_sha(root):
                                    stderr=subprocess.DEVNULL, text=True).strip()
 
 
-def revision(config):
+def connection(config):
     import psycopg2
-    with closing(psycopg2.connect(host=config.DB_HOST, port=config.DB_PORT, dbname=config.DB_NAME,
-                                  user=config.DB_USER, password=config.DB_PASSWORD,
-                                  connect_timeout=5, options="-c default_transaction_read_only=on")) as db:
+    return closing(psycopg2.connect(host=config.DB_HOST, port=config.DB_PORT, dbname=config.DB_NAME,
+                                    user=config.DB_USER, password=config.DB_PASSWORD,
+                                    connect_timeout=5, options="-c default_transaction_read_only=on"))
+
+
+def revision(config):
+    with connection(config) as db:
         with db.cursor() as curs:
             curs.execute("SELECT version_num FROM alembic_version ORDER BY version_num")
             rows = curs.fetchall()
     if len(rows) != 1 or not isinstance(rows[0][0], str) or not REV.fullmatch(rows[0][0]):
         raise BackupError("Требуется одна однозначная ревизия Alembic")
     return rows[0][0]
+
+
+def server_major(config):
+    with connection(config) as db:
+        return db.server_version // 10000
+
+
+def require_pg_clients(config):
+    major = server_major(config)
+    # pg_dump более новой major может добавить команды, не понимаемые
+    # исходной версией СУБД (например transaction_timeout). Требуем точное
+    # совпадение, чтобы копия была пригодна для восстановления на этой версии.
+    for name in ("pg_dump", "pg_restore"):
+        output = subprocess.check_output([name, "--version"], stderr=subprocess.DEVNULL, text=True)
+        match = re.search(r"PostgreSQL\) (\d+)", output)
+        if not match or int(match.group(1)) != major:
+            raise BackupError(f"Нужны pg_dump и pg_restore PostgreSQL {major}, укажите --pg-bin")
+
+
+def check_archives(dest):
+    subprocess.run(["pg_restore", "--list", str(dest / NAMES[0])],
+                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=True)
+    subprocess.run(["tar", "-tzf", str(dest / NAMES[1])],
+                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=True)
 
 
 def pg_env(config):
@@ -93,7 +121,10 @@ def create_backup(root, dest, config, check_stopped):
         no_links(p)
     if not paths[0][0].is_file() or any(not p.is_dir() for p, _ in paths[1:]):
         raise BackupError("Не найдены .env или настроенные каталоги медиа")
+    if dest.exists():
+        raise FileExistsError("Копия должна создаваться в новом каталоге")
     state = check_stopped()
+    require_pg_clients(config)
     src = git_sha(root)
     rev = revision(config)
     if not SHA.fullmatch(src):
@@ -117,10 +148,7 @@ def create_backup(root, dest, config, check_stopped):
     for name in NAMES:
         if not (dest / name).stat().st_size:
             raise BackupError("Архив пуст")
-    subprocess.run(["pg_restore", "--list", str(dest / NAMES[0])],
-                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=True)
-    subprocess.run(["tar", "-tzf", str(dest / NAMES[1])],
-                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=True)
+    check_archives(dest)
     sums = {name: digest(dest / name) for name in NAMES}
     if check_stopped() != state or git_sha(root) != src or revision(config) != rev:
         raise BackupError("Исходное состояние изменилось во время резервирования")
@@ -241,7 +269,7 @@ def verify_for_update(dest, prefix, resume=False):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("action", choices=("create", "verify", "revision", "ready"))
+    parser.add_argument("action", choices=("create", "verify", "revision", "ready", "clients"))
     parser.add_argument("root", type=Path)
     parser.add_argument("value", nargs="?")
     parser.add_argument("--service-prefix")
@@ -250,6 +278,7 @@ def main():
     try:
         if args.action == "verify":
             data, identity = verify_for_update(Path(args.value), args.service_prefix, args.resume)
+            check_archives(Path(args.value))
             print(data["source_commit"], data["source_revision"], identity)
         else:
             config = project_config(args.root)
@@ -258,6 +287,8 @@ def main():
                               lambda: services_stopped(args.service_prefix))
             elif args.action == "revision":
                 print(revision(config))
+            elif args.action == "clients":
+                require_pg_clients(config)
             else:
                 check_ready(config, int(args.value))
         return 0

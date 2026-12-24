@@ -98,7 +98,7 @@ README актуализирован 15.12.2026 по состоянию ветк�
 sudo apt update
 sudo apt install -y \
   python3.12 python3.12-venv \
-  git postgresql redis-server nginx libmagic1 fonts-dejavu-core
+  git postgresql redis-server nginx libmagic1 fonts-dejavu-core fonts-dejavu-extra
 
 sudo systemctl enable --now postgresql
 sudo systemctl enable --now redis-server
@@ -487,7 +487,7 @@ static/uploads/us_avatars
 
 Для полного выпуска А01.1–А01.5 используйте [единый порядок внедрения](docs/SCIENTIFIC_APPARATUS_ROLLOUT.md): отдельный пул тяжёлых выгрузок, проверка восстановленной копии, пилот и откат. Не запускайте пакетный перенос автоматически при обновлении.
 
-Для выпуска с научным экспортом на Linux нужны шрифты `fonts-dejavu-core`; новые Python-зависимости устанавливаются обычным `pip install -r requirements.txt`. LibreOffice и Poppler нужны только в CI для проверки файлов, не в работающем веб-приложении. [Форматы, ограничения и диагностика](docs/SCIENTIFIC_EXPORT.md).
+Для выпуска с научным экспортом на Linux нужны шрифты `fonts-dejavu-core fonts-dejavu-extra`; новые Python-зависимости устанавливаются обычным `pip install -r requirements.txt`. LibreOffice и Poppler нужны только в CI для проверки файлов, не в работающем веб-приложении. [Форматы, ограничения и диагностика](docs/SCIENTIFIC_EXPORT.md).
 
 Сначала проверьте текущий коммит и целевую ветку; развёртывайте только согласованную версию. На время согласованного снимка и миграций остановите web, worker и beat, чтобы исключить конкурентные записи. Храните резервные копии вне каталога приложения с ограниченным доступом и копией на отдельном носителе.
 

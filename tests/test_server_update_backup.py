@@ -123,6 +123,16 @@ class ServerUpdateBackupTests(unittest.TestCase):
         with self.assertRaises(backup.BackupError):
             backup.create_backup(project, self.dest.parent / "new", config, state)
 
+    def test_postgres_client_major_matches_source_not_just_newer(self):
+        with patch.object(backup, "server_major", return_value=16), \
+                patch.object(backup.subprocess, "check_output", return_value="pg_dump (PostgreSQL) 18.7"):
+            with self.assertRaisesRegex(backup.BackupError, "PostgreSQL 16"):
+                backup.require_pg_clients(None)
+        with patch.object(backup, "server_major", return_value=16), \
+                patch.object(backup.subprocess, "check_output",
+                             side_effect=["pg_dump (PostgreSQL) 16.1", "pg_restore (PostgreSQL) 16.2"]):
+            backup.require_pg_clients(None)
+
     def test_readiness_uses_only_loopback_and_canonical_host(self):
         config = SimpleNamespace(PUBLIC_BASE_URL="https://example.invalid")
         with patch.object(backup.http.client, "HTTPConnection") as connect:

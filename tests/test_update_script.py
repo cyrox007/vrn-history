@@ -90,6 +90,7 @@ if [[ "$*" == '-m pip --version' ]]; then exit 0; fi
 if [[ "$1" == -B ]]; then
   case "$3" in
     revision) cat "$data/db-revision"; exit 0 ;;
+    clients) [[ ! -e "$data/wrong-pg-major" ]] || exit 5; exit 0 ;;
     verify)
       exec @REAL_PYTHON@ -B -c 'import runpy,sys,pathlib; m=runpy.run_path(sys.argv[1]); d,i=m["validated_passport"](pathlib.Path(sys.argv[2])); print(d["source_commit"],d["source_revision"],i)' "$2" "$5"
       ;;
@@ -353,14 +354,22 @@ printf '%s\n' "$data" | /usr/bin/tee "$@"
         self.assertEqual(self.run_script("--check").returncode, 0)
         self.assertEqual(self.logged_calls(), [])
 
+    def test_wrong_postgres_client_refused_before_update(self):
+        (self.base / "wrong-pg-major").touch()
+        result = self.run_script("--check")
+        self.assertEqual(result.returncode, 5, result.stdout)
+        result = self.run_update()
+        self.assertEqual(result.returncode, 5, result.stdout)
+        self.assertEqual(self.logged_calls(), [])
+
     def test_missing_pdf_fonts_refuse_before_stop(self):
         (self.base / "missing-font").touch()
         result = self.run_script("--check")
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn("fonts-dejavu-core", result.stdout)
+        self.assertIn("fonts-dejavu-core fonts-dejavu-extra", result.stdout)
         result = self.run_update()
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn("fonts-dejavu-core", result.stdout)
+        self.assertIn("fonts-dejavu-core fonts-dejavu-extra", result.stdout)
         self.assertEqual(self.logged_calls(), [])
 
     def test_check_other_user_is_read_only_without_sudo(self):
