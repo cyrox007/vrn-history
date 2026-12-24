@@ -152,10 +152,27 @@ class ArchivePageRouteTests(unittest.TestCase):
         self.assertEqual(302, self.upload(locator="13", position=1).status_code)
         self.assertEqual(302, self.upload(locator="13", position=2, data=b"not an image").status_code)
         self.assertEqual(1, self.db.query(ArchivePage).count())
+        self.assertEqual(["archive.page.create"], [r.action for r in self.db.query(UserActivity).all()])
         self.assertEqual(1, self.db.query(UserActivity).filter_by(action="archive.page.create").count())
         with patch("services.archive_pages.stage_activity", side_effect=ValueError("test rollback")):
             self.assertEqual(302, self.upload(locator="13", position=2).status_code)
         self.assertEqual(1, self.db.query(ArchivePage).count())
+        self.assertEqual(["archive.page.create"], [r.action for r in self.db.query(UserActivity).all()])
+
+    def test_source_prepare_audit_only_after_successful_commit(self):
+        url = self.url("admin.archive_sources")
+        fields = {"title": "Синтетическая подготовка", "archive_code": "Ф. 42",
+                  "publication_year": "1900"}
+        for invalid in ({**fields, "title": ""}, {**fields, "publication_year": "bad"}):
+            self.assertEqual(302, self.client.post(url, data=invalid).status_code)
+            self.assertEqual(0, self.db.query(UserActivity).count())
+        self.assertEqual(302, self.client.post(url, data=fields).status_code)
+        self.assertEqual(["archive.source.prepare"], [r.action for r in self.db.query(UserActivity).all()])
+        with patch("views.dashboard.settings.archive.stage_activity", side_effect=ValueError("test rollback")) as stage:
+            self.assertEqual(302, self.client.post(url, data=fields).status_code)
+            stage.assert_called_once()
+        self.assertEqual(["archive.source.prepare"], [r.action for r in self.db.query(UserActivity).all()])
+        self.assertEqual(1, self.db.query(ResearchSource).filter_by(title=fields["title"]).count())
 
     def test_editor_and_guest_cannot_manage_or_preview_closed_scan(self):
         self.assertEqual(302, self.upload().status_code)
