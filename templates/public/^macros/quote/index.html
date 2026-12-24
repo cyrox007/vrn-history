@@ -1,8 +1,18 @@
 {% macro render_citation(citation) %}
 <div class="article__forquote" role="note" aria-labelledby="article-citation-heading" data-article-citation>
-    <b id="article-citation-heading">Для цитирования:</b>
+    <div class="article__citation-heading">
+        <b id="article-citation-heading">Для цитирования:</b>
+        <button type="button" class="article__citation-copy" data-citation-copy
+                aria-label="Скопировать ссылку для цитирования" aria-describedby="article-citation-text"
+                data-tooltip="Скопировать ссылку для цитирования" hidden>
+            <svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" width="20" height="20"
+                 fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="8" y="8" width="12" height="12" rx="2"/>
+                <path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/>
+            </svg>
+        </button>
+    </div>
     <p class="article__forquote-text" id="article-citation-text">{{ citation.text }}</p>
-    <button type="button" class="article__citation-copy" data-citation-copy aria-describedby="article-citation-text" hidden>Скопировать ссылку для цитирования</button>
     <span role="status" aria-live="polite" data-citation-status></span>
 </div>
 {% endmacro %}
