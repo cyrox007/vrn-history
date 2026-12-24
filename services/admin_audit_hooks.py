@@ -38,6 +38,7 @@ _ACTIONS = {
 _SILENT_ENDPOINTS = {
     "admin.article_autosave",
     "admin.live_state",
+    "admin.user_identity_check", "admin.user_identity_check_edit",  # Только предварительное чтение
     "admin.article_research_suggestions",  # анализ несохранённого текста без записи в БД
     "admin.reindex_progress",
     "admin.debug.db",

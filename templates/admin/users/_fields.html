@@ -1,0 +1,108 @@
+{% macro label(field, required) -%}
+<label for="{{ field.id }}" class="form__label">
+    {{ field.label.text }}
+    <span class="user-edit__required" data-required-marker aria-hidden="true"{% if not required %} hidden{% endif %}>*</span>
+</label>
+{%- endmacro %}
+
+{% macro feedback(field) -%}
+<span class="user-edit__feedback" id="{{ field.id }}-feedback" data-field-feedback
+      data-feedback-state="{{ 'error' if field.errors else '' }}" aria-live="polite">{{ field.errors | join(' ') }}</span>
+{%- endmacro %}
+
+{% macro field_group(field, css='form__input', autocomplete='', identity='', wide=false, inputmode='', help_text='', password_confirmation='') -%}
+{% set attrs = {'class': css, 'aria-describedby': field.id ~ '-feedback' ~ (' ' ~ field.id ~ '-help' if help_text else '')} %}
+{% if autocomplete %}{% set _ = attrs.update({'autocomplete': autocomplete}) %}{% endif %}
+{% if inputmode %}{% set _ = attrs.update({'inputmode': inputmode}) %}{% endif %}
+{% if identity %}{% set _ = attrs.update({'data-identity-field': identity}) %}{% endif %}
+{% if field.errors %}{% set _ = attrs.update({'aria-invalid': 'true'}) %}{% endif %}
+<div class="form__group user-edit__field{% if wide %} admin-form-grid__wide{% endif %}">
+    {{ label(field, field.flags.required) }}
+    {% if password_confirmation %}
+    <div class="user-edit__password-input">
+        {{ field(**attrs) }}
+        <div class="user-edit__password-tools">
+            <button type="button" class="user-edit__password-icon" data-password-generate
+                    aria-label="Сгенерировать пароль" title="Сгенерировать пароль"
+                    aria-controls="{{ field.id }} {{ password_confirmation }}" hidden>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+                     stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+                    <circle cx="7.5" cy="8" r="4.25"></circle>
+                    <path d="M10.5 11 20 20v-3h-3v-3h-3"></path>
+                </svg>
+            </button>
+            <button type="button" class="user-edit__password-icon" data-password-show
+                    aria-label="Показать пароль" title="Показать пароль" aria-pressed="false"
+                    aria-controls="{{ field.id }} {{ password_confirmation }}" hidden>
+                <svg data-eye-open viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+                     stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+                    <path d="M2 12s3.7-6 10-6 10 6 10 6-3.7 6-10 6S2 12 2 12Z"></path>
+                    <circle cx="12" cy="12" r="2.8"></circle>
+                </svg>
+                <svg data-eye-closed viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+                     stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+                    <path d="M2 12s3.7-6 10-6 10 6 10 6-3.7 6-10 6S2 12 2 12Z"></path>
+                    <circle cx="12" cy="12" r="2.8"></circle>
+                    <path d="M3 3l18 18"></path>
+                </svg>
+            </button>
+        </div>
+    </div>
+    {% else %}
+        {{ field(**attrs) }}
+    {% endif %}
+    {{ feedback(field) }}
+    {% if help_text %}<small id="{{ field.id }}-help" class="user-edit__help">{{ help_text }}</small>{% endif %}
+    {% if password_confirmation %}
+    <div class="user-edit__strength" data-password-strength hidden
+         title="Ориентировочная оценка по длине и разнообразию символов. Не является гарантией надёжности.">
+        <progress value="0" max="4" data-password-strength-bar aria-label="Примерная надёжность пароля"></progress>
+        <span class="user-edit__help" data-password-strength-text aria-live="polite"></span>
+    </div>
+    <span class="user-edit__help user-edit__password-status" data-password-status aria-live="polite"></span>
+    {% endif %}
+</div>
+{%- endmacro %}
+
+{% macro password_fields(form) -%}
+<div class="user-edit__password" data-password-widget>
+    <div class="admin-form-grid">
+        {{ field_group(form.password, autocomplete='new-password', help_text='Не менее 8 символов.',
+                       password_confirmation=form.confirm_password.id) }}
+        {{ field_group(form.confirm_password, autocomplete='new-password') }}
+    </div>
+</div>
+{%- endmacro %}
+
+{% macro church_fields(form, non_monk, monk) -%}
+<div class="admin-form-grid" data-church-fields>
+    <div class="form__group admin-form-grid__wide">
+        <label class="user-edit__checkbox-card" for="{{ form.is_monk.id }}">
+            {{ form.is_monk(role="switch", aria_describedby=form.is_monk.id ~ "-help") }}
+            <span>
+                <strong>Монашество</strong>
+                <small id="{{ form.is_monk.id }}-help">Включите, если пользователь принял монашество. От этого зависит список санов.</small>
+            </span>
+        </label>
+    </div>
+    <div class="form__group user-edit__field admin-form-grid__wide">
+        {{ label(form.church_rank, form.is_monk.data) }}
+        <select id="{{ form.church_rank.id }}" name="{{ form.church_rank.name }}" class="form__select"
+                data-church-rank aria-describedby="{{ form.church_rank.id }}-feedback"
+                {% if form.is_monk.data %}required{% endif %}{% if form.church_rank.errors %} aria-invalid="true"{% endif %}>
+            <optgroup label="Миряне и белое духовенство">
+                {% for value, title in non_monk %}
+                    <option data-rank-kind="non-monk" value="{{ value }}"{% if value == (form.church_rank.data or '') %} selected{% endif %}>{{ title }}</option>
+                {% endfor %}
+            </optgroup>
+            <optgroup label="Монашество">
+                {% for value, title in monk %}
+                    <option data-rank-kind="monk" value="{{ value }}"{% if value == form.church_rank.data %} selected{% endif %}>{{ title }}</option>
+                {% endfor %}
+            </optgroup>
+        </select>
+        {{ feedback(form.church_rank) }}
+        <noscript><small class="user-edit__help">Выберите сан из группы, соответствующей переключателю монашества.</small></noscript>
+    </div>
+</div>
+{%- endmacro %}

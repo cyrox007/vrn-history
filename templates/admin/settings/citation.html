@@ -21,39 +21,33 @@
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                 <input type="hidden" name="base_version" value="{{ form.base_version }}">
                 <div class="text-input">
-                    <label for="citation-name">Название новой версии</label>
-                    <input type="text" name="name" id="citation-name" maxlength="120" value="{{ form.name }}" required>
-                </div>
-                <div class="text-input">
                     <label for="citation-pattern">Текст шаблона</label>
                     <textarea id="citation-pattern" name="pattern" maxlength="2000" rows="5" aria-describedby="citation-help" required>{{ form.pattern }}</textarea>
                 </div>
-                <details id="citation-help">
+                <section class="citation-settings__previews" aria-labelledby="citation-preview-title">
+                    <h3 id="citation-preview-title">{{ 'Предпросмотр изменений' if preview_mode else 'Действующий формат' }}</h3>
+                    <p id="citation-live-status" role="status"></p>
+                    <blockquote data-citation-preview>{{ previews[0] }}</blockquote>
+                </section>
+                <details id="citation-help" class="citation-settings__help">
                     <summary>Поля и необязательные фрагменты</summary>
-                    <p>Текст внутри <code>[[…]]</code> появится, если все поля в нём заполнены. Например, <code>[[. {published_on}]]</code> добавляет дату вместе с точкой.</p>
-                    <dl>
-                    {% for field, label in fields.items() %}
-                        <dt><code>{{ '{' ~ field ~ '}' }}</code></dt><dd>{{ label }}</dd>
-                    {% endfor %}
-                    </dl>
+                    <div class="citation-settings__help-body">
+                        <p class="citation-settings__syntax">Текст внутри <code>[[…]]</code> появится, если все поля в нём заполнены. Например, <code>[[. {published_on}]]</code> добавляет дату вместе с точкой.</p>
+                        <dl class="citation-settings__fields">
+                        {% for field, label in fields.items() %}
+                            <div class="citation-settings__field">
+                                <dt><code>{{ '{' ~ field ~ '}' }}</code></dt>
+                                <dd>{{ label }}</dd>
+                            </div>
+                        {% endfor %}
+                        </dl>
+                    </div>
                 </details>
-                <div class="admin-card__footer">
-                    <button class="btn btn-outline" type="submit" name="action" value="preview" formaction="{{ url_for('admin.citation_settings') }}#citation-preview-title" formnovalidate>Предпросмотр</button>
+                <div class="admin-card__footer citation-settings__actions">
+                    <button class="btn btn-outline" id="citation-preview-fallback" type="submit" name="action" value="preview" formaction="{{ url_for('admin.citation_settings') }}#citation-preview-title" formnovalidate>Предпросмотр</button>
                     <button class="btn btn-primary" type="submit" name="action" value="publish">Опубликовать версию</button>
                 </div>
             </form>
-        </div>
-    </section>
-
-    <section class="admin-card" aria-labelledby="citation-preview-title">
-        <div class="admin-card__header">
-            <h2 class="admin-card__title" id="citation-preview-title">{{ 'Предпросмотр изменений' if preview_mode else 'Действующий формат' }}</h2>
-        </div>
-        <div class="admin-card__body citation-settings__previews">
-            <p id="citation-live-status" role="status"></p>
-            <blockquote data-citation-preview>{{ previews[0] }}</blockquote>
-            <p><strong>Без автора и даты публикации</strong></p>
-            <blockquote data-citation-preview>{{ previews[1] }}</blockquote>
         </div>
     </section>
 

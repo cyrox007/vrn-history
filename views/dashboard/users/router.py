@@ -15,6 +15,16 @@ def install(app: Flask):
         methods=['GET', 'POST']
     )
     app.add_url_rule(
+        f'{config.ADMIN_ROUTE_PREFIX}/users/check-identity',
+        view_func=views.DashboardUserIdentityCheck.as_view('admin.user_identity_check'),
+        methods=['POST']
+    )
+    app.add_url_rule(
+        f'{config.ADMIN_ROUTE_PREFIX}/user/<int:user_id>/check-identity',
+        view_func=views.DashboardUserIdentityCheck.as_view('admin.user_identity_check_edit'),
+        methods=['POST']
+    )
+    app.add_url_rule(
         f'{config.ADMIN_ROUTE_PREFIX}/user/<int:user_id>/account',
         view_func=views.DashboardUserAccount.as_view('admin.user_account'),
         methods=['POST']

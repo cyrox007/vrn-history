@@ -22,6 +22,8 @@ from browser_quill_integration import check_quill_browser
 from browser_scientific_integration import check_scientific_integration
 from browser_public_historical_assertions import check_public_historical_assertions
 from browser_admin_users import check_admin_users
+from browser_citation_settings import check_citation_settings
+from browser_article_copy import check_article_copy
 from browser_archive_pages import check_archive_pages
 from browser_preview_cards import check_preview_cards
 from components.models import Article, ArticleCitation, ResearchSource
@@ -361,8 +363,10 @@ def main():
         check_public_historical_assertions(app, origin, OUT)
         check_admin_users(app, origin, OUT)
         check_archive_pages(app, origin, OUT)
+        check_article_copy(app, origin, OUT)
         check_preview_cards(app, origin, OUT)
         document_profiles(origin, hot)
+        check_citation_settings(app, origin, OUT)
     finally:
         server.shutdown()
         server.server_close()

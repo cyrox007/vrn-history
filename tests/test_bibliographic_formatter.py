@@ -188,6 +188,25 @@ class BibliographyRouteTests(unittest.TestCase):
         self.assertIsNone(visible.select_one("#sources-heading, #footnotes-heading"))
         self.assertIsNotNone(visible.select_one("#article-citation-text"))
 
+    def test_copy_scope_and_active_citation_template_are_public_only(self):
+        from services.citation_templates import publish_version
+        publish_version(self.fixture.db, name="Проверка", pattern="{title} — {url}",
+                        author="CI", base_version=0)
+        self.fixture.db.commit()
+        article = self.fixture.article
+        visible = self.page(article)
+        body = visible.select_one("[data-article-copy-body]")
+        citation = visible.select_one("#article-citation-text")
+        self.assertIn("Подробная биография", body.get_text())
+        self.assertFalse(body.select("[data-article-citation]"))
+        self.assertEqual(citation.get_text(), article.title + " — " + self.fixture.base_url + "/clergy/ivan-petrov")
+        self.assertEqual(len(visible.select('script[src$="/js/article-citation-copy.js"]')), 1)
+        for path in ("/", "/clergy/draft-public"):
+            response = self.fixture._get(path)
+            page = BeautifulSoup(response.data, "html.parser")
+            self.assertIsNone(page.select_one("[data-article-copy-body]"))
+            self.assertIsNone(page.select_one('script[src$="/js/article-citation-copy.js"]'))
+
     def test_processed_citations_share_sources_but_keep_note_anchors_and_locators(self):
         article = self.fixture.article
         base = {**source(), "title": "Издание <b>текст</b>", "issue": "17. Ч. офиц."}

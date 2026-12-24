@@ -64,6 +64,33 @@ class LoggerTests(unittest.TestCase):
         app.logger.removeHandler(fake_file)
         app.logger.removeHandler(fake_console)
 
+    def test_optional_debug_logger_does_not_record_admin_identity_and_password_values(self):
+        app = Flask(__name__)
+        app.config["TESTING"] = True
+        for index, endpoint in enumerate(("admin.user_create", "admin.user_account",
+                                         "admin.user_change_password", "admin.user_identity_check",
+                                         "admin.user_identity_check_edit")):
+            app.add_url_rule(f"/synthetic/{index}", endpoint=endpoint, view_func=lambda: "ok", methods=["POST"])
+        fake_file = MagicMock(spec=logging.Handler)
+        fake_console = MagicMock(spec=logging.Handler)
+        with patch("utils.logger.RotatingFileHandler", return_value=fake_file), patch(
+            "utils.logger.logging.StreamHandler", return_value=fake_console
+        ):
+            app_logger.setup_logger(app)
+        with patch.object(app.logger, "debug") as debug:
+            for index in range(5):
+                self.assertEqual(app.test_client().post(
+                    f"/synthetic/{index}?value=synthetic-secret-query",
+                    json={"password": "synthetic-secret-password", "value": "synthetic-identity-value"},
+                    headers={"X-CSRFToken": "synthetic-secret-csrf"},
+                ).status_code, 200)
+            messages = repr(debug.call_args_list)
+        for marker in ("synthetic-secret-query", "synthetic-secret-password",
+                       "synthetic-identity-value", "synthetic-secret-csrf"):
+            self.assertNotIn(marker, messages)
+        app.logger.removeHandler(fake_file)
+        app.logger.removeHandler(fake_console)
+
 
 if __name__ == "__main__":
     unittest.main()
