@@ -159,8 +159,7 @@
 }
 
 
-.citation-settings__status,
-.citation-settings__previews blockquote {
+.citation-settings__status {
     margin-bottom: 12px;
 }
 
@@ -177,6 +176,43 @@
 .citation-settings__previews,
 .citation-settings__version {
     overflow-wrap: anywhere;
+}
+
+.citation-settings__previews {
+    margin-top: 16px;
+    padding: 14px;
+    border: 1px solid var(--admin-border);
+    border-radius: var(--admin-radius);
+    background: var(--admin-surface-subtle);
+    line-height: 1.55;
+}
+
+.citation-settings__previews h3 {
+    margin: 0;
+    font-weight: 600;
+    font-size: .9rem;
+    color: var(--admin-text);
+}
+
+.citation-settings__previews blockquote {
+    margin: 8px 0 0;
+    color: var(--admin-text);
+    font-size: .9rem;
+}
+
+#citation-live-status {
+    margin: 0;
+    color: var(--admin-muted);
+    font-size: .82rem;
+    line-height: 1.45;
+}
+
+#citation-live-status:not(:empty) {
+    margin-top: 8px;
+}
+
+.citation-settings #citation-preview-fallback[hidden] {
+    display: none;
 }
 
 .citation-settings__version {

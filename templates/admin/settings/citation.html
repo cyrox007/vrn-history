@@ -24,6 +24,11 @@
                     <label for="citation-pattern">Текст шаблона</label>
                     <textarea id="citation-pattern" name="pattern" maxlength="2000" rows="5" aria-describedby="citation-help" required>{{ form.pattern }}</textarea>
                 </div>
+                <section class="citation-settings__previews" aria-labelledby="citation-preview-title">
+                    <h3 id="citation-preview-title">{{ 'Предпросмотр изменений' if preview_mode else 'Действующий формат' }}</h3>
+                    <p id="citation-live-status" role="status"></p>
+                    <blockquote data-citation-preview>{{ previews[0] }}</blockquote>
+                </section>
                 <details id="citation-help" class="citation-settings__help">
                     <summary>Поля и необязательные фрагменты</summary>
                     <div class="citation-settings__help-body">
@@ -39,22 +44,10 @@
                     </div>
                 </details>
                 <div class="admin-card__footer citation-settings__actions">
-                    <button class="btn btn-outline" type="submit" name="action" value="preview" formaction="{{ url_for('admin.citation_settings') }}#citation-preview-title" formnovalidate>Предпросмотр</button>
+                    <button class="btn btn-outline" id="citation-preview-fallback" type="submit" name="action" value="preview" formaction="{{ url_for('admin.citation_settings') }}#citation-preview-title" formnovalidate>Предпросмотр</button>
                     <button class="btn btn-primary" type="submit" name="action" value="publish">Опубликовать версию</button>
                 </div>
             </form>
-        </div>
-    </section>
-
-    <section class="admin-card" aria-labelledby="citation-preview-title">
-        <div class="admin-card__header">
-            <h2 class="admin-card__title" id="citation-preview-title">{{ 'Предпросмотр изменений' if preview_mode else 'Действующий формат' }}</h2>
-        </div>
-        <div class="admin-card__body citation-settings__previews">
-            <p id="citation-live-status" role="status"></p>
-            <blockquote data-citation-preview>{{ previews[0] }}</blockquote>
-            <p><strong>Без автора и даты публикации</strong></p>
-            <blockquote data-citation-preview>{{ previews[1] }}</blockquote>
         </div>
     </section>
 

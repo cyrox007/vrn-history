@@ -178,6 +178,8 @@ class AdminRuntimeRouteTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         soup = BeautifulSoup(response.data, "html.parser")
         self.assertIsNone(soup.select_one('#citation-editor input[name="name"]'))
+        self.assertEqual(len(soup.select("#citation-editor [data-citation-preview]")), 1)
+        self.assertNotIn("Без автора и даты публикации", soup.get_text(" ", strip=True))
 
         original_pattern = "{title} — {url}"
         original = {"base_version": "0", "name": "Прежнее название",

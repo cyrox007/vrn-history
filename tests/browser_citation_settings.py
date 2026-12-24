@@ -3,7 +3,7 @@ from urllib.parse import urljoin
 from uuid import uuid4
 
 from flask import url_for
-from playwright.sync_api import expect, sync_playwright
+from playwright.sync_api import Error, expect, sync_playwright
 from sqlalchemy import func, select
 
 from components.models import CitationTemplateVersion, User
@@ -52,6 +52,14 @@ def check_citation_settings(app, origin, out, *, chromium_only=False):
                 expect(page.get_by_role("heading", name="Цитирование", exact=True)).to_be_visible()
                 before = _version_state()
                 expect(page.locator('#citation-editor input[name="name"]')).to_have_count(0)
+                preview = page.locator("[data-citation-preview]")
+                heading = page.locator("#citation-preview-title")
+                status = page.locator("#citation-live-status")
+                fallback = page.get_by_role("button", name="Предпросмотр", exact=True, include_hidden=True)
+                expect(preview).to_have_count(1)
+                expect(page.get_by_text("Без автора и даты публикации", exact=True)).to_have_count(0)
+                expect(heading).to_have_text("Действующий формат")
+                expect(fallback).not_to_be_visible()
                 help_box = page.locator("#citation-help")
                 summary = help_box.locator("summary")
                 fields = help_box.locator(".citation-settings__fields")
@@ -69,7 +77,50 @@ def check_citation_settings(app, origin, out, *, chromium_only=False):
                 _no_overflow(page)
                 assert fields.locator("code").evaluate_all(
                     "nodes => nodes.every(node => node.getClientRects().length === 1)")
-                # Показываем всю карточку на мобильном, без перекрытия приклеенным меню.
+                summary.click()
+                expect(fields).not_to_be_visible()
+                # Задерживаем ответ предыдущего черновика, затем пропускаем свежий к настоящему серверу.
+                pattern_input = page.locator("#citation-pattern")
+                pattern = "ПРОВЕРКА ШАБЛОНА: {title}[[. {published_on}]] — {url}"
+                stale_pattern = "STALE-PREVIEW: {title} — {url}"
+                held = []
+
+                def hold_stale(route):
+                    if route.request.method == "POST" and "STALE-PREVIEW" in (route.request.post_data or ""):
+                        held.append(route)
+                    else:
+                        route.continue_()
+
+                page.route(settings_url, hold_stale)
+                with page.expect_request(lambda request: request.url == settings_url and request.method == "POST"):
+                    pattern_input.fill(stale_pattern)
+                expect(status).to_contain_text("Обновление предпросмотра")
+                for _ in range(50):
+                    if held:
+                        break
+                    page.wait_for_timeout(20)
+                assert held, "Первый запрос должен быть задержан"
+                with page.expect_response(lambda response: response.url == settings_url and response.request.method == "POST"
+                                          and "STALE-PREVIEW" not in (response.request.post_data or "")) as result:
+                    pattern_input.fill(pattern)
+                assert result.value.ok, result.value.status
+                expect(heading).to_have_text("Предпросмотр изменений")
+                expect(preview).to_contain_text("ПРОВЕРКА ШАБЛОНА:")
+                expect(status).to_have_text("")
+                try:
+                    held[0].fulfill(json={"previews": ["STALE-PREVIEW: предыдущий ответ"]})
+                except Error:
+                    # Запрос мог уже быть отменён AbortController, что также является верным результатом.
+                    pass
+                page.unroute(settings_url, hold_stale)
+                page.wait_for_timeout(300)
+                expect(preview).not_to_contain_text("STALE-PREVIEW")
+                expect(preview).to_contain_text("ПРОВЕРКА ШАБЛОНА:")
+                assert _version_state() == before
+                expect(fallback).not_to_be_visible()
+
+                # Скриншот актуального черновика и полного справочника без перекрытия приклеенным меню.
+                summary.click()
                 summary.evaluate("node => node.blur()")
                 card = page.locator(".citation-settings > .admin-card").first
                 card_height = card.evaluate("node => Math.ceil(node.getBoundingClientRect().height)")
@@ -77,22 +128,58 @@ def check_citation_settings(app, origin, out, *, chromium_only=False):
                 card.screenshot(path=str(out / f"citation-template-{width}.png"))
                 page.set_viewport_size({"width": width, "height": 900})
                 summary.click()
-                expect(fields).not_to_be_visible()
-                # AJAX-предпросмотр не создаёт версии, ручной submit показывает тот же результат.
-                pattern = "ПРОВЕРКА ШАБЛОНА: {title}[[. {published_on}]] — {url}"
-                with page.expect_response(lambda response: response.url == settings_url
-                                          and response.request.method == "POST") as result:
-                    page.locator("#citation-pattern").fill(pattern)
-                assert result.value.ok, result.value.status
-                expect(page.locator("#citation-preview-title")).to_have_text("Предпросмотр изменений")
-                expect(page.locator("[data-citation-preview]").first).to_contain_text("ПРОВЕРКА ШАБЛОНА:")
+                previous = preview.inner_text()
+                with page.expect_response(lambda response: response.url == settings_url and response.request.method == "POST") as invalid:
+                    pattern_input.fill("{title}")
+                assert invalid.value.status == 400
+                expect(status).to_contain_text("обязательную часть шаблона")
+                expect(status).to_contain_text("предыдущий корректный пример")
+                expect(preview).to_have_text(previous)
                 assert _version_state() == before
+
+                # При сетевой ошибке пример не подменяется неверным, штатный submit доступен.
+                def fail_preview(route):
+                    if route.request.method == "POST" and route.request.resource_type == "fetch":
+                        route.abort("failed")
+                    else:
+                        route.continue_()
+
+                page.route(settings_url, fail_preview)
+                retry_pattern = "ПОВТОР ПРЕДПРОСМОТРА: {title} — {url}"
+                pattern_input.fill(retry_pattern)
+                expect(status).to_contain_text("Не удалось обновить предпросмотр")
+                expect(preview).to_have_text(previous)
+                expect(fallback).to_be_visible()
+                page.unroute(settings_url, fail_preview)
                 with page.expect_navigation():
-                    page.get_by_role("button", name="Предпросмотр", exact=True).click()
-                expect(page.locator("#citation-preview-title")).to_have_text("Предпросмотр изменений")
-                expect(page.locator("#citation-pattern")).to_have_value(pattern)
-                expect(page.locator("[data-citation-preview]").first).to_contain_text("ПРОВЕРКА ШАБЛОНА:")
+                    fallback.click()
+                expect(heading).to_have_text("Предпросмотр изменений")
+                expect(pattern_input).to_have_value(retry_pattern)
+                expect(preview).to_contain_text("ПОВТОР ПРЕДПРОСМОТРА:")
                 assert _version_state() == before
+
+                # Без JS та же кнопка отправляет форму и не создаёт версии.
+                no_js = browser.new_context(viewport={"width": width, "height": 900}, java_script_enabled=False,
+                                            storage_state=context.storage_state())
+                try:
+                    no_js_page = no_js.new_page()
+                    no_js_page.goto(settings_url)
+                    no_js_page.locator("#citation-pattern").fill(pattern)
+                    native_preview = no_js_page.get_by_role("button", name="Предпросмотр", exact=True)
+                    expect(native_preview).to_be_visible()
+                    with no_js_page.expect_navigation():
+                        native_preview.click()
+                    expect(no_js_page.locator("[data-citation-preview]")).to_contain_text("ПРОВЕРКА ШАБЛОНА:")
+                    assert _version_state() == before
+                finally:
+                    no_js.close()
+
+                # Публикуем точно проверенный черновик, не создавая служебного имени вручную.
+                with page.expect_response(lambda response: response.url == settings_url and response.request.method == "POST") as result:
+                    pattern_input.fill(pattern)
+                assert result.value.ok
+                expect(preview).to_contain_text("ПРОВЕРКА ШАБЛОНА:")
+                expect(fallback).not_to_be_visible()
                 with page.expect_navigation():
                     page.get_by_role("button", name="Опубликовать версию", exact=True).click()
                 expect(page.locator(".citation-settings__status")).to_contain_text(NEW_VERSION_NAME)
@@ -108,7 +195,7 @@ def check_citation_settings(app, origin, out, *, chromium_only=False):
                 restored = _version_state()
                 assert restored[0] == before[0] + 2 and restored[2:] == before[2:]
                 print(f"citation-settings {engine.name} {width}px: fields={len(FIELDS)}, columns={columns}, "
-                      "details, keyboard, preview/publish/restore, no overflow PASS", flush=True)
+                      "details, keyboard, single live preview, stale/invalid/network/no-JS, publish/restore, no overflow PASS", flush=True)
             finally:
                 context.close()
                 browser.close()
