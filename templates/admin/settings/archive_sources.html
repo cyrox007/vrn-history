@@ -12,20 +12,28 @@
             <form method="get" class="admin-form-grid">
                 <label class="form__group"><span class="form__label">Название, издание или архивный шифр</span>
                     <input type="search" class="form__input" name="q" value="{{ q }}" maxlength="200"></label>
+                <label class="form__group"><span class="form__label">Вид документа</span>
+                    <select class="form__input" name="kind"><option value="">Все виды</option>
+                    {% for code, label in kinds.items() %}<option value="{{ code }}" {% if kind == code %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+                {% for key, label in [('repository','Архив / учреждение'),('fund','Фонд'),('inventory','Опись'),('file_number','Дело / том')] %}
+                    <label class="form__group"><span class="form__label">{{ label }} (точное совпадение)</span>
+                        <input class="form__input" name="{{ key }}" value="{{ hierarchy[key] }}" maxlength="{{ 120 if key == 'repository' else 80 }}"></label>
+                {% endfor %}
                 <div><button class="btn btn-primary" type="submit">Найти</button></div>
             </form>
             <ul>
-                {% for source in sources %}
+                {% for source, classification in sources %}
                 <li><a href="{{ url_for('admin.archive_source_pages', source_id=source.id) }}">{{ source.title }}</a>
                     {% if source.publication_year %} · {{ source.publication_year }}{% endif %}
                     {% if source.archive_code %} · {{ source.archive_code }}{% endif %}
+                    {% if classification %} · {{ kinds.get(classification.kind) }}{% for value in [classification.repository, classification.fund, classification.inventory, classification.file_number] %}{% if value %} / {{ value }}{% endif %}{% endfor %}{% endif %}
                     · Страниц: {{ counts.get(source.id, 0) }}</li>
                 {% else %}<li>Источники не найдены.</li>{% endfor %}
             </ul>
             {% if pages > 1 %}<nav aria-label="Страницы источников">
-                {% if page > 1 %}<a href="{{ url_for('admin.archive_sources', q=q, page=page-1) }}">Назад</a>{% endif %}
+                {% if page > 1 %}<a href="{{ url_for('admin.archive_sources', q=q, kind=kind, page=page-1, **hierarchy) }}">Назад</a>{% endif %}
                 <span> {{ page }} из {{ pages }} </span>
-                {% if page < pages %}<a href="{{ url_for('admin.archive_sources', q=q, page=page+1) }}">Далее</a>{% endif %}</nav>{% endif %}
+                {% if page < pages %}<a href="{{ url_for('admin.archive_sources', q=q, kind=kind, page=page+1, **hierarchy) }}">Далее</a>{% endif %}</nav>{% endif %}
         </div>
     </section>
     <section class="admin-card">

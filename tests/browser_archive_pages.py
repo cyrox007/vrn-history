@@ -58,6 +58,21 @@ def check_archive_pages(app, origin, out):
                 page.get_by_role("link", name="Лабораторный скан " + suffix, exact=True).click()
                 page.wait_for_url(urljoin(origin, source_path))
                 assert page.get_by_role("heading", name="Добавить скан").is_visible()
+                page.locator('select[name="kind"]').select_option("metric")
+                page.locator('input[name="repository"]').fill("Лабораторный архив")
+                page.locator('input[name="fund"]').fill("01")
+                with page.expect_navigation():
+                    page.get_by_role("button", name="Сохранить классификацию").click()
+                assert page.locator('input[name="fund"]').input_value() == "01"
+                assert page.locator('input[name="version"]').input_value() == "1"
+                page.goto(urljoin(origin, archive_path), wait_until="domcontentloaded")
+                page.locator('input[name="q"]').fill(suffix)
+                page.locator('select[name="kind"]').select_option("metric")
+                page.locator('input[name="fund"]').fill("01")
+                with page.expect_navigation():
+                    page.get_by_role("button", name="Найти", exact=True).click()
+                page.get_by_role("link", name="Лабораторный скан " + suffix, exact=True).click()
+                page.wait_for_url(urljoin(origin, source_path))
                 assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
                 page.locator('input[name="locator"]').fill("12")
                 page.locator('input[name="scan"]').set_input_files({
@@ -93,7 +108,7 @@ def check_archive_pages(app, origin, out):
                 assert anon.request.get(urljoin(origin, detail_path)).status == 404
                 results.append({"engine": engine.name, "width": width, "upload": True,
                                 "private_denied": True, "page_link": True, "image": True,
-                                "withdrawn": True, "overflow": False})
+                                "withdrawn": True, "classification": True, "classification_filter": True, "overflow": False})
             finally:
                 anon.close()
                 ctx.close()

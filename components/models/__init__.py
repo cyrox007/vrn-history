@@ -18,3 +18,4 @@ from .article_revision import ArticleRevision
 
 from .historical_assertion import (HistoricalAssertionGroup, HistoricalAssertion, AssertionEvidence, AssertionDecision, AssertionLink)
 from .archive_page import ArchivePage
+from .archive_classification import ArchiveClassification

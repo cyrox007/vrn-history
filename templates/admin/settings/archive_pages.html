@@ -7,6 +7,23 @@
         <p><a href="{{ url_for('admin.archive_sources') }}">К источникам</a></p>
     </div></header>
     <section class="admin-card">
+        <div class="admin-card__header"><h2 class="admin-card__title">Классификация документа</h2></div>
+        <form method="post" class="admin-card__body admin-form-grid">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="action" value="classify">
+            <input type="hidden" name="version" value="{{ classification.version if classification else 0 }}">
+            <label class="form__group"><span class="form__label">Вид документа</span>
+                <select class="form__input" name="kind" required><option value="">Не указан</option>
+                {% for code, label in kinds.items() %}<option value="{{ code }}" {% if classification and classification.kind == code %}selected{% endif %}>{{ label }}</option>{% endfor %}
+                </select></label>
+            {% for key, label, length in [('repository','Архив / учреждение',120),('fund','Фонд',80),('inventory','Опись',80),('file_number','Дело / том',80)] %}
+                <label class="form__group"><span class="form__label">{{ label }}</span><input class="form__input" name="{{ key }}" maxlength="{{ length }}" value="{{ classification[key] or '' if classification else '' }}"></label>
+            {% endfor %}
+            <p>Служебное описание. Неизвестные уровни оставляйте пустыми; исходный архивный шифр и библиография не изменяются.</p>
+            <div><button class="btn btn-primary" type="submit">Сохранить классификацию</button></div>
+        </form>
+    </section>
+    <section class="admin-card">
         <div class="admin-card__header"><h2 class="admin-card__title">Добавить скан</h2></div>
         <form method="post" enctype="multipart/form-data" class="admin-card__body admin-form-grid">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
