@@ -2,7 +2,7 @@
 from datetime import datetime
 import json
 
-from flask import jsonify, request
+from flask import jsonify, request, g, url_for
 from flask.views import MethodView
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
@@ -16,7 +16,7 @@ from setting import config
 from components.decorators.auth import login_required
 from components.decorators.db import get_session
 from components.models.article import Article
-from components.models import ResearchSource,HistoricalAssertion
+from components.models import ResearchSource,HistoricalAssertion,ArchiveOCRFragment
 from components.models.historical_event import ResearchSuggestion
 from services.legacy_footnotes import refresh_article_citation_suggestions
 from services.research_review import article_actor, get_article_questions, question_page, serialize_questions, resolve_question, ReviewConflict, _history
@@ -71,8 +71,18 @@ def _page(db,actor,article):
     rows,total,next_id,queue_token=question_page(db,actor.id,article.id,
         after_id=request.args.get("after_id",type=int),offset=request.args.get("offset",0,type=int),
         limit=request.args.get("limit",100,type=int),statuses=statuses,
-        legacy=request.args.get("legacy")=="1",excluded_ids=_matching_profile_ids(db,article))
+        legacy=request.args.get("legacy")=="1",excluded_ids=_matching_profile_ids(db,article),include_ocr_stale=status=="resolved")
     values=serialize_questions(db,actor.id,rows)
+    if actor.is_admin:
+        ocr_values=[v for v in values if v.get("suggestion_type")=="ocr_entity"]
+        fragment_ids={v["payload"]["ocr_fragment_id"] for v in ocr_values}
+        fragments=dict(db.execute(select(ArchiveOCRFragment.id,ArchiveOCRFragment.quote).where(
+            ArchiveOCRFragment.id.in_(fragment_ids))).all()) if fragment_ids else {}
+        for value in ocr_values:
+            payload=value["payload"]
+            value["ocr_quote"]=fragments.get(payload["ocr_fragment_id"])
+            value["ocr_archive_url"]=url_for("admin.archive_ocr",source_id=payload["source_id"],page_id=payload["page_id"],
+                revision=payload["scan_revision"],version=payload["review_version"])
     evidence=[e for v in values for a in v.get("payload",{}).get("alternatives",[]) for e in a.get("evidence",[]) if e.get("source_id")]
     ids={e["source_id"] for e in evidence}
     names={r.id:source_reference(r).text for r in db.scalars(select(ResearchSource).where(ResearchSource.id.in_(ids)))} if ids else {}
@@ -203,7 +213,7 @@ class ArticleResearchSuggestionReviewView(MethodView):
     @get_session
     def post(self, current_user, db_session, suggestion_id):
         row = db_session.get(ResearchSuggestion, suggestion_id)
-        if row is None:
+        if row is None or (row.suggestion_type == "ocr_entity" and not current_user.is_admin):
             return jsonify({"error": "Предложение не найдено"}), 404
         article = Article.get_by_id(db_session, row.article_id)
         if article is None:
@@ -215,6 +225,21 @@ class ArticleResearchSuggestionReviewView(MethodView):
             return jsonify({"error":"Нет доступа к статье"}),403
         data = request.get_json(silent=True) or {}
         action = data.get("action")
+        if row.suggestion_type == "ocr_entity":
+            if not actor.is_admin:
+                return jsonify({"error":"Нет доступа к вопросу"}),403
+            try:
+                result=resolve_question(db_session,current_user.id,row.id,expected_version=data.get("expected_version"),
+                    action=action,reason=data.get("reason"),detail=data.get("detail"))
+                db_session.commit()
+                g.admin_audit_recorded=True
+                return jsonify({"ok":True,"status":result.status,"version":result.version})
+            except PermissionError:
+                db_session.rollback();return jsonify({"error":"Нет доступа к вопросу"}),403
+            except ReviewConflict as exc:
+                db_session.rollback();return jsonify({"error":str(exc)}),409
+            except (ValueError,TypeError,KeyError) as exc:
+                db_session.rollback();return jsonify({"error":str(exc)}),400
         if row.suggestion_type in {"assertion","citation"} or action in {"defer","reopen"} or (row.status=="deferred" and action=="reject"):
             try:
                 # Старый клиент А01 может отклонить ещё не изменявшийся вопрос.

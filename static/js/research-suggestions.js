@@ -109,6 +109,7 @@
         }
 
         function labelFor(item) {
+            if(item.suggestion_type==='ocr_entity')return 'Закрытый OCR-кандидат: '+(item.payload?.candidate_name||'сущность');
             if(item.suggestion_type==='assertion')return 'Историческое утверждение: '+(assertionLabels[item.target_key]||item.target_key);
             if (item.suggestion_type === 'profile') return PROFILE_LABELS[item.target_key] || 'Поле паспорта';
             if (item.suggestion_type === 'relation') {
@@ -258,7 +259,7 @@
         function unavailable(node){return node?.dataset.unavailable||node?.querySelector('[data-unavailable]');}
         const assertionLabels={name:'Имя',birth_date:'Дата рождения',birth_place:'Место рождения',death_date:'Дата смерти',death_place:'Место смерти',education:'Образование',church_rank:'Сан',ordination:'Рукоположение',appointment:'Назначение',transfer:'Перевод',retirement:'Покой',service:'Служение',award:'Награда',kinship:'Родство',marriage:'Брак',origin:'Происхождение',family:'Семья',construction:'Строительство',consecration:'Освящение',closure:'Закрытие',destruction:'Утрата',parish:'Приход',parish_history:'История прихода',deanery:'Благочиние',other:'Другое'};
         const statusLabels={unreviewed:'Не оценено',confirmed:'Подтверждено',tentative:'Предположительно',disputed:'Спорно',refuted:'Опровергнуто'};
-        const actionLabels={accept:'Принято',alternative:'Выбрана альтернатива',custom:'Собственный вариант',add_evidence:'Добавлено доказательство',keep_conflict:'Сохранено противоречие',reject:'Отклонено',defer:'Отложено',reopen:'Возобновлено',new_evidence:'Новые доказательства'};
+        const actionLabels={accept:'Принято',alternative:'Выбрана альтернатива',custom:'Собственный вариант',add_evidence:'Добавлено доказательство',keep_conflict:'Сохранено противоречие',reject:'Отклонено',defer:'Отложено',reopen:'Возобновлено',new_evidence:'Новые доказательства',check:'Проверено'};
         const drafts=new Map();
         function dateFields(form){
             const kind=options(field(form,'Вид значения','select'),[['text','Текст'],['date','Дата'],['entity','Сущность'],['event','Событие'],['relation','Отношение']]);
@@ -308,7 +309,11 @@
             const alternatives=(item.payload?.alternatives||[]).filter(a=>!a.restricted);
             for(const a of alternatives){const block=elem('article',undefined,'research-suggestion');block.append(elem('strong',valueLabel(a)+' · '+(statusLabels[a.status]||'Не оценено')+(a.is_primary?' · основной':'')+(a.is_public?' · публичный':'')));
                 for(const e of a.evidence||[])if(!e.restricted)block.append(elem('p',([e.source_title,e.locator,e.archive_code,e.quote,e.note].filter(Boolean).join(' · ')||'Историческое доказательство')+(e.admissible===false?' · Недоступно для научного решения':'')));details.append(block);}
-            const actions=options(field(details,'Решение','select'),item.status==='accepted'||item.status==='rejected'?[['reopen','Пересмотреть']]:
+            const ocr=item.suggestion_type==='ocr_entity';
+            const ocrActions={pending:[['accept','Подтвердить кандидата (без записи факта)'],['reject','Отклонить'],['defer','Отложить'],['check','Проверить актуальность']],
+                deferred:[['accept','Подтвердить кандидата (без записи факта)'],['reject','Отклонить'],['reopen','Вернуть к рассмотрению'],['check','Проверить актуальность']],
+                accepted:[['reopen','Пересмотреть'],['check','Проверить актуальность']],rejected:[['reopen','Пересмотреть']],stale:[['reopen','Пересмотреть при восстановленном контексте'],['check','Проверить актуальность']]};
+            const actions=options(field(details,'Решение','select'),ocr?(ocrActions[item.status]||[]):item.status==='accepted'||item.status==='rejected'?[['reopen','Пересмотреть']]:
                 item.suggestion_type==='assertion'?[['accept','Выбрать вариант'],['custom','Собственный вариант'],['add_evidence','Добавить доказательство'],['keep_conflict','Сохранить противоречие'],['reject','Отклонить'],['defer','Отложить']]:
                 [['accept','Выбрать источник'],['reject','Отклонить'],['defer','Отложить']]);
             draftKey(details,'question:'+item.id);
@@ -335,7 +340,7 @@
             let busy=false;
             const save=button('Сохранить решение',async()=>{if(busy)return;if(unavailable(details)){feedback.textContent='Выберите доступный объект';return;}if(!reason.value.trim()){feedback.textContent='Укажите основание';return;}
                 busy=true;save.disabled=true;try{const r=await fetch(endpoint+'/'+item.id,{method:'POST',headers:{'Content-Type':'application/json','X-CSRFToken':csrf},credentials:'same-origin',body:JSON.stringify({action:actions.value,expected_version:item.version,reason:reason.value,detail:build()})});
-                    const j=await r.json();if(!r.ok)throw Object.assign(Error(j.error),{status:r.status});drafts.delete(item.id);forget(details);await loadPersisted(false);await loadGroups();}
+                    const j=await r.json();if(!r.ok)throw Object.assign(Error(j.error),{status:r.status});drafts.delete(item.id);forget(details);await loadPersisted(false);if(!ocr)await loadGroups();else if(actions.value==='check')notify(j.status==='stale'?'Контекст кандидата устарел; требуется новое предложение или восстановление точной привязки.':'Контекст кандидата актуален.');}
                 catch(e){if(e.status===409){capture(list);await loadPersisted(false);const latest=persisted.find(row=>row.id===item.id);notify('Вопрос изменён другим редактором. '+(latest?'Версия '+item.version+' → '+latest.version+'.':'Вопрос недоступен в текущем списке.')+' Проверьте обновлённые варианты и основание; черновик сохранён.');}else feedback.textContent=e.message;}finally{busy=false;save.disabled=false;}});details.append(save);
             if(item.suggestion_type==='assertion')details.append(button('Обновить вопрос',async()=>{try{await postMode({mode:'refresh_question',question_id:item.id});await loadPersisted(false);}catch(e){feedback.textContent=e.message;}}));
             details.append(feedback);
@@ -486,9 +491,18 @@
                     <div class="research-suggestion__evidence"></div>
                     <div class="research-suggestion__actions"></div>`;
                 card.querySelector('.research-suggestion__kind').textContent = labelFor(item);
-                card.querySelector('.research-suggestion__confidence').textContent = item.suggestion_type==='assertion'?'Историческое утверждение':`${item.confidence || 0}%`;
+                card.querySelector('.research-suggestion__confidence').textContent = item.suggestion_type==='assertion'?'Историческое утверждение':item.suggestion_type==='ocr_entity'?('Ручной кандидат · '+({pending:'ожидает',deferred:'отложен',accepted:'рассмотрен',rejected:'отклонён',stale:'устарел'}[item.status]||'')):`${item.confidence || 0}%`;
                 card.querySelector('.research-suggestion__source').textContent = sourceLabel;
                 card.querySelector('.research-suggestion__evidence').textContent = item.evidence_text || '';
+                if (item.suggestion_type === 'ocr_entity') {
+                    const ocr=elem('div',undefined,'research-suggestion__evidence');
+                    ocr.append(elem('strong','Закрытая цитата скана (не текст статьи)'),elem('p',item.ocr_quote||'Фрагмент недоступен'));
+                    ocr.append(elem('p',[item.payload?.source_title,item.payload?.page_locator,'Скан '+item.payload?.scan_revision,'Проверка '+item.payload?.review_version].filter(Boolean).join(' · ')));
+                    if(item.payload?.reason)ocr.append(elem('p','Основание предложения: '+item.payload.reason));
+                    if(item.ocr_archive_url){const link=elem('a','Открыть сохранённую версию скана');link.href=item.ocr_archive_url;link.target='_blank';link.rel='noopener';ocr.append(link);}
+                    ocr.append(elem('p','Решение относится только к кандидату; исторический факт и публичность не меняются.'));
+                    card.querySelector('.research-suggestion__evidence').after(ocr);
+                }
                 if (item.suggestion_type === 'citation' && item.payload?.origin_urls?.length) {
                     const origins = document.createElement('p');
                     origins.className = 'research-suggestion__source';
@@ -504,7 +518,7 @@
                 locate.addEventListener('click', () => showEvidence(item));
                 actions.appendChild(locate);
 
-                if (item.status === 'deferred') {
+                if (item.status === 'deferred' && item.suggestion_type !== 'ocr_entity') {
                     const reopen = document.createElement('button');
                     reopen.type = 'button'; reopen.className = 'btn btn-sm btn-outline';
                     reopen.textContent = 'Вернуть к рассмотрению';
@@ -553,7 +567,7 @@
                     actions.appendChild(note);
                 }
 
-                if (item.id && !['accepted','rejected'].includes(item.status)) {
+                if (item.id && item.suggestion_type !== 'ocr_entity' && !['accepted','rejected'].includes(item.status)) {
                     const reject = document.createElement('button');
                     reject.type = 'button';
                     reject.className = 'btn btn-sm btn-outline';
@@ -565,7 +579,7 @@
                     });
                     actions.appendChild(reject);
                 }
-                if(item.id&&['assertion','citation'].includes(item.suggestion_type))questionForm(item,card);
+                if(item.id&&['assertion','citation','ocr_entity'].includes(item.suggestion_type))questionForm(item,card);
                 desired.push(card);
             });
             const keep=new Set(desired);

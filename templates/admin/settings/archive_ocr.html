@@ -64,7 +64,7 @@
             {% for fragment in fragments %}
             <div class="admin-stack archive-ocr-fragment"><span>Область {{ fragment.x }}, {{ fragment.y }} · {{ fragment.width }} × {{ fragment.height }} px</span>
                 <div class="archive-ocr-text">{{ fragment.quote }}</div>
-                <div><button type="button" class="btn btn-secondary" data-ocr-show data-x="{{ fragment.x }}" data-y="{{ fragment.y }}" data-w="{{ fragment.width }}" data-h="{{ fragment.height }}" hidden>Показать область</button></div>
+                <div><button type="button" class="btn btn-secondary" data-ocr-show data-x="{{ fragment.x }}" data-y="{{ fragment.y }}" data-w="{{ fragment.width }}" data-h="{{ fragment.height }}" hidden>Показать область</button> {% if editable %}<a class="btn btn-secondary" href="{{ url_for('admin.archive_ocr_proposal',source_id=page.source_id,page_id=page.id,fragment_id=fragment.id) }}">В научную очередь</a>{% endif %}</div>
             </div>{% else %}<p>Фрагментов для этой версии пока нет.</p>{% endfor %}
             {% if fragment_pages > 1 %}<nav aria-label="Страницы фрагментов">
                 {% if fragment_page>1 %}<a href="{{ url_for('admin.archive_ocr',source_id=page.source_id,page_id=page.id,revision=scan.revision,version=review.review_version,history_page=history_page,fragment_page=fragment_page-1) }}">Назад</a>{% endif %}
