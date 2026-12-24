@@ -24,6 +24,7 @@ from browser_public_historical_assertions import check_public_historical_asserti
 from browser_admin_users import check_admin_users
 from browser_citation_settings import check_citation_settings
 from browser_article_copy import check_article_copy
+from browser_article_export_ui import check_article_export_ui
 from browser_archive_pages import check_archive_pages
 from browser_preview_cards import check_preview_cards
 from components.models import Article, ArticleCitation, ResearchSource
@@ -367,6 +368,7 @@ def main():
         check_preview_cards(app, origin, OUT)
         document_profiles(origin, hot)
         check_citation_settings(app, origin, OUT)
+        check_article_export_ui(origin, OUT, ARTICLE_DOWNLOADS)
     finally:
         server.shutdown()
         server.server_close()

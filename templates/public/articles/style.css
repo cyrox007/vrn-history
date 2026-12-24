@@ -233,10 +233,77 @@
   overflow-wrap: anywhere;
 }
 
+.article__citation-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
 .article__citation-copy {
-  margin: 10px 0 0;
-  padding: 8px 12px;
-  min-height: 44px;
+  position: relative;
+  display: inline-flex;
+  flex: 0 0 44px;
+  width: 44px;
+  height: 44px;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--accent-strong);
+  cursor: pointer;
+  transition: background var(--transition), border-color var(--transition);
+}
+
+.article__citation-copy[hidden] { display: none; }
+.article__citation-copy:hover,
+.article__citation-copy:focus-visible {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+
+.article__citation-copy::after,
+.article-export__action::after {
+  position: absolute;
+  z-index: 3;
+  width: max-content;
+  max-width: min(220px, calc(100vw - 48px));
+  padding: 6px 9px;
+  border-radius: 6px;
+  color: var(--surface);
+  background: var(--header-bg);
+  font-size: .75rem;
+  font-weight: 400;
+  line-height: 1.4;
+  text-align: center;
+  white-space: normal;
+  content: attr(data-tooltip);
+  visibility: hidden;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--transition), visibility var(--transition);
+}
+
+.article__citation-copy::after {
+  inset-inline-end: 0;
+  bottom: calc(100% + 6px);
+}
+
+.article__citation-copy:hover::after,
+.article__citation-copy:focus-visible::after,
+.article-export__action:hover::after,
+.article-export__action:focus-visible::after {
+  visibility: visible;
+  opacity: 1;
+}
+
+.article__forquote [data-citation-status]:not(:empty) {
+  display: block;
+  margin-top: 8px;
+  font-size: .85rem;
+  color: var(--text-muted);
 }
 
 .article__social-sharing {
@@ -420,4 +487,87 @@
 .article-research p { margin: .35rem 0; }
 @media (max-width: 600px) {
     .article-research__facts > div { grid-template-columns: 1fr; gap: .25rem; }
+}
+
+
+/* Compact article-only actions. Source cards retain their existing download UI. */
+.article-research.article-export {
+  padding: 12px 14px;
+}
+
+.article-export > summary {
+  cursor: pointer;
+  min-height: 28px;
+  line-height: 28px;
+}
+
+.article-export.is-animating { overflow: hidden; }
+
+.article-export__content { padding-top: 12px; }
+
+.article-export__actions {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  width: min(100%, 350px);
+}
+
+.article-export__group { min-width: 0; }
+
+.article-export__group + .article-export__group {
+  box-shadow: -4px 0 0 -3px var(--border-color);
+}
+
+.article-export__group-label {
+  display: block;
+  margin-bottom: 4px;
+  color: var(--text-muted);
+  font-size: .72rem;
+  font-weight: 600;
+  line-height: 1.4;
+  text-align: center;
+}
+
+.article-export__links {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.article-export__action {
+  display: flex;
+  min-width: 0;
+  min-height: 44px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  color: var(--accent-strong);
+  background: var(--surface);
+  font-size: .62rem;
+  font-weight: 700;
+  line-height: 1.15;
+  text-decoration: none;
+  transition: background var(--transition), border-color var(--transition);
+}
+
+.article-export__action:hover,
+.article-export__action:focus-visible {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+/* Tooltips use the full row as containing block, preventing viewport overflow at either end. */
+.article-export__action::after {
+  inset-inline: 0;
+  bottom: calc(100% + 6px);
+  margin-inline: auto;
+  max-width: min(220px, 100%);
+}
+
+@media (max-width: 600px) {
+  .article-research.article-export { padding-inline: 10px; }
 }
