@@ -8,14 +8,15 @@ from sqlalchemy import func, select
 
 from components.models import CitationTemplateVersion, User
 from database import SessionFactory
-from services.citation_templates import FIELDS, active_version
+from services.citation_templates import DEFAULT_NAME, FIELDS, NEW_VERSION_NAME, active_version
 
 
 def _version_state():
     with SessionFactory() as db:
         current = active_version(db)
         return (db.scalar(select(func.count()).select_from(CitationTemplateVersion)),
-                current.id if current else 0, current.pattern if current else None)
+                current.id if current else 0, current.pattern if current else None,
+                current.name if current else DEFAULT_NAME)
 
 
 def _no_overflow(page):
@@ -50,6 +51,7 @@ def check_citation_settings(app, origin, out, *, chromium_only=False):
                 page.goto(settings_url)
                 expect(page.get_by_role("heading", name="Цитирование", exact=True)).to_be_visible()
                 before = _version_state()
+                expect(page.locator('#citation-editor input[name="name"]')).to_have_count(0)
                 help_box = page.locator("#citation-help")
                 summary = help_box.locator("summary")
                 fields = help_box.locator(".citation-settings__fields")
@@ -77,9 +79,7 @@ def check_citation_settings(app, origin, out, *, chromium_only=False):
                 summary.click()
                 expect(fields).not_to_be_visible()
                 # AJAX-предпросмотр не создаёт версии, ручной submit показывает тот же результат.
-                name = "Синтетический шаблон интерфейса"
                 pattern = "ПРОВЕРКА ШАБЛОНА: {title}[[. {published_on}]] — {url}"
-                page.locator("#citation-name").fill(name)
                 with page.expect_response(lambda response: response.url == settings_url
                                           and response.request.method == "POST") as result:
                     page.locator("#citation-pattern").fill(pattern)
@@ -95,9 +95,9 @@ def check_citation_settings(app, origin, out, *, chromium_only=False):
                 assert _version_state() == before
                 with page.expect_navigation():
                     page.get_by_role("button", name="Опубликовать версию", exact=True).click()
-                expect(page.locator(".citation-settings__status")).to_contain_text(name)
+                expect(page.locator(".citation-settings__status")).to_contain_text(NEW_VERSION_NAME)
                 after = _version_state()
-                assert after[0] == before[0] + 1 and after[2] == pattern
+                assert after[0] == before[0] + 1 and after[2:] == (pattern, NEW_VERSION_NAME)
                 # Возвращаем прежний формат штатным восстановлением, без удаления истории.
                 restore_value = str(before[1])
                 restore_form = page.locator(f'form:has(input[name="restored_from"][value="{restore_value}"])').first
@@ -106,7 +106,7 @@ def check_citation_settings(app, origin, out, *, chromium_only=False):
                 with page.expect_navigation():
                     restore_form.get_by_role("button", name="Восстановить", exact=False).click()
                 restored = _version_state()
-                assert restored[0] == before[0] + 2 and restored[2] == before[2]
+                assert restored[0] == before[0] + 2 and restored[2:] == before[2:]
                 print(f"citation-settings {engine.name} {width}px: fields={len(FIELDS)}, columns={columns}, "
                       "details, keyboard, preview/publish/restore, no overflow PASS", flush=True)
             finally:

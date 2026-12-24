@@ -168,6 +168,49 @@ class AdminRuntimeRouteTests(unittest.TestCase):
         self.assertEqual(response.status_code, 302)
         self.assertEqual(citation(), current)
 
+    def test_citation_template_version_without_manual_name(self):
+        from bs4 import BeautifulSoup
+        from components.models import CitationTemplateVersion
+        from services.citation_templates import NEW_VERSION_NAME
+
+        settings = self._url("admin.citation_settings")
+        response = self.client.get(settings)
+        self.assertEqual(response.status_code, 200)
+        soup = BeautifulSoup(response.data, "html.parser")
+        self.assertIsNone(soup.select_one('#citation-editor input[name="name"]'))
+
+        original_pattern = "{title} — {url}"
+        original = {"base_version": "0", "name": "Прежнее название",
+                    "pattern": original_pattern, "action": "publish"}
+        self.assertEqual(self.client.post(settings, data=original).status_code, 302)
+        prior = self.db.query(CitationTemplateVersion).one()
+        prior_id = prior.id
+        self.assertEqual(prior.name, original["name"])
+
+        fields = {"base_version": str(prior_id), "pattern": "{title} // {url}"}
+        preview = self.client.post(settings, data={**fields, "action": "preview"},
+                                   headers={"Accept": "application/json"})
+        self.assertEqual(preview.status_code, 200)
+        self.assertEqual(self.db.query(CitationTemplateVersion).count(), 1)
+        self.assertEqual(self.client.post(settings, data={**fields, "action": "publish",
+                                                         "pattern": "{title}"}).status_code, 400)
+        self.assertEqual(self.client.post(settings, data={**fields, "action": "publish",
+                                                         "name": "а" * 121}).status_code, 400)
+        self.assertEqual(self.client.post(settings, data={**fields, "action": "publish"}).status_code, 302)
+        versions = self.db.query(CitationTemplateVersion).order_by(CitationTemplateVersion.id).all()
+        self.assertEqual(len(versions), 2)
+        self.assertEqual(versions[0].name, original["name"])
+        current = versions[-1]
+        self.assertEqual(current.name, NEW_VERSION_NAME)
+        self.assertEqual(current.pattern, fields["pattern"])
+        self.assertEqual(self.client.post(settings, data={"action": "restore", "base_version": str(current.id),
+                                                         "restored_from": str(prior_id)}).status_code, 302)
+        versions = self.db.query(CitationTemplateVersion).order_by(CitationTemplateVersion.id).all()
+        self.assertEqual(len(versions), 3)
+        self.assertEqual([version.name for version in versions], [original["name"], NEW_VERSION_NAME, original["name"]])
+        self.assertEqual(versions[-1].pattern, original_pattern)
+        self.assertEqual(versions[-1].restored_from, prior_id)
+
     def test_dashboard_and_major_admin_lists_render_with_sqlite_data(self):
         endpoints = (
             ("admin.dashboard", {}),

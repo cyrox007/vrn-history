@@ -7,6 +7,7 @@ from components.models.citation_template import CitationTemplateVersion
 
 
 DEFAULT_NAME = "Исходный формат сайта"
+NEW_VERSION_NAME = "Изменение шаблона"
 EXAMPLE_PATTERN = (
     "[[{author} ]]{title} // {site}[[. {published_on}]]. URL: {url}"
     "[[ (дата обращения: {accessed_on})]]."
@@ -81,6 +82,9 @@ def publish_version(db, *, name, pattern, author, base_version, restored_from=No
             raise LookupError("Версия не найдена.")
         name, pattern = (previous.name, previous.pattern) if previous else (DEFAULT_NAME, None)
     else:
+        # Номер и момент сохранения уже хранит и показывает история версий.
+        # Явные имена старых клиентов остаются совместимыми.
+        name = name or NEW_VERSION_NAME
         if not 1 <= len(name) <= 120 or "\x00" in name:
             raise ValueError("Введите название версии длиной до 120 символов.")
         validate_pattern(pattern)

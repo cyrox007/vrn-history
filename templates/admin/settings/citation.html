@@ -21,10 +21,6 @@
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                 <input type="hidden" name="base_version" value="{{ form.base_version }}">
                 <div class="text-input">
-                    <label for="citation-name">Название новой версии</label>
-                    <input type="text" name="name" id="citation-name" maxlength="120" value="{{ form.name }}" required>
-                </div>
-                <div class="text-input">
                     <label for="citation-pattern">Текст шаблона</label>
                     <textarea id="citation-pattern" name="pattern" maxlength="2000" rows="5" aria-describedby="citation-help" required>{{ form.pattern }}</textarea>
                 </div>
