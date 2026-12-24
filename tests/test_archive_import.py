@@ -135,7 +135,7 @@ class ArchiveImportTests(unittest.TestCase):
         self.assertEqual("metric", self.db.get(ArchiveClassification, self.source_id).kind)
         self.assertFalse(save_classification(self.db, self.actor_id, self.source_id, values, expected_version=1))
         self.db.commit()
-        self.assertEqual(1, self.db.query(UserActivity).filter_by(action="archive.source.classify").count())
+        self.assertEqual(["archive.source.classify"], [r.action for r in self.db.query(UserActivity).all()])
         self.assertEqual(original, (source.title, source.archive_code, source.fingerprint, source.updated_at))
         public = self.client.get(self.fixture.url("public.source_detail", source_id=self.source_id))
         self.assertNotIn("Архив 1".encode(), public.data)

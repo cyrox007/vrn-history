@@ -49,10 +49,11 @@ _COMMIT_REQUIRED_ENDPOINTS = {
     "admin.user_edit", "admin.citation_settings", "admin.article_revision_restore",
 }
 # Эти операции записывают собственное событие в общей транзакции.
-_ATOMIC_USER_ENDPOINTS = {
+_ATOMIC_ENDPOINTS = {
     "admin.user_create", "admin.user_account", "admin.user_change_password",
     "admin.user_delete", "admin.user_block", "admin.user_unblock",
-    "auth.change_password",
+    "auth.change_password", "auth.register",
+    "admin.archive_sources", "admin.archive_source_pages",
 }
 
 
@@ -121,7 +122,8 @@ def _actor_from_request():
 
 
 def _is_admin_mutation(endpoint):
-    if request.method not in _MUTATING_METHODS or endpoint in _SILENT_ENDPOINTS:
+    if (request.method not in _MUTATING_METHODS or endpoint in _SILENT_ENDPOINTS
+            or endpoint in _ATOMIC_ENDPOINTS):
         return False
     if endpoint in _ACTIONS or endpoint == "admin.article_research_suggestion_review":
         return True
@@ -197,8 +199,6 @@ def install_admin_audit(app):
         endpoint = request.endpoint or ""
         if (getattr(g, "admin_acl_denied", False)
                 or not _is_admin_mutation(endpoint) or response.status_code >= 400):
-            return response
-        if endpoint in _ATOMIC_USER_ENDPOINTS:
             return response
         if endpoint in _COMMIT_REQUIRED_ENDPOINTS and not getattr(g, "admin_audit_committed", False):
             return response
