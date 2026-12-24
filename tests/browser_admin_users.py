@@ -199,6 +199,7 @@ def check_admin_users(app, origin, out, *, profiles=(("chromium", 390), ("firefo
                     user = User.get_by_username_or_email(db,user_login)
                     assert user and user.role=="editor" and user.check_password(password) and user.must_change_password
                     assert user.user_data["church_rank"] == "priest" and not user.user_data["is_monk"]
+                    assert user.role == "editor" and "role" not in user.user_data
                     user_id, old_hash = user.id, user.hash_password
                 # Текущее значение редактируемого аккаунта свободно для него.
                 page.locator('input[name="account-username"]').fill(user_login)
@@ -281,6 +282,7 @@ def check_admin_users(app, origin, out, *, profiles=(("chromium", 390), ("firefo
                 with SessionFactory() as db:
                     user=db.get(User,user_id)
                     assert (user.username,user.role,user.hash_password)==(renamed,"admin",old_hash)
+                    assert "role" not in user.user_data
                 page.goto(urljoin(origin,list_path))
                 page.locator('input[name="q"]').fill(renamed)
                 page.locator('select[name="role"]').select_option("admin")
@@ -334,7 +336,7 @@ def check_admin_users(app, origin, out, *, profiles=(("chromium", 390), ("firefo
                 assert page.locator(".activity-table code").filter(has_text="Изменение роли").is_visible()
                 page.screenshot(path=str(out / f"u05-activity-{width}.png"))
                 results.append({"engine":engine.name,"width":width,"create":True,"editor_denied":True,
-                                "edit":True,"filter":True,"password_unchanged":True,"forced_password":True,"block_unblock":True,"u014_editor_catalog":True,"u015_audit":True,"u01_user_form":True,"u01_password_icons_strength":True})
+                                "edit":True,"filter":True,"password_unchanged":True,"forced_password":True,"block_unblock":True,"u014_editor_catalog":True,"u015_audit":True,"u01_user_form":True,"u01_password_icons_strength":True,"u016_role_column":True})
             finally:
                 ctx.close()
                 browser.close()

@@ -17,11 +17,11 @@ def exercise_evidence_concurrency(test, target):
     """Проверить отказ при изменении до/во время решения и сохранность после записи."""
     with Session(target) as db:
         editor=User(username="r01-editor",email="r01-editor@example.test",hash_password="fixture",
-                    user_data={"role":"editor"})
+                    role="editor", user_data={})
         other=User(username="r01-other",email="r01-other@example.test",hash_password="fixture",
-                   user_data={"role":"editor"})
+                   role="editor", user_data={})
         admin=User(username="r01-admin",email="r01-admin@example.test",hash_password="fixture",
-                   user_data={"role":"admin"})
+                   role="admin", user_data={})
         article=Article(title="Синтетический факт",slug="r01-concurrent-origin",
                         content="<p>Исходный HTML</p>",status="published",author=editor)
         source=ResearchSource(title="Исходный источник",source_type="archive",fingerprint="d"*64)

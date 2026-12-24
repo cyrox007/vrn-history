@@ -60,10 +60,10 @@ def seed():
 
         # У образца CI есть структурированное имя и смешанная историческая разметка.
         author = User(username="export-ci-editor", email="export-ci-editor@example.test",
-                      hash_password="fixture-disabled", user_data={
+                      hash_password="fixture-disabled", role="editor", user_data={
                           "firstname": "Александр", "middlename": "Иванович",
                           "surname": "Петров", "church_rank": "priest",
-                          "is_monk": False, "role": "editor",
+                          "is_monk": False,
                       })
         db.add(author)
         articles[126].author = author

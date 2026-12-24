@@ -144,7 +144,7 @@ class ArchiveAcceptancePostgresTests(unittest.TestCase):
                 for key, value in LOG_SETTINGS.items():
                     self.assertEqual(value, db.scalar(sa.text(f"SHOW {key}")))
                 admin = User(username="archive-admin", email="archive-admin@example.test",
-                             hash_password="fixture-disabled", user_data={"role": "admin"})
+                             hash_password="fixture-disabled", role="admin", user_data={})
                 source = ResearchSource(title="Лабораторный документ", source_type="archive",
                                         archive_code="Ф. 1 Оп. 2", fingerprint=uuid4().hex)
                 private = ResearchSource(title="Отдельный синтетический документ", source_type="archive",

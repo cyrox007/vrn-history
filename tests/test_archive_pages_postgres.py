@@ -15,12 +15,12 @@ from alembic.config import Config
 from sqlalchemy.orm import Session
 
 from app import create_app
-from components.models import ArchivePage, Article, ArticleCitation, ResearchSource, User, UserActivity
+from components.models import ArchivePage, Article, ArticleCitation, ResearchSource, UserActivity
 from database import engine
 from services.archive_pages import add_page, change_page_visibility, scan_bytes
 from setting import config
 from test_archive_pages import sample_scan
-from a025_acceptance_fixtures import _pg_args
+from a025_acceptance_fixtures import _pg_args, seed_legacy_admin_ids
 
 
 @unittest.skipUnless(os.getenv("RUN_SERVICE_INTEGRATION") == "1", "requires isolated PostgreSQL/Redis")
@@ -39,16 +39,14 @@ class ArchivePagePostgresTests(unittest.TestCase):
                     cfg = Config("alembic.ini")
                     command.upgrade(cfg, "c01_u013_merge")
                     with Session(target) as db:
-                        admins = [User(username=f"archive-admin-{i}", email=f"fixture-{i}@example.test",
-                                       hash_password="fixture-disabled", user_data={"role": "admin"}) for i in range(2)]
+                        ids = seed_legacy_admin_ids(db, (f"archive-admin-{i}" for i in range(2)))
                         source = ResearchSource(title="Лабораторный источник", source_type="archive",
                                                 archive_code="Ф. 1 Оп. 2", fingerprint=uuid4().hex)
                         article = Article(title="Лабораторная статья", slug="archive70-pg", status="published",
-                                          content="<p>Исходный архивный текст</p>", author=admins[0])
+                                          content="<p>Исходный архивный текст</p>", author_id=ids[0])
                         citation = ArticleCitation(source=source, article=article, pages="12")
-                        db.add_all([*admins, citation])
+                        db.add(citation)
                         db.commit()
-                        ids = [row.id for row in admins]
                         source_id, article_id, citation_id = source.id, article.id, citation.id
                         original = (article.content, article.created_at, article.updated_at, article.author_id)
                     command.upgrade(cfg, "head")
