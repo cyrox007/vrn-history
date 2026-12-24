@@ -22,6 +22,7 @@ from browser_quill_integration import check_quill_browser
 from browser_scientific_integration import check_scientific_integration
 from browser_public_historical_assertions import check_public_historical_assertions
 from browser_admin_users import check_admin_users
+from browser_citation_settings import check_citation_settings
 from browser_archive_pages import check_archive_pages
 from components.models import Article, ArticleCitation, ResearchSource
 from components.models.historical_entity import HistoricalEntity
@@ -361,6 +362,7 @@ def main():
         check_admin_users(app, origin, OUT)
         check_archive_pages(app, origin, OUT)
         document_profiles(origin, hot)
+        check_citation_settings(app, origin, OUT)
     finally:
         server.shutdown()
         server.server_close()
