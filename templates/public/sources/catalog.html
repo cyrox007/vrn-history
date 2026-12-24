@@ -19,7 +19,7 @@
 <ul class="source-results">
 {% for source in data['items'] %}
   <li><a href="{{ url_for('public.source_detail', source_id=source.id) }}">{{ source.reference or source.title }}</a>
-  <p>{{ types.get(source.source_type, 'Тип не указан') }}{% if source.publication_year %} · {{ source.publication_year }}{% endif %}{% if source.issue %} · {{ source.issue }}{% endif %}{% if source.archive_code %} · {{ source.archive_code }}{% endif %}{% if source.url %} · Есть цифровая копия{% endif %} · Статей: {{ source.article_count }}</p></li>
+  <p>{{ types.get(source.source_type, 'Тип не указан') }}{% if source.publication_year %} · {{ source.publication_year }}{% endif %}{% if source.issue %} · {{ source.issue }}{% endif %}{% if source.archive_code %} · {{ source.archive_code }}{% endif %}{% if source.url or source.has_archive %} · Есть цифровая копия{% endif %} · Статей: {{ source.article_count }}</p></li>
 {% endfor %}
 </ul>
 {% else %}<p>Источники не найдены.</p>{% endif %}

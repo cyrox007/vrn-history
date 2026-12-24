@@ -1,12 +1,27 @@
-from flask import Flask
+from flask import Flask, request
 from views.dashboard.settings import views, activity_redis as activity, live_state, historical_map
 from views.dashboard.settings.citation import CitationSettingsView
+from views.dashboard.settings.archive import ArchiveSourcesAdmin, ArchiveSourcePagesAdmin, ArchiveAdminImage
 from services.admin_audit_hooks import install_admin_audit
 from setting import config
 
 
 def install(app: Flask):
     install_admin_audit(app)
+
+    @app.after_request
+    def prevent_admin_archive_cache(response):
+        if (request.endpoint or "").startswith("admin.archive_"):
+            response.headers["Cache-Control"] = "private, no-store"
+            response.headers["X-Robots-Tag"] = "noindex, nofollow, noarchive"
+        return response
+
+    app.add_url_rule(f'{config.ADMIN_ROUTE_PREFIX}/settings/archive',
+                     view_func=ArchiveSourcesAdmin.as_view('admin.archive_sources'), methods=['GET', 'POST'])
+    app.add_url_rule(f'{config.ADMIN_ROUTE_PREFIX}/settings/archive/<int:source_id>',
+                     view_func=ArchiveSourcePagesAdmin.as_view('admin.archive_source_pages'), methods=['GET', 'POST'])
+    app.add_url_rule(f'{config.ADMIN_ROUTE_PREFIX}/settings/archive/<int:source_id>/<int:page_id>/image',
+                     view_func=ArchiveAdminImage.as_view('admin.archive_image'))
     app.add_url_rule(
         f'{config.ADMIN_ROUTE_PREFIX}/settings/citation',
         view_func=CitationSettingsView.as_view('admin.citation_settings'),

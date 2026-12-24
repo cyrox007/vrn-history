@@ -1,0 +1,46 @@
+{% extends "admin/^core/base.html" %}
+{% block title %}Электронный архив | Админ-панель{% endblock %}
+{% block content %}
+<div class="admin-page">
+    <header class="admin-page__header"><div class="admin-page__heading">
+        <h1 class="admin-page__title">Электронный архив</h1>
+        <p class="admin-page__description">Сканы принадлежат существующим библиографическим источникам. Подготовленные документы закрыты до явного разрешения и наличия открытого свидетельства.</p>
+    </div></header>
+    <section class="admin-card">
+        <div class="admin-card__header"><h2 class="admin-card__title">Найти источник</h2></div>
+        <div class="admin-card__body">
+            <form method="get" class="admin-form-grid">
+                <label class="form__group"><span class="form__label">Название, издание или архивный шифр</span>
+                    <input type="search" class="form__input" name="q" value="{{ q }}" maxlength="200"></label>
+                <div><button class="btn btn-primary" type="submit">Найти</button></div>
+            </form>
+            <ul>
+                {% for source in sources %}
+                <li><a href="{{ url_for('admin.archive_source_pages', source_id=source.id) }}">{{ source.title }}</a>
+                    {% if source.publication_year %} · {{ source.publication_year }}{% endif %}
+                    {% if source.archive_code %} · {{ source.archive_code }}{% endif %}
+                    · Страниц: {{ counts.get(source.id, 0) }}</li>
+                {% else %}<li>Источники не найдены.</li>{% endfor %}
+            </ul>
+            {% if pages > 1 %}<nav aria-label="Страницы источников">
+                {% if page > 1 %}<a href="{{ url_for('admin.archive_sources', q=q, page=page-1) }}">Назад</a>{% endif %}
+                <span> {{ page }} из {{ pages }} </span>
+                {% if page < pages %}<a href="{{ url_for('admin.archive_sources', q=q, page=page+1) }}">Далее</a>{% endif %}</nav>{% endif %}
+        </div>
+    </section>
+    <section class="admin-card">
+        <div class="admin-card__header"><h2 class="admin-card__title">Подготовить источник</h2></div>
+        <form method="post" class="admin-card__body admin-form-grid">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <label class="form__group"><span class="form__label">Название</span><input class="form__input" name="title" maxlength="255" required></label>
+            <label class="form__group"><span class="form__label">Издание</span><input class="form__input" name="publication" maxlength="255"></label>
+            <label class="form__group"><span class="form__label">Год</span><input class="form__input" type="number" name="publication_year" min="1" max="9999"></label>
+            <label class="form__group"><span class="form__label">Выпуск / часть</span><input class="form__input" name="issue" maxlength="80"></label>
+            <label class="form__group"><span class="form__label">Архивный шифр</span><input class="form__input" name="archive_code" maxlength="160"></label>
+            <label class="form__group"><span class="form__label">Ссылка на цифровую копию</span><input class="form__input" type="url" name="url" maxlength="500"></label>
+            <p>Совпадающий источник будет переиспользован, а не продублирован.</p>
+            <div><button class="btn btn-primary" type="submit">Открыть источник</button></div>
+        </form>
+    </section>
+</div>
+{% endblock %}

@@ -11,6 +11,7 @@ from services.historical_map import get_public_map_points
 from services.historical_relations import public_entity_relations
 from services.public_content import get_public_category_tree
 from services.public_historical_assertions import get_public_entity_assertions
+from services.archive_pages import page_links
 from utils.seo import article_public_url, public_url_for, research_citations_for_schema
 
 
@@ -97,8 +98,11 @@ class HistoricalEntityDetail(MethodView):
         endpoint = public_endpoint_for_kind(self.entity_kind)
         canonical_url = public_url_for(endpoint, entity_slug=entity_slug)
         historical_groups = get_public_entity_assertions(db_session, bundle.entity.id)
+        archive_page_links = page_links(db_session, [(citation.source_id, citation.pages)
+                                         for event in bundle.events for citation in event.citations])
         return render_template(
             "public/entities/detail.html",
+            archive_page_links=archive_page_links,
             nav_categories=get_public_category_tree(db_session),
             bundle=bundle,
             entity=bundle.entity,
