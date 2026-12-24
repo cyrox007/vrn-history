@@ -717,6 +717,115 @@ class AdminRuntimeRouteTests(unittest.TestCase):
         labels_for_values(self.db,data,self.editor)
         self.assertEqual([x["value_label"] for x in data],["Связанный объект недоступен"]*3)
 
+    def _u014_articles(self):
+        own = Article(title="Собственная работа U014", slug="u014-own", status="draft",
+                      content="<p>Работа редактора</p>", author_id=self.editor_id, category_id=self.category_id)
+        other = Article(title="Чужой черновик U014", slug="u014-other", status="draft",
+                        content="<p>Работа другого автора</p>", author_id=self.admin_id, category_id=self.category_id)
+        self.db.add_all([own, other])
+        self.db.commit()
+        return own.id, other.id
+
+    def test_u014_editor_catalog_dashboard_and_category_roles(self):
+        own_id, other_id = self._u014_articles()
+        self._login_as(self.editor_id)
+        response = self.client.get(self._url("admin.articles_list", category_id=self.category_id))
+        self.assertEqual(response.status_code, 200)
+        body = response.get_data(as_text=True)
+        self.assertIn("Собственная работа U014", body)
+        self.assertNotIn("Чужой черновик U014", body)
+        self.assertNotIn(self._url("admin.categories_edit", category_id=self.category_id), body)
+        dashboard = self.client.get(self._url("admin.dashboard")).get_data(as_text=True)
+        self.assertIn("Собственная работа U014", dashboard)
+        self.assertNotIn("Чужой черновик U014", dashboard)
+        self.assertEqual(self.client.get(self._url("admin.categories_create")).status_code, 302)
+        from components.models import UserActivity
+        before = self.db.query(UserActivity).count()
+        response = self.client.post(self._url("admin.categories_create"),
+                                    data={"name": "Раздел редактора", "slug": "u014-category"})
+        self.assertEqual(response.status_code, 302)
+        self.assertIsNone(self.db.query(Category).filter_by(slug="u014-category").first())
+        self.assertEqual(self.db.query(UserActivity).count(), before)
+        self._login_as(self.admin_id)
+        body = self.client.get(self._url("admin.articles_list", category_id=self.category_id)).get_data(as_text=True)
+        self.assertIn("Собственная работа U014", body)
+        self.assertIn("Чужой черновик U014", body)
+
+    def test_u014_owned_article_and_history_contract(self):
+        own_id, other_id = self._u014_articles()
+        self._login_as(self.editor_id)
+        self.assertEqual(self.client.get(self._url("admin.articles_edit", article_id=own_id),
+                                         follow_redirects=True).status_code, 200)
+        self.assertEqual(self.client.get(self._url("admin.article_history", article_id=own_id)).status_code, 200)
+        self.assertEqual(self.client.get(self._url("admin.articles_edit", article_id=other_id)).status_code, 404)
+        self.assertEqual(self.client.get(self._url("admin.article_history", article_id=other_id)).status_code, 404)
+        path = self._url("admin.article_autosave", article_id=own_id,
+                         editor_user_id=self.editor_id, version_only=1)
+        self.assertEqual(self.client.get(path).status_code, 200)
+        path = self._url("admin.article_autosave", article_id=other_id,
+                         editor_user_id=self.editor_id, version_only=1)
+        self.assertEqual(self.client.get(path).status_code, 404)
+        self.assertEqual(self._fresh(Article, other_id).status, "draft")
+
+    def test_u014_reference_catalog_has_public_and_owned_articles(self):
+        own_id, other_id = self._u014_articles()
+        self._login_as(self.editor_id)
+        response = self.client.get(self._url("admin.articles_relation_search"))
+        self.assertEqual(response.status_code, 200)
+        ids = {row["id"] for row in response.json["results"]}
+        self.assertIn(own_id, ids)
+        self.assertIn(self.article_id, ids)  # опубликованная чужая статья — научная ссылка
+        self.assertNotIn(other_id, ids)
+        self._login_as(self.admin_id)
+        response = self.client.get(self._url("admin.articles_relation_search"))
+        self.assertIn(other_id, {row["id"] for row in response.json["results"]})
+
+    def test_u014_existing_reference_is_preserved_when_publication_becomes_draft(self):
+        from services.research_data import sync_article_research, build_research_form_context
+        own_id, other_id = self._u014_articles()
+        own, other = self.db.get(Article, own_id), self.db.get(Article, other_id)
+        actor = self.db.get(User, self.editor_id)
+        other.status = "published"
+        payload = {"profile": {"kind": "article"}, "sources": [], "relations": [
+            {"related_article_id": other_id, "relation_type": "associated_with", "note": "Сохранённая связь"}
+        ]}
+        sync_article_research(self.db, own, payload, actor=actor)
+        self.db.commit()
+        original = own.outgoing_relations[0]
+        original.note = "  Сохранённая связь  "
+        original_id = original.id
+        other.status = "draft"
+        self.db.commit()
+        context = build_research_form_context(self.db, own, actor=actor)["research"]
+        self.assertEqual(context["relations"][0]["relation_target_title"], "Недоступная связанная статья")
+        sync_article_research(self.db, own, payload, actor=actor)
+        self.db.commit()
+        self.assertEqual([(r.id, r.related_article_id, r.note) for r in own.outgoing_relations],
+                         [(original_id, other_id, "  Сохранённая связь  ")])
+        # Старые пустые строки также эквивалентны пустому полю формы.
+        own.outgoing_relations[0].note = "   "
+        self.db.commit()
+        payload["relations"][0]["note"] = None
+        sync_article_research(self.db, own, payload, actor=actor)
+        self.db.commit()
+        self.assertEqual([(r.id, r.note) for r in own.outgoing_relations],
+                         [(original_id, "   ")])
+
+    def test_u014_presence_scope_for_editor(self):
+        own_id, other_id = self._u014_articles()
+        rows = [
+            {"user_id": self.admin_id, "resource_type": "article", "resource_id": own_id},
+            {"user_id": self.admin_id, "resource_type": "article", "resource_id": other_id},
+            {"user_id": self.editor_id, "resource_type": "admin-page", "resource_id": None},
+        ]
+        self._login_as(self.editor_id)
+        with patch("views.dashboard.settings.live_state.list_live_state", return_value=rows):
+            response = self.client.get(self._url("admin.live_state"))
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(response.json["items"], [rows[0], rows[2]])
+            self._login_as(self.admin_id)
+            self.assertEqual(self.client.get(self._url("admin.live_state")).json["items"], rows)
+
     def test_category_create_edit_duplicate_and_delete_guards(self):
         create_url = self._url("admin.categories_create")
         response = self.client.post(

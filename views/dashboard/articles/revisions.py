@@ -303,7 +303,7 @@ class ArticleRevisionRestoreView(MethodView):
                 article_version_value=before_version,
                 skip_if_unchanged=False,
             )
-            warnings = restore_snapshot(db_session, article, revision.snapshot)
+            warnings = restore_snapshot(db_session, article, revision.snapshot, actor=current_user)
             article.updated_at = datetime.utcnow()
             db_session.flush()
             restored_revision = record_revision(
@@ -315,6 +315,7 @@ class ArticleRevisionRestoreView(MethodView):
                 skip_if_unchanged=False,
             )
             db_session.commit()
+            g.admin_audit_committed = True
         except ValueError as exc:
             db_session.rollback()
             flash(str(exc), "error")

@@ -9,6 +9,7 @@ from flask.views import MethodView
 from components.decorators.auth import login_required
 from components.decorators.db import get_session
 from components.models.article import Article
+from services.historical_access import managed_article
 from setting import config
 from utils.html_sanitizer import sanitize_rich_html
 
@@ -257,7 +258,7 @@ class ArticleAutosaveView(MethodView):
             return _session_changed_response()
 
         article_id = request.form.get("article_id", type=int)
-        article = Article.get_by_id(db_session, article_id) if article_id else None
+        article = managed_article(db_session, current_user, article_id) if article_id else None
         if article_id and article is None:
             return jsonify({"error": "Статья не найдена"}), 404
         try:
@@ -300,7 +301,7 @@ class ArticleAutosaveView(MethodView):
             return _session_changed_response()
 
         article_id = request.args.get("article_id", type=int)
-        article = Article.get_by_id(db_session, article_id) if article_id else None
+        article = managed_article(db_session, current_user, article_id) if article_id else None
         if article_id and article is None:
             return jsonify({"error": "Статья не найдена"}), 404
         version = _article_version(article)
@@ -332,11 +333,14 @@ class ArticleAutosaveView(MethodView):
         return jsonify({"draft": draft, "article_updated_at": version})
 
     @login_required
-    def delete(self, current_user):
+    @get_session
+    def delete(self, current_user, db_session):
         if not _editor_identity_matches(current_user, request.args.get("editor_user_id")):
             return _session_changed_response()
 
         article_id = request.args.get("article_id", type=int)
+        if article_id and managed_article(db_session, current_user, article_id) is None:
+            return jsonify({"error": "Статья не найдена"}), 404
         try:
             key = _draft_key(current_user.id, article_id, request.args.get("draft_token"))
         except ValueError:

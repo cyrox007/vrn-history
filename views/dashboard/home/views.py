@@ -116,11 +116,11 @@ class DashboardPage(MethodView):
     @login_required
     @get_session
     def get(self, current_user, db_session=None):
-        top_articles = ArticleView.top_articles(db_session)
+        top_articles = ArticleView.top_articles(db_session, actor=current_user)
         device_stats = ArticleView.device_stats(db_session)
         daily_views = ArticleView.daily_views(db_session, days=7)
         heatmap_data = ArticleView.hourly_activity(db_session, days=7)
-        engagement_stats = ArticleView.engagement_stats(db_session, limit=10)
+        engagement_stats = ArticleView.engagement_stats(db_session, limit=10, actor=current_user)
         quality_stats = Article.content_quality_stats(db_session,current_user.id)
         research_type=request.args.get("research_type") or None
         if research_type not in {None,"assertion","citation","event","relation","profile"}:research_type=None

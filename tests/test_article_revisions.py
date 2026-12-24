@@ -318,6 +318,39 @@ class ArticleRevisionRuntimeTests(unittest.TestCase):
         ]
         self.assertIn("pre_restore", reasons)
         self.assertEqual(reasons[-1], "restore")
+        from components.models import UserActivity
+        self.assertEqual(self.db.query(UserActivity).filter_by(
+            action="article.restore", entity_id=self.article_id).count(), 1)
+
+    def test_restore_unavailable_historical_relation_rolls_back_without_success_audit(self):
+        from components.models import UserActivity
+        editor = User(username="revision-editor", email="revision-editor@example.test",
+                      hash_password="fixture", user_data={**default_user_data(), "role": "editor"})
+        self.db.add(editor)
+        self.db.flush()
+        self.article.author_id = editor.id
+        old_revision = record_revision(self.db, self.article, user_id=editor.id,
+                                       username=editor.username, reason="baseline", skip_if_unchanged=False)
+        self.article.outgoing_relations.clear()
+        self.related.status = "draft"
+        self.article.title = "Текущая версия"
+        self.db.commit()
+        original_id = old_revision.id
+        version = self._version()
+        with self.client.session_transaction() as sess:
+            sess["user_id"] = editor.id
+            sess["username"] = editor.username
+        response = self.client.post(
+            self._url("admin.article_revision_restore", article_id=self.article_id, revision_id=original_id),
+            data={"current_version": version},
+        )
+        self.assertEqual(response.status_code, 302)
+        restored = self._fresh_article()
+        self.assertEqual(restored.title, "Текущая версия")
+        self.assertEqual(restored.outgoing_relations, [])
+        self.assertEqual(self.db.query(ArticleRevision).count(), 1)
+        self.assertEqual(self.db.query(UserActivity).filter_by(
+            action="article.restore", entity_id=self.article_id).count(), 0)
 
     def test_restore_route_rejects_stale_history_page(self):
         revision = record_revision(
@@ -344,6 +377,9 @@ class ArticleRevisionRuntimeTests(unittest.TestCase):
         self.assertEqual(response.status_code, 302)
         self.assertEqual(self._fresh_article().title, "Первая версия")
         self.assertEqual(self.db.query(ArticleRevision).count(), 1)
+        from components.models import UserActivity
+        self.assertEqual(self.db.query(UserActivity).filter_by(
+            action="article.restore", entity_id=self.article_id).count(), 0)
 
 
 class ArticleRevisionStaticTests(unittest.TestCase):

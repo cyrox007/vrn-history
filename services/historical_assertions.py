@@ -10,7 +10,7 @@ from components.models import (
     AssertionDecision, AssertionLink,
 )
 from components.models.historical_event import DATE_QUALIFIERS
-from services.historical_access import (HistoricalAccess, scalar_data, projection, article_visible as _article_visible,
+from services.historical_access import (HistoricalAccess, scalar_data, projection, managed_article, article_visible as _article_visible,
     event_visible as _event_visible, entity_visible, relation_visible, locked_rows, lock_evidence_context)
 
 ASSERTION_TYPES = {
@@ -53,8 +53,8 @@ def _authorize(db, actor_id, entity):
         raise PermissionError("Требуются полномочия редактора")
     if not actor.is_admin:
         entity = db.get(HistoricalEntity,entity.id,populate_existing=True)
-        article = db.get(Article, entity.primary_article_id, populate_existing=True) if entity.primary_article_id else None
-        if article is None or article.status=="deleted" or article.author_id != actor.id:
+        article = managed_article(db, actor, entity.primary_article_id, include_deleted=False) if entity.primary_article_id else None
+        if article is None:
             raise PermissionError("Нет доступа к исторической сущности")
     return actor
 
