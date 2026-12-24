@@ -1,0 +1,72 @@
+{% macro label(field, required) -%}
+<label for="{{ field.id }}" class="form__label">
+    {{ field.label.text }}
+    <span class="user-edit__required" data-required-marker aria-hidden="true"{% if not required %} hidden{% endif %}>*</span>
+</label>
+{%- endmacro %}
+
+{% macro feedback(field) -%}
+<span class="user-edit__feedback" id="{{ field.id }}-feedback" data-field-feedback
+      data-feedback-state="{{ 'error' if field.errors else '' }}" aria-live="polite">{{ field.errors | join(' ') }}</span>
+{%- endmacro %}
+
+{% macro field_group(field, css='form__input', autocomplete='', identity='', wide=false, inputmode='', help_text='') -%}
+{% set attrs = {'class': css, 'aria-describedby': field.id ~ '-feedback' ~ (' ' ~ field.id ~ '-help' if help_text else '')} %}
+{% if autocomplete %}{% set _ = attrs.update({'autocomplete': autocomplete}) %}{% endif %}
+{% if inputmode %}{% set _ = attrs.update({'inputmode': inputmode}) %}{% endif %}
+{% if identity %}{% set _ = attrs.update({'data-identity-field': identity}) %}{% endif %}
+{% if field.errors %}{% set _ = attrs.update({'aria-invalid': 'true'}) %}{% endif %}
+<div class="form__group user-edit__field{% if wide %} admin-form-grid__wide{% endif %}">
+    {{ label(field, field.flags.required) }}
+    {{ field(**attrs) }}
+    {{ feedback(field) }}
+    {% if help_text %}<small id="{{ field.id }}-help" class="user-edit__help">{{ help_text }}</small>{% endif %}
+</div>
+{%- endmacro %}
+
+{% macro password_fields(form) -%}
+<div class="user-edit__password" data-password-widget>
+    <div class="admin-form-grid">
+        {{ field_group(form.password, autocomplete='new-password', help_text='Не менее 8 символов.') }}
+        {{ field_group(form.confirm_password, autocomplete='new-password') }}
+        <div class="user-edit__password-tools admin-form-grid__wide">
+            <button type="button" class="btn btn-outline" data-password-generate hidden>Сгенерировать пароль</button>
+            <button type="button" class="btn btn-outline" data-password-show aria-pressed="false" aria-controls="{{ form.password.id }} {{ form.confirm_password.id }}" hidden>Показать пароль</button>
+            <span class="user-edit__help" data-password-status aria-live="polite"></span>
+        </div>
+    </div>
+</div>
+{%- endmacro %}
+
+{% macro church_fields(form, non_monk, monk) -%}
+<div class="admin-form-grid" data-church-fields>
+    <div class="form__group admin-form-grid__wide">
+        <label class="user-edit__checkbox-card" for="{{ form.is_monk.id }}">
+            {{ form.is_monk(role="switch", aria_describedby=form.is_monk.id ~ "-help") }}
+            <span>
+                <strong>Монашество</strong>
+                <small id="{{ form.is_monk.id }}-help">Включите, если пользователь принял монашество. От этого зависит список санов.</small>
+            </span>
+        </label>
+    </div>
+    <div class="form__group user-edit__field admin-form-grid__wide">
+        {{ label(form.church_rank, form.is_monk.data) }}
+        <select id="{{ form.church_rank.id }}" name="{{ form.church_rank.name }}" class="form__select"
+                data-church-rank aria-describedby="{{ form.church_rank.id }}-feedback"
+                {% if form.is_monk.data %}required{% endif %}{% if form.church_rank.errors %} aria-invalid="true"{% endif %}>
+            <optgroup label="Миряне и белое духовенство">
+                {% for value, title in non_monk %}
+                    <option data-rank-kind="non-monk" value="{{ value }}"{% if value == (form.church_rank.data or '') %} selected{% endif %}>{{ title }}</option>
+                {% endfor %}
+            </optgroup>
+            <optgroup label="Монашество">
+                {% for value, title in monk %}
+                    <option data-rank-kind="monk" value="{{ value }}"{% if value == form.church_rank.data %} selected{% endif %}>{{ title }}</option>
+                {% endfor %}
+            </optgroup>
+        </select>
+        {{ feedback(form.church_rank) }}
+        <noscript><small class="user-edit__help">Выберите сан из группы, соответствующей переключателю монашества.</small></noscript>
+    </div>
+</div>
+{%- endmacro %}

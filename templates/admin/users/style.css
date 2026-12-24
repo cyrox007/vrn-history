@@ -86,3 +86,131 @@
 		min-width: 680px;
 	}
 }
+
+/* Сегментация форм создания и редактирования пользователей. */
+.user-edit__section {
+    min-width: 0;
+    margin: 0 0 18px;
+    padding: 18px 16px 16px;
+    border: 1px solid var(--admin-border, #e2e8f0);
+    border-radius: 12px;
+    background: var(--admin-surface-subtle, #f8fafc);
+}
+.user-edit__section legend {
+    max-width: 100%;
+    padding: 0 8px;
+    color: var(--admin-text, #1f2937);
+    font-size: 0.96rem;
+    font-weight: 700;
+    line-height: 1.4;
+    white-space: normal;
+}
+.user-edit__section--password {
+    margin-top: 20px;
+    margin-bottom: 0;
+}
+.user-edit__section--password > .user-edit__help {
+    margin: 0 0 12px;
+}
+.user-edit__section .user-edit__checkbox-card {
+    background: var(--admin-surface, #fff);
+}
+.user-edit__required {
+    color: #b91c1c;
+    font-weight: 700;
+}
+.user-edit__required-note {
+    margin: 0 0 14px;
+}
+.user-edit__field .form__input:required:invalid,
+.user-edit__field .form__select:required:invalid {
+    border-color: #b91c1c;
+    background-color: var(--admin-danger-soft, #f5e5e7);
+}
+body.admin-layout .user-edit__form .user-edit__field [aria-invalid="true"] {
+    border-color: #b91c1c;
+    background-color: var(--admin-danger-soft, #f5e5e7);
+}
+body.admin-layout .user-edit__form .user-edit__field [aria-invalid="true"]:focus,
+.user-edit__field .form__input:required:invalid:focus,
+.user-edit__field .form__select:required:invalid:focus {
+    box-shadow: 0 0 0 3px rgba(185, 28, 28, 0.14);
+}
+.user-edit__feedback {
+    display: block;
+    font-size: .79rem;
+    line-height: 1.4;
+    margin-top: 5px;
+    color: var(--admin-muted, #475569);
+}
+.user-edit__feedback:empty {
+    display: none;
+}
+.user-edit__feedback[data-feedback-state="error"] {
+    color: #b91c1c;
+    font-weight: 600;
+}
+.user-edit__feedback[data-feedback-state="success"] {
+    color: #166534;
+    font-weight: 600;
+}
+.user-edit__password {
+    margin-top: 16px;
+}
+.user-edit__password-tools {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+.user-edit__password-tools .btn {
+    min-width: 0;
+    white-space: normal;
+    max-width: 100%;
+    overflow-wrap: anywhere;
+}
+.user-edit__password-tools .btn[hidden] {
+    display: none;
+}
+.user-edit__password-tools .user-edit__help {
+    flex-basis: 100%;
+    margin: 0;
+}
+.user-edit__password-tools .user-edit__help:empty {
+    display: none;
+}
+@media (max-width: 768px) {
+    .user-edit__section {
+        padding: 12px 10px 14px;
+    }
+    .user-edit__password-tools .btn {
+        flex: 1 1 100%;
+    }
+}
+
+/* Нативный checkbox остаётся доступен с клавиатуры как переключатель. */
+.user-edit__checkbox-card input[role="switch"] {
+    appearance: none;
+    width: 36px;
+    height: 20px;
+    border: 1px solid var(--admin-border-strong, #9ca3af);
+    border-radius: 999px;
+    background: radial-gradient(circle at 9px 50%, #fff 6px, transparent 7px), #73777b;
+    cursor: pointer;
+}
+.user-edit__checkbox-card input[role="switch"]:checked {
+    background: radial-gradient(circle at 25px 50%, #fff 6px, transparent 7px), var(--color-secondary, #287f7a);
+}
+.user-edit__checkbox-card input[role="switch"]:focus-visible {
+    outline: 2px solid var(--color-secondary, #287f7a);
+    outline-offset: 3px;
+}
+
+@media (forced-colors: active) {
+    .user-edit__checkbox-card input[role="switch"] {
+        appearance: auto;
+        width: 17px;
+        height: 17px;
+        background: initial;
+    }
+}
