@@ -20,6 +20,7 @@ from werkzeug.serving import make_server
 from app import create_app
 from browser_quill_integration import check_quill_browser
 from browser_scientific_integration import check_scientific_integration
+from browser_parish_history import check_parish_history
 from browser_public_historical_assertions import check_public_historical_assertions
 from browser_genealogy import check_genealogy
 from browser_admin_users import check_admin_users
@@ -371,6 +372,7 @@ def main():
         document_profiles(origin, hot)
         check_citation_settings(app, origin, OUT)
         check_article_export_ui(origin, OUT, ARTICLE_DOWNLOADS)
+        check_parish_history(app, origin, OUT)
     finally:
         server.shutdown()
         server.server_close()
