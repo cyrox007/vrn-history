@@ -121,7 +121,45 @@
         const generate = widget.querySelector('[data-password-generate]');
         const show = widget.querySelector('[data-password-show]');
         const status = widget.querySelector('[data-password-status]');
-        if (!password || !confirmation || !generate || !show || !status) return;
+        const strength = widget.querySelector('[data-password-strength]');
+        const strengthBar = widget.querySelector('[data-password-strength-bar]');
+        const strengthText = widget.querySelector('[data-password-strength-text]');
+        if (!password || !confirmation || !generate || !show || !status || !strength || !strengthBar || !strengthText) return;
+
+        function updateStrength(value) {
+            // Локальная ориентировочная эвристика, а не новая политика
+            // паролей: не передаём значение наружу и не блокируем сохранение.
+            const characters = Array.from(value);
+            const length = characters.length;
+            let level = 0;
+            let label = '';
+            if (length) {
+                const types = [/\p{Ll}/u, /\p{Lu}/u, /\p{N}/u, /[^\p{L}\p{N}\s]/u]
+                    .filter(pattern => pattern.test(value)).length;
+                const unique = new Set(characters).size;
+                if (length < 8 || !value.trim()) {
+                    level = 1;
+                    label = 'Недостаточная длина';
+                } else if (unique < 4) {
+                    level = 2;
+                    label = 'Низкая';
+                } else if ((length >= 12 && types >= 3) || (length >= 16 && types >= 2)) {
+                    level = 4;
+                    label = 'Выше базовой';
+                } else if ((length >= 10 && types >= 2) || length >= 12) {
+                    level = 3;
+                    label = 'Средняя';
+                } else {
+                    level = 2;
+                    label = 'Низкая';
+                }
+            }
+            strength.hidden = level === 0;
+            strength.dataset.strengthLevel = String(level);
+            strengthBar.value = level;
+            const message = label ? 'Надёжность (оценка): ' + label : '';
+            if (strengthText.textContent !== message) strengthText.textContent = message;
+        }
 
         function compare() {
             const mismatch = confirmation.value && confirmation.value !== password.value;
@@ -132,14 +170,20 @@
         function reveal(visible) {
             password.type = confirmation.type = visible ? 'text' : 'password';
             show.setAttribute('aria-pressed', String(visible));
-            show.textContent = visible ? 'Скрыть пароль' : 'Показать пароль';
+            const label = visible ? 'Скрыть пароль' : 'Показать пароль';
+            show.setAttribute('aria-label', label);
+            show.title = label;
         }
         function onPasswordInput() {
             if (!generate.disabled) status.textContent = '';
             compare();
         }
-        password.addEventListener('input', onPasswordInput);
+        password.addEventListener('input', () => {
+            onPasswordInput();
+            updateStrength(password.value);
+        });
         confirmation.addEventListener('input', onPasswordInput);
+        widget.dataset.passwordReady = '';
         show.hidden = false;
         show.addEventListener('click', () => reveal(password.type === 'password'));
         generate.hidden = false;
@@ -158,6 +202,9 @@
                     password.dispatchEvent(new Event('input', {bubbles: true}));
                     confirmation.dispatchEvent(new Event('input', {bubbles: true}));
                     reveal(false);
+                    // Для случайного сгенерированного пароля вместо
+                    // эвристики ручного ввода оставляем подсказку генератора.
+                    updateStrength('');
                     status.textContent = 'Временный пароль создан. Для просмотра нажмите «Показать пароль».';
                 } catch (_error) {
                     status.textContent = 'Генератор недоступен. Введите пароль вручную.';

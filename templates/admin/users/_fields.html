@@ -10,7 +10,7 @@
       data-feedback-state="{{ 'error' if field.errors else '' }}" aria-live="polite">{{ field.errors | join(' ') }}</span>
 {%- endmacro %}
 
-{% macro field_group(field, css='form__input', autocomplete='', identity='', wide=false, inputmode='', help_text='') -%}
+{% macro field_group(field, css='form__input', autocomplete='', identity='', wide=false, inputmode='', help_text='', password_confirmation='') -%}
 {% set attrs = {'class': css, 'aria-describedby': field.id ~ '-feedback' ~ (' ' ~ field.id ~ '-help' if help_text else '')} %}
 {% if autocomplete %}{% set _ = attrs.update({'autocomplete': autocomplete}) %}{% endif %}
 {% if inputmode %}{% set _ = attrs.update({'inputmode': inputmode}) %}{% endif %}
@@ -18,22 +18,58 @@
 {% if field.errors %}{% set _ = attrs.update({'aria-invalid': 'true'}) %}{% endif %}
 <div class="form__group user-edit__field{% if wide %} admin-form-grid__wide{% endif %}">
     {{ label(field, field.flags.required) }}
-    {{ field(**attrs) }}
+    {% if password_confirmation %}
+    <div class="user-edit__password-input">
+        {{ field(**attrs) }}
+        <div class="user-edit__password-tools">
+            <button type="button" class="user-edit__password-icon" data-password-generate
+                    aria-label="Сгенерировать пароль" title="Сгенерировать пароль"
+                    aria-controls="{{ field.id }} {{ password_confirmation }}" hidden>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+                     stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+                    <circle cx="7.5" cy="8" r="4.25"></circle>
+                    <path d="M10.5 11 20 20v-3h-3v-3h-3"></path>
+                </svg>
+            </button>
+            <button type="button" class="user-edit__password-icon" data-password-show
+                    aria-label="Показать пароль" title="Показать пароль" aria-pressed="false"
+                    aria-controls="{{ field.id }} {{ password_confirmation }}" hidden>
+                <svg data-eye-open viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+                     stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+                    <path d="M2 12s3.7-6 10-6 10 6 10 6-3.7 6-10 6S2 12 2 12Z"></path>
+                    <circle cx="12" cy="12" r="2.8"></circle>
+                </svg>
+                <svg data-eye-closed viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+                     stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+                    <path d="M2 12s3.7-6 10-6 10 6 10 6-3.7 6-10 6S2 12 2 12Z"></path>
+                    <circle cx="12" cy="12" r="2.8"></circle>
+                    <path d="M3 3l18 18"></path>
+                </svg>
+            </button>
+        </div>
+    </div>
+    {% else %}
+        {{ field(**attrs) }}
+    {% endif %}
     {{ feedback(field) }}
     {% if help_text %}<small id="{{ field.id }}-help" class="user-edit__help">{{ help_text }}</small>{% endif %}
+    {% if password_confirmation %}
+    <div class="user-edit__strength" data-password-strength hidden
+         title="Ориентировочная оценка по длине и разнообразию символов. Не является гарантией надёжности.">
+        <progress value="0" max="4" data-password-strength-bar aria-label="Примерная надёжность пароля"></progress>
+        <span class="user-edit__help" data-password-strength-text aria-live="polite"></span>
+    </div>
+    <span class="user-edit__help user-edit__password-status" data-password-status aria-live="polite"></span>
+    {% endif %}
 </div>
 {%- endmacro %}
 
 {% macro password_fields(form) -%}
 <div class="user-edit__password" data-password-widget>
     <div class="admin-form-grid">
-        {{ field_group(form.password, autocomplete='new-password', help_text='Не менее 8 символов.') }}
+        {{ field_group(form.password, autocomplete='new-password', help_text='Не менее 8 символов.',
+                       password_confirmation=form.confirm_password.id) }}
         {{ field_group(form.confirm_password, autocomplete='new-password') }}
-        <div class="user-edit__password-tools admin-form-grid__wide">
-            <button type="button" class="btn btn-outline" data-password-generate hidden>Сгенерировать пароль</button>
-            <button type="button" class="btn btn-outline" data-password-show aria-pressed="false" aria-controls="{{ form.password.id }} {{ form.confirm_password.id }}" hidden>Показать пароль</button>
-            <span class="user-edit__help" data-password-status aria-live="polite"></span>
-        </div>
     </div>
 </div>
 {%- endmacro %}

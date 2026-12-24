@@ -157,34 +157,130 @@ body.admin-layout .user-edit__form .user-edit__field [aria-invalid="true"]:focus
 .user-edit__password {
     margin-top: 16px;
 }
+.user-edit__password-input {
+    position: relative;
+    min-width: 0;
+}
+.user-edit__password[data-password-ready] .user-edit__password-input > input {
+    /* Две зоны по 36 px, зазор и отступ от границы поля. */
+    padding-inline-end: 84px;
+}
 .user-edit__password-tools {
     display: flex;
-    flex-wrap: wrap;
     align-items: center;
-    gap: 8px;
+    gap: 2px;
+    position: absolute;
+    inset-inline-end: 4px;
+    top: 50%;
+    transform: translateY(-50%);
 }
-.user-edit__password-tools .btn {
-    min-width: 0;
+.user-edit__password-icon {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 36px;
+    width: 36px;
+    height: 36px;
+    padding: 0;
+    border: 0;
+    border-radius: 7px;
+    background: transparent;
+    color: var(--admin-muted, #475569);
+    cursor: pointer;
+}
+.user-edit__password-icon[hidden] {
+    display: none;
+}
+.user-edit__password-icon:disabled {
+    opacity: .45;
+    cursor: not-allowed;
+}
+.user-edit__password-icon:not(:disabled):hover,
+.user-edit__password-icon:focus-visible {
+    background: var(--admin-surface-focus, #f5f2ec);
+    color: var(--admin-text, #1f2937);
+}
+.user-edit__password-icon:focus-visible {
+    outline: 2px solid var(--color-secondary, #287f7a);
+    outline-offset: -2px;
+}
+.user-edit__password-icon svg {
+    display: block;
+    width: 19px;
+    height: 19px;
+    flex: none;
+    pointer-events: none;
+}
+.user-edit__password-icon[data-password-show][aria-pressed="false"] [data-eye-closed],
+.user-edit__password-icon[data-password-show][aria-pressed="true"] [data-eye-open] {
+    display: none;
+}
+/* title даёт системную подсказку при наведении мышью; при
+   клавиатурном фокусе она также доступна визуально. */
+.user-edit__password-icon:focus-visible::after {
+    content: attr(aria-label);
+    position: absolute;
+    inset-inline-end: 0;
+    bottom: calc(100% + 6px);
+    z-index: 4;
+    width: max-content;
+    max-width: 210px;
+    padding: 6px 9px;
+    border-radius: 6px;
+    color: #fff;
+    background: #334155;
+    font-weight: 600;
+    font-size: .78rem;
+    line-height: 1.35;
     white-space: normal;
-    max-width: 100%;
-    overflow-wrap: anywhere;
+    pointer-events: none;
 }
-.user-edit__password-tools .btn[hidden] {
+.user-edit__password-status:empty {
     display: none;
 }
-.user-edit__password-tools .user-edit__help {
-    flex-basis: 100%;
-    margin: 0;
+.user-edit__strength {
+    margin-top: 8px;
+    --password-strength-color: #b91c1c;
 }
-.user-edit__password-tools .user-edit__help:empty {
+.user-edit__strength[hidden] {
     display: none;
+}
+.user-edit__strength[data-strength-level="3"] {
+    --password-strength-color: #986e28;
+}
+.user-edit__strength[data-strength-level="4"] {
+    --password-strength-color: #287f7a;
+}
+.user-edit__strength progress {
+    display: block;
+    appearance: none;
+    width: 100%;
+    height: 5px;
+    border: 0;
+    border-radius: 999px;
+    overflow: hidden;
+    background: var(--admin-border, #e2e8f0);
+    color: var(--password-strength-color);
+    accent-color: var(--password-strength-color);
+}
+.user-edit__strength progress::-webkit-progress-bar {
+    background: var(--admin-border, #e2e8f0);
+}
+.user-edit__strength progress::-webkit-progress-value {
+    background: var(--password-strength-color);
+    border-radius: 999px;
+}
+.user-edit__strength progress::-moz-progress-bar {
+    background: var(--password-strength-color);
+    border-radius: 999px;
+}
+.user-edit__strength .user-edit__help {
+    margin-top: 4px;
 }
 @media (max-width: 768px) {
     .user-edit__section {
         padding: 12px 10px 14px;
-    }
-    .user-edit__password-tools .btn {
-        flex: 1 1 100%;
     }
 }
 
