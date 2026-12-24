@@ -5,7 +5,7 @@ from urllib.parse import urljoin
 from uuid import uuid4
 
 from flask import url_for
-from PIL import Image
+from PIL import Image, ImageDraw, ImageFont
 from playwright.sync_api import sync_playwright
 from sqlalchemy import select
 
@@ -37,7 +37,15 @@ def check_archive_pages(app, origin, out):
                 db.commit()
                 source_id = source.id
             data = BytesIO()
-            Image.new("RGB", (850, 1200), (170, 140, 105)).save(data, "PNG")
+            synthetic = Image.new("RGB", (850, 1200), (239, 230, 205))
+            draw = ImageDraw.Draw(synthetic)
+            title_font = ImageFont.truetype('/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf', 36)
+            text_font = ImageFont.truetype('/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf', 35)
+            draw.text((90,90),'СИНТЕТИЧЕСКИЙ СКАН',font=title_font,fill=(60,48,35))
+            draw.line((90,160,760,160),fill=(100,80,54),width=2)
+            draw.text((170,250),'Ѳеодоръ: проверенное мѣсто',font=text_font,fill=(60,48,35))
+            draw.text((90,420),'Условная печатная запись 1910 г.',font=text_font,fill=(60,48,35))
+            synthetic.save(data, "PNG")
             with app.test_request_context("/"):
                 source_path = url_for("admin.archive_source_pages", source_id=source_id)
                 article_path = url_for("public.article_detail", article_slug=slug)
@@ -113,6 +121,51 @@ def check_archive_pages(app, origin, out):
                 with page.expect_navigation():
                     page.get_by_role("button", name="Подтвердить транскрипцию").click()
                 assert page.get_by_text("Транскрипция проверена", exact=False).is_visible()
+                # Реальное выделение проверенного текста и области в координатах оригинала.
+                preview = page.locator('[data-ocr-image]')
+                preview.wait_for(state='visible')
+                page.wait_for_function("document.querySelector('[data-ocr-image]').naturalWidth > 0")
+                assert anon.request.get(preview.get_attribute('src') if preview.get_attribute('src').startswith(origin) else urljoin(origin, preview.get_attribute('src')), max_redirects=0).status != 200
+                source_text = page.locator('[data-ocr-source]')
+                source_text.evaluate("el=>{el.focus();el.setSelectionRange(0,7);}")
+                page.get_by_role('button',name='Использовать выделенный текст').click()
+                assert page.locator('textarea[name="quote"]').input_value() == 'Ѳеодоръ'
+                page.get_by_role('button',name='Выделить область на скане').click()
+                preview.scroll_into_view_if_needed()
+                box=preview.bounding_box()
+                assert box and box['width']>0 and box['height']>0
+                page.mouse.move(box['x']+box['width']*.2,box['y']+box['height']*.2)
+                page.mouse.down()
+                page.mouse.move(box['x']+box['width']*.5,box['y']+box['height']*.4,steps=5)
+                page.mouse.up()
+                for name,expected in [('x',170),('y',240),('width',255),('height',240)]:
+                    assert abs(int(page.locator(f'[data-ocr-fragment-form] input[name="{name}"]').input_value())-expected)<=5
+                assert page.locator('[data-ocr-overlay]').is_visible()
+                assert page.evaluate('document.documentElement.scrollWidth <= innerWidth + 1')
+                page.evaluate('window.scrollTo(0,0); document.activeElement?.blur()')
+                if page.locator('.flashes .flash').count():
+                    page.locator('.flashes .flash').last.wait_for(state='hidden',timeout=8000)
+                page.screenshot(path=str(out / f'a062-ocr-selection-{width}.png'),full_page=True)
+                with page.expect_navigation():
+                    page.get_by_role('button',name='Сохранить закрытый фрагмент').click()
+                assert page.locator('.archive-ocr-fragment').count()==1
+                assert 'Ѳеодоръ' in page.locator('.archive-ocr-fragment').inner_text()
+                page.get_by_role('button',name='Показать область').click()
+                assert page.locator('[data-ocr-overlay]').is_visible()
+                page.get_by_text('Уточнить транскрипцию',exact=True).click()
+                page.locator('textarea[name="transcription"]').fill('Ѳеодоръ: проверенное мѣсто, уточнено')
+                page.locator('input[name="reason"]').fill('Синтетическое уточнение по скану')
+                with page.expect_navigation():
+                    page.get_by_role('button',name='Подтвердить уточнение').click()
+                assert 'уточнено' in page.locator('[data-ocr-source]').input_value()
+                assert page.get_by_text('Фрагментов для этой версии пока нет.').is_visible()
+                page.get_by_role('link',name='Версия проверки 1',exact=True).click()
+                assert page.get_by_text('Прежняя версия доступна только для чтения.',exact=False).is_visible()
+                assert 'уточнено' not in page.locator('[data-ocr-source]').input_value()
+                page.get_by_role('button',name='Показать область').wait_for(state='visible')
+                assert page.locator('[data-ocr-fragment-form]').count()==0
+                page.evaluate('window.scrollTo(0,0); document.activeElement?.blur()')
+                page.screenshot(path=str(out / f'a062-ocr-history-{width}.png'),full_page=True)
                 page.get_by_role("link", name="К страницам источника").click()
                 page.wait_for_url(urljoin(origin, source_path))
                 page.locator('input[name="ocr_q"]').fill("Феодор")
@@ -175,6 +228,11 @@ def check_archive_pages(app, origin, out):
                 assert ctx.request.get(urljoin(origin, old_image_path)).body() == data.getvalue()
                 assert anon.request.get(urljoin(origin, old_image_path), max_redirects=0).status != 200
                 page.screenshot(path=str(out / f"a0703-history-{width}.png"))
+                page.get_by_role('link',name='OCR / транскрипция прежней версии').click()
+                assert page.get_by_text('Прежняя версия доступна только для чтения.',exact=False).is_visible()
+                page.get_by_role('link',name='Версия проверки 1',exact=True).click()
+                page.get_by_role('button',name='Показать область').wait_for(state='visible')
+                assert page.locator('[data-ocr-fragment-form]').count()==0
                 page.get_by_role("link", name="К страницам источника").click()
                 page.wait_for_url(urljoin(origin, source_path))
                 with page.expect_navigation():
@@ -186,7 +244,7 @@ def check_archive_pages(app, origin, out):
                 assert anon.request.get(urljoin(origin, card_path)).status == 404
                 results.append({"engine": engine.name, "width": width, "upload": True,
                                 "private_denied": True, "page_link": True, "image": True,
-                                "withdrawn": True, "classification": True, "classification_filter": True, "standalone": True, "replacement_history": True, "standalone_withdrawn": True, "ocr_review_private": True, "overflow": False})
+                                "withdrawn": True, "classification": True, "classification_filter": True, "standalone": True, "replacement_history": True, "standalone_withdrawn": True, "ocr_review_private": True, "ocr_fragment_history": True, "overflow": False})
             finally:
                 anon.close()
                 ctx.close()

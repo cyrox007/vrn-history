@@ -1,0 +1,12 @@
+[data-ocr-page] [hidden] { display:none !important; }
+.archive-ocr-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+.archive-ocr-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px; }
+.archive-ocr-grid > * { min-width:0; align-self:start; align-content:start; }
+.archive-ocr-grid [data-ocr-quote-copy] { justify-self:start; align-self:start; }
+.archive-ocr-preview { position:relative; display:inline-block; max-width:100%; align-self:start; }
+.archive-ocr-preview img { display:block; max-width:100%; height:auto; user-select:none; }
+.archive-ocr-preview.is-selecting { touch-action:none; cursor:crosshair; }
+.archive-ocr-overlay { position:absolute; box-sizing:border-box; border:2px solid #006c71; background:rgba(0,108,113,.22); pointer-events:none; }
+.archive-ocr-help { grid-column:1/-1; }
+.archive-ocr-fragment { border-block-start:1px solid var(--admin-border, #ccc); padding-top:12px; }
+@media (max-width:767px) { .archive-ocr-grid { grid-template-columns:minmax(0,1fr); } }

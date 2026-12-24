@@ -11,7 +11,7 @@ from uuid import uuid4
 from PIL import Image
 from sqlalchemy import and_, or_, select
 
-from components.models import ArchiveOCR, ArchivePage
+from components.models import ArchiveOCR, ArchiveOCRReview, ArchivePage
 from services.archive_pages import _actor, MAX_SCAN_BYTES, MAX_SCAN_PIXELS
 from services.admin_audit import stage_activity
 
@@ -19,6 +19,10 @@ MAX_TEXT = 100_000
 LEASE_MINUTES = 5
 MAX_ATTEMPTS = 3
 LANGUAGES = {'rus', 'rus+eng', 'eng'}
+
+
+def canonical_newlines(text):
+    return text.replace('\r\n', '\n').replace('\r', '\n')
 
 
 def normalize_transcription(text):
@@ -46,11 +50,11 @@ def _locked_job(db, page):
                      .with_for_update().execution_options(populate_existing=True))
 
 
-def _record(db, actor, page, action, description):
+def _record(db, actor, page, action, description, **details):
     stage_activity(db_session=db, user_id=actor.id, username=actor.username,
                    action=action, entity_type='archive_page', entity_id=page.id,
                    description=description, changes={'source_id': page.source_id,
-                                                     'revision': page.revision})
+                                                     'revision': page.revision, **details})
 
 
 def request_ocr(db, actor_id, source_id, page_id, revision):
@@ -71,21 +75,33 @@ def request_ocr(db, actor_id, source_id, page_id, revision):
     return True
 
 
-def review_ocr(db, actor_id, source_id, page_id, revision, text):
+def review_ocr(db, actor_id, source_id, page_id, revision, text, *, expected_version=0, reason=None):
     text = _text(text)
     actor = _actor(db, actor_id)
     page = current_page(db, source_id, page_id, lock=True)
     if page is None or page.revision != revision:
         raise ValueError('Версия скана изменилась. Обновите страницу.')
     job = _locked_job(db, page)
-    if job is None or job.scan_sha256 != page.sha256 or job.status != 'recognized':
-        raise ValueError('Нет нового результата OCR для проверки.')
+    if (job is None or job.scan_sha256 != page.sha256 or job.status not in ('recognized','reviewed')
+            or type(expected_version) is not int or expected_version != job.review_version):
+        raise ValueError('Версия проверки OCR изменилась. Обновите страницу.')
+    if job.status == 'reviewed':
+        if canonical_newlines(job.reviewed_text) == canonical_newlines(text):
+            return False
+        if not isinstance(reason, str) or not (reason := ' '.join(reason.split())) or len(reason) > 255 or '\x00' in reason:
+            raise ValueError('Укажите причину исправления (до 255 символов).')
+    else:
+        reason = 'Первичное подтверждение'
+    job.review_version += 1
     job.reviewed_text = text
     job.normalized_text = normalize_transcription(text)
     job.reviewed_by = actor.id
     job.reviewed_at = datetime.utcnow()
     job.status = 'reviewed'
-    _record(db, actor, page, 'archive.ocr.review', 'Проверена закрытая транскрипция')
+    db.add(ArchiveOCRReview(page_id=page_id, revision=revision, review_version=job.review_version,
+                            text=text, reason=reason, reviewed_at=job.reviewed_at,
+                            reviewed_by=actor.id, reviewer_name=actor.username))
+    _record(db, actor, page, 'archive.ocr.review', 'Проверена закрытая транскрипция', review_version=job.review_version)
     return True
 
 
