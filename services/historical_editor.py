@@ -31,11 +31,13 @@ def choices(db,actor_id,article_id,kind,q="",source_id=None,page=1,selected_id=N
     q=str(q)[:100].strip()
     if not 1<=page<=100000:raise ValueError("Недопустимая страница")
     sort=None
-    if kind in {"entity","editable_entity"}:
+    if kind in {"entity","editable_entity","person_entity","church_entity"}:
         model=HistoricalEntity;sort=model.canonical_name
         query=select(model)
         if not actor.is_admin or kind=="editable_entity":
             query=query.where(_editable_entity(actor) if kind=="editable_entity" else entity_visible(actor))
+        if kind in {"person_entity","church_entity"}:
+            query=query.where(model.kind==kind.removesuffix("_entity"))
         filters=[sort]
         label=lambda r:r.canonical_name
     elif kind=="event":
@@ -140,7 +142,10 @@ def command(db,actor_id,article_id,data):
                 i=data[key]
                 if i not in visible:raise PermissionError("Нет доступа к варианту")
                 return i
-            if op=="variant":
+            if op=="parish_variant":
+                from services.parish_history import add_parish_variant
+                add_parish_variant(db, actor, article, g, data["event"])
+            elif op=="variant":
                 value=dict(data["value"]);value["origin_article_id"]=article.id
                 create_assertion(db,actor.id,g.id,**value)
             elif op=="evidence":add_evidence(db,actor.id,assertion("assertion_id"),**data["evidence"])

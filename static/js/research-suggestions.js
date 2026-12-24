@@ -267,7 +267,7 @@
         }}
         function forget(node){if(node?.dataset.draftKey){formDrafts.delete(node.dataset.draftKey);delete node.dataset.dirty;}}
         function unavailable(node){return node?.dataset.unavailable||node?.querySelector('[data-unavailable]');}
-        const assertionLabels={name:'Имя',birth_date:'Дата рождения',birth_place:'Место рождения',death_date:'Дата смерти',death_place:'Место смерти',education:'Образование',church_rank:'Сан',ordination:'Рукоположение',appointment:'Назначение',transfer:'Перевод',retirement:'Покой',service:'Служение',award:'Награда',kinship:'Родство',marriage:'Брак',origin:'Происхождение',family:'Семья',construction:'Строительство',consecration:'Освящение',closure:'Закрытие',destruction:'Утрата',parish:'Приход',deanery:'Благочиние',other:'Другое'};
+        const assertionLabels={name:'Имя',birth_date:'Дата рождения',birth_place:'Место рождения',death_date:'Дата смерти',death_place:'Место смерти',education:'Образование',church_rank:'Сан',ordination:'Рукоположение',appointment:'Назначение',transfer:'Перевод',retirement:'Покой',service:'Служение',award:'Награда',kinship:'Родство',marriage:'Брак',origin:'Происхождение',family:'Семья',construction:'Строительство',consecration:'Освящение',closure:'Закрытие',destruction:'Утрата',parish:'Приход',parish_history:'История прихода',deanery:'Благочиние',other:'Другое'};
         const statusLabels={unreviewed:'Не оценено',confirmed:'Подтверждено',tentative:'Предположительно',disputed:'Спорно',refuted:'Опровергнуто'};
         const actionLabels={accept:'Принято',alternative:'Выбрана альтернатива',custom:'Собственный вариант',add_evidence:'Добавлено доказательство',keep_conflict:'Сохранено противоречие',reject:'Отклонено',defer:'Отложено',reopen:'Возобновлено',new_evidence:'Новые доказательства'};
         const drafts=new Map();
@@ -280,6 +280,29 @@
             const visibility=()=>{dates.style.display=kind.value==='date'?'':'none';text.parentElement.style.display=kind.value==='date'?'none':'';refs.replaceChildren();if(['entity','event','relation'].includes(kind.value))ref=catalog(refs,'Связанный объект',kind.value);};kind.addEventListener('change',visibility);visibility();
             return ()=>kind.value==='date'?{value_kind:'date',provenance:provenance.value,date:{date_qualifier:qualifier.value,calendar_style:style.value||null,date_original:original.value||null,...Object.fromEntries(Object.entries(date).map(([k,v])=>[k,v.value===''?null:Number(v.value)]))}}:
                 {value_kind:kind.value,value_text:text.value,provenance:provenance.value,...(['entity','event','relation'].includes(kind.value)?{reference_id:Number(ref?.value)}:{})};
+        }
+        function parishFields(form){
+            const type=options(field(form,'Вид приходского свидетельства','select'),[
+                ['parish_appointment','Назначение'],['parish_service','Служение в конкретную дату'],['parish_service_period','Явно указанный период служения'],
+                ['parish_transfer','Перевод'],['parish_construction','Строительство'],['parish_dedication','Посвящение / освящение'],
+                ['parish_affiliation','Приписной храм'],['parish_school','Школа'],['parish_population','Численность'],['parish_photo','Фотография']]);
+            const title=field(form,'Заголовок свидетельства'),description=field(form,'Сведения из источника','textarea');
+            const qualifier=options(field(form,'Точность даты','select'),[['exact','Точная / неполная'],['circa','Около'],['before','До'],['after','После'],['between','Между датами / явный период'],['unknown','Неизвестно']]);
+            const dates={};for(const [k,l] of [['start_year','Год'],['start_month','Месяц'],['start_day','День'],['end_year','Конец: год'],['end_month','Конец: месяц'],['end_day','Конец: день']])dates[k]=field(form,l,'input','number');
+            const personBox=elem('div',undefined,'history-form'), relatedBox=elem('div',undefined,'history-form');form.append(personBox,relatedBox);
+            let person,role,related,relatedRole;
+            const configure=()=>{personBox.replaceChildren();relatedBox.replaceChildren();person=role=related=relatedRole=null;
+                if(['parish_appointment','parish_service','parish_service_period','parish_transfer'].includes(type.value)){
+                    person=catalog(personBox,'Член причта','person_entity');role=options(field(personBox,'Роль в причте','select'),[['rector','Настоятель'],['priest','Священник'],['deacon','Диакон'],['psalmist','Псаломщик'],['clergy','Член причта']]);}
+                if(['parish_transfer','parish_affiliation'].includes(type.value)){
+                    related=catalog(relatedBox,'Другой храм','church_entity');relatedRole=options(field(relatedBox,'Связь','select'),type.value==='parish_transfer'?[['transfer_from','Из другого храма в этот'],['transfer_to','Из этого храма в другой']]:[['affiliated_church','Приписной к этому храму']]);}
+                if(type.value==='parish_service_period')qualifier.value='between';};
+            type.addEventListener('change',configure);configure();
+            const source=catalog(form,'Источник свидетельства','source'),slot=elem('div',undefined,'history-form');form.append(slot);let citation=null;
+            source.addEventListener('change',()=>{slot.replaceChildren();citation=source.value?catalog(slot,'Точная цитата','article_citation',()=>({source_id:source.value})):null;});
+            form.append(elem('p','Указывайте период только если обе границы служения явно указаны в источнике. Для фотографии выбирайте точную ссылку на скан. После добавления отдельно оцените вариант и разрешите публичное отображение.'));
+            return ()=>({event_type:type.value,title:title.value,description:description.value,date:{date_qualifier:qualifier.value,...Object.fromEntries(Object.entries(dates).map(([k,v])=>[k,v.value===''?null:Number(v.value)]))},
+                ...(person?{person_id:Number(person.value),role:role.value}:{}),...(related?{related_church_id:Number(related.value),related_role:relatedRole.value}:{}),article_citation_id:Number(citation?.value)});
         }
         function evidenceFields(form){
             const source=catalog(form,'Источник','source'),kind=options(field(form,'Точная ссылка','select'),[['','Без уточнения'],['article_citation','Цитата статьи'],['event_citation','Цитата события']]);
@@ -348,7 +371,7 @@
                 const fact=field(create,'Название факта');create.append(button('Создать группу',()=>groupCommand({operation:'group',entity_id:selectedEntity,assertion_type:type.value,fact_key:fact.value})));groupBox.append(create);
                 for(const g of state.groups){const panel=elem('details',undefined,'history-form');panel.dataset.groupKey=String(g.id);panel.open=openGroups.has(panel.dataset.groupKey);panel.append(elem('summary',g.fact_key));
                     const cmd=(data)=>groupCommand({group_id:g.id,expected_version:g.editor_version,...data});
-                    const add=draftKey(elem('details',undefined,'history-form'),'variant:'+g.id);add.append(elem('summary','Добавить вариант'));const value=dateFields(add);add.append(button('Добавить вариант',()=>cmd({operation:'variant',value:value()})));panel.append(add);
+                    const add=draftKey(elem('details',undefined,'history-form'),'variant:'+g.id);add.append(elem('summary','Добавить вариант'));const parish=g.assertion_type==='parish_history';const value=parish?parishFields(add):dateFields(add);add.append(button('Добавить вариант',()=>cmd(parish?{operation:'parish_variant',event:value()}:{operation:'variant',value:value()})));panel.append(add);
                     for(const a of g.assertions){const alt=draftKey(elem('details',undefined,'history-form'),'review:'+a.id);alt.append(elem('summary',valueLabel(a)+' · '+(statusLabels[a.status]||a.status)+(a.is_primary?' · основной':'')));
                         const status=options(field(alt,'Научный статус','select'),state.statuses.map(x=>[x,statusLabels[x]||x]));status.value=a.status;
                         const primary=field(alt,'Основной вариант','input','checkbox');primary.checked=a.is_primary;

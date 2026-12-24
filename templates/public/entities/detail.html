@@ -17,6 +17,8 @@
     'other': 'Событие'
 } %}
 
+{% block meta_robots %}{% if request.args.get("year") and entity.kind == "church" %}noindex, follow{% else %}{{ super() }}{% endif %}{% endblock %}
+
 {% block meta_description %}{{ description }}{% endblock %}
 
 {% block meta %}
@@ -72,6 +74,8 @@
 
     {% set show_assertion_entities = false %}
     {% include "public/^macros/historical_assertions/index.html" %}
+
+    {% if parish is not none and parish is defined %}{% include "public/entities/parish.html" %}{% endif %}
 
     {% if events %}
     <section class="article-research" aria-labelledby="entity-timeline-heading">

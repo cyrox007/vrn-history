@@ -1,4 +1,4 @@
-from flask import abort, render_template, url_for
+from flask import abort, render_template, url_for, request
 from flask.views import MethodView
 
 from components.decorators.db import get_session
@@ -98,6 +98,17 @@ class HistoricalEntityDetail(MethodView):
         endpoint = public_endpoint_for_kind(self.entity_kind)
         canonical_url = public_url_for(endpoint, entity_slug=entity_slug)
         historical_groups = get_public_entity_assertions(db_session, bundle.entity.id)
+        parish = None
+        if self.entity_kind == "church":
+            from services.parish_history import public_parish_history
+            raw_year = request.args.get("year", "")
+            try:
+                year = int(raw_year) if raw_year else None
+            except ValueError:
+                abort(400)
+            if year is not None and not 1 <= year <= 9999:
+                abort(400)
+            parish = public_parish_history(db_session, bundle.entity.id, year)
         archive_page_links = page_links(db_session, [(citation.source_id, citation.pages)
                                          for event in bundle.events for citation in event.citations])
         return render_template(
@@ -115,6 +126,7 @@ class HistoricalEntityDetail(MethodView):
             format_event_date=format_historical_event_date,
             canonical_url=canonical_url,
             entity_schema=_public_entity_schema(bundle, canonical_url, historical_groups),
+            parish=parish,
         )
 
 

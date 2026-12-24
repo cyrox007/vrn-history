@@ -1,0 +1,29 @@
+<section class="article-research parish-history" aria-labelledby="parish-heading">
+    <h2 id="parish-heading">История прихода и состав причта</h2>
+    <form method="get" class="parish-history__filter">
+        <label for="parish-year">Год</label>
+        <input id="parish-year" type="number" name="year" min="1" max="9999" value="{{ parish.year or '' }}" placeholder="Все годы">
+        <button type="submit">Показать</button>
+        {% if parish.year %}<a href="{{ canonical_url }}">Все годы</a>{% endif %}
+    </form>
+    <p>Показаны только опубликованные научные свидетельства. Назначение не доказывает непрерывное служение; отсутствие записи не означает отсутствие человека в причте.</p>
+    {% if parish.truncated %}<p role="status">Показано не более 300 вариантов. Выберите конкретный год; выборка может оставаться неполной.</p>{% endif %}
+    {% if parish.year %}
+    <h3>Члены причта, засвидетельствованные в {{ parish.year }} году</h3>
+    {% if parish.roster %}<ul>{% for member in parish.roster %}<li><a href="{{ url_for('public.person_detail', entity_slug=member.person.slug) }}">{{ member.person.canonical_name }}</a> — {{ member.role }}{% for entry in member.entries %}{% if loop.first %}, {% else %}; {% endif %}<a href="#parish-event-{{ entry.id }}">{{ entry.date }}</a>{% endfor %}</li>{% endfor %}</ul>
+    {% else %}<p>Достаточных сведений для составления списка нет либо выборка неполна.</p>{% endif %}
+    {% endif %}
+    {% for section, heading in [('dated','Датированные сведения'),('uncertain','Неопределённые даты — не включены в состав причта'),('all','Свидетельства разных лет')] %}
+    {% set items = parish.entries|selectattr('relation','equalto',section)|list %}
+    {% if items %}<h3>{{ heading }}</h3><ol class="historical-timeline">
+    {% for item in items %}<li class="historical-timeline__item" id="parish-event-{{ item.id }}">
+      <p><strong>{{ item.date }} · {{ item.label }}</strong> · {{ item.status }}{% if item.conflict %} · Существуют альтернативные версии{% endif %}</p>
+      <h4>{{ item.title }}</h4><p>{{ item.description }}</p>
+      {% for person, role in item.members %}<p>{{ role }}: <a href="{{ url_for('public.person_detail', entity_slug=person.slug) }}">{{ person.canonical_name }}</a></p>{% endfor %}
+      {% for church, role in item.other %}<p>{{ role }}: <a href="{{ url_for('public.church_detail', entity_slug=church.slug) }}">{{ church.canonical_name }}</a></p>{% endfor %}
+      {% for source_id, page_id in item.photos %}<figure><a href="{{ url_for('public.archive_page_detail',source_id=source_id,page_id=page_id) }}"><img loading="lazy" src="{{ url_for('public.archive_page_image',source_id=source_id,page_id=page_id) }}" alt="Опубликованный скан фотографии"></a><figcaption>Открытый архивный оригинал</figcaption></figure>{% endfor %}
+      <details><summary>Доказательства</summary><ul>{% for source in item.sources %}<li><a href="{{ url_for('public.source_detail',source_id=source.source_id) }}">{{ source.reference }}</a> · {{ source.character }}{% if source.archive_code %} · {{ source.archive_code }}{% endif %}{% if source.url %} · <a href="{{ source.url }}" rel="noopener noreferrer">Цифровая копия</a>{% endif %}</li>{% endfor %}</ul></details>
+    </li>{% endfor %}</ol>{% endif %}
+    {% endfor %}
+    {% if not parish.entries %}<p>Опубликованных сведений за выбранный период пока нет.</p>{% endif %}
+</section>
