@@ -509,15 +509,25 @@
   position: relative;
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
+  gap: 16px;
   width: min(100%, 350px);
 }
 
 .article-export__group { min-width: 0; }
 
-.article-export__group + .article-export__group {
-  box-shadow: -4px 0 0 -3px var(--border-color);
+/* The lines belong to the gaps, not to the bordering buttons. */
+.article-export__actions::before,
+.article-export__actions::after {
+  content: "";
+  position: absolute;
+  inset-block: 4px;
+  width: 1px;
+  background: var(--border-color);
+  pointer-events: none;
 }
+
+.article-export__actions::before { inset-inline-start: calc((100% - 8px) / 3); }
+.article-export__actions::after { inset-inline-end: calc((100% - 8px) / 3); }
 
 .article-export__group-label {
   display: block;
@@ -570,4 +580,7 @@
 
 @media (max-width: 600px) {
   .article-research.article-export { padding-inline: 10px; }
+  .article-export__actions { gap: 12px; }
+  .article-export__actions::before,
+  .article-export__actions::after { display: none; }
 }

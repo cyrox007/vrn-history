@@ -93,6 +93,22 @@ def check_article_export_ui(origin, out, cases, profiles=(("chromium", 390), ("f
                 boxes = [link.bounding_box() for link in links.all()]
                 assert max(box["y"] for box in boxes) - min(box["y"] for box in boxes) < 1
                 assert all(box["width"] >= 44 and box["height"] >= 44 for box in boxes), boxes
+                group_boxes = [group.bounding_box() for group in pane.locator(".article-export__group").all()]
+                gaps = [right["x"] - left["x"] - left["width"] for left, right in zip(group_boxes, group_boxes[1:])]
+                assert min(gaps) >= 12 and abs(gaps[0] - gaps[1]) < 1, gaps
+                row = pane.locator(".article-export__actions")
+                separators = row.evaluate("""node => {
+                  const before = getComputedStyle(node, '::before'), after = getComputedStyle(node, '::after');
+                  return {before: before.display, after: after.display,
+                          left: parseFloat(before.left), right: parseFloat(after.right)};
+                }""")
+                if width == 390:
+                    assert separators["before"] == separators["after"] == "none", separators
+                else:
+                    row_box = row.bounding_box()
+                    lines = [row_box["x"] + separators["left"], row_box["x"] + row_box["width"] - separators["right"] - 1]
+                    for line, left, right in zip(lines, group_boxes, group_boxes[1:]):
+                        assert line - left["x"] - left["width"] >= 7 and right["x"] - line - 1 >= 7, (line, left, right)
                 _overflow(page)
                 _capture(page, out, width, "expanded")
                 summary.focus()
