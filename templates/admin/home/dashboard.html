@@ -102,16 +102,16 @@
     </div>
 </section>
 {% call modal("quality-research", "Требуется научная проверка") %}
-<form method="get" class="quality-modal-intro">
-    <label>Тип <select name="research_type">
+<form method="get" class="quality-modal-intro admin-form-grid">
+    <label><span class="form__label">Тип</span> <select class="form__select" name="research_type">
         {% for val,label in [('','Все'),('assertion','Утверждения'),('citation','Источники'),('event','События'),('relation','Связи'),('profile','Паспорт')] %}
         <option value="{{ val }}" {% if research_type==val %}selected{% endif %}>{{ label }}</option>{% endfor %}
     </select></label>
-    <label>Состояние <select name="research_status">
+    <label><span class="form__label">Состояние</span> <select class="form__select" name="research_status">
         {% for val,label in [('','Все нерешённые'),('pending','Ожидают'),('deferred','Отложенные')] %}
         <option value="{{ val }}" {% if research_status==val %}selected{% endif %}>{{ label }}</option>{% endfor %}
     </select></label>
-    <input type="hidden" name="research_page" value="1"><button class="btn" type="submit">Применить</button>
+    <input type="hidden" name="research_page" value="1"><div class="admin-form-grid__wide"><button class="btn btn-primary" type="submit">Применить</button></div>
 </form>
 <p>Статей: {{ research_total }} · Страница {{ research_page }} из {{ research_pages }}</p>
 <table class="table quality-table"><thead><tr><th>Название</th><th>Действие</th></tr></thead><tbody>
@@ -131,7 +131,7 @@
 {% for key, problem in problematic_articles.items() %}
     {% call modal("quality-" ~ key, problem_titles.get(key, 'Статьи') ~ " · " ~ quality_totals[key]) %}
         {% if problem %}
-            <div class="quality-modal-intro">Выберите статью, чтобы перейти к её редактированию.</div>
+            <div class="quality-modal-intro admin-form-grid">Выберите статью, чтобы перейти к её редактированию.</div>
             <p>Статей: {{ quality_totals[key] }} · Страница {{ quality_current[key] }} из {{ quality_pages[key] }}</p>
             <table class="table quality-table">
                 <thead>

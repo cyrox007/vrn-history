@@ -13,7 +13,7 @@
             <input type="hidden" name="action" value="classify">
             <input type="hidden" name="version" value="{{ classification.version if classification else 0 }}">
             <label class="form__group"><span class="form__label">Вид документа</span>
-                <select class="form__input" name="kind" required><option value="">Не указан</option>
+                <select class="form__select" name="kind" required><option value="">Не указан</option>
                 {% for code, label in kinds.items() %}<option value="{{ code }}" {% if classification and classification.kind == code %}selected{% endif %}>{{ label }}</option>{% endfor %}
                 </select></label>
             {% for key, label, length in [('repository','Архив / учреждение',120),('fund','Фонд',80),('inventory','Опись',80),('file_number','Дело / том',80)] %}
@@ -46,7 +46,7 @@
             <label class="form__group"><span class="form__label">Порядок страницы</span>
                 <input class="form__input" type="number" name="position" min="1" max="1000000" value="{{ next_position }}" required></label>
             <label class="form__group"><span class="form__label">Изображение JPEG, PNG или WebP (до 6 МиБ)</span>
-                <input class="form__input" type="file" name="scan" style="max-width:100%; min-width:0;" accept="image/jpeg,image/png,image/webp" required></label>
+                <input class="form__file" type="file" name="scan" style="max-width:100%; min-width:0;" accept="image/jpeg,image/png,image/webp" required></label>
             <p>Загружается закрытая страница. Проверьте скан, метаданные и локатор перед разрешением публикации.</p>
             <div><button class="btn btn-primary" type="submit">Добавить страницу</button></div>
         </form>
@@ -74,7 +74,7 @@
                         <input type="hidden" name="revision" value="{{ row.revision }}">
                         <input type="hidden" name="action" value="replace">
                         <label class="form__group"><span class="form__label">Причина замены</span><input class="form__input" name="reason" maxlength="255" required></label>
-                        <label class="form__group"><span class="form__label">Новый оригинал</span><input class="form__input" style="max-width:100%; min-width:0;" type="file" name="scan" accept="image/jpeg,image/png,image/webp" required></label>
+                        <label class="form__group"><span class="form__label">Новый оригинал</span><input class="form__file" style="max-width:100%; min-width:0;" type="file" name="scan" accept="image/jpeg,image/png,image/webp" required></label>
                         <p>Прежние байты сохранятся в закрытой истории. Новая версия будет закрыта до повторного разрешения; локатор и ID страницы останутся прежними.</p>
                         <div><button class="btn btn-secondary" type="submit">Сохранить новую версию</button></div>
                     </form>

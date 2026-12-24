@@ -7,8 +7,9 @@ from flask import url_for
 from playwright.sync_api import sync_playwright, expect
 
 from components.models.user import User
-from components.models import Article, Category, UserActivity
+from components.models import Article, Category, HistoricalEntity, UserActivity
 from database import SessionFactory
+from browser_admin_fields import assert_admin_fields
 
 
 def check_admin_users(app, origin, out, *, profiles=(("chromium", 390), ("firefox", 1440))):
@@ -18,6 +19,8 @@ def check_admin_users(app, origin, out, *, profiles=(("chromium", 390), ("firefo
         create_path = url_for("admin.user_create")
         password_path = url_for("auth.change_password")
         activity_path = url_for("admin.activity_list")
+        category_path = url_for("admin.categories_create")
+        map_path = url_for("admin.historical_map")
     results = []
     with sync_playwright() as playwright:
         for engine_name, width in profiles:
@@ -31,19 +34,23 @@ def check_admin_users(app, origin, out, *, profiles=(("chromium", 390), ("firefo
                 admin = User.create_user(db, admin_login, f"{admin_login}@example.com",
                                          password, role="admin")
                 admin_id = admin.id
+                db.add(HistoricalEntity(kind="place",canonical_name="Лабораторное место "+nonce,slug="base-field-place-"+nonce))
                 db.commit()
             browser = engine.launch(headless=True)
             ctx = browser.new_context(viewport={"width": width, "height": 900})
             page = ctx.new_page()
             try:
                 page.goto(urljoin(origin, login_path))
+                assert_admin_fields(page.locator("form.auth-form"))
                 page.locator('input[name="username_or_email"]').fill(admin_login)
                 page.locator('input[name="password"]').fill(password)
                 page.locator('form').locator('input[type="submit"],button[type="submit"]').first.click()
                 page.goto(urljoin(origin, list_path))
+                assert_admin_fields(page.locator(".user-list"))
                 page.get_by_role("link", name="Создать пользователя").click()
                 page.wait_for_url("**" + create_path)
                 assert page.get_by_role("heading", name="Создать пользователя").is_visible()
+                assert_admin_fields(page.locator("form[action$='/users/create']"))
                 assert page.locator("fieldset.user-edit__section").count() == 3
                 assert page.locator('input[name="username"]').evaluate("el => el.required")
                 assert not page.locator('input[name="middlename"]').evaluate("el => el.required")
@@ -201,6 +208,29 @@ def check_admin_users(app, origin, out, *, profiles=(("chromium", 390), ("firefo
                     assert user.user_data["church_rank"] == "priest" and not user.user_data["is_monk"]
                     assert user.role == "editor" and "role" not in user.user_data
                     user_id, old_hash = user.id, user.hash_password
+                    avatar_url = user.user_data["avatar"]
+                image = page.locator("[data-avatar-image]")
+                expect(image).to_be_visible()
+                assert image.evaluate("e => e.complete && e.naturalWidth > 0")
+                # Реальная отсутствующая картинка: fallback не меняет профиль.
+                missing = f"/static/uploads/us_avatars/fixture-missing-{nonce}.webp"
+                with SessionFactory() as db:
+                    user = db.get(User, user_id)
+                    user.user_data = {**user.user_data, "avatar": missing}
+                    db.commit()
+                with page.expect_response(lambda r:r.url.endswith(missing) and r.status==404):
+                    page.reload()
+                expect(image).to_be_hidden()
+                expect(page.locator("[data-avatar-initials]")).to_be_visible()
+                assert page.locator("[data-avatar-initials]").inner_text().strip()
+                page.locator(".user-edit__identity").screenshot(path=str(out / f"u01-avatar-fallback-{width}.png"))
+                with SessionFactory() as db:
+                    user = db.get(User, user_id)
+                    assert user.user_data["avatar"] == missing
+                    user.user_data = {**user.user_data, "avatar": avatar_url}
+                    db.commit()
+                page.reload()
+                expect(image).to_be_visible()
                 # Текущее значение редактируемого аккаунта свободно для него.
                 page.locator('input[name="account-username"]').fill(user_login)
                 page.locator('input[name="account-username"]').press("Tab")
@@ -334,7 +364,14 @@ def check_admin_users(app, origin, out, *, profiles=(("chromium", 390), ("firefo
                     assert actions.count("user.sessions.revoke") == 4, actions
                 page.goto(urljoin(origin, activity_path) + f"?user_id={admin_id}&action=user.role&entity_type=user")
                 assert page.locator(".activity-table code").filter(has_text="Изменение роли").is_visible()
+                assert_admin_fields(page.locator("form.activity-filters"))
                 page.screenshot(path=str(out / f"u05-activity-{width}.png"))
+                assert page.goto(urljoin(origin, category_path)).ok
+                assert_admin_fields(page.locator("#category-form"))
+                assert page.goto(urljoin(origin, map_path)).ok
+                assert_admin_fields(page.locator(".admin-card").filter(has_text="Лабораторное место "+nonce))
+                assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
+                print(f"admin-base-fields {engine.name} {width}px: login, users, activity, category, historical map PASS",flush=True)
                 results.append({"engine":engine.name,"width":width,"create":True,"editor_denied":True,
                                 "edit":True,"filter":True,"password_unchanged":True,"forced_password":True,"block_unblock":True,"u014_editor_catalog":True,"u015_audit":True,"u01_user_form":True,"u01_password_icons_strength":True,"u016_role_column":True})
             finally:

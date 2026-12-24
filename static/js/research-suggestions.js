@@ -16,37 +16,6 @@
         dedicated_to: 'Посвящён', located_in: 'Находится в', mentioned_with: 'Упоминается вместе'
     };
 
-    function injectStyles() {
-        if (document.getElementById('research-suggestion-styles')) return;
-        const style = document.createElement('style');
-        style.id = 'research-suggestion-styles';
-        style.textContent = `
-            .research-suggestions { margin: 0 0 1rem; border: 1px solid var(--border-color, #d8dee9); border-radius: 12px; padding: 14px; background: rgba(255,255,255,.55); }
-            .research-suggestions__head { display:flex; align-items:flex-start; justify-content:space-between; gap:12px; margin-bottom:10px; }
-            .research-suggestions__head h3 { margin:0; font-size:1rem; }
-            .research-suggestions__head p { margin:.25rem 0 0; font-size:.86rem; opacity:.75; }
-            .research-suggestions__state { font-size:.82rem; white-space:nowrap; opacity:.75; }
-            .research-suggestions__list { display:grid; gap:10px; }
-            .research-suggestion { border:1px solid var(--border-color, #d8dee9); border-radius:10px; padding:10px 12px; background:var(--surface, #fff); }
-            .research-suggestion__top { display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
-            .research-suggestion__kind { font-weight:700; }
-            .research-suggestion__confidence { font-size:.76rem; padding:2px 7px; border-radius:999px; background:#eef3f8; }
-            .research-suggestion__source { font-size:.74rem; opacity:.65; }
-            .research-suggestion__evidence { margin:8px 0; padding-left:10px; border-left:3px solid #d7a447; font-size:.88rem; line-height:1.45; }
-            .research-suggestion__actions { display:flex; flex-wrap:wrap; gap:7px; }
-            .research-suggestion__actions button { min-height:32px; }
-            .research-suggestion.is-applied { opacity:.7; }
-            .research-suggestion.is-applied .research-suggestion__kind::after { content:' · подставлено'; font-weight:400; }
-            .history-form { display:grid; gap:8px; margin:8px 0; min-width:0; overflow-wrap:anywhere; }
-            .history-form label { display:grid; gap:3px; min-width:0; }
-            .history-form input,.history-form select,.history-form textarea { width:100%; min-width:0; box-sizing:border-box; }
-            .history-form input[type=checkbox] { width:auto; justify-self:start; }\n            .history-form button:focus-visible,.research-suggestion button:focus-visible { outline:2px solid currentColor; outline-offset:2px; }\n            .history-form details { border:1px solid var(--border-color,#d8dee9); padding:8px; border-radius:8px; }
-            .history-form summary { cursor:pointer; font-weight:600; }
-            .research-suggestions__empty { margin:0; opacity:.7; font-size:.9rem; }
-        `;
-        document.head.appendChild(style);
-    }
-
     function articleIdFromPath() {
         const match = window.location.pathname.match(/\/article\/(\d+)\/edit\/?$/);
         return match ? Number.parseInt(match[1], 10) : null;
@@ -81,7 +50,6 @@
         const endpoint = document.querySelector('meta[name="research-suggestions-url"]')?.content;
         if (!form || !researchPanel || !editorContainer || !endpoint || typeof Quill === 'undefined') return;
 
-        injectStyles();
         const quill = Quill.find(editorContainer);
         if (!quill) return;
 
@@ -114,8 +82,8 @@
         let queueToken = null;
         const queueControls = document.createElement('div');
         queueControls.className = 'research-suggestions__head';
-        queueControls.style.flexWrap='wrap';
-        queueControls.innerHTML = '<label>Состояние <select aria-label="Состояние вопросов"><option value="all">Все нерешённые</option><option value="pending">Ожидают</option><option value="deferred">Отложенные</option><option value="resolved">Рассмотренные</option></select></label><span class="research-suggestions__state" aria-live="polite"></span><button type="button" class="btn btn-sm btn-outline" hidden>Показать ещё</button>';
+        queueControls.classList.add('research-suggestions__queue');
+        queueControls.innerHTML = '<label class="history-field"><span class="form__label">Состояние</span><select class="form__select" aria-label="Состояние вопросов"><option value="all">Все нерешённые</option><option value="pending">Ожидают</option><option value="deferred">Отложенные</option><option value="resolved">Рассмотренные</option></select></label><span class="research-suggestions__state" aria-live="polite"></span><button type="button" class="btn btn-sm btn-outline" hidden>Показать ещё</button>';
         list.after(queueControls);
         const queueFilter = queueControls.querySelector('select');
         const queueCount = queueControls.querySelector('span');
@@ -207,12 +175,31 @@
         }
         function elem(tag,text,cls){const e=document.createElement(tag);if(text!==undefined)e.textContent=text;if(cls)e.className=cls;return e;}
         function field(form,label,tag='input',type='text'){
-            const l=elem('label',label),input=elem(tag);input.setAttribute('aria-label',label);if(tag==='input')input.type=type;if(tag==='select')input.addEventListener('change',()=>{if(!input.selectedOptions[0]?.disabled)delete input.dataset.unavailable;});l.append(input);form.append(l);return input;
+            const checkbox=tag==='input'&&type==='checkbox';
+            const l=elem('label',undefined,checkbox?'history-field history-field--check form__group--checkbox':'history-field'+(tag==='textarea'?' history-field--wide':''));
+            const input=elem(tag,undefined,checkbox?'':tag==='select'?'form__select':'form__input');
+            const caption=elem('span',label,checkbox?'':'form__label');
+            input.setAttribute('aria-label',label);
+            if(tag==='input')input.type=type;
+            if(tag==='textarea')input.rows=2;
+            if(tag==='select')input.addEventListener('change',()=>{if(!input.selectedOptions[0]?.disabled)delete input.dataset.unavailable;});
+            l.append(...(checkbox?[input,caption]:[caption,input]));form.append(l);return input;
+        }
+        // Явная сетка содержимого сохраняет нативный summary и порядок фокуса
+        // даже в браузерах, где details сам не раскладывает внутренние поля по grid.
+        function layoutDetails(root){
+            for(const details of root.querySelectorAll('details.history-form')){
+                if(details.querySelector(':scope > .history-form__body'))continue;
+                const body=elem('div',undefined,'history-form history-form__body');
+                body.append(...[...details.children].filter(child=>child.tagName!=='SUMMARY'));
+                details.append(body);
+            }
         }
         function options(select,values){select.replaceChildren();for(const [v,label] of values){const opt=elem('option',label);opt.value=v;select.append(opt);}return select;}
         function button(label,fn){const b=elem('button',label,'btn btn-sm btn-outline');b.type='button';b.addEventListener('click',fn);return b;}
-        function catalog(form,label,kind,extra=()=>({})){
-            const q=field(form,label+' (поиск)'),select=field(form,label,'select');
+        function catalog(form,label,kind,extra=()=>({}),action=null){
+            const row=elem('div',undefined,'history-catalog'+(action?' history-catalog--action':''));form.append(row);
+            const q=field(row,label+' (поиск)'),select=field(row,label,'select');
             const feedback=elem('p','','research-suggestion__state');feedback.setAttribute('role','status');
             let serial=0,controller=null,next=null,selected=null;
             options(select,[['','Выберите']]);
@@ -236,7 +223,9 @@
                 finally{if(current===serial){more.disabled=false;more.hidden=!next;more.style.display=next?'':'none';}}
             };
             const search=button('Найти',()=>load()),more=button('Следующие результаты',()=>load(next));more.hidden=true;more.style.display='none';
-            form.append(search,more,feedback);
+            q.parentElement.after(search);
+            if(action)row.append(button(action.label,()=>action.run(select)));
+            row.append(more,feedback);
             select.restoreChoice=async(id)=>{select.dataset.restoringChoice='1';try{await load(1,id);}finally{delete select.dataset.restoringChoice;}};
             select.addEventListener('change',()=>{if(!select.selectedOptions[0]?.disabled)delete select.dataset.unavailable;});
             q.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();load();}});
@@ -273,7 +262,7 @@
         const drafts=new Map();
         function dateFields(form){
             const kind=options(field(form,'Вид значения','select'),[['text','Текст'],['date','Дата'],['entity','Сущность'],['event','Событие'],['relation','Отношение']]);
-            const text=field(form,'Значение / описание','textarea');const dates=elem('div',undefined,'history-form');form.append(dates);const qualifier=options(field(dates,'Точность даты','select'),[['exact','Точная / неполная'],['circa','Около'],['before','До'],['after','После'],['between','Интервал'],['unknown','Неизвестно']]);
+            const text=field(form,'Значение / описание','textarea');const dates=elem('div',undefined,'history-form history-dates');form.append(dates);const qualifier=options(field(dates,'Точность даты','select'),[['exact','Точная / неполная'],['circa','Около'],['before','До'],['after','После'],['between','Интервал'],['unknown','Неизвестно']]);
             const date={};for(const [k,l] of [['start_year','Год'],['start_month','Месяц'],['start_day','День'],['end_year','Конец: год'],['end_month','Конец: месяц'],['end_day','Конец: день']])date[k]=field(dates,l,'input','number');
             const style=options(field(dates,'Календарь','select'),[['','Не указан'],['julian','Юлианский'],['gregorian','Григорианский'],['unknown','Неизвестный']]),original=field(dates,'Исходная запись даты');
             let ref=null;const refs=elem('div',undefined,'history-form');form.append(refs);const provenance=field(form,'Происхождение утверждения','textarea');
@@ -328,7 +317,7 @@
             if(item.suggestion_type==='assertion')details.append(button('Обновить вопрос',async()=>{try{await postMode({mode:'refresh_question',question_id:item.id});await loadPersisted(false);}catch(e){feedback.textContent=e.message;}}));
             details.append(feedback);
             if(item.decision_history?.length){const history=elem('details');history.append(elem('summary','История решений'));for(const d of item.decision_history){const chosen=d.basis_payload?.alternatives?.find(a=>a.id===d.detail?.chosen_id&&!a.restricted);history.append(elem('p',[d.actor_name,d.at,actionLabels[d.action]||d.action,chosen&&valueLabel(chosen),d.reason].filter(Boolean).join(' · ')));}details.append(history);}
-            card.append(details);
+            card.append(details);layoutDetails(card);
         }
         const groupBox=elem('section',undefined,'research-suggestion history-form');box.before(groupBox);
         let selectedEntity=null,groupSerial=0,lastGroups=[];
@@ -337,12 +326,11 @@
             if(!articleId)return;try{
                 capture(groupBox);const serial=++groupSerial;const state=await getMode({mode:'historical',...(selectedEntity?{entity_id:selectedEntity}:{})});if(serial!==groupSerial)return;capture(groupBox);const openGroups=new Set([...groupBox.querySelectorAll('details[data-group-key][open]')].map(d=>d.dataset.groupKey));
                 lastGroups=state.groups;selectedEntity=state.entity_id;groupBox.replaceChildren(elem('h3','Исторические утверждения'));
-                const chooser=catalog(groupBox,'Историческая сущность','editable_entity');
-                groupBox.append(button('Открыть сущность',()=>{selectedEntity=Number(chooser.value);loadGroups();}));
+                catalog(groupBox,'Историческая сущность','editable_entity',()=>({}),{label:'Открыть сущность',run(chooser){selectedEntity=Number(chooser.value);loadGroups();}});
                 const newEntity=draftKey(elem('details',undefined,'history-form'),'new-entity');newEntity.append(elem('summary','Создать сущность для статьи'));
                 const entityKind=options(field(newEntity,'Вид','select'),[['person','Персона'],['church','Храм'],['place','Место']]);
                 const entityName=field(newEntity,'Историческое имя');newEntity.append(button('Создать сущность',()=>groupCommand({operation:'entity',kind:entityKind.value,name:entityName.value})));groupBox.append(newEntity);
-                if(!selectedEntity){await restore(groupBox);return;}
+                if(!selectedEntity){layoutDetails(groupBox);await restore(groupBox);return;}
                 const create=draftKey(elem('details',undefined,'history-form'),'new-group:'+selectedEntity);create.append(elem('summary','Новая группа утверждений'));
                 const type=options(field(create,'Тип','select'),state.types.map(x=>[x,assertionLabels[x]||x]));
                 const fact=field(create,'Название факта');create.append(button('Создать группу',()=>groupCommand({operation:'group',entity_id:selectedEntity,assertion_type:type.value,fact_key:fact.value})));groupBox.append(create);
@@ -389,7 +377,7 @@
                         const note=field(links,'Пояснение');links.append(button('Связать варианты',()=>cmd({operation:'link',left_id:Number(left.value),right_id:Number(right.value),kind:kind.value,note:note.value})));panel.append(links);}
                     groupBox.append(panel);
                 }
-                await restore(groupBox);
+                layoutDetails(groupBox);await restore(groupBox);
             }catch(e){groupBox.append(elem('p',e.message));}
         }
         let groupBusy=false;

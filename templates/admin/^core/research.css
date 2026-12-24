@@ -1,4 +1,4 @@
-/* Structured passport, source and relation controls inside article editor. */
+/* Паспорт, источники, связи и научные вопросы в редакторе статьи. */
 .article-sidebar__section--research {
 	min-width: 0;
 }
@@ -43,15 +43,24 @@
 
 .research-panel__body {
 	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
 	gap: 8px;
 	padding: 9px;
+}
+
+.research-panel__body > :not(.research-field) {
+	grid-column: 1 / -1;
+}
+
+.research-panel__body > button {
+	justify-self: start;
 }
 
 .research-kind-fields,
 .research-grid {
 	display: grid;
-	grid-template-columns: repeat(2, minmax(0, 1fr));
-	gap: 7px;
+	grid-template-columns: repeat(4, minmax(0, 1fr));
+	gap: 8px;
 }
 
 .research-kind-fields[hidden] {
@@ -68,31 +77,20 @@
 }
 
 .research-field--wide {
-	grid-column: 1 / -1;
+	grid-column: span 2;
 }
 
-.research-field :is(input, select, textarea) {
-	width: 100%;
+.research-field .form__label {
+	margin: 0;
+}
+
+.research-field :is(.form__input, .form__select) {
 	min-width: 0;
-	min-height: 32px;
-	padding: 5px 7px;
-	color: var(--admin-text, #1f2937);
-	background: var(--admin-surface-input, #fff);
-	border: 1px solid var(--admin-border-strong, #cbd5e1);
-	border-radius: 7px;
-	font: inherit;
-	font-size: .74rem;
-	font-weight: 400;
+	min-height: 36px;
 }
 
 .research-field textarea {
 	resize: vertical;
-}
-
-.research-field :is(input, select, textarea):focus {
-	outline: none;
-	border-color: var(--color-secondary);
-	box-shadow: 0 0 0 3px rgba(40, 127, 122, .12);
 }
 
 .research-rows {
@@ -144,18 +142,17 @@
 	.research-panel__body {
 		padding: 12px;
 	}
+}
 
+@media (max-width: 1100px) {
 	.research-kind-fields,
 	.research-grid {
-		grid-template-columns: repeat(4, minmax(0, 1fr));
-	}
-
-	.research-field--wide {
-		grid-column: span 2;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
 	}
 }
 
 @media (max-width: 760px) {
+	.research-panel__body,
 	.research-kind-fields,
 	.research-grid {
 		grid-template-columns: 1fr;
@@ -163,5 +160,274 @@
 
 	.research-field--wide {
 		grid-column: auto;
+	}
+}
+
+/* Научные предложения и формы, генерируемые редактором. */
+.research-suggestions,
+.research-suggestion {
+	min-width: 0;
+	background: var(--admin-surface);
+	border: 1px solid var(--admin-border);
+	overflow-wrap: anywhere;
+}
+
+.research-suggestions {
+	margin: 0 0 1rem;
+	padding: 14px;
+	border-radius: 12px;
+}
+
+.research-suggestion {
+	padding: 10px 12px;
+	border-radius: 10px;
+}
+
+.research-suggestions__head {
+	display: flex;
+	align-items: flex-start;
+	justify-content: space-between;
+	gap: 12px;
+	margin-bottom: 10px;
+}
+
+.research-suggestions__head h3 {
+	margin: 0;
+	font-size: 1rem;
+}
+
+.research-suggestions__head p {
+	margin: .25rem 0 0;
+	font-size: .86rem;
+	opacity: .75;
+}
+
+.research-suggestions__state {
+	font-size: .82rem;
+	white-space: normal;
+	opacity: .75;
+	overflow-wrap: anywhere;
+}
+
+.research-suggestions__list {
+	display: grid;
+	gap: 10px;
+}
+
+.research-suggestion__top {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px;
+}
+
+.research-suggestion__kind {
+	font-weight: 700;
+}
+
+.research-suggestion__confidence {
+	padding: 2px 7px;
+	border-radius: 999px;
+	background: #eef3f8;
+	font-size: .76rem;
+}
+
+.research-suggestion__source {
+	font-size: .74rem;
+	opacity: .65;
+}
+
+.research-suggestion__evidence {
+	margin: 8px 0;
+	padding-left: 10px;
+	border-left: 3px solid #d7a447;
+	font-size: .88rem;
+	line-height: 1.45;
+}
+
+.research-suggestion__actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 7px;
+}
+
+.research-suggestion__actions button {
+	min-height: 32px;
+}
+
+.research-suggestion.is-applied {
+	opacity: .7;
+}
+
+.research-suggestion.is-applied .research-suggestion__kind::after {
+	content: " · подставлено";
+	font-weight: 400;
+}
+
+.research-suggestions__empty {
+	margin: 0;
+	font-size: .9rem;
+	opacity: .7;
+}
+
+.research-suggestions__queue {
+	flex-wrap: wrap;
+	align-items: end;
+	margin: 10px 0 0;
+}
+
+.research-suggestions__queue .history-field {
+	flex: 0 1 270px;
+}
+
+.history-form {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	align-items: start;
+	gap: 8px 12px;
+	margin: 8px 0;
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+
+.history-form > :not(.history-field):not(button),
+.history-field--wide,
+.history-field--check {
+	grid-column: 1 / -1;
+}
+
+.history-form > h3,
+.history-form > p {
+	margin: 0;
+}
+
+.history-field {
+	display: grid;
+	align-content: start;
+	gap: 4px;
+	min-width: 0;
+}
+
+.history-field .form__label {
+	margin: 0;
+}
+
+.history-field :is(.form__input, .form__select) {
+	min-width: 0;
+}
+
+.history-field textarea {
+	resize: vertical;
+}
+
+.history-field--check {
+	display: flex;
+	align-items: flex-start;
+	margin: 0;
+	min-width: 0;
+}
+
+.history-field--check input {
+	flex: none;
+}
+
+.history-form button {
+	justify-self: start;
+	max-width: 100%;
+	white-space: normal;
+}
+
+.history-form button:focus-visible,
+.research-suggestion button:focus-visible {
+	outline: 2px solid currentColor;
+	outline-offset: 2px;
+}
+
+.history-form details,
+.history-form:is(details) {
+	min-width: 0;
+	border: 1px solid var(--admin-border);
+	padding: 10px;
+	border-radius: var(--admin-radius-sm);
+}
+
+details.history-form {
+	display: block;
+}
+
+.history-form__body {
+	margin: 10px 0 0;
+}
+
+.history-form__body > :is(details, .history-form) {
+	margin: 0;
+}
+
+.history-form summary {
+	cursor: pointer;
+	font-weight: 650;
+}
+
+.history-catalog {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) max-content;
+	align-items: end;
+	gap: 8px 10px;
+	min-width: 0;
+}
+
+.history-catalog:not(.history-catalog--action) > .history-field:nth-of-type(2),
+.history-catalog > p {
+	grid-column: 1 / -1;
+}
+
+.history-catalog > p {
+	margin: 0;
+}
+
+.history-catalog > p:empty,
+.history-form:empty {
+	display: none;
+}
+
+.history-catalog > button {
+	min-height: 42px;
+}
+
+.history-catalog > button[hidden] {
+	display: none;
+}
+
+.history-dates {
+	grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.history-dates > .history-field:first-child {
+	grid-column: 1 / -1;
+}
+
+.history-dates > .history-field:last-child {
+	grid-column: span 2;
+}
+
+@media (min-width: 1101px) {
+	.history-catalog--action {
+		grid-template-columns: minmax(0, 1fr) max-content minmax(0, 1fr) max-content;
+	}
+}
+
+@media (max-width: 760px) {
+	.history-form,
+	.history-catalog,
+	.history-dates {
+		grid-template-columns: minmax(0, 1fr);
+	}
+
+	.history-dates > .history-field:last-child {
+		grid-column: auto;
+	}
+
+	.research-suggestions__queue .history-field {
+		flex-basis: 100%;
 	}
 }

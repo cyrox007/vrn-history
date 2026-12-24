@@ -35,16 +35,16 @@
 
     <form class="admin-toolbar activity-filters" method="get">
         <label class="form-field">
-            <span class="form-label">С даты</span>
-            <input type="date" name="date_from" value="{{ selected_date_from }}">
+            <span class="form__label">С даты</span>
+            <input class="form__input" type="date" name="date_from" value="{{ selected_date_from }}">
         </label>
         <label class="form-field">
-            <span class="form-label">По дату</span>
-            <input type="date" name="date_to" value="{{ selected_date_to }}">
+            <span class="form__label">По дату</span>
+            <input class="form__input" type="date" name="date_to" value="{{ selected_date_to }}">
         </label>
         <label class="form-field">
-            <span class="form-label">Пользователь</span>
-            <select name="user_id">
+            <span class="form__label">Пользователь</span>
+            <select class="form__select" name="user_id">
                 <option value="">Все пользователи</option>
                 {% for user in users %}
                 <option value="{{ user.id }}" {% if selected_user_id == user.id %}selected{% endif %}>{{ user.username }}</option>
@@ -52,8 +52,8 @@
             </select>
         </label>
         <label class="form-field">
-            <span class="form-label">Действие</span>
-            <select name="action">
+            <span class="form__label">Действие</span>
+            <select class="form__select" name="action">
                 <option value="">Все действия</option>
                 {% for action in actions %}
                 <option value="{{ action }}" {% if selected_action == action %}selected{% endif %}>{{ action_labels.get(action, action) }}</option>
@@ -61,8 +61,8 @@
             </select>
         </label>
         <label class="form-field">
-            <span class="form-label">Объект</span>
-            <select name="entity_type">
+            <span class="form__label">Объект</span>
+            <select class="form__select" name="entity_type">
                 <option value="">Все объекты</option>
                 {% for entity_type in entity_types %}
                 <option value="{{ entity_type }}" {% if selected_entity_type == entity_type %}selected{% endif %}>{{ entity_labels.get(entity_type, entity_type) }}</option>
@@ -70,8 +70,8 @@
             </select>
         </label>
         <label class="form-field">
-            <span class="form-label">На странице</span>
-            <select name="per_page">
+            <span class="form__label">На странице</span>
+            <select class="form__select" name="per_page">
                 {% for size in (25, 50, 100, 200) %}
                 <option value="{{ size }}" {% if per_page == size %}selected{% endif %}>{{ size }}</option>
                 {% endfor %}

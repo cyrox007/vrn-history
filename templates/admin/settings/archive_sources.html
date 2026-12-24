@@ -13,7 +13,7 @@
                 <label class="form__group"><span class="form__label">Название, издание или архивный шифр</span>
                     <input type="search" class="form__input" name="q" value="{{ q }}" maxlength="200"></label>
                 <label class="form__group"><span class="form__label">Вид документа</span>
-                    <select class="form__input" name="kind"><option value="">Все виды</option>
+                    <select class="form__select" name="kind"><option value="">Все виды</option>
                     {% for code, label in kinds.items() %}<option value="{{ code }}" {% if kind == code %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
                 {% for key, label in [('repository','Архив / учреждение'),('fund','Фонд'),('inventory','Опись'),('file_number','Дело / том')] %}
                     <label class="form__group"><span class="form__label">{{ label }} (точное совпадение)</span>
