@@ -113,8 +113,6 @@ def _check_case(app, browser, origin, width, engine, out):
         )
         page.screenshot(path=out / f"{engine}-{width}-quill-redo.png", full_page=True)
 
-        # Не запускать генерацию обложки, не относящуюся к сохранению сносок.
-        page.locator('input[name="generate_preview"]').evaluate("(el) => { el.checked = false; }")
         with page.expect_response(
             lambda r: urlsplit(r.url).path == edit_path and r.request.method == "POST",
             timeout=15000,

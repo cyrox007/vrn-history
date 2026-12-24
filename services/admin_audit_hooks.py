@@ -77,7 +77,7 @@ def _changes_for(endpoint):
             "profile_kind": (request.form.get("profile_kind") or "")[:32],
             "preview_uploaded": bool(request.files.get("preview")),
             "preview_removed": bool(request.form.get("remove_preview")),
-            "preview_generated": bool(request.form.get("generate_preview")),
+            "preview_generated": bool(getattr(g, "preview_generated", False)),
         })
     elif endpoint in {"admin.categories_create", "admin.categories_edit"}:
         common.update({

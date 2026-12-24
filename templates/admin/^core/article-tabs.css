@@ -97,14 +97,6 @@
 	background: var(--admin-surface-subtle, #eee9e1);
 	border: 1px solid var(--admin-border, #d8d0c6);
 	border-radius: 9px;
-	cursor: pointer;
-}
-
-.article-auto-preview input {
-	width: 17px;
-	height: 17px;
-	margin-top: 2px;
-	accent-color: var(--color-primary, #8a3238);
 }
 
 .article-auto-preview span {

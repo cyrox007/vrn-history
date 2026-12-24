@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import difflib
-import os
 from copy import deepcopy
 from datetime import date, datetime
 
@@ -12,7 +11,7 @@ from components.models.article_revision import ArticleRevision
 from components.models.category import Category
 from components.models.tags import Tag
 from services.research_data import sync_article_research
-from setting import config
+from utils.image_processor import preview_image_is_valid
 from utils.html_sanitizer import sanitize_rich_html
 
 
@@ -216,12 +215,11 @@ def restore_snapshot(db_session, article, snapshot, *, actor=None):
 
     preview = str(core.get("preview_image") or "").strip() or None
     if preview:
-        preview_path = os.path.join(config.UPLOAD_FOLDER, preview)
-        if os.path.isfile(preview_path):
+        if preview_image_is_valid(preview):
             article.preview_image = preview
         else:
             article.preview_image = None
-            warnings.append("Изображение из этой версии отсутствует на диске и не было восстановлено.")
+            warnings.append("Изображение из этой версии отсутствует или повреждено и не было восстановлено.")
     else:
         article.preview_image = None
 

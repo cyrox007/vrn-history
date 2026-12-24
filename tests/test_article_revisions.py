@@ -368,6 +368,44 @@ class ArticleRevisionRuntimeTests(unittest.TestCase):
         self.assertEqual(self.db.query(UserActivity).filter_by(
             action="article.restore", entity_id=self.article_id).count(), 1)
 
+    def test_restore_missing_cover_generates_webp_and_rollback_removes_only_new_cover(self):
+        from tempfile import TemporaryDirectory
+        from PIL import Image
+        from utils.image_processor import preview_image_is_valid
+
+        with TemporaryDirectory() as folder, patch.object(config, "UPLOAD_FOLDER", folder):
+            self.article.preview_image = "missing-historical.webp"
+            source = record_revision(self.db, self.article, user_id=self.admin_id,
+                                     username=self.admin.username, reason="baseline", skip_if_unchanged=False)
+            self.article.title = "Текущая версия"
+            self.article.preview_image = "current.webp"
+            current_file = Path(folder) / self.article.preview_image
+            Image.new("RGB", (40, 40), "red").save(current_file, "WEBP")
+            self.db.commit()
+            source_id = source.id
+            url = self._url("admin.article_revision_restore", article_id=self.article_id, revision_id=source_id)
+            version = self._version()
+
+            def fail_after_generation(*args, **kwargs):
+                if kwargs.get("reason") == "restore":
+                    raise RuntimeError("synthetic rollback")
+                return record_revision(*args, **kwargs)
+
+            with patch("views.dashboard.articles.revisions.record_revision", side_effect=fail_after_generation):
+                self.assertEqual(self.client.post(url, data={"current_version": version}).status_code, 302)
+            self.assertEqual(self._fresh_article().preview_image, "current.webp")
+            self.assertEqual(list(Path(folder).iterdir()), [current_file])
+            self.assertEqual(self.client.post(url, data={"current_version": version}).status_code, 302)
+            restored = self._fresh_article()
+            self.assertNotEqual(restored.preview_image, "current.webp")
+            self.assertTrue(preview_image_is_valid(restored.preview_image))
+            with Image.open(Path(folder) / restored.preview_image) as cover:
+                self.assertEqual((cover.format, cover.size), ("WEBP", (1600, 900)))
+            self.assertTrue(current_file.is_file())
+            self.assertEqual(self.db.get(ArticleRevision, source_id).snapshot["core"]["preview_image"], "missing-historical.webp")
+            latest = self.db.query(ArticleRevision).filter_by(article_id=self.article_id).order_by(ArticleRevision.id.desc()).first()
+            self.assertEqual(latest.snapshot["core"]["preview_image"], restored.preview_image)
+
     def test_restore_unavailable_historical_relation_rolls_back_without_success_audit(self):
         from components.models import UserActivity
         editor = User(username="revision-editor", email="revision-editor@example.test",

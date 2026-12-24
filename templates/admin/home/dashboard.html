@@ -71,12 +71,14 @@
             <span class="quality-card__action">{{ 'Открыть список' if quality_stats.empty else 'Проблем нет' }}</span>
         </button>
 
+        {% if quality_stats.no_preview %}
         <button type="button" class="quality-card warning" onclick="openModal('quality-no_preview')">
             <span class="quality-card__icon"><i class="far fa-image"></i></span>
             <span class="value">{{ quality_stats.no_preview }}</span>
             <span class="label">Без изображения</span>
-            <span class="quality-card__action">{{ 'Открыть список' if quality_stats.no_preview else 'Проблем нет' }}</span>
+            <span class="quality-card__action">Открыть список</span>
         </button>
+        {% endif %}
 
         <button type="button" class="quality-card warning" onclick="openModal('quality-no_category')">
             <span class="quality-card__icon"><i class="far fa-folder-open"></i></span>

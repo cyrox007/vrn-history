@@ -1,12 +1,11 @@
 from datetime import datetime
-import os
 import logging
 from math import ceil
 from bs4 import BeautifulSoup
 import re
 
 from flask.views import MethodView
-from flask import jsonify, render_template, session, redirect, url_for, request, flash
+from flask import jsonify, render_template, session, redirect, url_for, request, flash, g
 from sqlalchemy import or_
 from sqlalchemy.orm import load_only
 
@@ -16,7 +15,7 @@ from components.decorators.db import get_session
 from components.decorators.auth import login_required
 from components.models.article import Article
 
-from utils.image_processor import generate_article_preview, save_preview_image, preview_image_path
+from utils.image_processor import ensure_article_preview, save_preview_image, discard_new_preview
 from utils.html_sanitizer import sanitize_rich_html
 from utils.search import add_article_to_index, delete_article_from_index
 from services.indexnow import capture_article_pages, notify_public_changes
@@ -29,17 +28,6 @@ from setting import config
 
 logger = logging.getLogger(__name__)
 
-
-def _generate_preview_if_requested(title, current_preview=None, removed=False):
-    """Create a neutral local cover only when the editor explicitly kept the option on."""
-    if current_preview or removed or not request.form.get("generate_preview"):
-        return current_preview
-    try:
-        return generate_article_preview(title)
-    except (OSError, ValueError) as exc:
-        logger.warning("Failed to generate article preview: %s", exc, exc_info=True)
-        flash("Не удалось создать автоматическое превью; статья сохранится без него.", "warning")
-        return None
 
 def generate_unique_slug(db_session, base_slug, counter=1):
     """
@@ -134,19 +122,13 @@ def _prepare_preview(title, current_preview=None):
     uploaded = request.files.get("preview")
     if uploaded and uploaded.filename:
         return save_preview_image(uploaded)
-    return _generate_preview_if_requested(
-        title, None if removed else current_preview, removed=removed
+    filename, generated, warning = ensure_article_preview(
+        title, None if removed else current_preview, fallback=current_preview
     )
-
-
-def _discard_new_preview(filename, original=None):
-    if filename and filename != original:
-        try:
-            os.remove(preview_image_path(filename))
-        except FileNotFoundError:
-            pass
-        except (OSError, ValueError):
-            logger.warning("Не удалось удалить несохранённое превью", exc_info=True)
+    g.preview_generated = generated
+    if warning:
+        flash(warning, "warning")
+    return filename
 
 
 def _post_commit_operation(operation, *args):
@@ -283,7 +265,7 @@ class ArticleCreateDashboardView(MethodView):
             db_session.commit()
         except Exception as exc:
             db_session.rollback()
-            _discard_new_preview(preview_url)
+            discard_new_preview(preview_url)
             if isinstance(exc, ValueError):
                 return _article_form_response(db_session, current_user, None, str(exc), 400)
             logger.exception("Failed to create article")
@@ -334,7 +316,7 @@ class ArticleEditDashboardView(MethodView):
             db_session.commit()
         except Exception as exc:
             db_session.rollback()
-            _discard_new_preview(preview_url, original_preview)
+            discard_new_preview(preview_url, original_preview)
             if isinstance(exc, ValueError):
                 return _article_form_response(db_session, current_user, article, str(exc), 400)
             logger.exception("Failed to update article")
