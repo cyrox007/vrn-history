@@ -13,6 +13,12 @@ from utils.seo import public_url_for
 
 PAGE_SIZE = 30
 
+def exact_scan_args():
+    if "revision" not in request.args and "sha" not in request.args:return {}
+    revision=request.args.get("revision",type=int);sha=request.args.get("sha","")
+    if revision is None or not 1<=revision<=2147483647 or len(sha)!=64 or any(c not in "0123456789abcdef" for c in sha):abort(404)
+    return dict(revision=revision,sha=sha)
+
 
 def scan_response(row):
     if row is None:
@@ -65,11 +71,12 @@ class ArchivePageList(MethodView):
 class ArchivePageDetail(MethodView):
     @get_session
     def get(self, db_session, source_id, page_id):
-        page = page_metadata(db_session, source_id, page_id)
+        exact=exact_scan_args()
+        page = page_metadata(db_session, source_id, page_id,**exact)
         if page is None:
             abort(404)
         return archive_html("public/sources/archive_detail.html", page=page, source=page.source,
-                            reference=source_reference(page.source).text, data={"source": {"id": source_id}, "pages": 1},
+                            reference=source_reference(page.source).text, exact=exact, data={"source": {"id": source_id}, "pages": 1},
                             canonical_url=public_url_for("public.archive_page_detail",
                                                          source_id=source_id, page_id=page_id),
                             nav_categories=get_public_category_tree(db_session))
@@ -78,7 +85,7 @@ class ArchivePageDetail(MethodView):
 class ArchivePageImage(MethodView):
     @get_session
     def get(self, db_session, source_id, page_id):
-        return scan_response(scan_bytes(db_session, source_id, page_id))
+        return scan_response(scan_bytes(db_session, source_id, page_id,**exact_scan_args()))
 
 
 def install(app):

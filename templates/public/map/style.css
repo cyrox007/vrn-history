@@ -207,3 +207,5 @@
 .historical-map-marker--legacy { background:#eee9df; border:3px solid #766b5b; }
 .historical-map-marker:focus-visible { outline:3px solid #233d66; outline-offset:3px; }
 .historical-map-fallback + .historical-map-fallback { margin-top:14px; }
+.historical-map-controls input[type="search"] { width:min(220px,100%); }
+#historical-service-route li { overflow-wrap:anywhere; margin:8px 0; }

@@ -6,9 +6,9 @@
 <p class="article-reference">{{ reference }} · {{ page.locator }}</p>
 <p><a href="{{ url_for('public.archive_page_list', source_id=source.id) }}">Все открытые страницы</a> · <a href="{{ url_for('public.source_detail', source_id=source.id) }}">Карточка источника</a></p>
 <figure>
-<img src="{{ url_for('public.archive_page_image', source_id=source.id, page_id=page.id) }}"
+<img src="{{ url_for('public.archive_page_image', source_id=source.id, page_id=page.id, **exact) }}"
      alt="Скан: {{ source.title }}, {{ page.locator }}" style="display:block;max-width:100%;height:auto">
-<figcaption>{{ page.locator }}</figcaption>
+<figcaption>{{ page.locator }}{% if exact %} · Версия {{ exact.revision }}{% endif %}</figcaption>
 </figure>
-<p><a href="{{ url_for('public.archive_page_image', source_id=source.id, page_id=page.id) }}">Открыть изображение в полном размере</a></p>
+<p><a href="{{ url_for('public.archive_page_image', source_id=source.id, page_id=page.id, **exact) }}">Открыть изображение в полном размере</a></p>
 {% endblock %}
