@@ -11,7 +11,7 @@ from PIL import Image, ImageDraw, ImageFont
 from playwright.sync_api import sync_playwright
 from sqlalchemy import select
 
-from components.models import ArchivePage, Article, ArticleCitation, HistoricalEntity, ResearchSuggestion, ResearchSource, User
+from components.models import ArchiveOCR, ArchiveOCRReview, ArchivePage, Article, ArticleCitation, HistoricalEntity, ResearchSuggestion, ResearchSource, User
 from database import SessionFactory
 from services.archive_ocr import process_one
 from browser_admin_fields import assert_admin_fields
@@ -286,9 +286,48 @@ def check_archive_pages(app, origin, out):
                     page.get_by_role("button", name="Отозвать самостоятельную публикацию").click()
                 assert anon.request.get(urljoin(origin, scan_path)).status == 404
                 assert anon.request.get(urljoin(origin, card_path)).status == 404
+                # P2: failed machine OCR does not block explicit verified manual transcription.
+                # Standalone withdrawal does not necessarily change the underlying scan flag.
+                with SessionFactory() as db:
+                    previous_visibility=db.get(ArchivePage,page_id).is_public
+                page.get_by_role('link',name='OCR / транскрипция',exact=True).click()
+                with page.expect_navigation():
+                    page.get_by_role('button',name='Запустить OCR',exact=True).click()
+                assert process_one(SessionFactory,lambda raw:('', 'fixture'))
+                page.reload(wait_until='domcontentloaded')
+                page.get_by_text('Не удалось распознать',exact=True).wait_for(state='visible')
+                page.get_by_text('Ввести транскрипцию вручную',exact=True).click()
+                manual=page.locator('[data-ocr-manual-form]')
+                manual.locator('textarea[name="transcription"]').fill('Ѳеодоръ: ручной синтетический текст')
+                manual.locator('input[name="reason"]').fill('Сверено по лабораторному оригиналу')
+                assert page.evaluate('document.documentElement.scrollWidth <= innerWidth + 1')
+                assert_admin_fields(page.locator('.admin-page'))
+                page.screenshot(path=str(out / f'a064-ocr-manual-{width}.png'),full_page=True)
+                with page.expect_navigation():
+                    manual.get_by_role('button',name='Подтвердить ручную транскрипцию').click()
+                page.get_by_text('Источник транскрипции: ручной ввод по оригиналу',exact=False).wait_for(state='visible')
+                assert page.get_by_text('Исходный результат OCR (без исправлений)',exact=True).count()==0
+                assert 'ручной синтетический текст' in page.locator('[data-ocr-source]').input_value()
+                assert anon.request.get(page.url,max_redirects=0).status != 200
+                with SessionFactory() as db:
+                    job=db.get(ArchiveOCR,(page_id,2))
+                    assert job.manual_transcription and job.raw_text is None and job.engine is None and job.error_code=='engine_failed'
+                    assert db.get(ArchiveOCRReview,(page_id,2,1)).text=='Ѳеодоръ: ручной синтетический текст'
+                    assert db.get(ArchivePage,page_id).is_public==previous_visibility
+                assert anon.request.get(urljoin(origin, scan_path)).status==404
+                fragment_form=page.locator('[data-ocr-fragment-form]')
+                for key,value in [('x','5'),('y','5'),('width','30'),('height','30')]:
+                    fragment_form.locator(f'input[name="{key}"]').fill(value)
+                fragment_form.locator('textarea[name="quote"]').fill('Ѳеодоръ')
+                with page.expect_navigation():
+                    fragment_form.get_by_role('button',name='Сохранить закрытый фрагмент').click()
+                assert page.locator('.archive-ocr-fragment').count()==1
+                assert page.get_by_role('link',name='В научную очередь').is_visible()
+                assert page.evaluate('document.documentElement.scrollWidth <= innerWidth + 1')
+                page.screenshot(path=str(out / f'a064-ocr-manual-reviewed-{width}.png'),full_page=True)
                 results.append({"engine": engine.name, "width": width, "upload": True,
                                 "private_denied": True, "page_link": True, "image": True,
-                                "withdrawn": True, "classification": True, "classification_filter": True, "standalone": True, "replacement_history": True, "standalone_withdrawn": True, "ocr_review_private": True, "ocr_fragment_history": True, "ocr_entity_proposal": True, "overflow": False})
+                                "withdrawn": True, "classification": True, "classification_filter": True, "standalone": True, "replacement_history": True, "standalone_withdrawn": True, "ocr_review_private": True, "ocr_fragment_history": True, "ocr_entity_proposal": True, "ocr_manual_fallback":True, "overflow": False})
             finally:
                 anon.close()
                 ctx.close()

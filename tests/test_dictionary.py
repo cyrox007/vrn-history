@@ -100,6 +100,36 @@ class DictionaryTests(unittest.TestCase):
         self.assertTrue(withdraw_link(self.db,self.editor,self.article,rid,row.version));self.db.commit()
         self.assertEqual(0,len(self.soup().select('.article-dictionary-link')))
 
+    def test_quote_note_binding_revokes_all_public_paths_and_reconfirmation(self):
+        c=self.db.get(ArticleCitation,self.citation_id);c.quote='Исходная цитата';c.note=None;self.db.commit()
+        term,_=self.entry();row,_=self.link(term);tid=term.id
+        self.assertEqual(1,len(self.soup().select('.article-dictionary-link')))
+        c=self.db.get(ArticleCitation,self.citation_id)
+        self.assertEqual(citation_token(c,c.article,c.source),term.citation_token)
+        old_token=term.citation_token
+        c.quote='Изменённая цитата';self.db.commit()
+        self.assertEqual([],public_page(self.db)[0]);self.assertIsNone(public_entry(self.db,tid))
+        self.assertEqual(404,self.client.get(self.fx._url('public.dictionary_detail',entry_id=tid)).status_code)
+        self.assertEqual([],self.soup().select('.article-dictionary-link'))
+        with self.assertRaises(ReviewConflict):
+            save_entry(self.db,self.admin,entry_id=tid,expected_version=1,term=term.term,kind=term.kind,
+                definition=term.definition,citation_id=self.citation_id,expected_citation_token=old_token)
+        self.db.rollback()
+        term,_=self.entry(entry_id=tid,expected_version=1)
+        self.assertEqual(2,term.version);self.assertEqual([],self.soup().select('.article-dictionary-link'))
+        self.link(term);self.assertEqual(1,len(self.soup().select('.article-dictionary-link')))
+        c=self.db.get(ArticleCitation,self.citation_id);c.note='Новое примечание';self.db.commit()
+        self.assertEqual([],public_page(self.db)[0]);self.assertIsNone(public_entry(self.db,tid))
+        self.assertEqual([],self.soup().select('.article-dictionary-link'))
+        self.fx._login_as(self.admin)
+        admin=self.client.get(self.fx._url('admin.dictionary_entry',entry_id=tid))
+        self.assertIn('Новое примечание'.encode(),admin.data)
+        self.assertEqual(self.original,self.db.get(Article,self.article).content)
+        # No confirmed snapshot on older cards: cannot auto-trust even if other fields match.
+        self.db.get(DictionaryEntry,tid).citation_token=None;self.db.commit()
+        self.assertIsNone(public_entry(self.db,tid))
+        self.assertEqual([],self.soup().select('.article-dictionary-link'))
+
     def test_acl_and_public_source_choices(self):
         term,_=self.entry()
         admin_url=self.fx._url('admin.dictionary_entry')

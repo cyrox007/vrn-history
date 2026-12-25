@@ -8,6 +8,7 @@ from unittest.mock import patch
 import sqlalchemy as sa
 from alembic import command
 from alembic.config import Config
+from alembic.migration import MigrationContext
 from sqlalchemy.orm import sessionmaker
 from components.models import Article, ArticleCitation, ResearchSource, DictionaryEntry, DictionaryLink, User, UserActivity
 from database import engine
@@ -28,12 +29,52 @@ class DictionaryPostgresTests(unittest.TestCase):
         finally:
             with engine.connect().execution_options(isolation_level='AUTOCOMMIT') as conn:conn.execute(sa.text(f'DROP DATABASE "{name}" WITH (FORCE)'))
 
+    def test_old_dictionary_without_exact_quote_note_is_not_trusted(self):
+        self.assertEqual('vrn_history_integration',config.DB_NAME)
+        self.assertIn(config.DB_HOST,('localhost','127.0.0.1','::1'))
+        name='vrn_dictionary_old_'+uuid4().hex
+        with engine.connect().execution_options(isolation_level='AUTOCOMMIT') as conn:conn.execute(sa.text(f'CREATE DATABASE "{name}"'))
+        try:
+            with patch.object(config,'DB_NAME',name):
+                target=sa.create_engine(config.database_url(),poolclass=sa.pool.NullPool);factory=sessionmaker(target)
+                try:
+                    cfg=Config('alembic.ini');command.upgrade(cfg,'a07_dictionary')
+                    with factory() as db:
+                        admin=User.create_user(db,'legacy-dict-admin','legacy-dict@example.test','synthetic-password',role='admin')
+                        article=Article(title='Старая статья',slug='fixture',content='<p>Точный термин.</p>',status='published',author_id=admin.id)
+                        source=ResearchSource(title='Старый источник',source_type='archive',fingerprint=uuid4().hex)
+                        c=ArticleCitation(source=source,article=article,pages='21',quote='Уже изменённая цитата',note='Новое примечание')
+                        db.add(c);db.flush()
+                        from services.research_locator import digest
+                        values=dict(term='Термин',kind='term',definition='Старое значение',citation_id=c.id,source_article_id=article.id,
+                                    source_id=source.id,citation_key=c.citation_key,source_fingerprint=source.fingerprint,source_pages=c.pages)
+                        table=sa.Table('dictionary_entries',sa.MetaData(),autoload_with=target)
+                        eid=db.execute(table.insert().values(**values,fingerprint=digest(values),active=True,version=1,
+                                       reviewed_by=admin.id,reviewed_at=sa.func.now()).returning(table.c.id)).scalar_one()
+                        ids=(admin.id,article.id,c.id,eid);db.commit()
+                    command.upgrade(cfg,'head')
+                    with target.connect() as conn:self.assertEqual(1,len(MigrationContext.configure(conn).get_current_heads()))
+                    admin,article,citation,eid=ids
+                    with factory() as db:
+                        entry=db.get(DictionaryEntry,eid)
+                        self.assertTrue(entry.active);self.assertIsNone(entry.citation_token);self.assertIsNone(public_entry(db,eid))
+                        c=db.get(ArticleCitation,citation)
+                        row,changed=save_entry(db,admin,entry_id=eid,expected_version=1,term=entry.term,kind=entry.kind,
+                            definition=entry.definition,citation_id=citation,expected_citation_token=citation_token(c,c.article,c.source))
+                        db.commit();self.assertTrue(changed);self.assertEqual(2,row.version);self.assertIsNotNone(public_entry(db,eid))
+                        self.assertEqual('<p>Точный термин.</p>',db.get(Article,article).content)
+                        c.note='Изменена вновь';db.commit();self.assertIsNone(public_entry(db,eid))
+                    with self.assertRaises(RuntimeError):command.downgrade(cfg,'a07_dictionary')
+                finally:target.dispose()
+        finally:
+            with engine.connect().execution_options(isolation_level='AUTOCOMMIT') as conn:conn.execute(sa.text(f'DROP DATABASE "{name}" WITH (FORCE)'))
+
     def exercise(self,name):
         with patch.object(config,'DB_NAME',name):
             target=sa.create_engine(config.database_url(),poolclass=sa.pool.NullPool)
             factory=sessionmaker(target)
             try:
-                cfg=Config('alembic.ini');command.upgrade(cfg,'a063_ocr_suggestions')
+                cfg=Config('alembic.ini');command.upgrade(cfg,'a064_ocr_manual_transcription')
                 original='<p>Точный синтетический термин.</p>'
                 with factory() as db:
                     admin=User.create_user(db,'dictionary-admin','admin@example.test','synthetic-password',role='admin')

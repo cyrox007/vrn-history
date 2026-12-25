@@ -82,11 +82,16 @@ class ArchiveOCRAdmin(MethodView):
             revision = _form_int('revision')
             action = request.form.get('action')
             if action == 'queue':
-                changed = request_ocr(db_session, current_user.id, source_id, page_id, revision)
+                changed = request_ocr(db_session, current_user.id, source_id, page_id, revision,
+                                      expected_generation=_form_int('queue_generation',optional=True,default=0))
             elif action == 'review':
                 changed = review_ocr(db_session, current_user.id, source_id, page_id, revision,
                                      request.form.get('transcription'), expected_version=_form_int('review_version',optional=True,default=0),
                                      reason=request.form.get('reason'))
+            elif action == 'manual_review':
+                changed = review_ocr(db_session, current_user.id, source_id, page_id, revision,
+                                     request.form.get('transcription'), expected_version=_form_int('review_version'),
+                                     reason=request.form.get('reason'), manual=True, expected_generation=_form_int('queue_generation'))
             elif action == 'fragment':
                 changed = save_fragment(db_session,current_user.id,source_id,page_id,revision,_form_int('review_version'),
                     **{key:_form_int(key) for key in ('x','y','width','height')},quote=request.form.get('quote'),

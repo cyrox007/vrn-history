@@ -9,10 +9,11 @@ import unittest
 from PIL import Image, ImageDraw, ImageFont
 from sqlalchemy import select
 
-from components.models import ArchiveOCR, ArchivePage, ResearchSource, UserActivity
+from components.models import ArchiveOCR, ArchiveOCRReview, ArchiveOCRFragment, ArchivePage, ResearchSource, UserActivity
 from services.archive_ocr import (normalize_transcription, process_one, recognize_scan,
                                   request_ocr, review_ocr, _take)
 from services.archive_pages import add_page, replace_page_scan
+from services.archive_ocr_fragments import save_fragment
 import test_admin_runtime_routes as admin_routes
 
 
@@ -47,7 +48,9 @@ class ArchiveOCRTests(unittest.TestCase):
         return self.db.get(ArchiveOCR, (self.page_id, revision))
 
     def queue(self, revision=1):
-        result = request_ocr(self.db, self.fixture.admin_id, self.source_id, self.page_id, revision)
+        job = self.current(revision)
+        result = request_ocr(self.db, self.fixture.admin_id, self.source_id, self.page_id, revision,
+                             expected_generation=job.queue_generation if job else 0)
         self.db.commit()
         return result
 
@@ -128,6 +131,94 @@ class ArchiveOCRTests(unittest.TestCase):
         self.assertFalse(process_one(self.fixture.Session, late))
         self.assertEqual('new worker', self.current().raw_text)
         self.assertEqual(2, self.current().attempts)
+
+    def test_manual_failure_form_version_provenance_fragments_and_private_search(self):
+        self.queue()
+        self.assertTrue(self.finish(''))
+        job = self.current()
+        self.assertEqual(('failed','engine_failed',1,1),(job.status,job.error_code,job.attempts,job.queue_generation))
+        details = self.fixture._url('admin.archive_ocr', source_id=self.source_id,page_id=self.page_id)
+        form = {'action':'manual_review','revision':1,'review_version':0,'queue_generation':1,
+                'transcription':'Ѳеодоръ manual-private','reason':'Сверено по оригиналу'}
+        self.assertIn('Ввести транскрипцию вручную'.encode(),self.client.get(details).data)
+        self.fixture._login_as(self.fixture.editor_id)
+        self.assertNotEqual(200,self.client.get(details).status_code)
+        self.assertNotEqual(200,self.client.post(details,data=form).status_code)
+        self.assertEqual('failed',self.current().status)
+        self.fixture._login_as(self.fixture.admin_id)
+        self.client.post(details,data={**form,'reason':''})
+        self.assertEqual('failed',self.current().status)
+        self.client.post(details,data={**form,'action':'review'})
+        self.assertEqual('failed',self.current().status)
+        self.client.post(details,data={'action':'queue','revision':1,'queue_generation':1})
+        self.assertEqual(('queued',2),(self.current().status,self.current().queue_generation))
+        self.client.post(details,data=form)
+        self.assertEqual('queued',self.current().status)
+        self.finish('')
+        self.assertEqual(('failed',2),(self.current().status,self.current().queue_generation))
+        self.client.post(details,data=form) # ABA: failed again, but the form is from generation 1.
+        self.client.post(details,data={'action':'queue','revision':1,'queue_generation':1})
+        self.assertEqual(('failed',2),(self.current().status,self.current().queue_generation))
+        self.assertEqual(0,self.db.query(ArchiveOCRReview).count())
+        self.assertEqual(302,self.client.post(details,data={**form,'queue_generation':2}).status_code)
+        job=self.current()
+        self.assertEqual(('reviewed',None,None,'engine_failed',1,2,1),
+                         (job.status,job.raw_text,job.engine,job.error_code,job.attempts,job.queue_generation,job.review_version))
+        self.assertTrue(job.manual_transcription)
+        self.assertEqual('феодор manual-private',job.normalized_text)
+        self.assertFalse(self.db.get(ArchivePage,self.page_id).is_public)
+        snapshot=self.db.get(ArchiveOCRReview,(self.page_id,1,1))
+        self.assertEqual('Ѳеодоръ manual-private',snapshot.text)
+        self.assertIn('Ручной ввод после ошибки OCR',snapshot.reason)
+        self.assertEqual(self.fixture.admin_id,snapshot.reviewed_by)
+        audit=self.db.query(UserActivity).filter_by(action='archive.ocr.review').one()
+        self.assertEqual('manual',audit.changes['origin'])
+        self.assertEqual('engine_failed',audit.changes['engine_error'])
+        self.assertNotIn('manual-private',str(audit.changes))
+        self.client.post(details,data={**form,'queue_generation':2})
+        self.assertEqual(1,self.db.query(ArchiveOCRReview).count())
+        self.assertFalse(self.queue())
+        self.assertFalse(self.finish())
+        page=self.client.get(details)
+        self.assertIn('Источник транскрипции: ручной ввод по оригиналу'.encode(),page.data)
+        self.assertNotIn('Исходный результат OCR (без исправлений)'.encode(),page.data)
+        self.assertIn('no-store',page.headers['Cache-Control'])
+        listing=self.fixture._url('admin.archive_source_pages',source_id=self.source_id)
+        self.assertIn(details.encode(),self.client.get(listing,query_string={'ocr_q':'Феодор'}).data)
+        self.assertTrue(save_fragment(self.db,self.fixture.admin_id,self.source_id,self.page_id,1,1,
+                                     x=1,y=1,width=4,height=4,quote='Ѳеодоръ'))
+        self.db.commit()
+        self.assertTrue(review_ocr(self.db,self.fixture.admin_id,self.source_id,self.page_id,1,
+                                   'Ѳеодоръ уточнено',expected_version=1,reason='Уточнение'))
+        self.db.commit()
+        self.assertTrue(self.current().manual_transcription)
+        self.assertEqual('Ѳеодоръ manual-private',self.db.get(ArchiveOCRReview,(self.page_id,1,1)).text)
+        self.assertEqual(1,self.db.query(ArchiveOCRFragment).count())
+        self.replace()
+        with self.assertRaises(ValueError):
+            review_ocr(self.db,self.fixture.admin_id,self.source_id,self.page_id,1,'Старая форма',
+                       manual=True,expected_generation=2,reason='Сверено')
+        self.db.rollback()
+        self.assertIsNone(self.current(2))
+
+    def test_manual_confirmation_rejects_running_corrupt_and_wrong_source(self):
+        self.queue()
+        self.assertIsNotNone(_take(self.fixture.Session))
+        args=(self.db,self.fixture.admin_id,self.source_id,self.page_id,1,'Ручная проверка')
+        with self.assertRaises(ValueError):
+            review_ocr(*args,manual=True,expected_generation=1,reason='Сверено')
+        self.db.rollback()
+        job=self.current();job.status='failed';job.error_code='scan_changed';job.lease_token=job.lease_until=None
+        self.db.commit()
+        with self.assertRaises(ValueError):
+            review_ocr(*args,manual=True,expected_generation=1,reason='Сверено')
+        self.db.rollback()
+        job=self.current();job.error_code='engine_failed';self.db.get(ArchivePage,self.page_id).scan_data=sample_scan('blue')
+        self.db.commit()
+        with self.assertRaises(ValueError):
+            review_ocr(*args,manual=True,expected_generation=1,reason='Сверено')
+        self.db.rollback()
+        self.assertEqual(0,self.db.query(ArchiveOCRReview).count())
 
     def test_request_rechecks_source_and_admin_role(self):
         with self.assertRaises(PermissionError):

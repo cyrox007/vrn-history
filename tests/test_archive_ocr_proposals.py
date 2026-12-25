@@ -146,6 +146,19 @@ class ArchiveOCRProposalTests(unittest.TestCase):
         self.assertEqual('stale',self.review(row,'check').status)
         self.assertEqual(1,self.db.query(ResearchSuggestion).filter_by(suggestion_type='ocr_entity').count())
 
+    def test_manual_transcription_can_propose_existing_entity_without_writing_facts(self):
+        replace_page_scan(self.db,self.admin,self.source_id,self.page_id,expected_revision=1,
+                          reason='Замена',stream=BytesIO(sample_scan('blue')));self.db.commit()
+        self.assertTrue(request_ocr(self.db,self.admin,self.source_id,self.page_id,2));self.db.commit()
+        self.assertTrue(process_one(self.fixture.Session,lambda raw:('','fixture')))
+        self.assertTrue(review_ocr(self.db,self.admin,self.source_id,self.page_id,2,MARKER,
+                                   manual=True,expected_generation=1,reason='Сопоставлено с оригиналом'));self.db.commit()
+        self.assertTrue(save_fragment(self.db,self.admin,self.source_id,self.page_id,2,1,x=0,y=0,width=20,height=20,quote=MARKER));self.db.commit()
+        self.fragment_id=self.db.query(ArchiveOCRFragment).filter_by(revision=2).one().id
+        before=self.snapshot();row,created=self.register()
+        self.assertTrue(created);self.assertEqual('accepted',self.review(row,'accept').status)
+        self.assertEqual(before,self.snapshot())
+
     def test_withdraw_or_replace_original_stales_old_candidate(self):
         change_page_visibility(self.db,self.admin,self.source_id,self.page_id,public=True,expected_revision=1);self.db.commit()
         old,_=self.register();self.review(old,'accept')
