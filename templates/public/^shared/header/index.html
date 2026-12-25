@@ -22,6 +22,7 @@
 			<a href="{{ url_for('public.source_catalog') }}">Источники</a>
 		</div>
         <div class="top-nav--item"><a href="{{ url_for('public.dictionary_catalog') }}">Словарь</a></div>
+        <div class="top-nav--item"><a href="{{ url_for('public.calendar') }}">Календарь</a></div>
 
     </nav>
 </header>
@@ -67,6 +68,7 @@
 	<div class="categories-content">
 		<button class="close-btn" id="close-categories" type="button" aria-label="Закрыть категории">×</button>
 		<h3>Категории</h3><p><a href="{{ url_for('public.dictionary_catalog') }}">Энциклопедический словарь</a></p>
+        <p><a href="{{ url_for('public.calendar') }}">Исторический и церковный календарь</a></p>
 		<div class="category-tree">
 			{% for node in nav_categories %}
 				{{ render_category(node) }}

@@ -39,7 +39,7 @@
   z-index: 1;
   display: flex;
   align-items: center;
-  gap: clamp(10px, 1.8vw, 28px);
+  gap: clamp(8px, 1vw, 16px);
   flex-wrap: wrap;
   justify-content: flex-end;
 }

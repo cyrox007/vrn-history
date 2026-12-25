@@ -29,6 +29,7 @@ from browser_article_copy import check_article_copy
 from browser_article_export_ui import check_article_export_ui
 from browser_archive_pages import check_archive_pages
 from browser_dictionary import check_dictionary
+from browser_historical_calendar import check_historical_calendar
 from browser_geography_observations import check_geography_observations
 from browser_service_routes import check_service_routes
 from browser_preview_cards import check_preview_cards
@@ -370,6 +371,7 @@ def main():
         check_admin_users(app, origin, OUT)
         check_archive_pages(app, origin, OUT)
         check_dictionary(app, origin, OUT)
+        check_historical_calendar(app, origin, OUT)
         check_geography_observations(app, origin, OUT)
         check_service_routes(app, origin, OUT)
         check_article_copy(app, origin, OUT)

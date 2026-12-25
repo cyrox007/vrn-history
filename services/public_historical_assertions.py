@@ -22,7 +22,7 @@ _TYPES={
     "transfer":"Перевод","retirement":"Покой","service":"Служение","award":"Награда",
     "kinship":"Родство","marriage":"Брак","origin":"Происхождение","family":"Семья",
     "construction":"Строительство","consecration":"Освящение","closure":"Закрытие",
-    "destruction":"Утрата","parish":"Приход","deanery":"Благочиние","parish_history":"История прихода","other":"Другие сведения",
+    "destruction":"Утрата","parish":"Приход","deanery":"Благочиние","parish_history":"История прихода","jubilee":"Юбилей","church_feast":"Церковная дата","other":"Другие сведения",
 }
 _STATUSES={"confirmed":"Подтверждено","tentative":"Предположительно",
            "disputed":"Спорная версия","refuted":"Опровергнуто"}

@@ -18,7 +18,7 @@ ASSERTION_TYPES = {
     "education", "church_rank", "ordination", "appointment", "transfer",
     "retirement", "service", "award", "kinship", "marriage", "origin",
     "family", "construction", "consecration", "closure", "destruction",
-    "parish", "deanery", "parish_history", "other",
+    "parish", "deanery", "parish_history", "jubilee", "church_feast", "other",
 }
 STATUSES = {"unreviewed", "tentative", "confirmed", "disputed", "refuted"}
 CHARACTERS = {"supports", "refutes", "indirect", "context"}
