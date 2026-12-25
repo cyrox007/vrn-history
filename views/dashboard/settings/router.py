@@ -5,15 +5,22 @@ from views.dashboard.settings.archive import ArchiveSourcesAdmin, ArchiveSourceP
 from views.dashboard.settings.archive_ocr import ArchiveOCRAdmin, ArchiveOCRPreview
 from views.dashboard.settings.archive_ocr_proposals import ArchiveOCRProposalAdmin
 from services.admin_audit_hooks import install_admin_audit
+from views.dashboard.settings.dictionary import DictionaryCatalogAdmin, DictionaryEntryAdmin, ArticleDictionaryAdmin
 from setting import config
 
 
 def install(app: Flask):
     install_admin_audit(app)
+    app.add_url_rule(f'{config.ADMIN_ROUTE_PREFIX}/settings/dictionary',view_func=DictionaryCatalogAdmin.as_view('admin.dictionary_catalog'))
+    entry_view=DictionaryEntryAdmin.as_view('admin.dictionary_entry')
+    app.add_url_rule(f'{config.ADMIN_ROUTE_PREFIX}/settings/dictionary/new',view_func=entry_view,defaults={'entry_id':None})
+    app.add_url_rule(f'{config.ADMIN_ROUTE_PREFIX}/settings/dictionary/<int:entry_id>',view_func=entry_view)
+    app.add_url_rule(f'{config.ADMIN_ROUTE_PREFIX}/article/<int:article_id>/dictionary',view_func=ArticleDictionaryAdmin.as_view('admin.article_dictionary'))
+
 
     @app.after_request
     def prevent_admin_archive_cache(response):
-        if (request.endpoint or "").startswith("admin.archive_"):
+        if (request.endpoint or "").startswith("admin.archive_") or request.endpoint in {"admin.dictionary_catalog","admin.dictionary_entry","admin.article_dictionary"}:
             response.headers["Cache-Control"] = "private, no-store"
             response.headers["X-Robots-Tag"] = "noindex, nofollow, noarchive"
         return response

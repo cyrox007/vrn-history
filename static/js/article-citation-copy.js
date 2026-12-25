@@ -37,6 +37,8 @@
     // Не переносим атрибуты приложения, HTML-события, изображения и скрытые подсказки.
     // Создаём только разрешённые элементы и текстовые узлы; описание всегда текст.
     function safeElement(node) {
+        // Dictionary links are a reading overlay, not part of the stored publication.
+        if (node.matches('a.article-dictionary-link') && document.querySelector('[data-dictionary-tips]')?.contains(document.getElementById(node.getAttribute('aria-describedby')))) return document.createElement('span');
         const result = document.createElement(node.tagName.toLowerCase());
         if (node.tagName === 'A') {
             try {

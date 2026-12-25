@@ -39,6 +39,9 @@
 					<span>Электронный архив</span>
 				</a>
 			</li>
+            <li class="{{ 'active' if request.endpoint in ['admin.dictionary_catalog','admin.dictionary_entry'] }}">
+                <a href="{{ url_for('admin.dictionary_catalog') }}"><i class="fa-solid fa-book sidebar-icon" aria-hidden="true"></i><span>Словарь</span></a>
+            </li>
 			<li class="{{ 'active' if request.endpoint == 'admin.historical_map' }}">
 				<a href="{{ url_for('admin.historical_map') }}" {% if request.endpoint == 'admin.historical_map' %}aria-current="page"{% endif %}>
 					<i class="fa-solid fa-map-location-dot sidebar-icon" aria-hidden="true"></i>

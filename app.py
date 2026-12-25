@@ -131,6 +131,8 @@ def create_app() -> Flask:
     public_article.install(app)
     public_entities.install(app)
     public_sources.install(app)
+    from views.public import dictionary
+    dictionary.install(app)
     public_SEO.install(app)
     public_search.install(app)
     public_alphabetical_list_router.install(app)

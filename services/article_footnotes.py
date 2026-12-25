@@ -61,8 +61,10 @@ def _map_legacy_anchors(soup):
             link["href"] = "#" + mapped[target]
 
 
-def render_article_footnotes(article, *, source_href=None):
+def render_article_footnotes(article, *, source_href=None, decorate=None):
     soup = BeautifulSoup(sanitize_rich_html(article.content, preserve_anchors=True), "html.parser")
+    if decorate is not None:
+        decorate(soup)
     _map_legacy_anchors(soup)
     markers = soup.select("sup[data-citation-key]")
     if not markers:
