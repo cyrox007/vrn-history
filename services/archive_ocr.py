@@ -57,17 +57,22 @@ def _record(db, actor, page, action, description, **details):
                                                      'revision': page.revision, **details})
 
 
-def request_ocr(db, actor_id, source_id, page_id, revision):
+def request_ocr(db, actor_id, source_id, page_id, revision, *, expected_generation=0):
     actor = _actor(db, actor_id)
     page = current_page(db, source_id, page_id, lock=True)
     if page is None or revision != page.revision:
         raise ValueError('Версия скана изменилась. Обновите страницу.')
     job = _locked_job(db, page)
     if job is None:
+        if type(expected_generation) is not int or expected_generation != 0:
+            raise ValueError('OCR-задание изменилось. Обновите страницу.')
         job = ArchiveOCR(page_id=page.id, revision=page.revision, scan_sha256=page.sha256)
         db.add(job)
     elif job.status == 'failed' and job.scan_sha256 == page.sha256:
+        if type(expected_generation) is not int or expected_generation != job.queue_generation:
+            raise ValueError('OCR-задание изменилось. Обновите страницу.')
         job.status, job.attempts, job.error_code = 'queued', 0, None
+        job.queue_generation += 1
     else:
         return False
     _record(db, actor, page, 'archive.ocr.queue', 'Поставлено закрытое OCR-задание')
@@ -75,17 +80,32 @@ def request_ocr(db, actor_id, source_id, page_id, revision):
     return True
 
 
-def review_ocr(db, actor_id, source_id, page_id, revision, text, *, expected_version=0, reason=None):
+def review_ocr(db, actor_id, source_id, page_id, revision, text, *, expected_version=0, reason=None, manual=False, expected_generation=None):
     text = _text(text)
     actor = _actor(db, actor_id)
     page = current_page(db, source_id, page_id, lock=True)
     if page is None or page.revision != revision:
         raise ValueError('Версия скана изменилась. Обновите страницу.')
     job = _locked_job(db, page)
-    if (job is None or job.scan_sha256 != page.sha256 or job.status not in ('recognized','reviewed')
+    if (job is None or job.scan_sha256 != page.sha256
             or type(expected_version) is not int or expected_version != job.review_version):
         raise ValueError('Версия проверки OCR изменилась. Обновите страницу.')
-    if job.status == 'reviewed':
+    if manual:
+        # Only a final failure of this exact queue generation. No active lease,
+        # no fake raw OCR/engine and no manual fallback for a damaged/changed scan.
+        if (job.status != 'failed' or job.error_code not in ArchiveOCR.MANUAL_FAILURE_CODES
+                or job.raw_text is not None or job.engine is not None or job.lease_token is not None
+                or job.lease_until is not None or job.review_version != 0
+                or type(expected_generation) is not int or expected_generation != job.queue_generation):
+            raise ValueError('OCR-задание или версия скана изменились. Обновите страницу.')
+        if not page.scan_data or len(page.scan_data)>MAX_SCAN_BYTES or sha256(page.scan_data).hexdigest()!=page.sha256:
+            raise ValueError('Нарушена целостность оригинала.')
+        if not isinstance(reason, str) or not (reason := ' '.join(reason.split())) or len(reason) > 200 or '\x00' in reason:
+            raise ValueError('Укажите основание ручного ввода (до 200 символов).')
+        reason = 'Ручной ввод после ошибки OCR: ' + reason
+    elif job.status not in ('recognized','reviewed'):
+        raise ValueError('Версия проверки OCR изменилась. Обновите страницу.')
+    elif job.status == 'reviewed':
         if canonical_newlines(job.reviewed_text) == canonical_newlines(text):
             return False
         if not isinstance(reason, str) or not (reason := ' '.join(reason.split())) or len(reason) > 255 or '\x00' in reason:
@@ -101,7 +121,8 @@ def review_ocr(db, actor_id, source_id, page_id, revision, text, *, expected_ver
     db.add(ArchiveOCRReview(page_id=page_id, revision=revision, review_version=job.review_version,
                             text=text, reason=reason, reviewed_at=job.reviewed_at,
                             reviewed_by=actor.id, reviewer_name=actor.username))
-    _record(db, actor, page, 'archive.ocr.review', 'Проверена закрытая транскрипция', review_version=job.review_version)
+    _record(db, actor, page, 'archive.ocr.review', 'Проверена закрытая транскрипция', review_version=job.review_version,
+            origin='manual' if job.manual_transcription else 'engine', **({'engine_error': job.error_code} if job.manual_transcription else {}))
     return True
 
 
