@@ -6,7 +6,8 @@ from sqlalchemy.orm import load_only
 from components.models import Article, ArticleCitation, HistoricalEntity, HistoricalGeographyObservation as Observation, ResearchSource
 from components.models.historical_geography_observation import BOUNDARIES, KINDS, PRECISIONS
 from services.admin_audit import stage_activity
-from services.dictionary import _actor, _locked_source, citation_token
+from services.dictionary import _actor, _locked_source
+from services.citation_binding import citation_token,citation_snapshot,binding_conditions
 from services.historical_entities import public_entity_has_profile
 from services.historical_map import _coordinate, MAPPABLE_ENTITY_KINDS
 from services.research_review import ReviewConflict
@@ -83,13 +84,15 @@ def save_observation(db,actor_id,entity_id,form,observation_id=None):
         citation,article,source=_locked_source(db,citation_id)
         token=citation_token(citation,article,source)
         if form.get("citation_token")!=token:raise ReviewConflict("Научная ссылка изменилась. Выберите её заново.")
+        # Old verified snapshots keep exactly the pre-R01 fingerprint and version.
         values=dict(data,entity_id=entity_id,citation_id=citation.id,source_article_id=article.id,source_id=source.id,citation_token=token)
         fingerprint=digest(values)
-        if row and row.fingerprint==fingerprint and row.active:return row,False
+        values.update(citation_snapshot(citation,article,source))
+        if row and row.fingerprint==fingerprint and row.active and row.citation_key is not None and row.source_title is not None:return row,False
         if version!=(row.version if row else 0):raise ReviewConflict("Свидетельство изменилось. Обновите страницу.")
         duplicate=db.scalar(select(Observation).where(Observation.fingerprint==fingerprint))
         if duplicate and duplicate.id!=(row.id if row else None):
-            if row or not duplicate.active:raise ReviewConflict("Такое свидетельство уже существует.")
+            if row or not duplicate.active or duplicate.citation_key is None or duplicate.source_title is None:raise ReviewConflict("Такое свидетельство уже существует; откройте его для проверки.")
             return duplicate,False
         if row is None:
             row=Observation(**values,fingerprint=fingerprint,active=True,version=1,reviewed_by=actor.id,reviewed_at=datetime.utcnow());db.add(row)
@@ -117,8 +120,7 @@ def _public_query():
             .join(Article,Article.id==ArticleCitation.article_id)
             .join(ResearchSource,ResearchSource.id==ArticleCitation.source_id)
             .where(Observation.active.is_(True), Article.status=="published",
-                   Observation.source_article_id==Article.id, Observation.source_id==ResearchSource.id,
-                   public_entity_has_profile(HistoricalEntity.id))
+                   *binding_conditions(Observation),public_entity_has_profile(HistoricalEntity.id))
             .options(load_only(Article.id,Article.title,Article.status,Article.slug,Article.category_id)))
 
 
@@ -131,7 +133,13 @@ def public_observations(db,start=None,end=None,entity_id=None):
                     .limit(MAX_PUBLIC+1).execution_options(populate_existing=True)).all()
     # Do not silently truncate competing versions or disclose private data.
     if len(rows)>MAX_PUBLIC:return [],True
-    return [r for r in rows if r[0].citation_token==citation_token(r[2],r[3],r[4])],False
+    return rows,False
+
+
+def public_observation_ids(db,ids):
+    """The admin page checks its own visible rows, not a possibly overflowing public map."""
+    if not ids:return set()
+    return set(db.scalars(_public_query().with_only_columns(Observation.id).where(Observation.id.in_(ids))))
 
 
 def admin_observations(db,entity_id,after=0):

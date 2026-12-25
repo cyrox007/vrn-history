@@ -1,7 +1,7 @@
 """Source-backed dated geographic observations, independent of legacy canonical coordinates."""
 from datetime import datetime
 from sqlalchemy import (Boolean, CheckConstraint, Column, DateTime, Float, ForeignKey,
-                        Index, Integer, JSON, String, UniqueConstraint, false)
+                        Index, Integer, JSON, String, Text, UniqueConstraint, false)
 from database import Base
 
 KINDS = {
@@ -45,6 +45,12 @@ class HistoricalGeographyObservation(Base):
     source_article_id = Column(Integer, nullable=False)
     source_id = Column(Integer, nullable=False)
     citation_token = Column(String(64), nullable=False)
+    citation_key = Column(String(36))
+    source_pages = Column(String(80))
+    source_quote = Column(Text)
+    source_note = Column(Text)
+    source_fingerprint = Column(String(64))
+    source_title = Column(String(255))
     fingerprint = Column(String(64), nullable=False)
     active = Column(Boolean, nullable=False, default=False, server_default=false())
     version = Column(Integer, nullable=False, default=1, server_default="1")

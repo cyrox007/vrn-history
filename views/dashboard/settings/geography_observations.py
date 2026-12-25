@@ -7,7 +7,7 @@ from components.decorators.db import get_session
 from components.models import HistoricalEntity, HistoricalGeographyObservation, ArticleCitation
 from components.models.historical_geography_observation import KINDS, PRECISIONS
 from services.dictionary import citation_choices,citation_token,_source_query
-from services.geography_observations import admin_observations,save_observation,withdraw_observation,public_observations
+from services.geography_observations import admin_observations,save_observation,withdraw_observation,public_observation_ids
 from services.historical_map import MAPPABLE_ENTITY_KINDS
 
 class GeographyObservationAdmin(MethodView):
@@ -22,9 +22,9 @@ class GeographyObservationAdmin(MethodView):
                      request.args.get("citation_id",observation.citation_id if observation else None,type=int))
         citation=db.execute(_source_query().where(ArticleCitation.id==citation_id)).one_or_none() if citation_id else None
         rows,next_record=admin_observations(db,entity_id,request.args.get("record_after",0,type=int))
-        live,_=public_observations(db,entity_id=entity_id)
+        live=public_observation_ids(db,[r.id for r in rows])
         return render_template("admin/settings/geography_observations.html",current_user=actor,entity=entity,
-            observation=observation,rows=rows,next_record=next_record,live={r[0].id for r in live},
+            observation=observation,rows=rows,next_record=next_record,live=live,
             choices=choices,next_after=next_after,q=q,citation=citation,citation_token=citation_token(*citation) if citation else None,
             kinds=KINDS,precisions=PRECISIONS,error=error,draft=draft)
     @admin_required

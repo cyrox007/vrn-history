@@ -9,7 +9,11 @@
     {% if error %}<p role="alert">{{ error }}</p>{% endif %}
     <section class="admin-card"><div class="admin-card__header"><h2 class="admin-card__title">Научное основание</h2></div><div class="admin-card__body admin-stack">
         <p>Выберите существующую библиографическую ссылку опубликованной статьи. Карточка автоматически перестаёт быть доступной, если ссылка или её источник изменены либо публикация отозвана.</p>
-        {% if citation %}<p><strong>Выбрана:</strong> {{ citation[1].title }} · {{ citation[2].title }}{% if citation[0].pages %} · {{ citation[0].pages }}{% endif %}</p>{% endif %}
+        {% if citation %}<p><strong>Выбрана:</strong> {{ citation[1].title }} · {{ citation[2].title }}{% if citation[0].pages %} · {{ citation[0].pages }}{% endif %}</p>
+        <dl><dt>Цитируемый текст</dt><dd style="overflow-wrap:anywhere;white-space:pre-wrap">{{ citation[0].quote if citation[0].quote is not none else 'Не указан' }}</dd>
+        <dt>Примечание к цитате</dt><dd style="overflow-wrap:anywhere;white-space:pre-wrap">{{ citation[0].note if citation[0].note is not none else 'Не указано' }}</dd></dl>
+        {% endif %}
+        {% if entry and not entry.citation_token %}<p role="status">Для этой ранее созданной карточки отсутствует точный снимок цитаты. Проверьте текущее основание и подтвердите заново; существующие словарные ссылки тоже потребуют подтверждения.</p>{% endif %}
         <form method="get" class="admin-form-grid" data-dictionary-ajax>
             {% if citation %}<input type="hidden" name="citation_id" value="{{ citation[0].id }}">{% endif %}
             <label class="form__group"><span class="form__label">Название опубликованной статьи</span><input class="form__input" type="search" name="q" value="{{ q }}" maxlength="100"></label>
