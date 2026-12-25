@@ -53,9 +53,15 @@ def _profile_title():
     # The canonical name can have been edited in the unpublished primary
     # article. Select a currently published passport's title instead of
     # leaking a draft-derived name through the new external interface.
-    return select(Article.title).join(ArticleProfile,ArticleProfile.article_id==Article.id).where(
-        ArticleProfile.entity_id==HistoricalEntity.id,Article.status=='published').order_by(
-        case((Article.id==HistoricalEntity.primary_article_id,0),else_=1),Article.created_at,Article.id).limit(1).correlate(HistoricalEntity).scalar_subquery()
+    base=select(Article.title).join(ArticleProfile,ArticleProfile.article_id==Article.id).where(
+        ArticleProfile.entity_id==HistoricalEntity.id,Article.status=='published').correlate(HistoricalEntity)
+    # Correlation in ORDER BY is not supported by older SQLite (including
+    # Ubuntu CI). Two scalar subqueries with correlation only in WHERE work
+    # identically in PostgreSQL and SQLite without exposing hidden titles.
+    primary=base.where(Article.id==HistoricalEntity.primary_article_id).limit(1).scalar_subquery()
+    fallback=base.order_by(Article.created_at,Article.id).limit(1).scalar_subquery()
+    return func.coalesce(primary,fallback)
+
 
 
 def _entity_columns():

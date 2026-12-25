@@ -50,6 +50,10 @@ class PublicApiTests(unittest.TestCase):
         for secret in ('Закрытая версия','Неподтверждённое','ЗАКРЫТАЯ-ЦИТАТА','СЛУЖЕБНАЯ-ПОМЕТА','ЗАКРЫТОЕ-ИМЯ','Закрытый запасной текст'):
             self.assertNotIn(secret,body)
         self.assertEqual('Разрешённое название',self.data('/api/v1/people/'+linked.slug)['entity']['name'])
+        primary=self.db.get(Article,linked.primary_article_id);primary.title='Первичный открытый паспорт';primary.status='published';self.db.commit()
+        self.assertEqual('Первичный открытый паспорт',self.data('/api/v1/people/'+linked.slug)['entity']['name'])
+        self.db.get(Article,linked.primary_article_id).status='draft';self.db.commit()
+        self.assertEqual('Разрешённое название',self.data('/api/v1/people/'+linked.slug)['entity']['name'])
         self.db.get(Article,self.fixture.orphan.id).status='draft';self.db.commit()
         self.assertEqual([],self.data(path)['assertions'])
         self.db.get(Article,public.id).status='draft';self.db.commit();self.assertEqual(404,self.get('/api/v1/people/'+linked.slug).status_code)
