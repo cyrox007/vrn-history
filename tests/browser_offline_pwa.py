@@ -1,0 +1,98 @@
+"""Real installed service worker, offline public text, reconnect withdrawal and logout."""
+from uuid import uuid4
+from threading import Thread
+import socket
+from werkzeug.serving import make_server, WSGIRequestHandler
+from urllib.parse import urljoin
+from flask import url_for
+from playwright.sync_api import sync_playwright, Error
+from database import SessionFactory
+from components.models import Article,User
+
+
+def check_offline_pwa(app,origin,out):
+    with sync_playwright() as pw:
+        for engine,width in ((pw.chromium,390),(pw.firefox,1440)):
+            uid=uuid4().hex[:8];password='synthetic-password';title='Офлайн свидетельство '+uid;second_title='Вторая статья '+uid
+            with SessionFactory() as db:
+                user=User.create_user(db,'pwa-'+uid,'pwa-'+uid+'@example.test',password,role='editor')
+                article=Article(title=title,slug='pwa-'+uid,status='published',content='<p>Публичный текст '+uid+'</p><div hidden>SECRET-HIDDEN</div>',author_id=user.id)
+                second=Article(title=second_title,slug='pwa-two-'+uid,status='published',content='<p>Второй открытый текст</p>',author_id=user.id)
+                draft=Article(title='СЕКРЕТНЫЙ ЧЕРНОВИК',slug='pwa-draft-'+uid,status='draft',content='<p>SECRET-DRAFT</p>',author_id=user.id)
+                db.add_all([article,second,draft]);db.commit();aid=article.id;slug=article.slug;second_slug=second.slug;draft_slug=draft.slug;username=user.username
+            with app.test_request_context('/'):
+                login=url_for('auth.login');dashboard=url_for('admin.dashboard')
+            # Playwright Firefox's context.set_offline rejects navigation at
+            # the browser channel before dispatching SW fetch (NS_ERROR_OFFLINE).
+            # In Firefox instead cut the separate local server's TCP connection;
+            # the browser still controls the document, real network fetch fails,
+            # and the cached shell must work without the server.
+            gate={'offline':False};old_origin=app.config['PUBLIC_BASE_URL']
+            class OutageHandler(WSGIRequestHandler):
+                def run_wsgi(self):
+                    if gate['offline']:
+                        self.close_connection=True
+                        try:self.connection.shutdown(socket.SHUT_RDWR)
+                        except OSError:pass
+                        return
+                    return super().run_wsgi()
+            # This dedicated test origin blocks every external resource before
+            # the browser can connect, including a request bypassing page.route
+            # because a service worker controls the page. No telemetry/CDN.
+            policy="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; font-src 'self'; worker-src 'self'; manifest-src 'self'; frame-src 'none'; form-action 'self'; base-uri 'none'"
+            def local_only(environ,start_response):
+                def start(status,headers,exc_info=None):
+                    return start_response(status,headers+[('Content-Security-Policy',policy),('X-DNS-Prefetch-Control','off')],exc_info)
+                return app(environ,start)
+            server=make_server('127.0.0.1',0,local_only,threaded=True,request_handler=OutageHandler)
+            test_origin=f'http://127.0.0.1:{server.server_port}';app.config['PUBLIC_BASE_URL']=test_origin
+            thread=Thread(target=server.serve_forever,daemon=True);thread.start()
+            browser=engine.launch(headless=True);ctx=browser.new_context(viewport={'width':width,'height':920},service_workers='allow')
+            def network(offline):
+                if engine.name=='chromium':ctx.set_offline(offline)
+                else:gate['offline']=offline
+            ctx.route('**/*',lambda r:r.continue_() if r.request.url.startswith(test_origin+'/') else r.abort())
+            try:
+                page=ctx.new_page();page.goto(test_origin+'/article/'+slug,wait_until='domcontentloaded')
+                page.get_by_role('button',name='Сохранить для офлайн-чтения').click()
+                page.get_by_text('Текст сохранён для чтения офлайн (до 72 часов).',exact=True).wait_for(timeout=20000)
+                page.goto(test_origin+'/offline/#'+slug);page.get_by_role('heading',name=title).wait_for();assert page.get_by_text('Публичный текст '+uid,exact=True).is_visible()
+                assert 'SECRET-HIDDEN' not in page.content();assert page.evaluate('document.documentElement.scrollWidth <= innerWidth+1')
+                assert page.evaluate('''async()=>{const cache=await caches.open('vrn-public-offline-shell-v1');return (await cache.keys()).every(r=>['/offline/','/static/js/offline-reading.js','/static/css/offline-reading.css'].includes(new URL(r.url).pathname))}''')
+                assert page.evaluate('''async url=>(await fetch(url,{credentials:'omit',cache:'no-store'})).status''',test_origin+'/offline/v1/articles/'+draft_slug)==404
+                network(True)
+                previous=page;page=ctx.new_page();page.goto(test_origin+'/offline/#'+slug,wait_until='domcontentloaded');previous.close();page.get_by_role('heading',name=title).wait_for(timeout=15000)
+                assert page.get_by_text('Публичный текст '+uid,exact=True).is_visible()
+                page.wait_for_function("/отзыв публикаци/i.test(document.querySelector('[data-offline-status]').textContent)",timeout=15000)
+                assert page.evaluate('''async url=>{try{await fetch(url,{credentials:'omit',cache:'no-store'});return false;}catch(_){return true;}}''',test_origin+'/offline/v1/articles/'+slug), 'Offline snapshot network request must fail'
+                page.screenshot(path=str(out/f'a12-offline-reader-{width}.png'),full_page=True)
+                # Normal admin is never served from the PWA shell while offline.
+                denied=ctx.new_page()
+                try:
+                    try:
+                        response=denied.goto(urljoin(test_origin,dashboard),wait_until='domcontentloaded',timeout=8000)
+                        assert not response or response.status!=200, 'Admin must not be served while offline'
+                    except Error:pass
+                finally:denied.close()
+                page.get_by_role('heading',name=title).wait_for()
+                with SessionFactory() as db:db.get(Article,aid).status='draft';db.commit()
+                assert page.get_by_text('Публичный текст '+uid,exact=True).is_visible()
+                network(False)
+                if engine.name=='firefox':page.get_by_role('button',name='Проверить актуальность').click()
+                page.get_by_text('Недоступные или отозванные материалы удалены:',exact=False).wait_for(timeout=15000)
+                assert not page.get_by_role('heading',name=title).is_visible();assert 'Публичный текст '+uid not in page.content()
+                # New copy and expiry under offline conditions.
+                page.goto(test_origin+'/article/'+second_slug);page.get_by_role('button',name='Сохранить для офлайн-чтения').click();page.get_by_text('Текст сохранён для чтения офлайн (до 72 часов).',exact=True).wait_for()
+                network(True);page.goto(test_origin+'/offline/#'+second_slug);page.get_by_role('heading',name=second_title).wait_for()
+                page.evaluate('''slug=>new Promise((resolve,reject)=>{const req=indexedDB.open('vrn-public-offline-v1',1);req.onsuccess=()=>{const db=req.result,tx=db.transaction('articles','readwrite'),store=tx.objectStore('articles'),get=store.get(slug);get.onsuccess=()=>{const r=get.result;r.expires_at=Date.now()-1;store.put(r)};tx.oncomplete=()=>{db.close();resolve()};tx.onerror=reject;};req.onerror=reject;})''',second_slug)
+                page.reload();page.get_by_text('Сохранённых статей нет.',exact=True).wait_for();assert not page.get_by_role('heading',name=second_title).is_visible()
+                network(False);page.goto(test_origin+'/article/'+second_slug);page.get_by_role('button',name='Сохранить для офлайн-чтения').click();page.get_by_text('Текст сохранён для чтения офлайн (до 72 часов).',exact=True).wait_for()
+                page.goto(urljoin(test_origin,login));page.locator('input[name="username_or_email"]').fill(username);page.locator('input[name="password"]').fill(password)
+                with page.expect_navigation():page.locator('form').locator('input[type="submit"],button[type="submit"]').first.click()
+                page.locator('.header-user summary').click();page.get_by_role('button',name='Выйти из панели').click();page.locator('input[name="username_or_email"]').wait_for()
+                page.goto(test_origin+'/offline/#'+second_slug);page.get_by_text('Сохранённых статей нет.',exact=True).wait_for();assert not page.get_by_role('heading',name=second_title).is_visible()
+                assert page.evaluate('''async()=>{const cache=await caches.open('vrn-public-offline-shell-v1');const keys=await cache.keys();return keys.length===3&&keys.every(r=>['/offline/','/static/js/offline-reading.js','/static/css/offline-reading.css'].includes(new URL(r.url).pathname))}''')
+            finally:
+                network(False);ctx.close();browser.close()
+                server.shutdown();thread.join();app.config['PUBLIC_BASE_URL']=old_origin
+    print('A12 PWA Chromium390 network-offline/Firefox1440 local TCP outage PASS; service worker, TTL, revocation, logout',flush=True)

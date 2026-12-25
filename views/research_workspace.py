@@ -8,6 +8,8 @@ from services.research_review import ReviewConflict
 from services.research_workspace import (KINDS, private_state, collection_command, item_command,
     public_target, submit_correction, integer, search_filters)
 from services.public_search import ENTITY_KIND_LABELS
+from components.models import ThematicEmailPreference
+from services.thematic_notifications import configure, email_consent_active
 from services.structured_search import EVENT_TYPE_LABELS, list_public_search_places
 
 
@@ -28,8 +30,10 @@ class Workspace(MethodView):
         if request.args.get('save_query')=='1':
             try:prefill=search_filters(db_session,{**request.args,'entity_kind':request.args.get('kind','')},'query')
             except ValueError:prefill={}
+        preference=db_session.get(ThematicEmailPreference,current_user.id)
         return render_template('admin/research_workspace/index.html',current_user=current_user,collections=collections,
             items=items,targets=targets,corrections=corrections,kinds=KINDS,target=target,target_kind=target_kind,target_id=target_id,
+            email_preference=preference,email_active=email_consent_active(current_user,preference),
             entity_kinds=ENTITY_KIND_LABELS,event_types=EVENT_TYPE_LABELS,places=list_public_search_places(db_session),prefill=prefill)
 
     @login_required
@@ -44,6 +48,8 @@ class Workspace(MethodView):
             elif action in {'create_item','update_item','delete_item'}:
                 item_command(db_session,current_user.id,data)
             elif action=='submit_correction':submit_correction(db_session,current_user.id,data)
+            elif action in {'enable_thematic_email','disable_thematic_email'}:
+                configure(db_session,current_user.id,action=='enable_thematic_email')
             else:raise ValueError('Неизвестная команда')
             db_session.commit()
         except (ValueError,LookupError,PermissionError,ReviewConflict,IntegrityError) as exc:
