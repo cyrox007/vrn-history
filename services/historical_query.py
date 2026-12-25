@@ -10,6 +10,7 @@ from dataclasses import dataclass
 import re
 
 from utils.search import normalize_query
+from services.archive_ocr import normalize_transcription
 
 
 EVENT_KEYWORDS = {
@@ -52,10 +53,12 @@ class HistoricalQueryInterpretation:
     place_entity_id: int | None = None
     place_label: str | None = None
     warnings: tuple[str, ...] = ()
+    identity_query: str | None = None
 
     @property
     def recognized(self) -> bool:
         return any((
+            self.identity_query,
             self.kind,
             self.event_type,
             self.year_from is not None,
@@ -118,7 +121,7 @@ def _match_place(normalized_question: str, places) -> tuple[object | None, str |
     candidates = []
     padded_question = f" {normalized_question} "
     for place in places:
-        normalized_name = normalize_query(getattr(place, "canonical_name", "") or "")
+        normalized_name = normalize_query(normalize_transcription(getattr(place, "canonical_name", "") or ""))
         if not normalized_name:
             continue
         if f" {normalized_name} " in padded_question:
@@ -141,12 +144,19 @@ def interpret_historical_query(question: str, places) -> HistoricalQueryInterpre
     if not question:
         return HistoricalQueryInterpretation()
 
-    normalized_question = normalize_query(question)
+    named = re.fullmatch(r"(?:найти|сравнить источники|сопоставить версии)\s*:\s*(.+)", question, re.IGNORECASE)
+    if named:
+        return HistoricalQueryInterpretation(identity_query=named.group(1).strip())
+    normalized_question = normalize_query(normalize_transcription(question))
     kind = _infer_kind(normalized_question)
     event_type = _infer_event_type(normalized_question)
     year_from, year_to = _infer_period(question)
     place, place_warning = _match_place(normalized_question, places)
     warnings = (place_warning,) if place_warning else ()
+    event_matches = [key for key, words in EVENT_KEYWORDS.items()
+                     if any(_contains_phrase(normalized_question, word) for word in words)]
+    if len(event_matches)>1:
+        warnings += ("Несколько исторических событий в вопросе; выберите факт вручную.",)
 
     return HistoricalQueryInterpretation(
         kind=kind,

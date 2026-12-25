@@ -4,17 +4,16 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from sqlalchemy import and_, func, or_
-from sqlalchemy.orm import joinedload
+from sqlalchemy.orm import joinedload, selectinload
 
 from components.models.article import Article
 from components.models.historical_entity import HistoricalEntity
-from components.models.historical_event import EventCitation, HistoricalEvent
+from components.models.historical_event import EventCitation, HistoricalEvent, HistoricalEventParticipant
 from components.models.historical_relation import HistoricalRelation, HistoricalRelationEvidence
 from components.models.research import ArticleProfile
 from services.historical_entities import public_event_visibility
 from services.historical_relations import relation_label
-from services.public_search import ENTITY_KIND_LABELS
-from utils.search import normalize_query
+from services.public_search import ENTITY_KIND_LABELS, ranked_public_identities, SearchLimit
 
 
 EVENT_TYPE_LABELS = {
@@ -45,6 +44,7 @@ class StructuredEntitySearchResult:
     entity: HistoricalEntity
     events: tuple[HistoricalEvent, ...] = ()
     relations: tuple[StructuredSearchRelation, ...] = ()
+    match_label: str = ""
 
 
 def _public_entities_query(db_session):
@@ -60,36 +60,12 @@ def _public_entities_query(db_session):
     )
 
 
-def _terms(query: str) -> tuple[str, ...]:
-    return tuple(term for term in normalize_query(query).split() if term)
-
-
-def _name_score(entity: HistoricalEntity, query: str) -> tuple:
-    raw_query = " ".join(str(query or "").split()).casefold()
-    normalized_query = normalize_query(query)
-    raw_name = (entity.canonical_name or "").casefold()
-    normalized_name = normalize_query(entity.canonical_name or "")
-    if raw_name == raw_query:
-        rank = 0
-    elif normalized_name == normalized_query:
-        rank = 1
-    elif raw_name.startswith(raw_query):
-        rank = 2
-    elif normalized_name.startswith(normalized_query):
-        rank = 3
-    elif raw_query and raw_query in raw_name:
-        rank = 4
-    else:
-        rank = 5
-    return rank, len(raw_name), raw_name, entity.id
-
-
 def list_public_search_places(db_session):
     return (
         _public_entities_query(db_session)
         .filter(HistoricalEntity.kind.in_(("church", "place")))
         .order_by(HistoricalEntity.kind, HistoricalEntity.canonical_name, HistoricalEntity.id)
-        .all()
+        .limit(501).all()
     )
 
 
@@ -114,7 +90,7 @@ def _public_relations_to_place(db_session, entity_ids, place_entity_id):
         .options(
             joinedload(HistoricalRelation.source_entity),
             joinedload(HistoricalRelation.target_entity),
-            joinedload(HistoricalRelation.evidence)
+            selectinload(HistoricalRelation.evidence)
             .joinedload(HistoricalRelationEvidence.origin_article)
             .joinedload(Article.category),
         )
@@ -131,9 +107,11 @@ def _public_relations_to_place(db_session, entity_ids, place_entity_id):
             )
         )
         .order_by(HistoricalRelation.relation_type.asc(), HistoricalRelation.id.asc())
-        .all()
+        .limit(301).all()
     )
 
+    if len(rows)>300:
+        raise SearchLimit("Слишком много связей для полного поиска; уточните фильтры.")
     result: dict[int, list[StructuredSearchRelation]] = {}
     for relation in rows:
         public_evidence = tuple(
@@ -193,17 +171,13 @@ def structured_search_public_entities(
     if year_from is not None and year_to is not None and year_from > year_to:
         return []
 
-    terms = _terms(query)
+    limit = min(limit, 50)
     entity_query = _public_entities_query(db_session)
-    if kind:
-        entity_query = entity_query.filter(HistoricalEntity.kind == kind)
-    candidates = entity_query.with_entities(
-        HistoricalEntity.id, HistoricalEntity.canonical_name
-    ).yield_per(200)
-    entities = [
-        entity for entity in candidates
-        if not terms or all(term in normalize_query(entity.canonical_name or "") for term in terms)
-    ]
+    matches = ranked_public_identities(db_session, query, kind=kind)
+    match_labels = {m.entity_id: m.label for m in matches}
+    candidate_ids = set(match_labels)
+    if not candidate_ids:
+        return []
 
     needs_events = event_type is not None or any(
         value is not None for value in (year_from, year_to, place_entity_id)
@@ -232,21 +206,20 @@ def structured_search_public_entities(
         if year_to is not None:
             event_query = event_query.filter(event_start <= year_to)
 
-        candidate_ids = {entity.id for entity in entities}
-        for event in event_query.order_by(HistoricalEvent.start_year, HistoricalEvent.id).all():
+        event_query = event_query.filter(or_(
+            HistoricalEvent.place_entity_id.in_(candidate_ids),
+            HistoricalEvent.participants.any(HistoricalEventParticipant.entity_id.in_(candidate_ids)),
+        ))
+        rows = event_query.order_by(HistoricalEvent.start_year, HistoricalEvent.id).limit(301).all()
+        if len(rows) > 300:
+            raise SearchLimit("Уточните место, период или имя: слишком много событий для полного сравнения.")
+        for event in rows:
             involved_ids = {participant.entity_id for participant in event.participants}
             if event.place_entity_id is not None:
                 involved_ids.add(event.place_entity_id)
             for entity_id in involved_ids & candidate_ids:
                 events_by_entity.setdefault(entity_id, []).append(event)
-        entities = [entity for entity in entities if entity.id in events_by_entity]
-
-    if terms:
-        entities.sort(key=lambda entity: _name_score(entity, query))
-    else:
-        entities.sort(key=lambda entity: ((entity.canonical_name or "").casefold(), entity.id))
-
-    selected_ids = [entity.id for entity in entities[:limit]]
+    selected_ids = [m.entity_id for m in matches if not needs_events or m.entity_id in events_by_entity][:limit]
     by_id = {entity.id: entity for entity in entity_query.filter(
         HistoricalEntity.id.in_(selected_ids)).all()} if selected_ids else {}
     selected_entities = [by_id[entity_id] for entity_id in selected_ids if entity_id in by_id]
@@ -260,7 +233,29 @@ def structured_search_public_entities(
             entity,
             tuple(events_by_entity.get(entity.id, ())),
             relations_by_entity.get(entity.id, ()),
+            match_labels[entity.id] if query else "",
         )
         for entity in selected_entities
     ]
 
+
+def public_comparison_chronology(db, entity_id):
+    """Live public timeline, not a reconstruction of a person's service period."""
+    events = db.query(HistoricalEvent).filter(
+        public_event_visibility(),
+        HistoricalEvent.event_type.in_(tuple(EVENT_TYPE_LABELS)),
+        or_(HistoricalEvent.place_entity_id == entity_id,
+            HistoricalEvent.participants.any(HistoricalEventParticipant.entity_id == entity_id)),
+    ).order_by(HistoricalEvent.start_year.asc().nulls_last(), HistoricalEvent.id).limit(101).all()
+    if len(events)>100:
+        raise SearchLimit("Слишком много событий для полного сопоставления; воспользуйтесь фильтрами периода.")
+    ids=[event.id for event in events]
+    citations=db.query(EventCitation.id).filter(EventCitation.event_id.in_(ids)).limit(301).all()
+    if len(citations)>300:
+        raise SearchLimit("Слишком много цитат для полного сопоставления.")
+    return tuple(db.query(HistoricalEvent).filter(HistoricalEvent.id.in_(ids),
+        public_event_visibility()).options(
+        selectinload(HistoricalEvent.citations).joinedload(EventCitation.source),
+        joinedload(HistoricalEvent.origin_article).joinedload(Article.category)
+    ).order_by(HistoricalEvent.start_year.asc().nulls_last(), HistoricalEvent.id)
+        .execution_options(populate_existing=True).all())

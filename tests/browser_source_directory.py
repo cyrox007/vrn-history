@@ -31,6 +31,7 @@ from browser_archive_pages import check_archive_pages
 from browser_dictionary import check_dictionary
 from browser_geography_observations import check_geography_observations
 from browser_service_routes import check_service_routes
+from browser_research_search import check_research_search
 from browser_preview_cards import check_preview_cards
 from components.models import Article, ArticleCitation, ResearchSource
 from components.models.historical_entity import HistoricalEntity
@@ -372,6 +373,7 @@ def main():
         check_dictionary(app, origin, OUT)
         check_geography_observations(app, origin, OUT)
         check_service_routes(app, origin, OUT)
+        check_research_search(app, origin, OUT)
         check_article_copy(app, origin, OUT)
         check_preview_cards(app, origin, OUT)
         check_genealogy(app, origin, OUT)

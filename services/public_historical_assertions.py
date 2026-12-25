@@ -174,10 +174,10 @@ def public_relation_claims(db, relation_ids, *, max_assertions=480, max_evidence
     return dict(claims), False
 
 
-def _projection(db, entity_predicate):
+def _projection(db, entity_predicate, *, max_assertions=None, max_evidence=None):
     # Не использовать кеш статьи или ранее загруженные связи: разрешение может
     # быть отозвано без пересохранения публикации.
-    rows=db.execute(
+    query=(
         select(HistoricalAssertionGroup,HistoricalAssertion,HistoricalEntity.canonical_name)
         .select_from(HistoricalAssertionGroup)
         .join(HistoricalAssertion,HistoricalAssertion.group_id==HistoricalAssertionGroup.id)
@@ -185,9 +185,26 @@ def _projection(db, entity_predicate):
         .where(entity_predicate,HistoricalAssertion.is_public.is_(True),
                HistoricalAssertion.status.in_(tuple(_STATUSES)),
                HistoricalAssertion.origin_article.has(Article.status=="published"))
-        .options(selectinload(HistoricalAssertion.evidence).joinedload(AssertionEvidence.source))
         .order_by(HistoricalAssertionGroup.id,HistoricalAssertion.is_primary.desc(),HistoricalAssertion.id)
-        .execution_options(populate_existing=True)).all()
+        .execution_options(populate_existing=True))
+    if max_assertions is not None:
+        query=query.limit(max_assertions+1)
+    else:
+        query=query.options(selectinload(HistoricalAssertion.evidence).joinedload(AssertionEvidence.source))
+    rows=db.execute(query).all()
+    if max_assertions is not None and len(rows)>max_assertions:
+        raise ValueError("Слишком много научных версий для полного сравнения.")
+    if max_evidence is not None and rows:
+        ids=[a.id for _,a,_ in rows]
+        proof_ids=db.scalars(select(AssertionEvidence.id).where(
+            AssertionEvidence.assertion_id.in_(ids)).limit(max_evidence+1)).all()
+        if len(proof_ids)>max_evidence:
+            raise ValueError("Слишком много свидетельств для полного сравнения.")
+    if rows and max_assertions is not None:
+        # Load evidence only after the bounded comparison has passed its limits.
+        db.scalars(select(HistoricalAssertion).where(HistoricalAssertion.id.in_(
+            [a.id for _,a,_ in rows])).options(selectinload(HistoricalAssertion.evidence)
+            .joinedload(AssertionEvidence.source)).execution_options(populate_existing=True)).all()
     if not rows:
         return ()
     assertions=[a for _,a,_ in rows]
@@ -254,3 +271,9 @@ def get_public_entity_article_assertions(db, entity_id):
     )
     return _projection(db, (HistoricalEntity.id == entity_id) &
                        or_(primary_published, public_entity_has_profile(HistoricalEntity.id)))
+
+
+def compare_public_entity_assertions(db, entity_id):
+    """Reuse the live scientific projection; all versions or an explicit limit."""
+    scope=(HistoricalEntity.id==entity_id)&public_entity_has_profile(HistoricalEntity.id)
+    return _projection(db,scope,max_assertions=100,max_evidence=300)
