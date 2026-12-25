@@ -160,7 +160,7 @@ def check_archive_pages(app, origin, out):
                 assert 'уточнено' in page.locator('[data-ocr-source]').input_value()
                 assert page.get_by_text('Фрагментов для этой версии пока нет.').is_visible()
                 page.get_by_role('link',name='Версия проверки 1',exact=True).click()
-                assert page.get_by_text('Прежняя версия доступна только для чтения.',exact=False).is_visible()
+                page.get_by_text('Прежняя версия доступна только для чтения.',exact=False).wait_for(state='visible')
                 assert 'уточнено' not in page.locator('[data-ocr-source]').input_value()
                 page.get_by_role('button',name='Показать область').wait_for(state='visible')
                 assert page.locator('[data-ocr-fragment-form]').count()==0
@@ -229,7 +229,7 @@ def check_archive_pages(app, origin, out):
                 assert anon.request.get(urljoin(origin, old_image_path), max_redirects=0).status != 200
                 page.screenshot(path=str(out / f"a0703-history-{width}.png"))
                 page.get_by_role('link',name='OCR / транскрипция прежней версии').click()
-                assert page.get_by_text('Прежняя версия доступна только для чтения.',exact=False).is_visible()
+                page.get_by_text('Прежняя версия доступна только для чтения.',exact=False).wait_for(state='visible')
                 page.get_by_role('link',name='Версия проверки 1',exact=True).click()
                 page.get_by_role('button',name='Показать область').wait_for(state='visible')
                 assert page.locator('[data-ocr-fragment-form]').count()==0
