@@ -44,6 +44,19 @@
   justify-content: flex-end;
 }
 
+/* Wide layouts keep the additional calendar link in the same row.
+   Narrow layouts retain the existing wrapping/drawer behaviour. */
+@media (min-width: 1200px) {
+  .header .top-nav {
+    flex-wrap: nowrap;
+    gap: clamp(6px, .75vw, 11px);
+  }
+  .header .top-nav--item {
+    flex: 0 0 auto;
+    white-space: nowrap;
+  }
+}
+
 .header .top-nav a,
 .header .top-nav button {
   position: relative;

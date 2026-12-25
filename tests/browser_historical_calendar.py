@@ -28,7 +28,21 @@ def check_historical_calendar(app,origin,out):
                     page.locator("#floating-categories").get_by_role("link",name="Исторический и церковный календарь").click()
                 else:
                     nav=page.locator(".top-nav")
-                    assert nav.locator(".top-nav--item").evaluate_all("items => new Set(items.map(x => Math.round(x.getBoundingClientRect().top))).size === 1")
+                    # Wait for the final typeface. Button and link heights can
+                    # differ by a subpixel across browser/platform font metrics;
+                    # check the entire item's centreline and available width,
+                    # not mathematical equality of rounded top coordinates.
+                    page.evaluate("document.fonts.ready")
+                    for desktop_width in (1200,1440):
+                        page.set_viewport_size({"width":desktop_width,"height":900})
+                        geometry=nav.evaluate("""el => {
+                            const items=[...el.querySelectorAll('.top-nav--item')].map(x=>x.getBoundingClientRect());
+                            const centres=items.map(x=>x.top+x.height/2);
+                            return {count:items.length, spread:Math.max(...centres)-Math.min(...centres),
+                                    inside:el.scrollWidth<=el.clientWidth+1,
+                                    documentFits:document.documentElement.scrollWidth<=innerWidth+1};
+                        }""")
+                        assert geometry['count']==8 and geometry['spread']<=2 and geometry['inside'] and geometry['documentFits'], geometry
                     nav.get_by_role("link",name="Календарь",exact=True).click()
                 page.get_by_role("heading",name="Исторический и церковный календарь").wait_for()
                 page.locator('input[name="date"]').fill("2026-01-13")
