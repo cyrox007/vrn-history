@@ -1,0 +1,37 @@
+{% extends 'admin/^core/base.html' %}
+{% block title %}Карточка словаря | Админ-панель{% endblock %}
+{% block content %}
+<div class="admin-page" id="dictionary-panel">
+    <header class="admin-page__header"><div class="admin-page__heading"><h1 class="admin-page__title">Карточка словаря</h1>
+        <a href="{{ url_for('admin.dictionary_catalog') }}">К словарю</a>
+        {% if entry %}<p>{{ 'Подтверждена' if live else 'Закрыта / требуется повторная проверка' }} · Версия {{ entry.version }}</p>{% endif %}
+    </div></header>
+    {% if error %}<p role="alert">{{ error }}</p>{% endif %}
+    <section class="admin-card"><div class="admin-card__header"><h2 class="admin-card__title">Научное основание</h2></div><div class="admin-card__body admin-stack">
+        <p>Выберите существующую библиографическую ссылку опубликованной статьи. Карточка автоматически перестаёт быть доступной, если ссылка или её источник изменены либо публикация отозвана.</p>
+        {% if citation %}<p><strong>Выбрана:</strong> {{ citation[1].title }} · {{ citation[2].title }}{% if citation[0].pages %} · {{ citation[0].pages }}{% endif %}</p>{% endif %}
+        <form method="get" class="admin-form-grid" data-dictionary-ajax>
+            {% if citation %}<input type="hidden" name="citation_id" value="{{ citation[0].id }}">{% endif %}
+            <label class="form__group"><span class="form__label">Название опубликованной статьи</span><input class="form__input" type="search" name="q" value="{{ q }}" maxlength="100"></label>
+            <div><button class="btn btn-secondary" type="submit">Найти ссылку</button></div>
+        </form>
+        <ul>{% for c,a,s in choices %}<li><a data-dictionary-ajax href="{{ url_for('admin.dictionary_entry',entry_id=entry.id if entry else None,citation_id=c.id,q=q) }}">Выбрать: {{ a.title }} · {{ s.title }}{% if c.pages %} · {{ c.pages }}{% endif %}</a></li>{% else %}<li>Ссылки не найдены.</li>{% endfor %}</ul>
+        {% if next_after %}<a data-dictionary-ajax href="{{ url_for('admin.dictionary_entry',entry_id=entry.id if entry else None,q=q,after=next_after,citation_id=citation[0].id if citation else None) }}">Следующая порция</a>{% endif %}
+    </div></section>
+    {% if citation %}<section class="admin-card"><div class="admin-card__header"><h2 class="admin-card__title">Определение</h2></div>
+        <form method="post" class="admin-card__body admin-form-grid" data-dictionary-ajax>
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="expected_version" value="{{ entry.version if entry else 0 }}"><input type="hidden" name="citation_id" value="{{ citation[0].id }}"><input type="hidden" name="citation_token" value="{{ citation_token }}">
+            <label class="form__group"><span class="form__label">Термин *</span><input class="form__input" name="term" maxlength="160" required value="{{ draft.get('term','') if draft else (entry.term if entry else '') }}"></label>
+            <label class="form__group"><span class="form__label">Вид *</span><select class="form__select" name="kind" required><option value="">Выберите</option>{% for code,label in kinds.items() %}<option value="{{ code }}"{% if (draft.get('kind') if draft else (entry.kind if entry else ''))==code %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+            <label class="form__group admin-form-grid__wide"><span class="form__label">Краткое определение по источнику *</span><textarea class="form__input" name="definition" maxlength="600" rows="5" required>{{ draft.get('definition','') if draft else (entry.definition if entry else '') }}</textarea></label>
+            <p class="admin-form-grid__wide">Подтвердите значение и его научное основание. При изменении карточки старые словарные ссылки требуют повторной проверки.</p>
+            <div><button name="action" value="confirm" class="btn btn-primary" type="submit">Подтвердить карточку</button></div>
+        </form>
+    </section>{% endif %}
+    {% if entry and entry.active %}<section class="admin-card"><form class="admin-card__body" method="post" data-dictionary-ajax>
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="expected_version" value="{{ entry.version }}">
+        <button name="action" value="withdraw" class="btn btn-secondary" type="submit">Отозвать подтверждение</button>
+    </form></section>{% endif %}
+</div>
+<script src="{{ url_for('static',filename='js/dictionary-admin.js') }}" defer></script>
+{% endblock %}

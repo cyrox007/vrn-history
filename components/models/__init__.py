@@ -21,3 +21,4 @@ from .archive_page import ArchivePage, ArchivePageRevision
 from .archive_classification import ArchiveClassification
 
 from .archive_ocr import ArchiveOCR, ArchiveOCRReview, ArchiveOCRFragment
+from .dictionary import DictionaryEntry, DictionaryLink

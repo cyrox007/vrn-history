@@ -1,0 +1,41 @@
+{% extends 'admin/^core/base.html' %}
+{% block title %}Словарные ссылки статьи | Админ-панель{% endblock %}
+{% block content %}
+<div class="admin-page" id="dictionary-panel">
+    <header class="admin-page__header"><div class="admin-page__heading"><h1 class="admin-page__title">Словарные ссылки</h1>
+        <p>{{ article.title }} · Только сохранённый текст; исходная статья и её ссылки не изменяются.</p>
+        <a href="{{ url_for('admin.articles_edit',article_id=article.id) }}">К редактору статьи</a></div>
+    </header>
+    {% if error %}<p role="alert">{{ error }}</p>{% endif %}
+    <section class="admin-card"><div class="admin-card__header"><h2 class="admin-card__title">Найти точное вхождение</h2></div><div class="admin-card__body admin-stack">
+        <form method="get" class="admin-form-grid" data-dictionary-ajax>
+            <label class="form__group"><span class="form__label">Написание в статье</span><input class="form__input" name="surface" value="{{ surface }}" maxlength="160" required></label>
+            <label class="form__group"><span class="form__label">Термин словаря</span><input class="form__input" type="search" name="q" value="{{ q }}" maxlength="100"></label>
+            <label class="form__group"><span class="form__label">Вид</span><select class="form__select" name="kind"><option value="">Все виды</option>{% for code,label in kinds.items() %}<option value="{{ code }}" {% if kind==code %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+            <div><button class="btn btn-primary" type="submit">Найти вхождения и термины</button></div>
+        </form>
+        {% if surface %}<p>Выберите именно нужное место. Существующие ссылки, разбитые форматированием слова и неоднозначные места не связываются.</p>
+        <ol>{% for item in occurrences %}<li><a data-dictionary-ajax {% if selected and selected.key==item.key %}aria-current="true"{% endif %} href="{{ url_for('admin.article_dictionary',article_id=article.id,surface=surface,q=q,kind=kind,locator_key=item.key) }}">{{ item.before }}<strong>{{ surface }}</strong>{{ item.after }} · {{ 'Выбрано' if selected and selected.key==item.key else 'Выбрать' }}</a></li>{% else %}<li>Нет однозначного подходящего вхождения. Сохраните исходный текст.</li>{% endfor %}</ol>{% endif %}
+    </div></section>
+    {% if selected %}<section class="admin-card"><div class="admin-card__header"><h2 class="admin-card__title">Выбрать подтверждённое значение</h2></div><div class="admin-card__body admin-stack">
+        <p>Место: {{ selected.before }}<strong>{{ surface }}</strong>{{ selected.after }}</p>
+        {% for entry,citation,a,source in terms %}
+        <form method="post" class="admin-stack" data-dictionary-ajax>
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="surface" value="{{ surface }}"><input type="hidden" name="locator_key" value="{{ selected.key }}"><input type="hidden" name="expected_version" value="{{ selected.link_version }}">
+            <input type="hidden" name="entry_id" value="{{ entry.id }}"><input type="hidden" name="entry_version" value="{{ entry.version }}">
+            <p><strong>{{ entry.term }}</strong> · {{ kinds[entry.kind] }}</p><p>{{ entry.definition }}</p><p>{{ source.title }}{% if citation.pages %} · {{ citation.pages }}{% endif %}</p>
+            <div><button class="btn btn-primary" name="action" value="confirm" type="submit">Подтвердить это значение</button></div>
+        </form><hr>{% else %}<p>Подходящая подтверждённая карточка не найдена. Не добавляйте связь наугад.</p>{% endfor %}
+        {% if pages>1 %}<nav aria-label="Страницы терминов">{% if page>1 %}<a data-dictionary-ajax href="{{ url_for('admin.article_dictionary',article_id=article.id,surface=surface,q=q,kind=kind,locator_key=selected.key,page=page-1) }}">Назад</a>{% endif %} {{ page }} из {{ pages }} {% if page<pages %}<a data-dictionary-ajax href="{{ url_for('admin.article_dictionary',article_id=article.id,surface=surface,q=q,kind=kind,locator_key=selected.key,page=page+1) }}">Далее</a>{% endif %}</nav>{% endif %}
+    </div></section>{% endif %}
+    <section class="admin-card"><div class="admin-card__header"><h2 class="admin-card__title">Решения по статье</h2></div><div class="admin-card__body admin-stack">
+        {% for link,entry,current in links %}
+        <form method="post" class="admin-stack" data-dictionary-ajax>
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="link_id" value="{{ link.id }}"><input type="hidden" name="expected_version" value="{{ link.version }}">
+            <p><strong>{{ link.surface }}</strong> · {{ ('Подтверждено: ' ~ entry.term) if current else ('Отозвано' if not link.active else 'Требуется повторная проверка контекста или карточки') }}</p>
+            {% if link.active %}<div><button class="btn btn-secondary" name="action" value="withdraw" type="submit">Отозвать ссылку</button></div>{% endif %}
+        </form>{% else %}<p>Словарных ссылок пока нет.</p>{% endfor %}
+    </div></section>
+</div>
+<script src="{{ url_for('static',filename='js/dictionary-admin.js') }}" defer></script>
+{% endblock %}

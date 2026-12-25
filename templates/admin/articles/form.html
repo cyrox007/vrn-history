@@ -24,6 +24,7 @@
 				К списку
 			</a>
 			{% if article %}
+                <a class="btn btn-secondary" href="{{ url_for('admin.article_dictionary',article_id=article.id) }}" target="_blank" rel="noopener noreferrer" title="Используется сохранённый текст; откроется отдельная вкладка"><i class="fa-solid fa-book" aria-hidden="true"></i> Словарные ссылки</a>
 				{% if article.category %}
 					{% set public_url = url_for('public.article_detail_with_category', article_slug=article.slug, category_slug=article.category.slug) %}
 				{% else %}
@@ -144,6 +145,8 @@
 
 		<section class="article-editor__panel article-sidebar__section article-sidebar__section--research" id="article-tab-research" role="tabpanel" data-article-panel="research" aria-label="Исторические данные" hidden>
 				<h2 class="article-sidebar__heading">Исторические данные</h2>
+
+
 
 				<details class="research-panel" open>
 					<summary>Паспорт материала</summary>

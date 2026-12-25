@@ -13,12 +13,18 @@ def digest(value):
     return hashlib.sha256(json.dumps(value,ensure_ascii=False,sort_keys=True,separators=(",",":")).encode()).hexdigest()
 
 
+def text_blocks(soup):
+    names={"p","li","blockquote","h1","h2","h3","h4","h5","h6","td","th","pre","div"}
+    return [node for node in soup.find_all(names) if not node.find(names)] or [soup]
+
+
 def fragment_locations(html, fragment):
     soup=BeautifulSoup(html or "", "html.parser")
     for node in soup(["script","style"]):node.decompose()
-    names={"p","li","blockquote","h1","h2","h3","h4","h5","h6","td","th","pre","div"}
-    blocks=[node for node in soup.find_all(names) if not node.find(names)]
-    if not blocks:blocks=[soup]
+    return block_locations(text_blocks(soup), fragment)
+
+
+def block_locations(blocks, fragment, *, max_results=None):
     texts=[normalized(node.get_text("",strip=False)) for node in blocks]
     counts=Counter(texts)
     needle=normalized(fragment)
@@ -34,6 +40,7 @@ def fragment_locations(html, fragment):
             result.append({"key":digest(identity),"block_hash":digest(body),"occurrence_in_block":number,
                 "anchor":anchor,"before":body[max(0,position-80):position],
                 "after":body[position+len(needle):position+len(needle)+80],"block_hint":i})
+            if max_results is not None and len(result)>max_results:return result
             number+=1;start=position+len(needle)
     return result
 

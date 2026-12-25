@@ -1,0 +1,23 @@
+{% extends 'admin/^core/base.html' %}
+{% block title %}Энциклопедический словарь | Админ-панель{% endblock %}
+{% block content %}
+<div class="admin-page" id="dictionary-panel">
+    <header class="admin-page__header"><div class="admin-page__heading"><h1 class="admin-page__title">Энциклопедический словарь</h1>
+    <p>Проверенные понятия и точные ссылки на опубликованные научные источники. Одно название может иметь несколько значений.</p>
+    <a class="btn btn-primary" href="{{ url_for('admin.dictionary_entry') }}">Добавить карточку</a></div></header>
+    <section class="admin-card"><div class="admin-card__header"><h2 class="admin-card__title">Карточки</h2></div><div class="admin-card__body admin-stack">
+        <form method="get" class="admin-form-grid" data-dictionary-ajax>
+            <label class="form__group"><span class="form__label">Термин</span><input class="form__input" type="search" name="q" value="{{ q }}" maxlength="100"></label>
+            <label class="form__group"><span class="form__label">Вид</span><select class="form__select" name="kind"><option value="">Все виды</option>{% for code,label in kinds.items() %}<option value="{{ code }}" {% if kind==code %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+            <div><button class="btn btn-primary" type="submit">Найти</button></div>
+        </form>
+        <ul>{% for entry in rows %}<li><a href="{{ url_for('admin.dictionary_entry',entry_id=entry.id) }}">{{ entry.term }}</a> · {{ kinds[entry.kind] }} · {{ 'Подтверждена' if entry.id in live else 'Закрыта / требует проверки источника' }}</li>
+        {% else %}<li>Карточки не найдены.</li>{% endfor %}</ul>
+        {% if pages>1 %}<nav aria-label="Страницы словаря">
+            {% if page>1 %}<a data-dictionary-ajax href="{{ url_for('admin.dictionary_catalog',q=q,kind=kind,page=page-1) }}">Назад</a>{% endif %} {{ page }} из {{ pages }}
+            {% if page<pages %}<a data-dictionary-ajax href="{{ url_for('admin.dictionary_catalog',q=q,kind=kind,page=page+1) }}">Далее</a>{% endif %}
+        </nav>{% endif %}
+    </div></section>
+</div>
+<script src="{{ url_for('static',filename='js/dictionary-admin.js') }}" defer></script>
+{% endblock %}

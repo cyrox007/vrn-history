@@ -1,0 +1,15 @@
+{% extends 'public/sources/base.html' %}
+{% set title='Энциклопедический словарь' %}
+{% set description='Исторические и церковные понятия с проверенными научными источниками.' %}
+{% block source_content %}
+<form class="source-filters" method="get" role="search" aria-label="Найти термин">
+    <label>Термин <input type="search" name="q" maxlength="100" value="{{ q }}"></label>
+    <label>Вид <select name="kind"><option value="">Все виды</option>{% for code,label in kinds.items() %}<option value="{{ code }}" {% if kind==code %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+    <button type="submit">Найти</button>{% if q or kind %}<a href="{{ url_for('public.dictionary_catalog') }}">Сбросить</a>{% endif %}
+</form>
+<ul class="source-results">
+    {% for entry,citation,article,source in rows %}
+    <li><a href="{{ url_for('public.dictionary_detail',entry_id=entry.id) }}">{{ entry.term }}</a> · {{ kinds[entry.kind] }}<p>{{ entry.definition }}</p></li>
+    {% else %}<li>Термины не найдены.</li>{% endfor %}
+</ul>
+{% endblock %}

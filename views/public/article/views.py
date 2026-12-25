@@ -5,6 +5,7 @@ from components.decorators.db import get_session
 from components.models.article import Article
 from utils.recommendations import get_article_recommendations
 from services.article_footnotes import render_article_footnotes
+from services.dictionary import decorate_article
 from services.citation_templates import active_pattern
 from services.bibliographic_formatter import article_bibliography, article_reference, format_author_name
 from utils.seo import article_public_url, research_citations_for_schema
@@ -97,7 +98,10 @@ class ArticleDetail(MethodView):
                 article.commemoration_date.day == today.day):
                 is_commemoration_day = True
 
-        article_body, footnotes = render_article_footnotes(article, source_href=lambda source_id: url_for('public.source_detail', source_id=source_id))
+        dictionary_tips=[]
+        def dictionary_markup(soup):
+            dictionary_tips.extend(decorate_article(db_session,article,soup,lambda entry_id:url_for('public.dictionary_detail',entry_id=entry_id)))
+        article_body, footnotes = render_article_footnotes(article, source_href=lambda source_id: url_for('public.source_detail', source_id=source_id),decorate=dictionary_markup)
 
         historical_groups = get_public_article_assertions(db_session, article.id)
         bibliography = article_bibliography(article.sources, article.citations,
@@ -115,6 +119,7 @@ class ArticleDetail(MethodView):
             article=article,
             article_body=article_body,
             footnotes=footnotes,
+            dictionary_tips=dictionary_tips,
             historical_groups=historical_groups,
             bibliography=bibliography,
             schema_citations=research_citations_for_schema(bibliography, historical_groups),
