@@ -130,6 +130,7 @@ document.addEventListener('DOMContentLoaded', () => {
 				</span>
 			{% endif %}
 		</h1>
+        <p><a href="{{ url_for('researcher.workspace',target_kind='article',target_id=article.id) }}">Сохранить в кабинет или предложить дополнение</a></p>
 		{% if is_commemoration_day %}
 			<div class="commemoration-banner">
 				{% if article.commemoration_type == 'clergy_death' %}

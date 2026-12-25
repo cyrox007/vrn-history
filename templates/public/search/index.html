@@ -12,6 +12,7 @@
         <p class="research-search-eyebrow">Исследовательская база</p>
         <h1>Поиск по историческим данным</h1>
         <p>Задайте простой исторический вопрос или настройте фильтры вручную. Система распознаёт только те части вопроса, которые можно напрямую сопоставить с подтверждёнными структурированными данными.</p>
+        <p ><a href="{{ url_for('researcher.workspace',save_query=1,q=filters.query,kind=filters.kind,event_type=filters.event_type,place=filters.place,year_from=filters.year_from,year_to=filters.year_to) }}">Сохранить параметры поиска в кабинет</a></p>
     </header>
 
     <form class="research-question-form" method="get" action="{{ url_for('public.search') }}">

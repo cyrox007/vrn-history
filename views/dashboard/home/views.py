@@ -124,7 +124,7 @@ class DashboardPage(MethodView):
         engagement_stats = ArticleView.engagement_stats(db_session, limit=10, actor=current_user)
         quality_stats = Article.content_quality_stats(db_session,current_user.id)
         research_type=request.args.get("research_type") or None
-        if research_type not in {None,"assertion","citation","event","relation","profile","ocr_entity"}:research_type=None
+        if research_type not in {None,"assertion","citation","event","relation","profile","ocr_entity","correction"}:research_type=None
         if research_type=="ocr_entity" and not current_user.is_admin:research_type=None
         research_status=request.args.get("research_status") or None
         if research_status not in {None,"pending","deferred"}:research_status=None

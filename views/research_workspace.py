@@ -1,0 +1,67 @@
+"""Private researcher workspace, authenticated using the existing session guard."""
+from flask import abort, flash, jsonify, redirect, render_template, request, url_for
+from flask.views import MethodView
+from sqlalchemy.exc import IntegrityError
+from components.decorators.auth import login_required
+from components.decorators.db import get_session
+from services.research_review import ReviewConflict
+from services.research_workspace import (KINDS, private_state, collection_command, item_command,
+    public_target, submit_correction, integer, search_filters)
+from services.public_search import ENTITY_KIND_LABELS
+from services.structured_search import EVENT_TYPE_LABELS, list_public_search_places
+
+
+class Workspace(MethodView):
+    @login_required
+    @get_session
+    def get(self,current_user,db_session):
+        if 'find_source' in request.args:
+            from services.public_sources import get_public_sources
+            q=request.args.get('find_source','').strip()[:160]
+            return jsonify(items=[{'id':r['id'],'label':r['reference'] or r['title']} for r in get_public_sources(db_session,q=q,per_page=20)['items']] if q else [])
+        collections,items,targets,corrections=private_state(db_session,current_user.id)
+        target_kind=request.args.get('target_kind')
+        target_id=request.args.get('target_id',type=int)
+        target=public_target(db_session,target_kind,target_id) if target_kind and target_id else None
+        if (target_kind or target_id) and target is None:abort(404)
+        prefill={}
+        if request.args.get('save_query')=='1':
+            try:prefill=search_filters(db_session,{**request.args,'entity_kind':request.args.get('kind','')},'query')
+            except ValueError:prefill={}
+        return render_template('admin/research_workspace/index.html',current_user=current_user,collections=collections,
+            items=items,targets=targets,corrections=corrections,kinds=KINDS,target=target,target_kind=target_kind,target_id=target_id,
+            entity_kinds=ENTITY_KIND_LABELS,event_types=EVENT_TYPE_LABELS,places=list_public_search_places(db_session),prefill=prefill)
+
+    @login_required
+    @get_session
+    def post(self,current_user,db_session):
+        data=request.get_json(silent=True) if request.is_json else request.form.to_dict()
+        if not isinstance(data,dict) or any(type(v) not in (str,int,type(None)) for v in data.values()):return jsonify(error='Некорректная команда'),400
+        action=data.get('action')
+        try:
+            if action in {'create_collection','rename_collection','delete_collection'}:
+                collection_command(db_session,current_user.id,data)
+            elif action in {'create_item','update_item','delete_item'}:
+                item_command(db_session,current_user.id,data)
+            elif action=='submit_correction':submit_correction(db_session,current_user.id,data)
+            else:raise ValueError('Неизвестная команда')
+            db_session.commit()
+        except (ValueError,LookupError,PermissionError,ReviewConflict,IntegrityError) as exc:
+            db_session.rollback()
+            status=409 if isinstance(exc,(ReviewConflict,IntegrityError)) else 404 if isinstance(exc,LookupError) else 403 if isinstance(exc,PermissionError) else 400
+            error='Запись уже существует или изменена' if isinstance(exc,IntegrityError) else str(exc)
+            if request.is_json or request.headers.get('X-Requested-With')=='XMLHttpRequest':return jsonify(error=error),status
+            flash(error,'error');return redirect(url_for('researcher.workspace'),303)
+        if request.is_json or request.headers.get('X-Requested-With')=='XMLHttpRequest':return jsonify(ok=True)
+        flash('Изменения сохранены','success');return redirect(url_for('researcher.workspace'),303)
+
+
+def install(app):
+    app.add_url_rule('/researcher/',view_func=Workspace.as_view('researcher.workspace'))
+    @app.after_request
+    def researcher_privacy(response):
+        if request.path.startswith('/researcher/'):
+            response.headers['Cache-Control']='private, no-store, max-age=0'
+            response.headers['X-Robots-Tag']='noindex, nofollow'
+            response.headers['Referrer-Policy']='no-referrer'
+        return response
