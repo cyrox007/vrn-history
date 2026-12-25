@@ -21,3 +21,7 @@ search/*
 data/*
 
 celerybeat-schedule
+
+/logs/update.log
+/logs/update.lock
+/logs/update.resume
