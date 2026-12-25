@@ -54,7 +54,7 @@ _ATOMIC_ENDPOINTS = {
     "admin.user_create", "admin.user_account", "admin.user_change_password",
     "admin.user_delete", "admin.user_block", "admin.user_unblock",
     "auth.change_password", "auth.register",
-    "admin.archive_sources", "admin.archive_source_pages",
+    "admin.archive_sources", "admin.archive_source_pages", "admin.archive_ocr",
 }
 
 

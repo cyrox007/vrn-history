@@ -2,6 +2,7 @@ from flask import Flask, request
 from views.dashboard.settings import views, activity_redis as activity, live_state, historical_map
 from views.dashboard.settings.citation import CitationSettingsView
 from views.dashboard.settings.archive import ArchiveSourcesAdmin, ArchiveSourcePagesAdmin, ArchiveAdminImage, ArchiveAdminHistory, ArchiveAdminRevisionImage
+from views.dashboard.settings.archive_ocr import ArchiveOCRAdmin
 from services.admin_audit_hooks import install_admin_audit
 from setting import config
 
@@ -20,6 +21,8 @@ def install(app: Flask):
                      view_func=ArchiveSourcesAdmin.as_view('admin.archive_sources'), methods=['GET', 'POST'])
     app.add_url_rule(f'{config.ADMIN_ROUTE_PREFIX}/settings/archive/<int:source_id>',
                      view_func=ArchiveSourcePagesAdmin.as_view('admin.archive_source_pages'), methods=['GET', 'POST'])
+    app.add_url_rule(f'{config.ADMIN_ROUTE_PREFIX}/settings/archive/<int:source_id>/<int:page_id>/ocr',
+                     view_func=ArchiveOCRAdmin.as_view('admin.archive_ocr'), methods=['GET', 'POST'])
     app.add_url_rule(f'{config.ADMIN_ROUTE_PREFIX}/settings/archive/<int:source_id>/<int:page_id>/image',
                      view_func=ArchiveAdminImage.as_view('admin.archive_image'))
     app.add_url_rule(f'{config.ADMIN_ROUTE_PREFIX}/settings/archive/<int:source_id>/<int:page_id>/history',

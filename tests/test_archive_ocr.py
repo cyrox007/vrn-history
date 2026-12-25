@@ -1,0 +1,155 @@
+"""Синтетические сканы, очереди и закрытые маршруты, без реального архива."""
+from datetime import datetime, timedelta
+from io import BytesIO
+from unittest.mock import patch
+from uuid import uuid4
+import shutil
+import unittest
+
+from PIL import Image, ImageDraw, ImageFont
+from sqlalchemy import select
+
+from components.models import ArchiveOCR, ArchivePage, ResearchSource, UserActivity
+from services.archive_ocr import (normalize_transcription, process_one, recognize_scan,
+                                  request_ocr, review_ocr, _take)
+from services.archive_pages import add_page, replace_page_scan
+import test_admin_runtime_routes as admin_routes
+
+
+def sample_scan(color='white'):
+    result = BytesIO()
+    Image.new('RGB', (32, 24), color).save(result, 'PNG')
+    return result.getvalue()
+
+
+class ArchiveOCRTests(unittest.TestCase):
+    def setUp(self):
+        self.fixture = admin_routes.AdminRuntimeRouteTests()
+        # Fixture's setUp() is independent of test method.
+        self.fixture.setUpClass()
+        self.fixture.setUp()
+        self.db = self.fixture.db
+        self.client = self.fixture.client
+        self.source = ResearchSource(title='Синтетическая ведомость', source_type='archive', fingerprint=uuid4().hex)
+        self.db.add(self.source)
+        self.db.flush()
+        self.source_id = self.source.id
+        self.data = sample_scan()
+        page = add_page(self.db, self.fixture.admin_id, self.source_id, locator='21', position=1, stream=BytesIO(self.data))
+        self.page_id = page.id
+        self.db.commit()
+
+    def tearDown(self):
+        self.fixture.tearDown()
+
+    def current(self, revision=1):
+        self.db.expire_all()
+        return self.db.get(ArchiveOCR, (self.page_id, revision))
+
+    def queue(self, revision=1):
+        result = request_ocr(self.db, self.fixture.admin_id, self.source_id, self.page_id, revision)
+        self.db.commit()
+        return result
+
+    def finish(self, text='Ѳеодоръ и мѣсто'):
+        return process_one(self.fixture.Session, lambda data: (text, 'test-fixture'))
+
+    def replace(self):
+        replace_page_scan(self.db, self.fixture.admin_id, self.source_id, self.page_id, expected_revision=1,
+                          reason='Синтетическая замена', stream=BytesIO(sample_scan('blue')))
+        self.db.commit()
+
+    def test_queue_worker_review_and_normalized_search_are_private(self):
+        self.assertTrue(self.queue())
+        self.assertFalse(self.queue())
+        self.assertTrue(self.finish('Ѳеодоръ и мѣсто <script>'))
+        self.assertFalse(self.finish())
+        self.assertEqual('recognized', self.current().status)
+        self.assertEqual('Ѳеодоръ и мѣсто <script>', self.current().raw_text)
+        details = self.fixture._url('admin.archive_ocr', source_id=self.source_id, page_id=self.page_id)
+        result = self.client.get(details)
+        self.assertEqual(200, result.status_code)
+        self.assertIn(b'&lt;script&gt;', result.data)
+        self.assertIn('no-store', result.headers['Cache-Control'])
+        self.assertEqual(302, self.client.post(details, data={'action':'review','revision':1,'transcription':'Ѳеодоръ и мѣсто'}).status_code)
+        job = self.current()
+        self.assertEqual(('reviewed','Ѳеодоръ и мѣсто','феодор и место'), (job.status,job.reviewed_text,job.normalized_text))
+        with self.assertRaises(ValueError):
+            review_ocr(self.db,self.fixture.admin_id,self.source_id,self.page_id,1,'silent overwrite')
+        self.db.rollback()
+        listing = self.fixture._url('admin.archive_source_pages', source_id=self.source_id)
+        self.assertIn(details.encode(), self.client.get(listing, query_string={'ocr_q':'Феодор'}).data)
+        self.assertNotIn(details.encode(), self.client.get(listing, query_string={'ocr_q':'missing'}).data)
+        self.assertFalse(self.db.get(ArchivePage, self.page_id).is_public)
+        self.fixture._login_as(self.fixture.editor_id)
+        self.assertNotEqual(200, self.client.get(details).status_code)
+        self.assertNotEqual(200, self.client.post(details, data={'action':'queue','revision':1}).status_code)
+        self.assertEqual(1, self.db.query(UserActivity).filter_by(action='archive.ocr.queue').count())
+        self.assertEqual(1, self.db.query(UserActivity).filter_by(action='archive.ocr.review').count())
+
+    def test_replacement_during_ocr_cannot_attach_text_to_new_scan(self):
+        self.queue()
+        def recognize(data):
+            self.assertEqual(self.data, data)
+            self.replace()
+            return 'old scan text', 'fixture'
+        self.assertTrue(process_one(self.fixture.Session, recognize))
+        self.assertEqual('obsolete', self.current().status)
+        self.assertIsNone(self.current().raw_text)
+        self.assertTrue(self.queue(2))
+        self.assertTrue(self.finish('new scan text'))
+        self.assertEqual('new scan text', self.current(2).raw_text)
+        self.assertEqual('obsolete', self.current(1).status)
+        with self.assertRaises(ValueError):
+            review_ocr(self.db, self.fixture.admin_id, self.source_id, self.page_id, 1, 'stale')
+
+    def test_worker_failure_retry_and_expired_lease(self):
+        self.queue()
+        self.finish('')
+        self.assertEqual(('failed','engine_failed'), (self.current().status,self.current().error_code))
+        self.assertTrue(self.queue())
+        lease = _take(self.fixture.Session)
+        self.assertIsNotNone(lease)
+        self.assertFalse(self.finish())
+        job = self.current()
+        job.lease_until = datetime.utcnow() - timedelta(seconds=1)
+        self.db.commit()
+        self.assertTrue(self.finish('recovered'))
+        self.assertEqual('recovered', self.current().raw_text)
+
+    def test_late_worker_cannot_overwrite_reclaimed_lease(self):
+        self.queue()
+        def late(_):
+            job = self.current()
+            job.lease_until = datetime.utcnow() - timedelta(seconds=1)
+            self.db.commit()
+            self.assertTrue(self.finish('new worker'))
+            return 'late worker','fixture'
+        self.assertFalse(process_one(self.fixture.Session, late))
+        self.assertEqual('new worker', self.current().raw_text)
+        self.assertEqual(2, self.current().attempts)
+
+    def test_request_rechecks_source_and_admin_role(self):
+        with self.assertRaises(PermissionError):
+            request_ocr(self.db, self.fixture.editor_id, self.source_id, self.page_id, 1)
+        self.db.rollback()
+        with self.assertRaises(ValueError):
+            request_ocr(self.db, self.fixture.admin_id, self.source_id+1, self.page_id, 1)
+        self.assertIsNone(self.current())
+
+
+class ArchiveOCRTextTests(unittest.TestCase):
+    def test_old_orthography_normalization(self):
+        self.assertEqual('феодор и место, мир, ель', normalize_transcription('Ѳеодоръ\n і мѣсто, міръ, Ёль'))
+        self.assertEqual('объезд', normalize_transcription('объездъ'))
+
+    @unittest.skipUnless(shutil.which('tesseract'), 'Tesseract not installed')
+    def test_real_engine_synthetic_english_only(self):
+        font_path = '/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf'
+        image = Image.new('RGB',(800,160),'white')
+        ImageDraw.Draw(image).text((25,35),'ARCHIVE TEST 1910',font=ImageFont.truetype(font_path,52),fill='black')
+        data = BytesIO()
+        image.save(data, 'PNG')
+        text, engine = recognize_scan(data.getvalue(), 'eng')
+        self.assertIn('ARCHIVE TEST 1910', text)
+        self.assertEqual('tesseract/eng',engine)

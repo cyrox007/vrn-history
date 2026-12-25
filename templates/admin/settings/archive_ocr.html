@@ -1,0 +1,30 @@
+{% extends "admin/^core/base.html" %}
+{% block title %}Транскрипция скана | Админ-панель{% endblock %}
+{% block content %}
+<div class="admin-page">
+    <header class="admin-page__header"><div class="admin-page__heading">
+        <h1 class="admin-page__title">OCR / {{ page.locator }}</h1>
+        <p class="admin-page__description">Версия скана {{ page.revision }} · Закрытая транскрипция</p>
+        <p><a href="{{ url_for('admin.archive_source_pages', source_id=page.source_id) }}">К страницам источника</a></p>
+    </div></header>
+    <section class="admin-card"><div class="admin-card__header"><h2 class="admin-card__title">Распознавание</h2></div>
+        <div class="admin-card__body admin-stack">
+            <p>OCR и проверка текста не дают разрешения публикации; историческое написание сохраняется. Проверяйте текст по <a href="{{ url_for('admin.archive_image', source_id=page.source_id, page_id=page.id) }}" target="_blank" rel="noopener">оригиналу скана</a>.</p>
+            {% set states = {'queued':'В очереди', 'running':'Выполняется', 'recognized':'Ожидает проверки', 'reviewed':'Транскрипция проверена', 'failed':'Не удалось распознать', 'obsolete':'Версия устарела'} %}
+            <p>{{ states[job.status] if job else 'Ещё не распознавалась' }}{% if job and job.engine %} · {{ job.engine }}{% endif %}</p>
+            {% if not job or job.status == 'failed' %}
+            <form method="post"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="revision" value="{{ page.revision }}">
+                <button class="btn btn-primary" name="action" value="queue" type="submit">{{ 'Повторить OCR' if job else 'Запустить OCR' }}</button></form>
+            {% endif %}
+            {% if job and job.status in ['recognized','reviewed'] %}
+            <details><summary>Исходный результат OCR (без исправлений)</summary><div style="white-space:pre-wrap;overflow-wrap:anywhere;">{{ job.raw_text }}</div></details>
+            {% if job.status == 'recognized' %}
+            <form method="post" class="admin-form-grid"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="revision" value="{{ page.revision }}">
+                <label class="form__group"><span class="form__label">Проверенная транскрипция</span><textarea class="form__input" name="transcription" rows="12" maxlength="100000" required>{{ job.raw_text }}</textarea></label>
+                <p>Подтверждение сохраняет закрытый текст и поисковую копию. Согласуйте написание по оригиналу перед подтверждением.</p>
+                <div><button class="btn btn-primary" name="action" value="review" type="submit">Подтвердить транскрипцию</button></div></form>
+            {% else %}<div style="white-space:pre-wrap;overflow-wrap:anywhere;">{{ job.reviewed_text }}</div>{% endif %}
+            {% endif %}
+        </div></section>
+</div>
+{% endblock %}

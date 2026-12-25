@@ -6,8 +6,9 @@ from sqlalchemy.exc import IntegrityError
 
 from components.decorators.auth import admin_required
 from components.decorators.db import get_session
-from components.models import ArchiveClassification, ArchivePage, ArchivePageRevision, ResearchSource
+from components.models import ArchiveClassification, ArchiveOCR, ArchivePage, ArchivePageRevision, ResearchSource
 from components.models.archive_classification import DOCUMENT_KINDS, HIERARCHY_FIELDS
+from services.archive_ocr import normalize_transcription
 from services.archive_classification import save_classification, set_document_visibility
 from services.admin_audit import stage_activity
 from services.archive_pages import add_page, change_page_visibility, scan_bytes, _actor, capture_source_archive_pages, replace_page_scan, revision_bytes
@@ -107,16 +108,23 @@ class ArchiveSourcePagesAdmin(MethodView):
         source = db_session.get(ResearchSource, source_id)
         if source is None:
             abort(404)
-        query = select(ArchivePage).where(ArchivePage.source_id == source_id)
-        number, pages = _pagination(db_session, select(func.count(ArchivePage.id))
-                                    .where(ArchivePage.source_id == source_id))
+        q = request.args.get("ocr_q", "").strip()[:200]
+        normalized = normalize_transcription(q)
+        conditions = [ArchivePage.source_id == source_id]
+        if normalized:
+            conditions.append(select(ArchiveOCR.page_id).where(
+                ArchiveOCR.page_id == ArchivePage.id, ArchiveOCR.revision == ArchivePage.revision,
+                ArchiveOCR.scan_sha256 == ArchivePage.sha256, ArchiveOCR.status == "reviewed",
+                ArchiveOCR.normalized_text.contains(normalized, autoescape=True)).exists())
+        query = select(ArchivePage).where(*conditions)
+        number, pages = _pagination(db_session, select(func.count(ArchivePage.id)).where(*conditions))
         rows = db_session.scalars(query.order_by(ArchivePage.position)
                                   .offset((number - 1) * PAGE_SIZE).limit(PAGE_SIZE)).all()
         next_position = (db_session.scalar(select(func.max(ArchivePage.position))
                                           .where(ArchivePage.source_id == source_id)) or 0) + 1
         return render_template("admin/settings/archive_pages.html", current_user=current_user,
                                source=source, reference=source_reference(source).text,
-                               rows=rows, page=number, pages=pages, next_position=next_position,
+                               rows=rows, page=number, pages=pages, next_position=next_position, ocr_q=q,
                                classification=db_session.get(ArchiveClassification, source_id),
                                kinds=DOCUMENT_KINDS)
 

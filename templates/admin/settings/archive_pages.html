@@ -54,6 +54,11 @@
     <section class="admin-card">
         <div class="admin-card__header"><h2 class="admin-card__title">Страницы документа</h2></div>
         <div class="admin-card__body">
+            <form method="get" class="admin-form-grid">
+                <label class="form__group"><span class="form__label">Поиск по проверенным транскрипциям</span>
+                    <input class="form__input" name="ocr_q" maxlength="200" value="{{ ocr_q }}"></label>
+                <div><button class="btn btn-secondary" type="submit">Найти</button></div>
+            </form>
             {% for row in rows %}
             <div class="admin-stack">
                 <strong>{{ row.position }}. {{ row.locator }}</strong>
@@ -66,6 +71,7 @@
                     <input type="hidden" name="revision" value="{{ row.revision }}">
                     <button class="btn btn-secondary" name="action" value="{{ 'withdraw' if row.is_public else 'publish' }}" type="submit">{{ "Отозвать публикацию" if row.is_public else "Разрешить публикацию" }}</button>
                 </form>
+                <a href="{{ url_for('admin.archive_ocr', source_id=source.id, page_id=row.id) }}">OCR / транскрипция</a>
                 <a href="{{ url_for('admin.archive_history', source_id=source.id, page_id=row.id) }}">История скана</a>
                 <details><summary>Заменить скан</summary>
                     <form method="post" enctype="multipart/form-data" class="admin-form-grid">
@@ -80,11 +86,11 @@
                     </form>
                 </details>
             </div><hr>
-            {% else %}<p>Сканы пока не загружены.</p>{% endfor %}
+            {% else %}<p>{{ "Проверенные транскрипции не найдены." if ocr_q else "Сканы пока не загружены." }}</p>{% endfor %}
             {% if pages > 1 %}<nav aria-label="Страницы документа">
-                {% if page > 1 %}<a href="{{ url_for('admin.archive_source_pages', source_id=source.id, page=page-1) }}">Назад</a>{% endif %}
+                {% if page > 1 %}<a href="{{ url_for('admin.archive_source_pages', source_id=source.id, page=page-1, ocr_q=ocr_q) }}">Назад</a>{% endif %}
                 <span>{{ page }} из {{ pages }}</span>
-                {% if page < pages %}<a href="{{ url_for('admin.archive_source_pages', source_id=source.id, page=page+1) }}">Далее</a>{% endif %}</nav>{% endif %}
+                {% if page < pages %}<a href="{{ url_for('admin.archive_source_pages', source_id=source.id, page=page+1, ocr_q=ocr_q) }}">Далее</a>{% endif %}</nav>{% endif %}
         </div>
     </section>
 </div>
