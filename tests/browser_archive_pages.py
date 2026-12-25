@@ -124,10 +124,14 @@ def check_archive_pages(app, origin, out):
                 page.get_by_role("link", name="OCR / транскрипция").click()
                 ocr_url = page.url
                 assert anon.request.get(ocr_url, max_redirects=0).status != 200
+                page.locator('select[name="ocr_profile"]').select_option("grc")
+                assert_admin_fields(page.locator('.admin-page'))
+                page.screenshot(path=str(out / f'a065-ocr-profiles-{width}.png'),full_page=True)
                 with page.expect_navigation():
                     page.get_by_role("button", name="Запустить OCR").click()
                 assert page.get_by_text("В очереди", exact=True).is_visible()
-                assert process_one(SessionFactory, lambda raw: ("Синтетическое мѣсто", "fixture/browser"))
+                assert page.get_by_text("Профиль: Древнегреческий.",exact=True).is_visible()
+                assert process_one(SessionFactory, lambda raw, profile: ("Синтетическое мѣсто", "fixture/browser", None))
                 page.reload(wait_until="domcontentloaded")
                 page.locator('textarea[name="transcription"]').fill("Ѳеодоръ: проверенное мѣсто")
                 assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
@@ -291,11 +295,13 @@ def check_archive_pages(app, origin, out):
                 with SessionFactory() as db:
                     previous_visibility=db.get(ArchivePage,page_id).is_public
                 page.get_by_role('link',name='OCR / транскрипция',exact=True).click()
+                page.locator('select[name="ocr_profile"]').select_option('old-slavonic')
                 with page.expect_navigation():
                     page.get_by_role('button',name='Запустить OCR',exact=True).click()
-                assert process_one(SessionFactory,lambda raw:('', 'fixture'))
+                assert process_one(SessionFactory)
                 page.reload(wait_until='domcontentloaded')
                 page.get_by_text('Не удалось распознать',exact=True).wait_for(state='visible')
+                assert page.get_by_text('Для этого профиля пока нет поддерживаемой модели.',exact=True).is_visible()
                 page.get_by_text('Ввести транскрипцию вручную',exact=True).click()
                 manual=page.locator('[data-ocr-manual-form]')
                 manual.locator('textarea[name="transcription"]').fill('Ѳеодоръ: ручной синтетический текст')
@@ -311,7 +317,7 @@ def check_archive_pages(app, origin, out):
                 assert anon.request.get(page.url,max_redirects=0).status != 200
                 with SessionFactory() as db:
                     job=db.get(ArchiveOCR,(page_id,2))
-                    assert job.manual_transcription and job.raw_text is None and job.engine is None and job.error_code=='engine_failed'
+                    assert job.manual_transcription and job.raw_text is None and job.engine is None and job.error_code=='profile_unsupported' and job.ocr_profile=='old-slavonic'
                     assert db.get(ArchiveOCRReview,(page_id,2,1)).text=='Ѳеодоръ: ручной синтетический текст'
                     assert db.get(ArchivePage,page_id).is_public==previous_visibility
                 assert anon.request.get(urljoin(origin, scan_path)).status==404

@@ -36,7 +36,7 @@ class ArchiveOCRProposalTests(unittest.TestCase):
         page=add_page(self.db,self.admin,self.source_id,locator='21',position=1,stream=BytesIO(sample_scan()))
         self.page_id=page.id;self.db.commit()
         request_ocr(self.db,self.admin,self.source_id,self.page_id,1);self.db.commit()
-        process_one(self.fixture.Session,lambda raw:(MARKER,'fixture'))
+        process_one(self.fixture.Session,lambda raw, profile: (MARKER,'fixture', None))
         review_ocr(self.db,self.admin,self.source_id,self.page_id,1,MARKER);self.db.commit()
         save_fragment(self.db,self.admin,self.source_id,self.page_id,1,1,x=0,y=0,width=20,height=20,quote=MARKER);self.db.commit()
         self.fragment_id=self.db.query(ArchiveOCRFragment).one().id
@@ -150,7 +150,7 @@ class ArchiveOCRProposalTests(unittest.TestCase):
         replace_page_scan(self.db,self.admin,self.source_id,self.page_id,expected_revision=1,
                           reason='Замена',stream=BytesIO(sample_scan('blue')));self.db.commit()
         self.assertTrue(request_ocr(self.db,self.admin,self.source_id,self.page_id,2));self.db.commit()
-        self.assertTrue(process_one(self.fixture.Session,lambda raw:('','fixture')))
+        self.assertTrue(process_one(self.fixture.Session,lambda raw, profile: ('','fixture', None)))
         self.assertTrue(review_ocr(self.db,self.admin,self.source_id,self.page_id,2,MARKER,
                                    manual=True,expected_generation=1,reason='Сопоставлено с оригиналом'));self.db.commit()
         self.assertTrue(save_fragment(self.db,self.admin,self.source_id,self.page_id,2,1,x=0,y=0,width=20,height=20,quote=MARKER));self.db.commit()

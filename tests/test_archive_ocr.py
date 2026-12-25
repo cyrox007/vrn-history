@@ -2,6 +2,10 @@
 from datetime import datetime, timedelta
 from io import BytesIO
 from unittest.mock import patch
+import os
+from hashlib import sha256
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from uuid import uuid4
 import shutil
 import unittest
@@ -12,6 +16,7 @@ from sqlalchemy import select
 from components.models import ArchiveOCR, ArchiveOCRReview, ArchiveOCRFragment, ArchivePage, ResearchSource, UserActivity
 from services.archive_ocr import (normalize_transcription, process_one, recognize_scan,
                                   request_ocr, review_ocr, _take)
+from services.archive_ocr_profiles import PROFILES, ProfileUnavailable, setup_profile
 from services.archive_pages import add_page, replace_page_scan
 from services.archive_ocr_fragments import save_fragment
 import test_admin_runtime_routes as admin_routes
@@ -55,7 +60,7 @@ class ArchiveOCRTests(unittest.TestCase):
         return result
 
     def finish(self, text='Ѳеодоръ и мѣсто'):
-        return process_one(self.fixture.Session, lambda data: (text, 'test-fixture'))
+        return process_one(self.fixture.Session, lambda data, profile: (text, 'test-fixture', None))
 
     def replace(self):
         replace_page_scan(self.db, self.fixture.admin_id, self.source_id, self.page_id, expected_revision=1,
@@ -92,10 +97,10 @@ class ArchiveOCRTests(unittest.TestCase):
 
     def test_replacement_during_ocr_cannot_attach_text_to_new_scan(self):
         self.queue()
-        def recognize(data):
+        def recognize(data, profile):
             self.assertEqual(self.data, data)
             self.replace()
-            return 'old scan text', 'fixture'
+            return 'old scan text', 'fixture', None
         self.assertTrue(process_one(self.fixture.Session, recognize))
         self.assertEqual('obsolete', self.current().status)
         self.assertIsNone(self.current().raw_text)
@@ -122,12 +127,12 @@ class ArchiveOCRTests(unittest.TestCase):
 
     def test_late_worker_cannot_overwrite_reclaimed_lease(self):
         self.queue()
-        def late(_):
+        def late(_, profile):
             job = self.current()
             job.lease_until = datetime.utcnow() - timedelta(seconds=1)
             self.db.commit()
             self.assertTrue(self.finish('new worker'))
-            return 'late worker','fixture'
+            return 'late worker','fixture', None
         self.assertFalse(process_one(self.fixture.Session, late))
         self.assertEqual('new worker', self.current().raw_text)
         self.assertEqual(2, self.current().attempts)
@@ -220,6 +225,49 @@ class ArchiveOCRTests(unittest.TestCase):
         self.db.rollback()
         self.assertEqual(0,self.db.query(ArchiveOCRReview).count())
 
+
+    def test_explicit_profile_route_retry_unicode_and_missing_model(self):
+        details = self.fixture._url('admin.archive_ocr', source_id=self.source_id,page_id=self.page_id)
+        for key in PROFILES:
+            self.assertIn(('value="'+key+'"').encode(),self.client.get(details).data)
+        self.client.post(details,data={'action':'queue','revision':1,'ocr_profile':'--psm 13'})
+        self.assertIsNone(self.current())
+        self.client.post(details,data={'action':'queue','revision':1,'ocr_profile':'old-slavonic'})
+        self.assertEqual('old-slavonic',self.current().ocr_profile)
+        self.assertTrue(process_one(self.fixture.Session))
+        self.assertEqual(('failed','profile_unsupported'),(self.current().status,self.current().error_code))
+        self.assertIn('Ввести транскрипцию вручную'.encode(),self.client.get(details).data)
+        self.client.post(details,data={'action':'queue','revision':1,'queue_generation':1,'ocr_profile':'cu'})
+        self.assertEqual(('cu',2),(self.current().ocr_profile,self.current().queue_generation))
+        with patch.dict(os.environ, {'ARCHIVE_OCR_CU_SHA256':'','ARCHIVE_OCR_LANGUAGE':'eng'}):
+            self.assertTrue(process_one(self.fixture.Session))
+        self.assertEqual(('failed','model_unverified','cu'),(self.current().status,self.current().error_code,self.current().ocr_profile))
+        self.client.post(details,data={'action':'queue','revision':1,'queue_generation':2,'ocr_profile':'grc'})
+        marker='Ἐν ἀρχῇ, б҃ъ, ѣ ѧ'
+        provenance={'profile':'grc','model_sha256':{'grc':'0'*64},'model_release':'fixture','engine_version':'fixture'}
+        def run(data, profile):
+            self.assertEqual('grc', profile)
+            return marker, 'fixture', provenance
+        with patch.dict(os.environ, {'ARCHIVE_OCR_LANGUAGE':'rus'}):
+            self.assertTrue(process_one(self.fixture.Session,run))
+        self.assertEqual((marker,provenance),(self.current().raw_text,self.current().model_provenance))
+        self.assertTrue(review_ocr(self.db,self.fixture.admin_id,self.source_id,self.page_id,1,marker))
+        self.db.commit()
+        self.assertEqual(marker,self.db.get(ArchiveOCRReview,(self.page_id,1,1)).text)
+        self.assertTrue(save_fragment(self.db,self.fixture.admin_id,self.source_id,self.page_id,1,1,
+                                     x=1,y=1,width=4,height=4,quote='б҃ъ'))
+        self.db.commit()
+        self.assertFalse(request_ocr(self.db,self.fixture.admin_id,self.source_id,self.page_id,1,profile='rus'))
+        self.assertEqual('grc', self.current().ocr_profile)
+
+    def test_old_queued_profile_adopted_at_first_lease(self):
+        self.queue()
+        job=self.current();job.ocr_profile=None;self.db.commit()
+        with patch.dict(os.environ,{'ARCHIVE_OCR_LANGUAGE':'lat'}):
+            self.assertTrue(self.finish())
+        self.assertEqual('lat',self.current().ocr_profile)
+        self.assertIsNone(self.current().model_provenance)
+
     def test_request_rechecks_source_and_admin_role(self):
         with self.assertRaises(PermissionError):
             request_ocr(self.db, self.fixture.editor_id, self.source_id, self.page_id, 1)
@@ -241,6 +289,44 @@ class ArchiveOCRTextTests(unittest.TestCase):
         ImageDraw.Draw(image).text((25,35),'ARCHIVE TEST 1910',font=ImageFont.truetype(font_path,52),fill='black')
         data = BytesIO()
         image.save(data, 'PNG')
-        text, engine = recognize_scan(data.getvalue(), 'eng')
+        text, engine, provenance = recognize_scan(data.getvalue(), 'eng')
         self.assertIn('ARCHIVE TEST 1910', text)
         self.assertEqual('tesseract/eng',engine)
+        self.assertEqual('eng',provenance['profile'])
+        self.assertRegex(provenance['model_sha256']['eng'],r'^[0-9a-f]{64}$')
+
+    def test_profiles_require_models_and_verified_hashes(self):
+        with TemporaryDirectory() as tmp, patch('services.archive_ocr_profiles._data_dir',return_value=Path(tmp)):
+            with self.assertRaisesRegex(ProfileUnavailable,'model_missing'):
+                setup_profile('lat')
+            with self.assertRaisesRegex(ProfileUnavailable,'profile_unsupported'):
+                setup_profile('old-slavonic')
+            model=Path(tmp)/'cu.traineddata';model.write_bytes(b'fixture')
+            with patch.dict(os.environ,{'ARCHIVE_OCR_CU_SHA256':sha256(b'fixture').hexdigest()}):
+                with self.assertRaisesRegex(ProfileUnavailable,'model_unverified'):
+                    setup_profile('cu')
+            with self.assertRaises(ValueError):
+                setup_profile('../../eng')
+
+    def test_real_official_language_profiles_when_installed(self):
+        # CI installs the official language packages. This is a routing/Unicode
+        # smoke on synthetic print, not a quality evaluation on archival scans.
+        samples={'rus':'АРХИВ РОССИИ 1910','lat':'ARCHIVUM LATINUM 1910',
+                 'ell':'ΑΡΧΕΙΟ ΕΛΛΑΔΟΣ 1910','grc':'Ἐν ἀρχῇ ἦν ὁ λόγος'}
+        for language, sample in samples.items():
+            with self.subTest(language=language):
+                try:
+                    setup_profile(language)
+                except (ProfileUnavailable, FileNotFoundError):
+                    if os.getenv('REQUIRE_OCR_MODELS') == '1':
+                        self.fail('Official model missing: '+language)
+                    continue
+                image=Image.new('RGB',(1400,240),'white')
+                ImageDraw.Draw(image).text((40,60),sample,
+                    font=ImageFont.truetype('/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf',64),fill='black')
+                data=BytesIO();image.save(data,'PNG')
+                raw,engine,provenance=recognize_scan(data.getvalue(),language)
+                self.assertTrue(raw.strip())
+                self.assertEqual('tesseract/'+language,engine)
+                self.assertEqual(language,provenance['profile'])
+                self.assertRegex(provenance['model_sha256'][language],r'^[0-9a-f]{64}$')

@@ -57,7 +57,7 @@ class ArchiveOCRProposalPostgresTests(unittest.TestCase):
                 actor,article,source,page,citation,entity=ids
                 with factory() as db:
                     request_ocr(db,actor,source,page,1);db.commit()
-                self.assertTrue(process_one(factory,lambda raw:('Закрытый тест','fixture')))
+                self.assertTrue(process_one(factory,lambda raw, profile: ('Закрытый тест','fixture', None)))
                 with factory() as db:
                     review_ocr(db,actor,source,page,1,'Закрытый тест');db.commit()
                     save_fragment(db,actor,source,page,1,1,x=0,y=0,width=20,height=20,quote='Закрытый тест');db.commit()

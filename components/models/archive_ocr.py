@@ -2,7 +2,7 @@
 from datetime import datetime
 
 from sqlalchemy import (CheckConstraint, Column, DateTime, ForeignKey, ForeignKeyConstraint, Index,
-                        Integer, String, Text, UniqueConstraint)
+                        Integer, JSON, String, Text, UniqueConstraint)
 from sqlalchemy.orm import deferred
 
 from database import Base
@@ -27,6 +27,8 @@ class ArchiveOCR(Base):
     lease_until = Column(DateTime)
     error_code = Column(String(40))
     engine = Column(String(80))
+    ocr_profile = Column(String(24))  # NULL: профиль не сохранялся до этой миграции
+    model_provenance = Column(JSON)
     raw_text = deferred(Column(Text))
     reviewed_text = deferred(Column(Text))
     normalized_text = deferred(Column(Text))
@@ -36,7 +38,7 @@ class ArchiveOCR(Base):
     reviewed_by = Column(Integer, ForeignKey('users.id', ondelete='SET NULL'))
 
     # Reviewed without machine output: preserve the actual failure as provenance.
-    MANUAL_FAILURE_CODES = ('engine_failed', 'lease_expired')
+    MANUAL_FAILURE_CODES = ('engine_failed', 'lease_expired', 'model_missing', 'model_unverified', 'profile_unsupported')
 
     @property
     def manual_transcription(self):

@@ -2,7 +2,6 @@
 from datetime import datetime, timedelta
 from hashlib import sha256
 from io import BytesIO
-import os
 import re
 import subprocess
 import unicodedata
@@ -14,11 +13,11 @@ from sqlalchemy import and_, or_, select
 from components.models import ArchiveOCR, ArchiveOCRReview, ArchivePage
 from services.archive_pages import _actor, MAX_SCAN_BYTES, MAX_SCAN_PIXELS
 from services.admin_audit import stage_activity
+from services.archive_ocr_profiles import default_profile, validate_profile, run_profile, ProfileUnavailable
 
 MAX_TEXT = 100_000
 LEASE_MINUTES = 5
 MAX_ATTEMPTS = 3
-LANGUAGES = {'rus', 'rus+eng', 'eng'}
 
 
 def canonical_newlines(text):
@@ -57,25 +56,28 @@ def _record(db, actor, page, action, description, **details):
                                                      'revision': page.revision, **details})
 
 
-def request_ocr(db, actor_id, source_id, page_id, revision, *, expected_generation=0):
+def request_ocr(db, actor_id, source_id, page_id, revision, *, expected_generation=0, profile=None):
     actor = _actor(db, actor_id)
     page = current_page(db, source_id, page_id, lock=True)
     if page is None or revision != page.revision:
         raise ValueError('Версия скана изменилась. Обновите страницу.')
     job = _locked_job(db, page)
+    profile = validate_profile(profile if profile is not None else (job.ocr_profile if job and job.ocr_profile else default_profile()))
     if job is None:
         if type(expected_generation) is not int or expected_generation != 0:
             raise ValueError('OCR-задание изменилось. Обновите страницу.')
-        job = ArchiveOCR(page_id=page.id, revision=page.revision, scan_sha256=page.sha256)
+        job = ArchiveOCR(page_id=page.id, revision=page.revision, scan_sha256=page.sha256, ocr_profile=profile)
         db.add(job)
     elif job.status == 'failed' and job.scan_sha256 == page.sha256:
         if type(expected_generation) is not int or expected_generation != job.queue_generation:
             raise ValueError('OCR-задание изменилось. Обновите страницу.')
         job.status, job.attempts, job.error_code = 'queued', 0, None
         job.queue_generation += 1
+        job.ocr_profile = profile
+        job.model_provenance = None
     else:
         return False
-    _record(db, actor, page, 'archive.ocr.queue', 'Поставлено закрытое OCR-задание')
+    _record(db, actor, page, 'archive.ocr.queue', 'Поставлено закрытое OCR-задание', profile=profile, queue_generation=job.queue_generation or 1)
     db.flush()
     return True
 
@@ -128,9 +130,7 @@ def review_ocr(db, actor_id, source_id, page_id, revision, text, *, expected_ver
 
 def recognize_scan(data, language=None):
     # Запускается только для сохранённых и проверенных страниц, без внешнего API.
-    language = language or os.getenv('ARCHIVE_OCR_LANGUAGE', 'rus')
-    if language not in LANGUAGES:
-        raise ValueError('invalid_language')
+    profile = validate_profile(language if language is not None else default_profile())
     if not data or len(data) > MAX_SCAN_BYTES:
         raise ValueError('invalid_scan')
     with Image.open(BytesIO(data), formats=['PNG','JPEG','WEBP']) as image:
@@ -138,10 +138,8 @@ def recognize_scan(data, language=None):
             raise ValueError('invalid_scan')
         png = BytesIO()
         image.convert('L').save(png, format='PNG')
-    result = subprocess.run(['tesseract', 'stdin', 'stdout', '-l', language], input=png.getvalue(),
-                            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=60, check=True,
-                            env={**os.environ, 'OMP_THREAD_LIMIT':'1'})
-    return _text(result.stdout.decode('utf-8', errors='strict')), f'tesseract/{language}'
+    raw, engine, provenance = run_profile(png.getvalue(), profile)
+    return _text(raw), engine, provenance
 
 
 def _take(factory):
@@ -159,7 +157,15 @@ def _take(factory):
             return None
         token = uuid4().hex
         job.status, job.attempts, job.lease_token, job.lease_until = 'running', job.attempts + 1, token, now + timedelta(minutes=LEASE_MINUTES)
-        identity = job.page_id, job.revision, job.scan_sha256, token
+        # Pending-задание старой схемы получает профиль только при первой аренде.
+        if job.ocr_profile is None:
+            try:
+                job.ocr_profile = default_profile()
+            except ValueError:
+                job.status, job.error_code, job.lease_token, job.lease_until = 'failed', 'engine_failed', None, None
+                db.commit()
+                return None
+        identity = job.page_id, job.revision, job.scan_sha256, token, job.ocr_profile
         db.commit()
         return identity
 
@@ -169,19 +175,21 @@ def process_one(factory, recognise=recognize_scan):
     identity = _take(factory)
     if identity is None:
         return False
-    page_id, revision, checksum, token = identity
+    page_id, revision, checksum, token, profile = identity
     with factory() as db:
         data = db.scalar(select(ArchivePage.scan_data).where(ArchivePage.id == page_id,
                          ArchivePage.revision == revision, ArchivePage.sha256 == checksum))
-    error = raw = engine = None
+    error = raw = engine = provenance = None
     try:
         if data is None or sha256(data).hexdigest() != checksum:
             error = 'scan_changed'
         else:
-            raw, engine = recognise(data)
+            raw, engine, provenance = recognise(data, profile)
             raw = _text(raw)
             if not isinstance(engine, str) or not 1 <= len(engine) <= 80:
                 raise ValueError('invalid_engine')
+    except ProfileUnavailable as exc:
+        error = str(exc)
     except (OSError, ValueError, UnicodeError, subprocess.SubprocessError):
         # Не журналировать закрытые строки, stderr или исходное изображение.
         error = 'engine_failed'
@@ -198,5 +206,6 @@ def process_one(factory, recognise=recognize_scan):
             job.status, job.error_code = 'failed', error
         else:
             job.status, job.error_code, job.raw_text, job.engine = 'recognized', None, raw, engine
+            job.model_provenance = provenance
         db.commit()
     return True
