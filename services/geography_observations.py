@@ -1,0 +1,140 @@
+"""A08.1 editorial observations. A point or line is never inferred from text."""
+from datetime import datetime
+import json
+from sqlalchemy import select
+from sqlalchemy.orm import load_only
+from components.models import Article, ArticleCitation, HistoricalEntity, HistoricalGeographyObservation as Observation, ResearchSource
+from components.models.historical_geography_observation import BOUNDARIES, KINDS, PRECISIONS
+from services.admin_audit import stage_activity
+from services.dictionary import _actor, _locked_source, citation_token
+from services.historical_entities import public_entity_has_profile
+from services.historical_map import _coordinate, MAPPABLE_ENTITY_KINDS
+from services.research_review import ReviewConflict
+from services.research_locator import digest, normalized
+
+MAX_PUBLIC = 300
+MAX_VERTICES = 120
+PAGE_SIZE = 24
+
+
+def parse_observation(form):
+    kind,precision=form.get("kind"),form.get("precision")
+    if kind not in KINDS or precision not in PRECISIONS:
+        raise ValueError("Выберите вид свидетельства и его точность.")
+    label=normalized(form.get("label",""))
+    if not label or len(label)>255:raise ValueError("Укажите подтверждённое название или описание до 255 символов.")
+    def year(name):
+        raw=str(form.get(name,"")).strip()
+        if not raw:return None
+        try:value=int(raw)
+        except ValueError:raise ValueError("Год должен быть целым числом.")
+        if not 1<=value<=9999:raise ValueError("Год должен быть от 1 до 9999.")
+        return value
+    start,end=year("start_year"),year("end_year")
+    if (start is None)!=(end is None) or (start is not None and end<start):
+        raise ValueError("Укажите обе границы периода (для одного года повторите его) или оставьте обе неизвестными.")
+    lat=_coordinate(form.get("latitude"),"Широта",-90,90)
+    lon=_coordinate(form.get("longitude"),"Долгота",-180,180)
+    raw_vertices=str(form.get("vertices") or "").strip()
+    vertices=None
+    if kind=="position":
+        if lat is None or lon is None or precision=="unknown":
+            raise ValueError("Для точки необходимы обе подтверждённые координаты и точность.")
+    elif lat is not None or lon is not None:raise ValueError("Координаты точки допустимы только для местоположения.")
+    if kind in BOUNDARIES:
+        if precision not in ("exact","approximate"):raise ValueError("Для линии границы укажите точную или приблизительную привязку.")
+        if len(raw_vertices)>12000:raise ValueError("Слишком длинная линия.")
+        try:vertices=json.loads(raw_vertices)
+        except (ValueError,TypeError):raise ValueError("Укажите массив пар [широта, долгота] из источника.")
+        if not isinstance(vertices,list) or not 2<=len(vertices)<=MAX_VERTICES:raise ValueError("Линия требует от 2 до 120 вершин.")
+        result=[]
+        for pair in vertices:
+            if not isinstance(pair,list) or len(pair)!=2 or any(type(v) not in (int,float) for v in pair):
+                raise ValueError("Каждая вершина — пара чисел [широта, долгота].")
+            point=[_coordinate(str(pair[0]),"Широта",-90,90),_coordinate(str(pair[1]),"Долгота",-180,180)]
+            # No implicit antimeridian wrapping or duplicate segments.
+            if result and (point==result[-1] or abs(point[1]-result[-1][1])>180):
+                raise ValueError("Повторные вершины и переход через 180° не поддерживаются.")
+            result.append(point)
+        vertices=result
+    elif raw_vertices:raise ValueError("Линия допустима только для границ.")
+    return dict(kind=kind,label=label,start_year=start,end_year=end,precision=precision,latitude=lat,longitude=lon,vertices=vertices)
+
+
+def _audit(db, actor, row, action):
+    stage_activity(db_session=db,user_id=actor.id,username=actor.username,
+        action="geography."+action,entity_type="historical_entity",entity_id=row.entity_id,
+        description="Редакторское географическое свидетельство",
+        changes={"observation_id":row.id,"version":row.version,"active":bool(row.active)})
+
+
+def save_observation(db,actor_id,entity_id,form,observation_id=None):
+    data=parse_observation(form)
+    citation_id=form.get("citation_id",type=int)
+    version=form.get("expected_version",type=int)
+    if not citation_id or version is None:raise ValueError("Выберите источник и версию.")
+    with db.begin_nested():
+        actor=_actor(db,actor_id,admin=True)
+        entity=db.scalar(select(HistoricalEntity).where(HistoricalEntity.id==entity_id).with_for_update().execution_options(populate_existing=True))
+        if not entity or entity.kind not in MAPPABLE_ENTITY_KINDS:raise ValueError("Выберите храм или место.")
+        if data["kind"]=="disappearance" and entity.kind!="place":raise ValueError("Исчезновение поселения укажите для сущности «место».")
+        row=db.get(Observation,observation_id,with_for_update=True,populate_existing=True) if observation_id else None
+        if observation_id and (not row or row.entity_id!=entity_id):raise ValueError("Свидетельство не найдено.")
+        citation,article,source=_locked_source(db,citation_id)
+        token=citation_token(citation,article,source)
+        if form.get("citation_token")!=token:raise ReviewConflict("Научная ссылка изменилась. Выберите её заново.")
+        values=dict(data,entity_id=entity_id,citation_id=citation.id,source_article_id=article.id,source_id=source.id,citation_token=token)
+        fingerprint=digest(values)
+        if row and row.fingerprint==fingerprint and row.active:return row,False
+        if version!=(row.version if row else 0):raise ReviewConflict("Свидетельство изменилось. Обновите страницу.")
+        duplicate=db.scalar(select(Observation).where(Observation.fingerprint==fingerprint))
+        if duplicate and duplicate.id!=(row.id if row else None):
+            if row or not duplicate.active:raise ReviewConflict("Такое свидетельство уже существует.")
+            return duplicate,False
+        if row is None:
+            row=Observation(**values,fingerprint=fingerprint,active=True,version=1,reviewed_by=actor.id,reviewed_at=datetime.utcnow());db.add(row)
+        else:
+            for k,v in values.items():setattr(row,k,v)
+            row.fingerprint=fingerprint;row.active=True;row.version+=1;row.reviewed_by=actor.id;row.reviewed_at=datetime.utcnow()
+        db.flush();_audit(db,actor,row,"confirm")
+        return row,True
+
+
+def withdraw_observation(db,actor_id,entity_id,observation_id,version):
+    with db.begin_nested():
+        actor=_actor(db,actor_id,admin=True)
+        row=db.get(Observation,observation_id,with_for_update=True,populate_existing=True)
+        if not row or row.entity_id!=entity_id or version!=row.version:raise ReviewConflict("Свидетельство изменилось.")
+        if not row.active:return False
+        row.active=False;row.version+=1;row.reviewed_by=actor.id;row.reviewed_at=datetime.utcnow()
+        _audit(db,actor,row,"withdraw");return True
+
+
+def _public_query():
+    return (select(Observation,HistoricalEntity,ArticleCitation,Article,ResearchSource)
+            .join(HistoricalEntity,HistoricalEntity.id==Observation.entity_id)
+            .join(ArticleCitation,ArticleCitation.id==Observation.citation_id)
+            .join(Article,Article.id==ArticleCitation.article_id)
+            .join(ResearchSource,ResearchSource.id==ArticleCitation.source_id)
+            .where(Observation.active.is_(True), Article.status=="published",
+                   Observation.source_article_id==Article.id, Observation.source_id==ResearchSource.id,
+                   public_entity_has_profile(HistoricalEntity.id))
+            .options(load_only(Article.id,Article.title,Article.status,Article.slug,Article.category_id)))
+
+
+def public_observations(db,start=None,end=None,entity_id=None):
+    query=_public_query()
+    if start is not None:query=query.where(Observation.end_year>=start)
+    if end is not None:query=query.where(Observation.start_year<=end)
+    if entity_id is not None:query=query.where(Observation.entity_id==entity_id)
+    rows=db.execute(query.order_by(Observation.entity_id,Observation.start_year,Observation.id)
+                    .limit(MAX_PUBLIC+1).execution_options(populate_existing=True)).all()
+    # Do not silently truncate competing versions or disclose private data.
+    if len(rows)>MAX_PUBLIC:return [],True
+    return [r for r in rows if r[0].citation_token==citation_token(r[2],r[3],r[4])],False
+
+
+def admin_observations(db,entity_id,after=0):
+    rows=db.scalars(select(Observation).where(Observation.entity_id==entity_id,Observation.id>after)
+                    .order_by(Observation.id).limit(PAGE_SIZE+1)).all()
+    return rows[:PAGE_SIZE], rows[PAGE_SIZE-1].id if len(rows)>PAGE_SIZE else None

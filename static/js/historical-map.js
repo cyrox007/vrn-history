@@ -2,13 +2,18 @@
     const container = document.getElementById('historical-map');
     const dataNode = document.getElementById('historical-map-data');
     const status = document.getElementById('historical-map-status');
-    const fallback = document.getElementById('historical-map-fallback');
-    const controls = document.querySelector('.historical-map-controls');
+    const kindInputs = [...document.querySelectorAll('[data-map-kind]')];
+    const filterList=()=>{
+        const enabled=new Set(kindInputs.filter(input=>input.checked).map(input=>input.dataset.mapKind));
+        document.querySelectorAll('[data-observation-kind]').forEach(node=>{node.hidden=!enabled.has(node.dataset.observationKind);});
+        return enabled;
+    };
+    kindInputs.forEach(input=>{input.disabled=false;input.addEventListener('change',filterList);});
     if (!container || !dataNode) return;
 
     if (typeof window.L === 'undefined') {
         container.hidden = true;
-        if (controls) controls.hidden = true;
+        // Server-side year filter remains available.
         if (status) {
             status.textContent = 'Интерактивная карта временно недоступна. Ниже показан список объектов.';
         }
@@ -16,18 +21,20 @@
     }
 
     let points = [];
+    let boundaries = [];
     try {
         points = JSON.parse(dataNode.textContent || '[]');
+        boundaries = JSON.parse(document.getElementById('historical-boundary-data')?.textContent || '[]');
     } catch (error) {
         console.error('Не удалось прочитать данные исторической карты', error);
         container.hidden = true;
-        if (controls) controls.hidden = true;
+        // Server-side year filter remains available.
         if (status) {
             status.textContent = 'Интерактивная карта временно недоступна. Ниже показан список объектов.';
         }
         return;
     }
-    if (!Array.isArray(points) || !points.length) return;
+    if (!Array.isArray(points) || !Array.isArray(boundaries) || (!points.length && !boundaries.length)) return;
 
     const map = window.L.map(container, {
         scrollWheelZoom: false,
@@ -40,17 +47,13 @@
 
     const markers = [];
     const markerByEntityId = new Map();
-    const yearFrom = document.getElementById('historical-map-year-from');
-    const yearTo = document.getElementById('historical-map-year-to');
-    const kindInputs = [...document.querySelectorAll('[data-map-kind]')];
-
     const popupFor = point => {
         const root = document.createElement('div');
         root.className = 'historical-map-popup';
 
         const kind = document.createElement('p');
         kind.className = 'historical-map-popup__kind';
-        kind.textContent = point.kind === 'church' ? 'Храм' : 'Место';
+        kind.textContent = point.observation_kind || (point.kind === 'church' ? 'Храм' : 'Место');
         root.appendChild(kind);
 
         const title = document.createElement('h3');
@@ -65,13 +68,21 @@
             root.appendChild(label);
         }
 
-        if (point.event_count || (point.years || []).length) {
+        if (point.legacy || point.period) {
+            const meta=document.createElement('p');meta.className='historical-map-popup__meta';
+            meta.textContent=point.legacy?'Прежняя недатированная точка':point.period+' · '+point.precision;
+            root.appendChild(meta);
+        }
+        if(point.source_url){
+            const source=document.createElement('a');source.href=point.source_url;source.textContent=point.source;root.appendChild(source);
+        }
+        if (point.legacy && (point.event_count || (point.years || []).length)) {
             const meta = document.createElement('p');
             meta.className = 'historical-map-popup__meta';
             const years = point.years || [];
             const period = years.length === 1 ? `${years[0]}` : years.length > 1 ? `${years[0]}–${years[years.length - 1]}` : '';
             const events = point.event_count ? `событий: ${point.event_count}` : '';
-            meta.textContent = [period, events].filter(Boolean).join(' · ');
+            meta.textContent = [period ? 'Даты связанных сведений: '+period : '', events].filter(Boolean).join(' · ');
             root.appendChild(meta);
         }
 
@@ -86,44 +97,30 @@
     };
 
     points.forEach(point => {
-        const marker = window.L.marker([point.latitude, point.longitude]);
+        const marker = window.L.marker([point.latitude, point.longitude],{title:point.label||point.name,alt:point.label||point.name,icon:window.L.divIcon({className:point.legacy?'historical-map-marker historical-map-marker--legacy':'historical-map-marker',iconSize:[18,18],iconAnchor:[9,9]})});
         marker.bindPopup(popupFor(point));
         markers.push({ point, marker, visible: false });
-        markerByEntityId.set(String(point.id), marker);
+        if(point.legacy)markerByEntityId.set(String(point.id), marker);
+        else if(!markerByEntityId.has(String(point.entity_id)))markerByEntityId.set(String(point.entity_id),marker);
     });
 
-    const numberOrNull = input => {
-        const raw = (input?.value || '').trim();
-        if (!raw) return null;
-        const value = Number.parseInt(raw, 10);
-        return Number.isFinite(value) ? value : null;
-    };
-
-    const yearMatches = (point, from, to) => {
-        const years = Array.isArray(point.years) ? point.years : [];
-        if (from === null && to === null) return true;
-        if (!years.length) return false;
-        return years.some(year => (from === null || year >= from) && (to === null || year <= to));
-    };
-
+    const lines=boundaries.map(point=>({
+        point, marker:window.L.polyline(point.vertices,{color:'#8d4f59',weight:3,dashArray:point.precision==='Приблизительная'?'6 6':null}).bindPopup(popupFor(point)),visible:false
+    }));
+    const all=[...markers,...lines];
     const fitVisible = () => {
-        const visible = markers.filter(item => item.visible).map(item => item.marker.getLatLng());
-        if (!visible.length) return;
-        if (visible.length === 1) {
-            map.setView(visible[0], 13);
-        } else {
-            map.fitBounds(window.L.latLngBounds(visible), { padding: [28, 28], maxZoom: 13 });
-        }
+        const visible=all.filter(item=>item.visible).flatMap(item=>item.point.vertices||[item.marker.getLatLng()]);
+        if(!visible.length)return;
+        if(visible.length===1)map.setView(visible[0],13);
+        else map.fitBounds(window.L.latLngBounds(visible),{padding:[28,28],maxZoom:13});
     };
 
     const applyFilters = ({ refit = false } = {}) => {
-        const enabledKinds = new Set(kindInputs.filter(input => input.checked).map(input => input.dataset.mapKind));
-        const from = numberOrNull(yearFrom);
-        const to = numberOrNull(yearTo);
+        const enabledKinds = filterList();
         let visibleCount = 0;
 
-        markers.forEach(item => {
-            const shouldShow = enabledKinds.has(item.point.kind) && yearMatches(item.point, from, to);
+        all.forEach(item => {
+            const shouldShow = enabledKinds.has(item.point.kind);
             if (shouldShow && !item.visible) {
                 item.marker.addTo(map);
                 item.visible = true;
@@ -135,25 +132,16 @@
         });
 
         if (status) {
-            status.textContent = visibleCount === markers.length
+            status.textContent = visibleCount === all.length
                 ? `Показано объектов: ${visibleCount}`
-                : `По фильтру показано объектов: ${visibleCount} из ${markers.length}`;
+                : `По фильтру показано объектов: ${visibleCount} из ${all.length}`;
         }
         if (refit && visibleCount) fitVisible();
     };
 
     kindInputs.forEach(input => input.addEventListener('change', () => applyFilters({ refit: true })));
-    yearFrom?.addEventListener('input', () => applyFilters({ refit: true }));
-    yearTo?.addEventListener('input', () => applyFilters({ refit: true }));
-    document.getElementById('historical-map-reset')?.addEventListener('click', () => {
-        kindInputs.forEach(input => { input.checked = true; });
-        if (yearFrom) yearFrom.value = '';
-        if (yearTo) yearTo.value = '';
-        applyFilters({ refit: true });
-    });
-
     applyFilters({ refit: true });
-    if (fallback) fallback.hidden = true;
+    // Keep the text list visible for keyboard and assistive technologies even when Leaflet loads.
 
     const hashMatch = window.location.hash.match(/^#entity-(\d+)$/);
     if (hashMatch) {

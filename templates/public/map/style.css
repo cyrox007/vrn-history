@@ -199,3 +199,11 @@
 		height: 62vh;
 	}
 }
+
+.historical-map-controls .historical-map-reset { text-decoration: none; display:inline-flex; align-items:center; }
+#historical-observations li { padding:12px 0; border-bottom:1px solid #d9d3c8; overflow-wrap:anywhere; }
+#historical-observations li p { margin:5px 0; }
+.historical-map-marker { border:2px solid #fff; background:#8d4f59; border-radius:50%; box-shadow:0 0 0 1px #633640,0 1px 5px #5544; }
+.historical-map-marker--legacy { background:#eee9df; border:3px solid #766b5b; }
+.historical-map-marker:focus-visible { outline:3px solid #233d66; outline-offset:3px; }
+.historical-map-fallback + .historical-map-fallback { margin-top:14px; }

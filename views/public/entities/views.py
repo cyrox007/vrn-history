@@ -139,31 +139,51 @@ class HistoricalMap(MethodView):
 
     @get_session
     def get(self, db_session):
-        points = []
-        for point in get_public_map_points(db_session):
-            points.append({
-                "id": point.entity.id,
-                "name": point.entity.canonical_name,
-                "kind": point.entity.kind,
-                "latitude": point.latitude,
-                "longitude": point.longitude,
-                "label": point.label,
-                "precision": point.precision,
-                "event_count": point.event_count,
-                "years": list(point.years),
-                "url": url_for(
-                    public_endpoint_for_kind(point.entity.kind),
-                    entity_slug=point.entity.slug,
-                ),
-            })
-
-        return render_template(
-            "public/map/index.html",
-            title="Историческая карта",
-            nav_categories=get_public_category_tree(db_session),
-            points=points,
-            canonical_url=public_url_for("public.historical_map"),
-        )
+        from services.geography_observations import public_observations
+        from components.models.historical_geography_observation import KINDS, PRECISIONS
+        from services.bibliographic_formatter import source_reference
+        def year_arg(name):
+            raw=request.args.get(name,"").strip()
+            if not raw:return None
+            try:value=int(raw)
+            except ValueError:abort(400)
+            if not 1<=value<=9999:abort(400)
+            return value
+        year_from,year_to=year_arg("year_from"),year_arg("year_to")
+        if year_from is not None and year_to is not None and year_from>year_to:abort(400)
+        filtered=year_from is not None or year_to is not None
+        points=[]
+        # Legacy canonical points have no dated source. Never project them into a specific historical period.
+        for point in ([] if filtered else get_public_map_points(db_session)):
+            points.append(dict(id=point.entity.id,name=point.entity.canonical_name,kind=point.entity.kind,
+                latitude=point.latitude,longitude=point.longitude,label=point.label,precision=point.precision,
+                event_count=point.event_count,years=list(point.years),legacy=True,
+                url=url_for(public_endpoint_for_kind(point.entity.kind),entity_slug=point.entity.slug)))
+        rows,overflow=public_observations(db_session,year_from,year_to)
+        observations=[]
+        boundaries=[]
+        for row,entity,citation,article,source in rows:
+            ref=source_reference(source,pages=citation.pages)
+            period=("Дата неизвестна" if row.start_year is None else str(row.start_year) if row.start_year==row.end_year
+                    else f"{row.start_year}–{row.end_year}")
+            item=dict(id=f"observation-{row.id}",entity_id=entity.id,name=entity.canonical_name,kind=entity.kind,
+                label=row.label,observation_kind=KINDS[row.kind],precision=PRECISIONS[row.precision],period=period,
+                source=ref.text,source_url=url_for("public.source_detail",source_id=source.id),
+                url=url_for(public_endpoint_for_kind(entity.kind),entity_slug=entity.slug))
+            observations.append(item)
+            if row.kind=="position":
+                points.append(dict(item,latitude=row.latitude,longitude=row.longitude))
+            elif row.vertices:
+                boundaries.append(dict(item,vertices=row.vertices))
+        response=make_response(render_template(
+            "public/map/index.html",title="Историческая карта",nav_categories=get_public_category_tree(db_session),
+            points=points,boundaries=boundaries,observations=observations,overflow=overflow,
+            year_from=year_from,year_to=year_to,filtered=filtered,
+            canonical_url=public_url_for("public.historical_map")))
+        if filtered:response.headers["X-Robots-Tag"]="noindex, follow"
+        # Current source withdrawal is reflected on every request.
+        response.headers["Cache-Control"]="no-store"
+        return response
 
 
 class PublicGenealogy(MethodView):

@@ -258,7 +258,8 @@ class HistoricalMapFallbackTests(unittest.TestCase):
         self.assertIn("Список остаётся доступен", template)
         self.assertIn("typeof window.L === 'undefined'", script)
         self.assertIn("Интерактивная карта временно недоступна", script)
-        self.assertIn("fallback.hidden = true", script)
+        self.assertNotIn("fallback.hidden = true", script)
+        self.assertIn("Keep the text list visible", script)
 
 
 if __name__ == "__main__":

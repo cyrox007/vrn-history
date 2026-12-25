@@ -22,3 +22,4 @@ from .archive_classification import ArchiveClassification
 
 from .archive_ocr import ArchiveOCR, ArchiveOCRReview, ArchiveOCRFragment
 from .dictionary import DictionaryEntry, DictionaryLink
+from components.models.historical_geography_observation import HistoricalGeographyObservation
