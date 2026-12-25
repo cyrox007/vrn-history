@@ -1,30 +1,94 @@
 {% extends "admin/^core/base.html" %}
 {% block title %}Транскрипция скана | Админ-панель{% endblock %}
 {% block content %}
-<div class="admin-page">
+<style>{% include 'admin/settings/archive_ocr.css' %}</style>
+<div class="admin-page" data-ocr-page>
     <header class="admin-page__header"><div class="admin-page__heading">
         <h1 class="admin-page__title">OCR / {{ page.locator }}</h1>
-        <p class="admin-page__description">Версия скана {{ page.revision }} · Закрытая транскрипция</p>
-        <p><a href="{{ url_for('admin.archive_source_pages', source_id=page.source_id) }}">К страницам источника</a></p>
+        <p class="admin-page__description">Версия скана {{ scan.revision }} · Закрытая транскрипция{% if review %} · Проверка {{ review.review_version }}{% endif %}</p>
+        <p><a href="{{ url_for('admin.archive_source_pages', source_id=page.source_id) }}">К страницам источника</a> · <a href="{{ url_for('admin.archive_history', source_id=page.source_id, page_id=page.id) }}">История скана</a></p>
+        {% if not editable %}<p>Прежняя версия доступна только для чтения. <a href="{{ url_for('admin.archive_ocr', source_id=page.source_id, page_id=page.id) }}">К текущей версии</a></p>{% endif %}
     </div></header>
     <section class="admin-card"><div class="admin-card__header"><h2 class="admin-card__title">Распознавание</h2></div>
         <div class="admin-card__body admin-stack">
-            <p>OCR и проверка текста не дают разрешения публикации; историческое написание сохраняется. Проверяйте текст по <a href="{{ url_for('admin.archive_image', source_id=page.source_id, page_id=page.id) }}" target="_blank" rel="noopener">оригиналу скана</a>.</p>
+            {% set image_endpoint = 'admin.archive_image' if scan.revision == page.revision else 'admin.archive_revision_image' %}
+            {% set image_url = url_for(image_endpoint, source_id=page.source_id, page_id=page.id) if scan.revision == page.revision else url_for(image_endpoint, source_id=page.source_id, page_id=page.id, revision=scan.revision) %}
+            <p>OCR и проверка текста не дают разрешения публикации; историческое написание сохраняется. Проверяйте текст по <a href="{{ image_url }}" target="_blank" rel="noopener">оригиналу скана</a>.</p>
             {% set states = {'queued':'В очереди', 'running':'Выполняется', 'recognized':'Ожидает проверки', 'reviewed':'Транскрипция проверена', 'failed':'Не удалось распознать', 'obsolete':'Версия устарела'} %}
             <p>{{ states[job.status] if job else 'Ещё не распознавалась' }}{% if job and job.engine %} · {{ job.engine }}{% endif %}</p>
-            {% if not job or job.status == 'failed' %}
-            <form method="post"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="revision" value="{{ page.revision }}">
+            {% if editable and (not job or job.status == 'failed') %}
+            <form method="post"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="revision" value="{{ scan.revision }}">
                 <button class="btn btn-primary" name="action" value="queue" type="submit">{{ 'Повторить OCR' if job else 'Запустить OCR' }}</button></form>
             {% endif %}
             {% if job and job.status in ['recognized','reviewed'] %}
-            <details><summary>Исходный результат OCR (без исправлений)</summary><div style="white-space:pre-wrap;overflow-wrap:anywhere;">{{ job.raw_text }}</div></details>
-            {% if job.status == 'recognized' %}
-            <form method="post" class="admin-form-grid"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="revision" value="{{ page.revision }}">
-                <label class="form__group"><span class="form__label">Проверенная транскрипция</span><textarea class="form__input" name="transcription" rows="12" maxlength="100000" required>{{ job.raw_text }}</textarea></label>
-                <p>Подтверждение сохраняет закрытый текст и поисковую копию. Согласуйте написание по оригиналу перед подтверждением.</p>
-                <div><button class="btn btn-primary" name="action" value="review" type="submit">Подтвердить транскрипцию</button></div></form>
-            {% else %}<div style="white-space:pre-wrap;overflow-wrap:anywhere;">{{ job.reviewed_text }}</div>{% endif %}
+                <details><summary>Исходный результат OCR (без исправлений)</summary><div class="archive-ocr-text">{{ job.raw_text }}</div></details>
+                {% if editable and job.status == 'recognized' %}
+                <form method="post" class="admin-form-grid"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="revision" value="{{ scan.revision }}"><input type="hidden" name="review_version" value="0">
+                    <label class="form__group"><span class="form__label">Проверенная транскрипция</span><textarea class="form__input" name="transcription" rows="12" maxlength="100000" required>{{ job.raw_text }}</textarea></label>
+                    <p>Подтверждение сохраняет закрытый текст и поисковую копию. Согласуйте написание по оригиналу перед подтверждением.</p>
+                    <div><button class="btn btn-primary" name="action" value="review" type="submit">Подтвердить транскрипцию</button></div></form>
+                {% elif review %}<p>Причина: {{ review.reason }} · {{ review.reviewed_at.strftime('%d.%m.%Y %H:%M') }} UTC{% if review.reviewer_name %} · {{ review.reviewer_name }}{% else %} · имя ранее не сохранялось{% endif %}</p>{% endif %}
             {% endif %}
         </div></section>
+    {% if review %}
+    <section class="admin-card"><div class="admin-card__header"><h2 class="admin-card__title">Проверенная транскрипция и фрагменты</h2></div>
+        <div class="admin-card__body admin-stack">
+            <div class="archive-ocr-grid">
+                <div class="admin-stack">
+                    <p>Изображение уменьшено без поворота оригинальных пикселей. Координаты относятся к исходному размеру {{ scan.width }} × {{ scan.height }}.</p>
+                    {% if editable %}<div><button type="button" class="btn btn-secondary" data-ocr-arm aria-pressed="false" hidden>Выделить область на скане</button></div>{% endif %}
+                    <div class="archive-ocr-preview" data-ocr-preview data-width="{{ scan.width }}" data-height="{{ scan.height }}">
+                        <img data-ocr-image src="{{ url_for('admin.archive_ocr_preview', source_id=page.source_id, page_id=page.id, revision=scan.revision) }}" alt="Скан для выделения области" draggable="false">
+                        <span class="archive-ocr-overlay" data-ocr-overlay hidden aria-hidden="true"></span>
+                    </div>
+                </div>
+                <div class="admin-stack">
+                    <label class="form__group"><span class="form__label">Проверенный текст (версия {{ review.review_version }})</span><textarea class="form__input" data-ocr-source rows="12" readonly>{{ review.text }}</textarea></label>
+                    <script type="application/json" data-ocr-source-json>{{ review.text|tojson }}</script>
+                    {% if editable %}<button type="button" class="btn btn-secondary" data-ocr-quote-copy hidden>Использовать выделенный текст</button>{% endif %}
+            {% if editable %}
+            <form method="post" class="admin-form-grid" data-ocr-fragment-form>
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="revision" value="{{ scan.revision }}"><input type="hidden" name="review_version" value="{{ review.review_version }}"><input type="hidden" name="start" value="">
+                {% for key, label, minval, maxval in [('x','X (от левого края)',0,scan.width-1),('y','Y (от верхнего края)',0,scan.height-1),('width','Ширина',1,scan.width),('height','Высота',1,scan.height)] %}
+                <label class="form__group"><span class="form__label">{{ label }}, px</span><input class="form__input" type="number" name="{{ key }}" min="{{ minval }}" max="{{ maxval }}" required></label>
+                {% endfor %}
+                <label class="form__group"><span class="form__label">Точная цитата проверенного текста</span><textarea class="form__input" name="quote" rows="4" maxlength="5000" required></textarea></label>
+                <label class="form__group"><span class="form__label">Номер вхождения (при повторе)</span><input class="form__input" type="number" name="occurrence" min="1" max="200"></label>
+                <p class="archive-ocr-help" data-ocr-message role="status">Выделите прямоугольник и фрагмент текста либо укажите координаты и точную цитату. Прежние подтверждения не изменяются.</p>
+                <div><button class="btn btn-primary" name="action" value="fragment" type="submit">Сохранить закрытый фрагмент</button></div>
+            </form>
+            {% endif %}
+                </div>
+            </div>
+            <h3>Сохранённые фрагменты выбранной версии</h3>
+            {% for fragment in fragments %}
+            <div class="admin-stack archive-ocr-fragment"><span>Область {{ fragment.x }}, {{ fragment.y }} · {{ fragment.width }} × {{ fragment.height }} px</span>
+                <div class="archive-ocr-text">{{ fragment.quote }}</div>
+                <div><button type="button" class="btn btn-secondary" data-ocr-show data-x="{{ fragment.x }}" data-y="{{ fragment.y }}" data-w="{{ fragment.width }}" data-h="{{ fragment.height }}" hidden>Показать область</button></div>
+            </div>{% else %}<p>Фрагментов для этой версии пока нет.</p>{% endfor %}
+            {% if fragment_pages > 1 %}<nav aria-label="Страницы фрагментов">
+                {% if fragment_page>1 %}<a href="{{ url_for('admin.archive_ocr',source_id=page.source_id,page_id=page.id,revision=scan.revision,version=review.review_version,history_page=history_page,fragment_page=fragment_page-1) }}">Назад</a>{% endif %}
+                {{ fragment_page }} из {{ fragment_pages }}
+                {% if fragment_page<fragment_pages %}<a href="{{ url_for('admin.archive_ocr',source_id=page.source_id,page_id=page.id,revision=scan.revision,version=review.review_version,history_page=history_page,fragment_page=fragment_page+1) }}">Далее</a>{% endif %}
+            </nav>{% endif %}
+        </div></section>
+    {% if editable %}
+    <section class="admin-card"><div class="admin-card__header"><h2 class="admin-card__title">Исправление проверенного текста</h2></div><div class="admin-card__body">
+        <details><summary>Уточнить транскрипцию</summary>
+            <form method="post" class="admin-form-grid"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="revision" value="{{ scan.revision }}"><input type="hidden" name="review_version" value="{{ review.review_version }}">
+                <label class="form__group"><span class="form__label">Уточнённая транскрипция</span><textarea class="form__input" name="transcription" rows="12" maxlength="100000" required>{{ review.text }}</textarea></label>
+                <label class="form__group"><span class="form__label">Причина уточнения</span><input class="form__input" name="reason" maxlength="255" required></label>
+                <p>Будет сохранена новая проверенная версия. Прежний текст и его фрагменты останутся в истории.</p><div><button class="btn btn-primary" name="action" value="review" type="submit">Подтвердить уточнение</button></div>
+            </form></details></div></section>
+    {% endif %}
+    <section class="admin-card"><div class="admin-card__header"><h2 class="admin-card__title">История подтверждений скана</h2></div><div class="admin-card__body admin-stack">
+        {% for version in versions %}<p><a href="{{ url_for('admin.archive_ocr',source_id=page.source_id,page_id=page.id,revision=scan.revision,version=version.review_version,history_page=history_page) }}" {% if version.review_version==review.review_version %}aria-current="page"{% endif %}>Версия проверки {{ version.review_version }}</a> · {{ version.reason }} · {{ version.reviewed_at.strftime('%d.%m.%Y %H:%M') }} UTC{% if version.reviewer_name %} · {{ version.reviewer_name }}{% else %} · имя ранее не сохранялось{% endif %}</p>{% endfor %}
+        {% if history_pages>1 %}<nav aria-label="История подтверждений">
+            {% if history_page>1 %}<a href="{{ url_for('admin.archive_ocr',source_id=page.source_id,page_id=page.id,revision=scan.revision,version=review.review_version,history_page=history_page-1) }}">Назад</a>{% endif %}
+            {{ history_page }} из {{ history_pages }}
+            {% if history_page<history_pages %}<a href="{{ url_for('admin.archive_ocr',source_id=page.source_id,page_id=page.id,revision=scan.revision,version=review.review_version,history_page=history_page+1) }}">Далее</a>{% endif %}</nav>{% endif %}
+    </div></section>
+    {% endif %}
 </div>
+<script src="{{ url_for('static', filename='js/archive-ocr-fragments.js') }}" defer></script>
 {% endblock %}

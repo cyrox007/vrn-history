@@ -13,6 +13,7 @@
             <span>{{ row.replaced_at }} · {{ row.byte_size }} байт</span>
             <span>{{ row.reason }}</span>
             <span>Прежнее разрешение страницы: {{ "да" if row.was_public else "нет" }}</span>
+            <a href="{{ url_for('admin.archive_ocr', source_id=current.source_id, page_id=current.id, revision=row.revision) }}">OCR / транскрипция прежней версии</a>
             <a href="{{ url_for('admin.archive_revision_image', source_id=current.source_id, page_id=current.id, revision=row.revision) }}">Посмотреть прежний оригинал</a>
         </div><hr>
         {% else %}<p>Прежних версий пока нет.</p>{% endfor %}
