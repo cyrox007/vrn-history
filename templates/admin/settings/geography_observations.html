@@ -1,0 +1,40 @@
+{% extends 'admin/^core/base.html' %}
+{% block title %}Историческая география | Админ-панель{% endblock %}
+{% block content %}
+<div class="admin-page" id="geography-panel">
+<header class="admin-page__header"><div class="admin-page__heading"><h1 class="admin-page__title">Историческая география</h1>
+<p>{{ entity.canonical_name }}</p><a href="{{ url_for('admin.historical_map') }}">К исторической карте</a></div>
+<div class="admin-page__actions"><a class="btn btn-primary" data-geography-ajax href="{{ url_for('admin.geography_observation',entity_id=entity.id) }}">Новое свидетельство</a></div></header>
+{% if error %}<p role="alert">{{ error }}</p>{% endif %}
+<section class="admin-card"><div class="admin-card__header"><h2 class="admin-card__title">Подтверждённые редактором свидетельства</h2></div>
+<div class="admin-card__body"><ul>{% for row in rows %}<li><a data-geography-ajax href="{{ url_for('admin.geography_observation',entity_id=entity.id,observation_id=row.id) }}">{{ kinds[row.kind] }} · {{ row.label }}</a> — {{ row.start_year if row.start_year else 'Дата неизвестна' }}{% if row.end_year and row.end_year != row.start_year %}–{{ row.end_year }}{% endif %} · {{ 'Публично' if row.id in live else 'Закрыто / требует проверки' }} · версия {{ row.version }}</li>{% else %}<li>Пока нет свидетельств.</li>{% endfor %}</ul>
+{% if next_record %}<a data-geography-ajax href="{{ url_for('admin.geography_observation',entity_id=entity.id,record_after=next_record) }}">Следующие свидетельства</a>{% endif %}</div></section>
+<section class="admin-card"><div class="admin-card__header"><h2 class="admin-card__title">Научное основание</h2></div>
+<div class="admin-card__body admin-stack"><p>Выберите существующую ссылку опубликованной статьи. Не переносите современные координаты на историческую карту без документального подтверждения.</p>
+{% if citation %}<p><strong>Выбрана:</strong> {{ citation[1].title }} · {{ citation[2].title }}{% if citation[0].pages %} · {{ citation[0].pages }}{% endif %}</p>
+<dl><dt>Цитируемый текст</dt><dd style="overflow-wrap:anywhere;white-space:pre-wrap">{{ citation[0].quote if citation[0].quote is not none else 'Не указан' }}</dd><dt>Примечание к цитате</dt><dd style="overflow-wrap:anywhere;white-space:pre-wrap">{{ citation[0].note if citation[0].note is not none else 'Не указано' }}</dd></dl>{% endif %}
+<form method="get" class="admin-form-grid" data-geography-ajax>
+{% if citation %}<input type="hidden" name="citation_id" value="{{ citation[0].id }}">{% endif %}
+<label class="form__group"><span class="form__label">Название опубликованной статьи</span><input class="form__input" type="search" name="q" value="{{ q }}" maxlength="100"></label>
+<div><button class="btn btn-secondary" type="submit">Найти ссылку</button></div></form>
+<ul>{% for c,a,s in choices %}<li><a data-geography-ajax href="{{ url_for('admin.geography_observation',entity_id=entity.id,observation_id=observation.id if observation else None,citation_id=c.id,q=q) }}">Выбрать: {{ a.title }} · {{ s.title }}{% if c.pages %} · {{ c.pages }}{% endif %}</a></li>{% else %}<li>Ссылки не найдены.</li>{% endfor %}</ul>
+{% if next_after %}<a data-geography-ajax href="{{ url_for('admin.geography_observation',entity_id=entity.id,observation_id=observation.id if observation else None,q=q,after=next_after,citation_id=citation[0].id if citation else None) }}">Следующая порция</a>{% endif %}
+</div></section>
+{% if citation %}
+<section class="admin-card"><div class="admin-card__header"><h2 class="admin-card__title">Свидетельство</h2></div>
+<form method="post" class="admin-card__body admin-form-grid" data-geography-ajax>
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="expected_version" value="{{ observation.version if observation else 0 }}"><input type="hidden" name="citation_id" value="{{ citation[0].id }}"><input type="hidden" name="citation_token" value="{{ citation_token }}">
+<label class="form__group"><span class="form__label">Вид *</span><select name="kind" class="form__select" required><option value="">Выберите</option>{% for code,label in kinds.items() %}<option value="{{ code }}"{% if (draft.get('kind') if draft else (observation.kind if observation else ''))==code %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+<label class="form__group"><span class="form__label">Точность *</span><select name="precision" class="form__select" required>{% for code,label in precisions.items() %}<option value="{{ code }}"{% if (draft.get('precision') if draft else (observation.precision if observation else 'unknown'))==code %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+<label class="form__group admin-form-grid__wide"><span class="form__label">Название или описание по источнику *</span><input class="form__input" name="label" maxlength="255" required value="{{ draft.get('label','') if draft else (observation.label if observation else '') }}"></label>
+<label class="form__group"><span class="form__label">Год от</span><input class="form__input" type="number" min="1" max="9999" name="start_year" value="{{ draft.get('start_year','') if draft else (observation.start_year if observation and observation.start_year else '') }}"></label>
+<label class="form__group"><span class="form__label">Год до</span><input class="form__input" type="number" min="1" max="9999" name="end_year" value="{{ draft.get('end_year','') if draft else (observation.end_year if observation and observation.end_year else '') }}"></label>
+<p class="admin-form-grid__wide">Укажите доказанный период. Для одного года повторите его, при неизвестной дате оставьте оба поля пустыми. Не предполагается продолжение событий на последующие годы.</p>
+<label class="form__group"><span class="form__label">Широта (только для точки)</span><input class="form__input" name="latitude" inputmode="decimal" value="{{ draft.get('latitude','') if draft else (observation.latitude if observation and observation.latitude is not none else '') }}"></label>
+<label class="form__group"><span class="form__label">Долгота (только для точки)</span><input class="form__input" name="longitude" inputmode="decimal" value="{{ draft.get('longitude','') if draft else (observation.longitude if observation and observation.longitude is not none else '') }}"></label>
+<label class="form__group admin-form-grid__wide"><span class="form__label">Линия (только для границы)</span><textarea class="form__input" name="vertices" maxlength="12000" rows="4" placeholder="[[51.0,39.0],[51.1,39.2]]">{{ draft.get('vertices','') if draft else (observation.vertices|tojson if observation and observation.vertices else '') }}</textarea><small>Пары [широта, долгота] только из документально проверенной привязки. Линия не достраивается и не замыкается автоматически.</small></label>
+<div><button name="action" value="confirm" class="btn btn-primary" type="submit">Подтвердить свидетельство</button></div></form></section>{% endif %}
+{% if observation and observation.active %}<section class="admin-card"><form class="admin-card__body" method="post" data-geography-ajax><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="expected_version" value="{{ observation.version }}"><button name="action" value="withdraw" class="btn btn-secondary" type="submit">Отозвать подтверждение</button></form></section>{% endif %}
+</div>
+<script src="{{ url_for('static',filename='js/dictionary-admin.js') }}" defer></script>
+{% endblock %}

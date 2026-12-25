@@ -6,11 +6,15 @@ from views.dashboard.settings.archive_ocr import ArchiveOCRAdmin, ArchiveOCRPrev
 from views.dashboard.settings.archive_ocr_proposals import ArchiveOCRProposalAdmin
 from services.admin_audit_hooks import install_admin_audit
 from views.dashboard.settings.dictionary import DictionaryCatalogAdmin, DictionaryEntryAdmin, ArticleDictionaryAdmin
+from views.dashboard.settings.geography_observations import GeographyObservationAdmin
 from setting import config
 
 
 def install(app: Flask):
     install_admin_audit(app)
+    geo_view=GeographyObservationAdmin.as_view('admin.geography_observation')
+    app.add_url_rule(f'{config.ADMIN_ROUTE_PREFIX}/settings/historical-map/<int:entity_id>/observations',view_func=geo_view,defaults={'observation_id':None})
+    app.add_url_rule(f'{config.ADMIN_ROUTE_PREFIX}/settings/historical-map/<int:entity_id>/observations/<int:observation_id>',view_func=geo_view)
     app.add_url_rule(f'{config.ADMIN_ROUTE_PREFIX}/settings/dictionary',view_func=DictionaryCatalogAdmin.as_view('admin.dictionary_catalog'))
     entry_view=DictionaryEntryAdmin.as_view('admin.dictionary_entry')
     app.add_url_rule(f'{config.ADMIN_ROUTE_PREFIX}/settings/dictionary/new',view_func=entry_view,defaults={'entry_id':None})
@@ -20,7 +24,7 @@ def install(app: Flask):
 
     @app.after_request
     def prevent_admin_archive_cache(response):
-        if (request.endpoint or "").startswith("admin.archive_") or request.endpoint in {"admin.dictionary_catalog","admin.dictionary_entry","admin.article_dictionary"}:
+        if (request.endpoint or "").startswith("admin.archive_") or request.endpoint in {"admin.dictionary_catalog","admin.dictionary_entry","admin.article_dictionary","admin.geography_observation"}:
             response.headers["Cache-Control"] = "private, no-store"
             response.headers["X-Robots-Tag"] = "noindex, nofollow, noarchive"
         return response

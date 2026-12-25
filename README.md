@@ -704,3 +704,4 @@ PYTHONPATH=tests python -m unittest -v test_content_cache_regressions.ServiceInt
 OCR печатных архивных страниц (первый закрытый срез): [регламент и ограничения](docs/ARCHIVE_OCR.md).
 
 Энциклопедический словарь А07: [подтверждённые определения и точные словарные ссылки](docs/DICTIONARY.md).
+Историческая география А08.1: [датированные сведения, границы и карта](docs/HISTORICAL_GEOGRAPHY.md).
