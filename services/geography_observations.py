@@ -3,9 +3,11 @@ from datetime import datetime
 import json
 from sqlalchemy import select
 from sqlalchemy.orm import load_only
-from components.models import Article, ArticleCitation, HistoricalEntity, HistoricalGeographyObservation as Observation, ResearchSource
+from components.models import ArchivePage, Article, ArticleCitation, HistoricalEntity, HistoricalGeographyObservation as Observation, ResearchSource
 from components.models.historical_geography_observation import BOUNDARIES, KINDS, PRECISIONS
 from services.admin_audit import stage_activity
+from services.archive_pages import page_links, public_page_filter, locator_text
+from services.historical_access import locked_rows
 from services.dictionary import _actor, _locked_source, citation_token
 from services.historical_entities import public_entity_has_profile
 from services.historical_map import _coordinate, MAPPABLE_ENTITY_KINDS
@@ -68,6 +70,38 @@ def _audit(db, actor, row, action):
         changes={"observation_id":row.id,"version":row.version,"active":bool(row.active)})
 
 
+def historical_map_page(db,citation):
+    if not citation:return None
+    page_id=page_links(db,[(citation.source_id,citation.pages)]).get((citation.source_id,citation.pages))
+    if not page_id:return None
+    return db.scalar(select(ArchivePage).where(ArchivePage.id==page_id,
+        public_page_filter({citation.source_id})).execution_options(populate_existing=True))
+
+
+def _map_basis(db,citation,form):
+    page=historical_map_page(db,citation)
+    if not page or form.get("map_page_id",type=int)!=page.id:raise ReviewConflict("Выберите цитату точной открытой страницы исторической карты.")
+    locked_rows(db,select(ArchivePage.id).where(ArchivePage.id==page.id))
+    current=historical_map_page(db,citation)
+    if (not current or current.id!=page.id or form.get("map_page_revision",type=int)!=current.revision
+            or form.get("map_page_sha256")!=current.sha256):
+        raise ReviewConflict("Оригинал карты изменился или больше не доступен. Проверьте его заново.")
+    return dict(map_page_id=current.id,map_page_revision=current.revision,map_page_sha256=current.sha256)
+
+
+def _live_map_pages(db,rows):
+    ids={r[0].map_page_id for r in rows if r[0].kind=="historical_map" and r[0].map_page_id}
+    if not ids:return {}
+    return {p.id:p for p in db.scalars(select(ArchivePage).where(ArchivePage.id.in_(ids),
+         public_page_filter()).execution_options(populate_existing=True))}
+
+
+def _map_binding_valid(row,citation,pages):
+    page=pages.get(row.map_page_id)
+    return bool(page and page.source_id==citation.source_id and locator_text(citation.pages)==page.locator
+                and page.revision==row.map_page_revision and page.sha256==row.map_page_sha256)
+
+
 def save_observation(db,actor_id,entity_id,form,observation_id=None):
     data=parse_observation(form)
     citation_id=form.get("citation_id",type=int)
@@ -83,8 +117,12 @@ def save_observation(db,actor_id,entity_id,form,observation_id=None):
         citation,article,source=_locked_source(db,citation_id)
         token=citation_token(citation,article,source)
         if form.get("citation_token")!=token:raise ReviewConflict("Научная ссылка изменилась. Выберите её заново.")
+        map_values=(_map_basis(db,citation,form) if data["kind"]=="historical_map"
+                    else dict(map_page_id=None,map_page_revision=None,map_page_sha256=None))
+        # Preserve the fingerprint of pre-A08.2 rows and their idempotent retries.
         values=dict(data,entity_id=entity_id,citation_id=citation.id,source_article_id=article.id,source_id=source.id,citation_token=token)
-        fingerprint=digest(values)
+        fingerprint=digest(dict(values,**map_values)) if data["kind"]=="historical_map" else digest(values)
+        values.update(map_values)
         if row and row.fingerprint==fingerprint and row.active:return row,False
         if version!=(row.version if row else 0):raise ReviewConflict("Свидетельство изменилось. Обновите страницу.")
         duplicate=db.scalar(select(Observation).where(Observation.fingerprint==fingerprint))
@@ -122,16 +160,20 @@ def _public_query():
             .options(load_only(Article.id,Article.title,Article.status,Article.slug,Article.category_id)))
 
 
-def public_observations(db,start=None,end=None,entity_id=None):
+def public_observations(db,start=None,end=None,entity_id=None,*,entity_ids=None,kinds=None):
     query=_public_query()
     if start is not None:query=query.where(Observation.end_year>=start)
     if end is not None:query=query.where(Observation.start_year<=end)
     if entity_id is not None:query=query.where(Observation.entity_id==entity_id)
+    if entity_ids is not None:query=query.where(Observation.entity_id.in_(entity_ids))
+    if kinds is not None:query=query.where(Observation.kind.in_(kinds))
     rows=db.execute(query.order_by(Observation.entity_id,Observation.start_year,Observation.id)
                     .limit(MAX_PUBLIC+1).execution_options(populate_existing=True)).all()
     # Do not silently truncate competing versions or disclose private data.
     if len(rows)>MAX_PUBLIC:return [],True
-    return [r for r in rows if r[0].citation_token==citation_token(r[2],r[3],r[4])],False
+    pages=_live_map_pages(db,rows)
+    return [r for r in rows if r[0].citation_token==citation_token(r[2],r[3],r[4])
+            and (r[0].kind!="historical_map" or _map_binding_valid(r[0],r[2],pages))],False
 
 
 def admin_observations(db,entity_id,after=0):

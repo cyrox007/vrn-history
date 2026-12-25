@@ -13,9 +13,19 @@ from services.dictionary import citation_token
 from services.geography_observations import save_observation
 from database import SessionFactory
 
-def check_geography_observations(app,origin,out):
+def offline_leaflet_route(origin):
     leaflet=Path(os.environ["A08_LEAFLET_FIXTURE"])
     assert "Leaflet 1.9.4" in (leaflet/"leaflet.js").read_text()[:250]
+    def route_request(route):
+        url=route.request.url
+        if url.startswith(origin+"/"):return route.continue_()
+        if url=="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js":return route.fulfill(path=leaflet/"leaflet.js",content_type="application/javascript")
+        if url=="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css":return route.fulfill(path=leaflet/"leaflet.css",content_type="text/css")
+        return route.abort()
+    return route_request
+
+
+def check_geography_observations(app,origin,out):
     results=[]
     with sync_playwright() as pw:
         for engine,width in ((pw.chromium,390),(pw.firefox,1440)):
@@ -44,14 +54,7 @@ def check_geography_observations(app,origin,out):
             browser=engine.launch(headless=True)
             ctx=browser.new_context(viewport={"width":width,"height":920},has_touch=engine.name=="chromium")
             nojs=browser.new_context(viewport={"width":width,"height":920},java_script_enabled=False)
-            def route_request(route):
-                url=route.request.url
-                if url.startswith(origin+"/"):return route.continue_()
-                if url=="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js":return route.fulfill(path=leaflet/"leaflet.js",content_type="application/javascript")
-                if url=="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css":return route.fulfill(path=leaflet/"leaflet.css",content_type="text/css")
-                # No tile requests or advertising/analytics leave this test environment.
-                return route.abort()
-            for c in (ctx,nojs):c.route("**/*",route_request)
+            for c in (ctx,nojs):c.route("**/*",offline_leaflet_route(origin))
             try:
                 admin=ctx.new_page();admin.goto(urljoin(origin,login_path),wait_until="domcontentloaded")
                 admin.locator('input[name="username_or_email"]').fill(login);admin.locator('input[name="password"]').fill(password)
@@ -76,6 +79,9 @@ def check_geography_observations(app,origin,out):
                 public.locator(".historical-map-marker").first.wait_for()
                 public.locator("path.leaflet-interactive").first.wait_for()
                 assert public.evaluate("L.version")=="1.9.4"
+                attribution=public.locator(".leaflet-control-attribution")
+                assert attribution.get_by_role("link",name="OpenStreetMap contributors").get_attribute("href")=="https://www.openstreetmap.org/copyright"
+                assert attribution.locator('a[href*="leafletjs"],svg').count()==0
                 assert public.get_by_text("Наследованная точка "+uid,exact=False).count()==0
                 assert public.get_by_text("Историческое название: Старое название "+uid,exact=True).is_visible()
                 marker=public.locator(f'.historical-map-marker[title="Датированная точка {uid}"]')

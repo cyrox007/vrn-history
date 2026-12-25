@@ -40,9 +40,11 @@
         scrollWheelZoom: false,
         zoomControl: true,
     });
+    // The Leaflet logo/prefix is optional; the map-data attribution is not.
+    map.attributionControl.setPrefix(false);
     window.L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
         maxZoom: 19,
-        attribution: '&copy; OpenStreetMap contributors',
+        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>',
     }).addTo(map);
 
     const markers = [];
@@ -76,6 +78,13 @@
         if(point.source_url){
             const source=document.createElement('a');source.href=point.source_url;source.textContent=point.source;root.appendChild(source);
         }
+        for(const [label,sources] of [['Источники события',point.sources],['Местоположение',point.geo_sources]]){
+            if(!sources?.length)continue;
+            const paragraph=document.createElement('p');paragraph.className='historical-map-popup__meta';
+            paragraph.textContent=label+': ';
+            sources.forEach((source,index)=>{if(index)paragraph.append('; ');const link=document.createElement('a');link.href=source.url;link.textContent=source.text;paragraph.append(link);});
+            root.appendChild(paragraph);
+        }
         if (point.legacy && (point.event_count || (point.years || []).length)) {
             const meta = document.createElement('p');
             meta.className = 'historical-map-popup__meta';
@@ -96,16 +105,17 @@
         return root;
     };
 
+    const popupOptions={autoPanPaddingTopLeft:[10,84],autoPanPaddingBottomRight:[10,20],maxWidth:Math.min(300,container.clientWidth-34)};
     points.forEach(point => {
         const marker = window.L.marker([point.latitude, point.longitude],{title:point.label||point.name,alt:point.label||point.name,icon:window.L.divIcon({className:point.legacy?'historical-map-marker historical-map-marker--legacy':'historical-map-marker',iconSize:[18,18],iconAnchor:[9,9]})});
-        marker.bindPopup(popupFor(point));
+        marker.bindPopup(popupFor(point),popupOptions);
         markers.push({ point, marker, visible: false });
         if(point.legacy)markerByEntityId.set(String(point.id), marker);
         else if(!markerByEntityId.has(String(point.entity_id)))markerByEntityId.set(String(point.entity_id),marker);
     });
 
     const lines=boundaries.map(point=>({
-        point, marker:window.L.polyline(point.vertices,{color:'#8d4f59',weight:3,dashArray:point.precision==='Приблизительная'?'6 6':null}).bindPopup(popupFor(point)),visible:false
+        point, marker:window.L.polyline(point.vertices,{color:'#8d4f59',weight:3,dashArray:point.precision==='Приблизительная'?'6 6':null}).bindPopup(popupFor(point),popupOptions),visible:false
     }));
     const all=[...markers,...lines];
     const fitVisible = () => {

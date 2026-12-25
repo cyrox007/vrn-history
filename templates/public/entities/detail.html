@@ -45,6 +45,7 @@
     <header class="article__header">
         <p class="article__published">{{ kind_label }} · исследовательская карточка</p>
         <h1 class="article__title">{{ entity.canonical_name }}</h1>
+        {% if entity.kind=="person" %}<p><a href="{{ url_for('public.historical_map',person=entity.slug) }}">Места служения на карте</a></p>{% endif %}
     </header>
 
     {% set visible = namespace(any=false) %}

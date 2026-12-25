@@ -7,7 +7,7 @@ from components.decorators.db import get_session
 from components.models import HistoricalEntity, HistoricalGeographyObservation, ArticleCitation
 from components.models.historical_geography_observation import KINDS, PRECISIONS
 from services.dictionary import citation_choices,citation_token,_source_query
-from services.geography_observations import admin_observations,save_observation,withdraw_observation,public_observations
+from services.geography_observations import admin_observations,save_observation,withdraw_observation,public_observations,historical_map_page
 from services.historical_map import MAPPABLE_ENTITY_KINDS
 
 class GeographyObservationAdmin(MethodView):
@@ -26,7 +26,7 @@ class GeographyObservationAdmin(MethodView):
         return render_template("admin/settings/geography_observations.html",current_user=actor,entity=entity,
             observation=observation,rows=rows,next_record=next_record,live={r[0].id for r in live},
             choices=choices,next_after=next_after,q=q,citation=citation,citation_token=citation_token(*citation) if citation else None,
-            kinds=KINDS,precisions=PRECISIONS,error=error,draft=draft)
+            kinds=KINDS,precisions=PRECISIONS,error=error,draft=draft,map_page=historical_map_page(db,citation[0]) if citation else None)
     @admin_required
     @get_session
     def get(self,current_user,db_session,entity_id,observation_id=None):

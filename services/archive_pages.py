@@ -171,21 +171,25 @@ def page_links(db, pairs):
             if (key[0], label) in result}
 
 
-def page_metadata(db, source_id, page_id, *, public=True):
+def page_metadata(db, source_id, page_id, *, public=True, revision=None, sha=None):
     query = select(ArchivePage).options(joinedload(ArchivePage.source)).where(
         ArchivePage.source_id == source_id, ArchivePage.id == page_id)
     if public:
         query = query.where(public_page_filter({source_id}))
+    if revision is not None:
+        query=query.where(ArchivePage.revision==revision,ArchivePage.sha256==sha)
     return db.scalar(query)
 
 
-def scan_bytes(db, source_id, page_id, *, public=True):
+def scan_bytes(db, source_id, page_id, *, public=True, revision=None, sha=None):
     # Одна SQL-операция с текущим предикатом видимости, без кеша и
     # промежуточного чтения файла после отдельно выполненной ACL-проверки.
     query = select(ArchivePage.media_type, ArchivePage.scan_data).where(
         ArchivePage.source_id == source_id, ArchivePage.id == page_id)
     if public:
         query = query.where(public_page_filter({source_id}))
+    if revision is not None:
+        query=query.where(ArchivePage.revision==revision,ArchivePage.sha256==sha)
     return db.execute(query).one_or_none()
 
 

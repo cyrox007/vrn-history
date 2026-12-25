@@ -151,15 +151,24 @@ class HistoricalMap(MethodView):
             return value
         year_from,year_to=year_arg("year_from"),year_arg("year_to")
         if year_from is not None and year_to is not None and year_from>year_to:abort(400)
+        from services.genealogy import public_person,search_people
+        from services.service_routes import public_service_route
+        person_slug=request.args.get("person","").strip()
+        if len(person_slug)>255:abort(404)
+        person_query=request.args.get("person_q","").strip()[:100]
+        person=public_person(db_session,person_slug) if person_slug else None
+        if person_slug and person is None:abort(404)
+        people=search_people(db_session,person_query) if person_query else ()
+        route_entries,route_overflow=public_service_route(db_session,person,year_from,year_to) if person else ([],False)
         filtered=year_from is not None or year_to is not None
         points=[]
         # Legacy canonical points have no dated source. Never project them into a specific historical period.
-        for point in ([] if filtered else get_public_map_points(db_session)):
+        for point in ([] if filtered or person else get_public_map_points(db_session)):
             points.append(dict(id=point.entity.id,name=point.entity.canonical_name,kind=point.entity.kind,
                 latitude=point.latitude,longitude=point.longitude,label=point.label,precision=point.precision,
                 event_count=point.event_count,years=list(point.years),legacy=True,
                 url=url_for(public_endpoint_for_kind(point.entity.kind),entity_slug=point.entity.slug)))
-        rows,overflow=public_observations(db_session,year_from,year_to)
+        rows,overflow=public_observations(db_session,year_from,year_to) if not person else ([],False)
         observations=[]
         boundaries=[]
         for row,entity,citation,article,source in rows:
@@ -170,17 +179,31 @@ class HistoricalMap(MethodView):
                 label=row.label,observation_kind=KINDS[row.kind],precision=PRECISIONS[row.precision],period=period,
                 source=ref.text,source_url=url_for("public.source_detail",source_id=source.id),
                 url=url_for(public_endpoint_for_kind(entity.kind),entity_slug=entity.slug))
+            if row.kind=="historical_map":
+                item["map_url"]=url_for("public.archive_page_detail",source_id=source.id,page_id=row.map_page_id,
+                    revision=row.map_page_revision,sha=row.map_page_sha256)
+                item["map_revision"]=row.map_page_revision
             observations.append(item)
             if row.kind=="position":
                 points.append(dict(item,latitude=row.latitude,longitude=row.longitude))
             elif row.vertices:
                 boundaries.append(dict(item,vertices=row.vertices))
+        for entry in route_entries:
+            entry["source_links"]=[dict(text=text,url=url_for("public.source_detail",source_id=sid)) for sid,text in entry["sources"]]
+            for stop in entry["stops"]:
+                stop["url"]=url_for("public.church_detail",entity_slug=stop["slug"])
+                stop["geo_links"]=[dict(text=text,url=url_for("public.source_detail",source_id=sid)) for sid,text in stop["geo_sources"]]
+                if stop["point"]:
+                    points.append(dict(stop["point"],id=f'route-{entry["id"]}-{stop["entity_id"]}',
+                        entity_id=stop["entity_id"],name=stop["name"],kind="church",label=entry["title"],
+                        observation_kind=stop["role"],period=entry["date"],url=stop["url"],
+                        sources=entry["source_links"],geo_sources=stop["geo_links"]))
         response=make_response(render_template(
             "public/map/index.html",title="Историческая карта",nav_categories=get_public_category_tree(db_session),
             points=points,boundaries=boundaries,observations=observations,overflow=overflow,
-            year_from=year_from,year_to=year_to,filtered=filtered,
+            year_from=year_from,year_to=year_to,filtered=filtered,person=person,person_query=person_query,people=people,route_entries=route_entries,route_overflow=route_overflow,
             canonical_url=public_url_for("public.historical_map")))
-        if filtered:response.headers["X-Robots-Tag"]="noindex, follow"
+        if filtered or person or person_query:response.headers["X-Robots-Tag"]="noindex, follow"
         # Current source withdrawal is reflected on every request.
         response.headers["Cache-Control"]="no-store"
         return response

@@ -21,6 +21,7 @@
 		<div>
 			<p class="historical-map-eyebrow">Исследовательская база</p>
 			<h1>Историческая карта</h1>
+            {% if person %}<p><strong>Места служения: <a href="{{ url_for('public.person_detail',entity_slug=person.slug) }}">{{ person.name }}</a></strong> · <a href="{{ url_for('public.historical_map') }}">Вся карта</a></p>{% endif %}
 			<p class="historical-map-lead">
 				Документальные географические свидетельства с датировкой и точностью. Прежние точки без датированного источника помечены кольцом и не относятся автоматически к историческому периоду.
 			</p>
@@ -31,17 +32,26 @@
 		</div>
 	</header>
 
-	<section class="historical-map-controls" aria-label="Фильтры карты">
+	<section class="historical-map-controls" aria-label="Места служения">
+    <form method="get" class="historical-map-filter-group historical-map-year-filter">
+        <label><span>Найти персону</span><input type="search" name="person_q" value="{{ person_query }}" maxlength="100" placeholder="Имя"></label>
+        {% if year_from %}<input type="hidden" name="year_from" value="{{ year_from }}">{% endif %}{% if year_to %}<input type="hidden" name="year_to" value="{{ year_to }}">{% endif %}
+        <button type="submit" class="historical-map-reset">Найти</button>
+    </form>
+    {% if person_query %}<ul>{% for candidate in people %}<li><a href="{{ url_for('public.historical_map',person=candidate.slug,year_from=year_from,year_to=year_to) }}">{{ candidate.name }}</a></li>{% else %}<li>Публичные персоны не найдены.</li>{% endfor %}</ul>{% endif %}
+    </section>
+    <section class="historical-map-controls" aria-label="Фильтры карты">
 		<div class="historical-map-filter-group">
 			<span class="historical-map-filter-label">Показывать</span>
 			<label><input type="checkbox" data-map-kind="church" checked disabled> Храмы</label>
 			<label><input type="checkbox" data-map-kind="place" checked disabled> Места</label>
 		</div>
         <form method="get" class="historical-map-filter-group historical-map-year-filter">
+            {% if person %}<input type="hidden" name="person" value="{{ person.slug }}">{% endif %}
             <label><span>Год от</span><input type="number" name="year_from" id="historical-map-year-from" min="1" max="9999" value="{{ year_from or '' }}" inputmode="numeric"></label>
             <label><span>до</span><input type="number" name="year_to" id="historical-map-year-to" min="1" max="9999" value="{{ year_to or '' }}" inputmode="numeric"></label>
             <button type="submit" class="historical-map-reset">Показать период</button>
-            <a class="historical-map-reset" href="{{ url_for('public.historical_map') }}" id="historical-map-reset">Сбросить</a>
+            <a class="historical-map-reset" href="{{ url_for('public.historical_map',person=person.slug if person else None) }}" id="historical-map-reset">Сбросить</a>
         </form>
     </section>
     {% if overflow %}<p role="status">Слишком много свидетельств. Уточните период: неполный набор конкурирующих версий не показан.</p>{% endif %}
@@ -72,6 +82,17 @@
 		<p>Нет геометрии для выбранного периода. Текстовые свидетельства ниже могут не иметь подтверждённого местоположения.</p>
 	</section>
 	{% endif %}
+{% if person %}
+<section class="historical-map-fallback" id="historical-service-route">
+<h2>Засвидетельствованные места служения</h2>
+<p>Это хронология документальных свидетельств, а не физический путь между точками. Назначение или перевод не считаются свидетельством непрерывного служения. При несовпадающих координатах остаётся только текст.</p>
+{% if route_overflow %}<p role="status">Слишком много сведений; неполный маршрут не показывается.</p>{% endif %}
+<ol>{% for entry in route_entries %}<li><strong>{{ entry.date }} · {{ entry.label }}: {{ entry.title }}</strong>
+    <ul>{% for stop in entry.stops %}<li>{{ stop.role }}: <a href="{{ stop.url }}">{{ stop.name }}</a> — {% if stop.point %}{{ stop.point.precision }}; {% for source in stop.geo_links %}<a href="{{ source.url }}">{{ source.text }}</a>{% if not loop.last %}; {% endif %}{% endfor %}{% else %}{{ stop.reason }}{% endif %}</li>{% endfor %}</ul>
+    <p>Источники события: {% for source in entry.source_links %}<a href="{{ source.url }}">{{ source.text }}</a>{% if not loop.last %}; {% endif %}{% endfor %}</p>
+  </li>{% else %}<li>Нет подтверждённых непротиворечащих свидетельств для выбранного периода.</li>{% endfor %}</ol>
+</section>
+{% else %}
 <section class="historical-map-fallback" id="historical-observations">
   <h2>Географические свидетельства</h2>
   <p>Разные записи одной сущности могут отражать разные источники и версии. Границы — только документально подтверждённые отрезки, без автоматического восстановления территорий.</p>
@@ -79,8 +100,10 @@
     <strong>{{ item.observation_kind }}: {{ item.label }}</strong>
     <p><a href="{{ item.url }}">{{ item.name }}</a> · {{ item.period }} · {{ item.precision }}</p>
     <p>Источник: <a href="{{ item.source_url }}">{{ item.source }}</a></p>
+    {% if item.map_url %}<p><a href="{{ item.map_url }}">Открыть точный оригинал карты (версия {{ item.map_revision }})</a>. Геопривязка не установлена; скан не наложен на современную карту.</p>{% endif %}
   </li>{% else %}<li>Для выбранного периода нет подтверждённых свидетельств.</li>{% endfor %}</ul>
 </section>
+{% endif %}
 </main>
 {% endblock %}
 
