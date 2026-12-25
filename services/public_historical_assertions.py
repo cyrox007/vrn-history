@@ -194,22 +194,24 @@ def _projection(db, entity_predicate, *, max_assertions=None, max_evidence=None)
     rows=db.execute(query).all()
     if max_assertions is not None and len(rows)>max_assertions:
         raise ValueError("Слишком много научных версий для полного сравнения.")
-    if max_evidence is not None and rows:
-        ids=[a.id for _,a,_ in rows]
-        proof_ids=db.scalars(select(AssertionEvidence.id).where(
-            AssertionEvidence.assertion_id.in_(ids)).limit(max_evidence+1)).all()
-        if len(proof_ids)>max_evidence:
-            raise ValueError("Слишком много свидетельств для полного сравнения.")
-    if rows and max_assertions is not None:
-        # Load evidence only after the bounded comparison has passed its limits.
-        db.scalars(select(HistoricalAssertion).where(HistoricalAssertion.id.in_(
-            [a.id for _,a,_ in rows])).options(selectinload(HistoricalAssertion.evidence)
-            .joinedload(AssertionEvidence.source)).execution_options(populate_existing=True)).all()
     if not rows:
         return ()
     assertions=[a for _,a,_ in rows]
     entities,events,relations=_references(db,assertions)
-    evidence=_evidence(db,assertions)
+    if max_evidence is None:
+        evidence=_evidence(db,assertions)
+    else:
+        from types import SimpleNamespace
+        proofs=db.scalars(select(AssertionEvidence).where(
+            AssertionEvidence.assertion_id.in_([a.id for a in assertions]))
+            .options(joinedload(AssertionEvidence.source)).order_by(AssertionEvidence.id)
+            .limit(max_evidence+1).execution_options(populate_existing=True)).all()
+        if len(proofs)>max_evidence:
+            raise ValueError("Слишком много свидетельств для полного сравнения.")
+        by_id=defaultdict(list)
+        for proof in proofs:
+            by_id[proof.assertion_id].append(proof)
+        evidence=_evidence(db,[SimpleNamespace(id=a.id,evidence=by_id[a.id]) for a in assertions])
     groups={}
     for group,a,name in rows:
         proofs=evidence.get(a.id,[])
@@ -273,7 +275,9 @@ def get_public_entity_article_assertions(db, entity_id):
                        or_(primary_published, public_entity_has_profile(HistoricalEntity.id)))
 
 
-def compare_public_entity_assertions(db, entity_id):
+def compare_public_entity_assertions(db, entity_id, *, exclude_parish=False):
     """Reuse the live scientific projection; all versions or an explicit limit."""
     scope=(HistoricalEntity.id==entity_id)&public_entity_has_profile(HistoricalEntity.id)
+    if exclude_parish:
+        scope=scope & (HistoricalAssertionGroup.assertion_type!="parish_history")
     return _projection(db,scope,max_assertions=100,max_evidence=300)

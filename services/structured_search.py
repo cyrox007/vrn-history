@@ -11,7 +11,7 @@ from components.models.historical_entity import HistoricalEntity
 from components.models.historical_event import EventCitation, HistoricalEvent, HistoricalEventParticipant
 from components.models.historical_relation import HistoricalRelation, HistoricalRelationEvidence
 from components.models.research import ArticleProfile
-from services.historical_entities import public_event_visibility
+from services.historical_entities import public_event_visibility, public_entity_timeline
 from services.historical_relations import relation_label
 from services.public_search import ENTITY_KIND_LABELS, ranked_public_identities, SearchLimit
 
@@ -240,22 +240,5 @@ def structured_search_public_entities(
 
 
 def public_comparison_chronology(db, entity_id):
-    """Live public timeline, not a reconstruction of a person's service period."""
-    events = db.query(HistoricalEvent).filter(
-        public_event_visibility(),
-        HistoricalEvent.event_type.in_(tuple(EVENT_TYPE_LABELS)),
-        or_(HistoricalEvent.place_entity_id == entity_id,
-            HistoricalEvent.participants.any(HistoricalEventParticipant.entity_id == entity_id)),
-    ).order_by(HistoricalEvent.start_year.asc().nulls_last(), HistoricalEvent.id).limit(101).all()
-    if len(events)>100:
-        raise SearchLimit("Слишком много событий для полного сопоставления; воспользуйтесь фильтрами периода.")
-    ids=[event.id for event in events]
-    citations=db.query(EventCitation.id).filter(EventCitation.event_id.in_(ids)).limit(301).all()
-    if len(citations)>300:
-        raise SearchLimit("Слишком много цитат для полного сопоставления.")
-    return tuple(db.query(HistoricalEvent).filter(HistoricalEvent.id.in_(ids),
-        public_event_visibility()).options(
-        selectinload(HistoricalEvent.citations).joinedload(EventCitation.source),
-        joinedload(HistoricalEvent.origin_article).joinedload(Article.category)
-    ).order_by(HistoricalEvent.start_year.asc().nulls_last(), HistoricalEvent.id)
-        .execution_options(populate_existing=True).all())
+    """Reuse the bounded live card timeline without date filters."""
+    return public_entity_timeline(db,entity_id)

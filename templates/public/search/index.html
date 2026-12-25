@@ -125,13 +125,14 @@
         {% if comparison.chronology and not comparison.error %}
         <h3>Хронология опубликованных свидетельств</h3>
         <ol class="research-search-list">
-            {% for event in comparison.chronology %}
+            {% for item in comparison.chronology %}
+            {% set event=item.event %}
             <li class="research-search-card">
                 <strong>{{ format_event_date(event) }} · {{ event.title }}</strong>
                 <p>Публикация: <a href="{{ article_public_path(event.origin_article) }}">{{ event.origin_article.title }}</a></p>
-                {% if event.citations %}
+                {% if item.citations %}
                 <ul class="research-search-sources">
-                    {% for citation in event.citations %}
+                    {% for citation in item.citations %}
                     <li>{{ citation.source.title }}{% if citation.pages %} · с. {{ citation.pages }}{% endif %}
                         {% if citation.source.archive_code %} · {{ citation.source.archive_code }}{% endif %}
                         {% if citation.quote %}<blockquote>{{ citation.quote }}</blockquote>{% endif %}

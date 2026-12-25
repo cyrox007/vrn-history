@@ -1,10 +1,11 @@
 <section class="article-research parish-history" aria-labelledby="parish-heading">
     <h2 id="parish-heading">История прихода и состав причта</h2>
-    <form method="get" class="parish-history__filter">
+    <form method="get" class="parish-history__filter" action="#parish-heading">
+        {% if filters is defined %}{% for key,value in filters.items() %}{% if value %}<input type="hidden" name="{{ key }}" value="{{ value }}">{% endif %}{% endfor %}{% endif %}
         <label for="parish-year">Год</label>
         <input id="parish-year" type="number" name="year" min="1" max="9999" value="{{ parish.year or '' }}" placeholder="Все годы">
         <button type="submit">Показать</button>
-        {% if parish.year %}<a href="{{ canonical_url }}">Все годы</a>{% endif %}
+        {% if parish.year %}<a href="{{ url_for('public.church_detail',entity_slug=entity.slug,**filters) if filters is defined else canonical_url }}#parish-heading">Все годы</a>{% endif %}
     </form>
     <p>Показаны только опубликованные научные свидетельства. Назначение не доказывает непрерывное служение; отсутствие записи не означает отсутствие человека в причте.</p>
     {% if parish.truncated %}<p role="status">Хронология содержит не более 300 вариантов. {% if not parish.year %}Выберите конкретный год. {% endif %}Хронология неполна.</p>{% endif %}

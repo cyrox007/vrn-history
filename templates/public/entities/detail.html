@@ -17,7 +17,7 @@
     'other': 'Событие'
 } %}
 
-{% block meta_robots %}{% if request.args.get("year") and entity.kind == "church" %}noindex, follow{% else %}{{ super() }}{% endif %}{% endblock %}
+{% block meta_robots %}{% if filtered %}noindex, follow{% else %}{{ super() }}{% endif %}{% endblock %}
 
 {% block meta_description %}{{ description }}{% endblock %}
 
@@ -45,9 +45,24 @@
     <header class="article__header">
         <p class="article__published">{{ kind_label }} · исследовательская карточка</p>
         <h1 class="article__title">{{ entity.canonical_name }}</h1>
-        {% if entity.kind=="person" %}<p><a href="{{ url_for('public.historical_map',person=entity.slug) }}">Места служения на карте</a></p>{% endif %}
+        <p>Открытый исследовательский профиль. Сведения из публикаций, научные версии и связи показаны раздельно.</p>
+        <div class="entity-card__actions">
+            <a href="{{ article_public_path(profile.article) }}">Основная публикация</a>
+            <a href="{{ url_for('public.search',compare=entity.id) }}#research-comparison">Сопоставить исторические версии и источники</a>
+        </div>
     </header>
 
+    <nav class="entity-card__nav" aria-label="Разделы карточки">
+        <a href="#entity-facts-heading">Сведения</a>
+        {% if historical_groups or assertion_error %}<a href="#historical-assertions-heading">Научные версии</a>{% endif %}
+        <a href="#entity-timeline-heading">Хронология</a>
+        {% if entity.kind=='church' %}<a href="#parish-heading">Приход</a>{% endif %}
+        {% if entity.kind=='person' %}<a href="#genealogy-link-heading">Родство</a>{% endif %}
+        <a href="#entity-map-heading">География</a>
+        {% if relations or relations_error %}<a href="#entity-relations-heading">Связи</a>{% endif %}
+        <a href="#entity-sources-heading">Источники</a>
+        <a href="#entity-publications-heading">Публикации</a>
+    </nav>
     {% set visible = namespace(any=false) %}
     {% set fields = [
         ('Другие имена и названия', profile.alternate_names),
@@ -62,91 +77,132 @@
     ] %}
     {% for label, value in fields %}{% if value %}{% set visible.any = true %}{% endif %}{% endfor %}
 
-    {% if visible.any %}
     <section class="article-research" aria-labelledby="entity-facts-heading">
         <h2 id="entity-facts-heading">Основные сведения</h2>
-        <dl class="article-research__facts">
+        <p class="entity-card__muted">Паспорт основной открытой публикации; возможные научные версии приведены отдельно.</p>
+        {% if visible.any %}<dl class="article-research__facts">
         {% for label, value in fields %}{% if value %}
             <div><dt>{{ label }}</dt><dd>{{ value }}</dd></div>
         {% endif %}{% endfor %}
-        </dl>
+        </dl>{% else %}<p>Дополнительные паспортные сведения пока не опубликованы.</p>{% endif %}
     </section>
-    {% endif %}
 
     {% set show_assertion_entities = false %}
     {% include "public/^macros/historical_assertions/index.html" %}
+    {% if assertion_error %}<section class="article-research" aria-labelledby="historical-assertions-heading">
+        <h2 id="historical-assertions-heading">Исторические сведения по источникам</h2>
+        <p role="status">{{ assertion_error }} Неполный набор научных вариантов не показан.</p>
+    </section>{% endif %}
+
+    <section class="article-research" aria-labelledby="entity-timeline-heading">
+        <h2 id="entity-timeline-heading">Хронология и сравнение периодов</h2>
+        <p>Фильтры сопоставляют записанные датировки, а не реконструируют непрерывное служение или биографию. Приблизительные и открытые диапазоны отмечены как неопределённые.</p>
+        <form class="entity-card__filters" method="get" action="#entity-timeline-heading">
+            {% if year %}<input type="hidden" name="year" value="{{ year }}">{% endif %}
+            <div class="entity-card__filter-row">
+                <label>Вид события<select name="event_type">
+                    <option value="">Все виды</option>
+                    {% for key,label in event_type_labels.items() %}<option value="{{ key }}"{% if filters.event_type==key %} selected{% endif %}>{{ label }}</option>{% endfor %}
+                </select></label>
+            </div>
+            <fieldset><legend>Выборка 1</legend>
+                <label>Год от<input name="year_from" type="number" min="1" max="9999" inputmode="numeric" value="{{ filters.year_from or '' }}"></label>
+                <label>Год до<input name="year_to" type="number" min="1" max="9999" inputmode="numeric" value="{{ filters.year_to or '' }}"></label>
+            </fieldset>
+            <fieldset><legend>Выборка 2 (необязательно)</legend>
+                <label>Год от<input name="compare_from" type="number" min="1" max="9999" inputmode="numeric" value="{{ filters.compare_from or '' }}"></label>
+                <label>Год до<input name="compare_to" type="number" min="1" max="9999" inputmode="numeric" value="{{ filters.compare_to or '' }}"></label>
+                <p>Для сравнения заполните обе границы обеих выборок.</p>
+            </fieldset>
+            <div class="entity-card__actions">
+                <button type="submit">Показать хронологию</button>
+                <a href="{{ url_for('public.person_detail' if entity.kind=='person' else 'public.church_detail' if entity.kind=='church' else 'public.place_detail',entity_slug=entity.slug,year=year) }}#entity-timeline-heading">Сбросить фильтры</a>
+            </div>
+        </form>
+        {% if summaries %}
+        <div class="entity-card__comparison" aria-label="Сравнение видимых записей">
+            <p>Только количество публичных записей в этих выборках, не число людей или полнота исторической картины.</p>
+            <dl class="entity-card__metrics">
+                <div><dt>Выборка 1 · {{ filters.year_from }}–{{ filters.year_to }}</dt><dd>{{ summaries.first.records }} записей · {{ summaries.first.cited }} с прямыми источниками · {{ summaries.first.uncertain }} с неопределённой датировкой</dd></div>
+                <div><dt>Выборка 2 · {{ filters.compare_from }}–{{ filters.compare_to }}</dt><dd>{{ summaries.second.records }} записей · {{ summaries.second.cited }} с прямыми источниками · {{ summaries.second.uncertain }} с неопределённой датировкой</dd></div>
+            </dl>
+            <p>Одна и та же запись в обеих выборках: {{ summaries.overlap }}.</p>
+        </div>
+        {% endif %}
+        <div class="entity-card__selections{% if comparing %} entity-card__selections--compare{% endif %}">
+            {% with items=timeline,error=selection_error,heading='Выборка 1' if comparing else 'Опубликованные события' %}{% include 'public/entities/_timeline.html' %}{% endwith %}
+            {% if comparing %}{% with items=comparison,error=comparison_error,heading='Выборка 2' %}{% include 'public/entities/_timeline.html' %}{% endwith %}{% endif %}
+        </div>
+    </section>
 
     {% if parish is not none and parish is defined %}{% include "public/entities/parish.html" %}{% endif %}
 
-    {% if events %}
-    <section class="article-research" aria-labelledby="entity-timeline-heading">
-        <h2 id="entity-timeline-heading">Хронология</h2>
-        <ol class="historical-timeline">
-        {% for event in events %}
-            <li class="historical-timeline__item">
-                <p class="historical-timeline__date"><strong>{{ format_event_date(event) }}</strong></p>
-                <h3>{{ event_labels.get(event.event_type, event.title) }}</h3>
-                {% if event.description %}<p>{{ event.description }}</p>{% endif %}
-                {% if event.place_text %}<p>Место: {{ event.place_text }}</p>{% endif %}
-                {% if event.citations %}
-                <details class="historical-timeline__sources">
-                    <summary>Источники события: {{ event.citations|length }}</summary>
-                    <ol>
-                    {% for citation in event.citations %}
-                        <li>
-                            <strong>{{ citation.source.title }}</strong>
-                            {% if citation.source.publication %}<span> — {{ citation.source.publication }}</span>{% endif %}
-                            {% if citation.source.publication_year %}<span>, {{ citation.source.publication_year }}</span>{% endif %}
-                            {% if citation.source.issue %}<span>, выпуск {{ citation.source.issue }}</span>{% endif %}
-                            {% if citation.pages %}<span>, с. {{ citation.pages }}</span>{% endif %}
-                            {% if citation.quote %}<blockquote>{{ citation.quote }}</blockquote>{% endif %}
-                            {% set scan_id = archive_page_links.get((citation.source_id, citation.pages)) if archive_page_links is defined else none %}
-                            {% if scan_id %}<p><a href="{{ url_for('public.archive_page_detail', source_id=citation.source_id, page_id=scan_id) }}">Скан страницы</a></p>{% endif %}
-                        </li>
-                    {% endfor %}
-                    </ol>
-                </details>
-                {% endif %}
-            </li>
-        {% endfor %}
-        </ol>
-    </section>
-    {% endif %}
-
-    {% if entity.kind == "person" %}
+    {% if entity.kind=="person" %}
     <section class="article-research" aria-labelledby="genealogy-link-heading">
         <h2 id="genealogy-link-heading">Генеалогическое древо</h2>
-        <p>Родственные связи, подтверждённые открытыми источниками, и отмеченные спорные версии.</p>
-        <p><a href="{{ url_for('public.person_genealogy', entity_slug=entity.slug) }}">Открыть древо и поиск родства</a></p>
+        <p>Ближайшие связи из действующей публичной проекции дерева. Спорные версии не образуют подтверждённых поколений.</p>
+        {% if graph.incomplete %}<p role="status" class="genealogy__notice">Выборка неполна. Откройте дерево для исследования отдельных ветвей.</p>{% endif %}
+        {% if chart and chart.paths %}{% set chart_preview=true %}{% include 'public/entities/_genealogy_chart.html' %}{% endif %}
+        {% if graph.edges %}<ul class="entity-card__family">
+            {% for edge in graph.edges[:10] %}
+            {% set other=graph.people[edge.other(graph.root.id)] %}
+            <li class="genealogy__edge{% if not edge.confirmed %} genealogy__edge--uncertain{% endif %}" data-relation-status="{{ edge.status }}">
+                <a href="{{ url_for('public.person_detail',entity_slug=other.slug) }}">{{ other.name }}</a> · {{ edge.label_from(graph.root.id) }} · {{ status_labels[edge.status] }}
+                {% if edge.reason %}<p>{{ edge.reason }}</p>{% endif %}
+                <details><summary>Источники: {{ edge.sources|length }}</summary><ul>
+                {% for source in edge.sources %}<li>{{ source.character }}: <a href="{{ url_for('public.source_detail',source_id=source.source_id) }}">{{ source.reference }}</a>{% if source.archive_code %} · {{ source.archive_code }}{% endif %}</li>{% endfor %}
+                </ul></details>
+            </li>
+            {% endfor %}
+        </ul>
+        {% if graph.edges|length>10 %}<p>Показаны первые 10 связей. Остальные доступны в дереве.</p>{% endif %}
+        {% else %}<p>Открытых оценённых родственных связей пока нет.</p>{% endif %}
+        <p><a href="{{ url_for('public.person_genealogy',entity_slug=entity.slug) }}">Открыть древо и поиск родства</a></p>
     </section>
     {% endif %}
+
+    <section class="article-research" aria-labelledby="entity-map-heading">
+        <h2 id="entity-map-heading">География и карта</h2>
+        {% if filters.year_from or filters.year_to %}<p>Применён период первой выборки.</p>{% endif %}
+        {% if entity.kind=="person" %}
+        <p>Карта содержит только засвидетельствованные места служения и переводы. Не строится предположительный путь между ними.</p>
+        <p><a href="{{ url_for('public.historical_map',person=entity.slug,year_from=filters.year_from,year_to=filters.year_to) }}">Места служения на карте</a></p>
+        {% else %}
+        {% if geography_overflow %}<p role="status">Слишком много географических свидетельств; неполный набор не показан.</p>
+        {% elif geography_rows %}
+        <p>До 10 документальных свидетельств. Все доступные версии и точность приведены на карте.</p>
+        <ul>{% for item in geography_rows %}<li><strong>{{ item.kind }}: {{ item.label }}</strong> · {{ item.period }} · {{ item.precision }}<br>
+            <a href="{{ url_for('public.source_detail',source_id=item.source_id) }}">{{ item.reference }}</a></li>{% endfor %}</ul>
+        {% else %}<p>Открытых документальных географических свидетельств пока нет.</p>{% endif %}
+        <p><a href="{{ url_for('public.historical_map',entity=entity.slug,year_from=filters.year_from,year_to=filters.year_to) }}">Географические свидетельства на карте</a></p>
+        {% endif %}
+    </section>
 
     {% include "public/entities/_relations.html" %}
+    {% if relations_error %}<section class="article-research" aria-labelledby="entity-relations-heading">
+        <h2 id="entity-relations-heading">Исторические связи</h2>
+        <p role="status">{{ relations_error }} Неполная выборка не показана.</p>
+    </section>{% endif %}
 
-    {% if profile.article.sources %}
     <section class="article-research" aria-labelledby="entity-sources-heading">
-        <h2 id="entity-sources-heading">Источники основной публикации</h2>
-        <ol>
-        {% for source in profile.article.sources %}
-            <li>
-                <strong>{{ source.title }}</strong>
-                {% if source.publication %}<span> — {{ source.publication }}</span>{% endif %}
-                {% if source.publication_year %}<span>, {{ source.publication_year }}</span>{% endif %}
-                {% if source.issue %}<span>, выпуск {{ source.issue }}</span>{% endif %}
-                {% if source.pages %}<span>, с. {{ source.pages }}</span>{% endif %}
-                {% if source.archive_code %}<p>Архивный шифр: {{ source.archive_code }}</p>{% endif %}
-                {% if source.url and (source.url.startswith('https://') or source.url.startswith('http://')) %}
-                    <p><a href="{{ source.url }}" target="_blank" rel="noopener noreferrer">Цифровая копия</a></p>
-                {% endif %}
-            </li>
-        {% endfor %}
-        </ol>
+        <h2 id="entity-sources-heading">Источники опубликованных материалов</h2>
+        <p>Библиография связанных публикаций, не автоматическое доказательство конкретного события. Точные свидетельства находятся рядом с версиями и событиями.</p>
+        {% if bibliography_overflow %}<p role="status">Библиография превышает предел 200 записей. Откройте конкретную публикацию; неполный список не показан.</p>
+        {% else %}
+        {% if bibliography %}<h3>Связанные цитаты</h3><ol>
+            {% for item in bibliography %}<li><a href="{{ url_for('public.source_detail',source_id=item.source_id) }}">{{ item.reference }}</a> · <a href="{{ article_public_path(item.article) }}">{{ item.article.title }}</a></li>{% endfor %}
+        </ol>{% endif %}
+        {% if legacy_bibliography %}<h3>Прежние библиографические записи</h3><ol>
+            {% for item in legacy_bibliography %}<li>{{ item.reference }} · <a href="{{ article_public_path(item.article) }}">{{ item.article.title }}</a>{% if item.url %} · <a href="{{ item.url }}" rel="noopener noreferrer">Цифровая копия</a>{% endif %}</li>{% endfor %}
+        </ol>{% endif %}
+        {% if not bibliography and not legacy_bibliography %}<p>В показанных публикациях библиографические записи пока отсутствуют.</p>{% endif %}
+        {% endif %}
     </section>
-    {% endif %}
 
     <section class="article-research" aria-labelledby="entity-publications-heading">
         <h2 id="entity-publications-heading">Связанные публикации</h2>
-        <p>Карточка объединяет публикации, подтверждённые события и исторические связи, относящиеся к одной сущности.</p>
+        <p>Публикации, относящиеся к одной сущности. Не все сведения из них одинаково подтверждены.</p>
+        {% if bundle.profiles_truncated %}<p role="status">Показаны первые 100 опубликованных паспортов; основная публикация сохранена. Библиография относится только к ним.</p>{% endif %}
         <ul>
         {% for related_article in articles %}
             <li>
