@@ -1,6 +1,6 @@
 """Editorial dictionary metadata; original article HTML and scientific citations stay independent."""
 from datetime import datetime
-from sqlalchemy import Boolean, CheckConstraint, Column, DateTime, ForeignKey, Index, Integer, String, UniqueConstraint, false
+from sqlalchemy import Boolean, CheckConstraint, Column, DateTime, ForeignKey, Index, Integer, String, Text, UniqueConstraint, false
 from database import Base
 
 KINDS = {
@@ -27,6 +27,11 @@ class DictionaryEntry(Base):
     citation_key = Column(String(36), nullable=False)
     source_fingerprint = Column(String(64), nullable=False)
     source_pages = Column(String(80))
+    # Null token means no exact historical confirmation of quote/note exists.
+    citation_token = Column(String(64))
+    source_quote = Column(Text)
+    source_note = Column(Text)
+    source_title = Column(String(255))
     fingerprint = Column(String(64), nullable=False)
     active = Column(Boolean, nullable=False, default=False, server_default=false())
     version = Column(Integer, nullable=False, default=1, server_default='1')

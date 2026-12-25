@@ -11,7 +11,8 @@
 {% if next_record %}<a data-geography-ajax href="{{ url_for('admin.geography_observation',entity_id=entity.id,record_after=next_record) }}">Следующие свидетельства</a>{% endif %}</div></section>
 <section class="admin-card"><div class="admin-card__header"><h2 class="admin-card__title">Научное основание</h2></div>
 <div class="admin-card__body admin-stack"><p>Выберите существующую ссылку опубликованной статьи. Не переносите современные координаты на историческую карту без документального подтверждения.</p>
-{% if citation %}<p><strong>Выбрана:</strong> {{ citation[1].title }} · {{ citation[2].title }}{% if citation[0].pages %} · {{ citation[0].pages }}{% endif %}</p>{% endif %}
+{% if citation %}<p><strong>Выбрана:</strong> {{ citation[1].title }} · {{ citation[2].title }}{% if citation[0].pages %} · {{ citation[0].pages }}{% endif %}</p>
+<dl><dt>Цитируемый текст</dt><dd style="overflow-wrap:anywhere;white-space:pre-wrap">{{ citation[0].quote if citation[0].quote is not none else 'Не указан' }}</dd><dt>Примечание к цитате</dt><dd style="overflow-wrap:anywhere;white-space:pre-wrap">{{ citation[0].note if citation[0].note is not none else 'Не указано' }}</dd></dl>{% endif %}
 <form method="get" class="admin-form-grid" data-geography-ajax>
 {% if citation %}<input type="hidden" name="citation_id" value="{{ citation[0].id }}">{% endif %}
 <label class="form__group"><span class="form__label">Название опубликованной статьи</span><input class="form__input" type="search" name="q" value="{{ q }}" maxlength="100"></label>

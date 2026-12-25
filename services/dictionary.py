@@ -8,6 +8,7 @@ from sqlalchemy.orm import load_only
 from components.models import Article, ArticleCitation, ResearchSource, DictionaryEntry, DictionaryLink, User
 from components.models.dictionary import KINDS
 from services.admin_audit import stage_activity
+from services.citation_binding import citation_token,citation_snapshot,binding_conditions
 from services.historical_access import locked_rows, managed_article
 from services.research_review import ReviewConflict, _article_lock
 from services.research_locator import digest, normalized, block_locations, text_blocks
@@ -55,12 +56,6 @@ def citation_choices(db,q='',after=0):
     return rows[:PAGE_SIZE], rows[PAGE_SIZE-1][0].id if len(rows)>PAGE_SIZE else None
 
 
-def citation_token(citation,article,source):
-    # The administrator confirms the evidence shown in the form, not a later edit.
-    return digest([citation.id,article.id,citation.citation_key,citation.pages,citation.quote,citation.note,
-                   source.id,source.fingerprint,source.title])
-
-
 def _locked_source(db,citation_id):
     initial=db.get(ArticleCitation,citation_id,populate_existing=True)
     if initial is None:
@@ -80,11 +75,7 @@ def _public_query():
         .join(ArticleCitation, ArticleCitation.id==DictionaryEntry.citation_id)
         .join(Article, Article.id==ArticleCitation.article_id)
         .join(ResearchSource, ResearchSource.id==ArticleCitation.source_id)
-        .where(DictionaryEntry.active.is_(True), Article.status=='published',
-            DictionaryEntry.source_article_id==Article.id, DictionaryEntry.source_id==ResearchSource.id,
-            DictionaryEntry.source_fingerprint==ResearchSource.fingerprint,
-            DictionaryEntry.citation_key==ArticleCitation.citation_key,
-            DictionaryEntry.source_pages.is_not_distinct_from(ArticleCitation.pages)))
+        .where(DictionaryEntry.active.is_(True), Article.status=='published',*binding_conditions(DictionaryEntry)))
 
 
 def _filters(query,q,kind):
@@ -121,8 +112,7 @@ def save_entry(db,actor_id, *, entry_id=None,expected_version=0,term,kind,defini
         citation,article,source=_locked_source(db,citation_id)
         if expected_citation_token!=citation_token(citation,article,source):
             raise ReviewConflict('Научная ссылка изменилась после выбора; обновите карточку.')
-        values=dict(term=term,kind=kind,definition=definition,citation_id=citation.id,source_article_id=article.id,
-                    source_id=source.id,citation_key=citation.citation_key,source_fingerprint=source.fingerprint,source_pages=citation.pages)
+        values=dict(term=term,kind=kind,definition=definition,**citation_snapshot(citation,article,source))
         fingerprint=digest(values)
         if row and row.fingerprint==fingerprint and row.active:return row,False
         if type(expected_version) is not int or expected_version!=(row.version if row else 0):

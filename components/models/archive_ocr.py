@@ -12,6 +12,7 @@ class ArchiveOCR(Base):
     __tablename__ = 'archive_ocr'
     __table_args__ = (
         CheckConstraint('revision > 0 AND attempts >= 0', name='ck_archive_ocr_version'),
+        CheckConstraint('queue_generation > 0', name='ck_archive_ocr_queue_generation'),
         CheckConstraint('review_version >= 0', name='ck_archive_ocr_review_version'),
         CheckConstraint("status IN ('queued','running','recognized','reviewed','failed','obsolete')", name='ck_archive_ocr_status'),
         Index('ix_archive_ocr_queue', 'status', 'lease_until', 'created_at'),
@@ -21,6 +22,7 @@ class ArchiveOCR(Base):
     scan_sha256 = Column(String(64), nullable=False)
     status = Column(String(20), nullable=False, default='queued')
     attempts = Column(Integer, nullable=False, default=0)
+    queue_generation = Column(Integer, nullable=False, default=1, server_default='1')
     lease_token = Column(String(32))
     lease_until = Column(DateTime)
     error_code = Column(String(40))
@@ -32,6 +34,13 @@ class ArchiveOCR(Base):
     review_version = Column(Integer, nullable=False, default=0, server_default='0')
     reviewed_at = Column(DateTime)
     reviewed_by = Column(Integer, ForeignKey('users.id', ondelete='SET NULL'))
+
+    # Reviewed without machine output: preserve the actual failure as provenance.
+    MANUAL_FAILURE_CODES = ('engine_failed', 'lease_expired')
+
+    @property
+    def manual_transcription(self):
+        return self.status == 'reviewed' and self.engine is None and self.error_code in self.MANUAL_FAILURE_CODES
 
 
 class ArchiveOCRReview(Base):

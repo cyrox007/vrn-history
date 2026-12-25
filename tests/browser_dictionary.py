@@ -113,6 +113,29 @@ def check_dictionary(app,origin,out):
                 clip=public.evaluate('window.dictionaryPaste')
                 assert 'Синтетический термин' in clip['text'] and 'Словарная публикация '+uid in clip['text']
                 assert 'Проверенное синтетическое определение' not in clip['text'] and '/dictionary/' not in clip['html'] and '/existing' in clip['html']
+                # R01: a text/note change revokes warmed tooltip, listing and card without rewriting the article.
+                with SessionFactory() as db:
+                    c=db.get(ArticleCitation,citation_id);c.quote='Изменённая цитата '+uid;c.note='Новое примечание '+uid;db.commit()
+                public.goto(urljoin(origin,public_url),wait_until='domcontentloaded')
+                assert public.locator('.article-dictionary-link').count()==0
+                with app.test_request_context('/'):detail_url=url_for('public.dictionary_detail',entry_id=entry_id)
+                assert anon.request.get(urljoin(origin,detail_url)).status==404
+                public.goto(urljoin(origin,catalog_url)+'?q='+uid,wait_until='domcontentloaded')
+                assert public.get_by_role('link',name='Термин '+uid,exact=True).count()==0
+                admin.goto(entry_url,wait_until='domcontentloaded')
+                assert admin.get_by_text('Новое примечание '+uid,exact=True).is_visible()
+                admin.get_by_role('button',name='Подтвердить карточку').click()
+                admin.get_by_text('Подтверждена · Версия 2',exact=True).wait_for(state='visible')
+                public.goto(urljoin(origin,public_url),wait_until='domcontentloaded')
+                assert public.locator('.article-dictionary-link').count()==0
+                edit.goto(urljoin(origin,article_admin),wait_until='domcontentloaded')
+                edit.locator('input[name="surface"]').fill('термин');edit.locator('input[name="q"]').fill(uid)
+                edit.get_by_role('button',name='Найти вхождения и термины').click()
+                edit.get_by_role('link',name='Синтетический термин и термин. · Выбрать').click()
+                edit.locator('form').filter(has_text='Проверенное синтетическое определение '+uid).get_by_role('button',name='Подтвердить это значение').click()
+                edit.get_by_text('Подтверждено: Термин '+uid,exact=False).wait_for(state='visible')
+                public.goto(urljoin(origin,public_url),wait_until='domcontentloaded')
+                assert public.locator('.article-dictionary-link').count()==1
                 admin.goto(entry_url,wait_until='domcontentloaded')
                 admin.get_by_role('button',name='Отозвать подтверждение').click()
                 admin.get_by_text('Закрыта / требуется повторная проверка',exact=False).wait_for(state='visible')
@@ -120,7 +143,7 @@ def check_dictionary(app,origin,out):
                 assert public.locator('.article-dictionary-link').count()==0
                 with app.test_request_context('/'):detail_url=url_for('public.dictionary_detail',entry_id=entry_id)
                 assert anon.request.get(urljoin(origin,detail_url)).status==404
-                results.append(dict(engine=engine.name,width=width,explicit_selection=True,ajax=True,keyboard=True,touch=engine.name=='chromium',copy=True,withdrawal=True,overflow=False))
+                results.append(dict(engine=engine.name,width=width,explicit_selection=True,ajax=True,keyboard=True,touch=engine.name=='chromium',copy=True,withdrawal=True,citation_snapshot=True,overflow=False))
             finally:
                 anon.close();editor_ctx.close();ctx.close();browser.close()
     print('A07 dictionary browser:',json.dumps(results,ensure_ascii=False),flush=True)
