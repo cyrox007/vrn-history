@@ -24,7 +24,7 @@ EVENT_TYPES = (
     *PARISH_EVENT_LABELS,
 )
 DATE_QUALIFIERS = ("exact", "circa", "before", "after", "between", "unknown")
-SUGGESTION_TYPES = ("profile", "event", "relation", "citation", "assertion")
+SUGGESTION_TYPES = ("profile", "event", "relation", "citation", "assertion", "ocr_entity")
 SUGGESTION_STATUSES = ("pending", "accepted", "rejected", "stale", "deferred")
 
 
@@ -127,9 +127,10 @@ class ResearchSuggestion(Base):
 
     __tablename__ = "research_suggestions"
     __table_args__ = (
-        CheckConstraint("suggestion_type IN ('profile','event','relation','citation','assertion')", name="ck_research_suggestions_type"),
+        CheckConstraint("suggestion_type IN ('profile','event','relation','citation','assertion','ocr_entity')", name="ck_research_suggestions_type"),
         CheckConstraint("status IN ('pending','accepted','rejected','stale','deferred')", name="ck_research_suggestions_status"),
         CheckConstraint("(suggestion_type = 'assertion' AND assertion_group_id IS NOT NULL) OR (suggestion_type <> 'assertion' AND assertion_group_id IS NULL)",name="ck_research_suggestions_assertion_group"),
+        CheckConstraint("(suggestion_type = 'ocr_entity' AND ocr_fragment_id IS NOT NULL) OR (suggestion_type <> 'ocr_entity' AND ocr_fragment_id IS NULL)", name="ck_research_suggestions_ocr_fragment"),
         UniqueConstraint("article_id", "fingerprint", name="uq_research_suggestions_article_fingerprint"),
         Index("ix_research_suggestions_article_status", "article_id", "status", "id"),
         Index("ix_research_suggestions_status_confidence", "status", "confidence", "id"),
@@ -153,6 +154,7 @@ class ResearchSuggestion(Base):
 
     article = relationship("Article", backref=backref("research_suggestions", cascade="all, delete-orphan"))
     assertion_group_id = Column(Integer, ForeignKey("historical_assertion_groups.id", ondelete="RESTRICT"), nullable=True)
+    ocr_fragment_id = Column(Integer, ForeignKey("archive_ocr_fragments.id", ondelete="RESTRICT"), nullable=True)
     version = Column(Integer, nullable=False, default=1, server_default="1")
     basis_hash = Column(String(64), nullable=True)
     decision_history = Column(JSON, nullable=True)

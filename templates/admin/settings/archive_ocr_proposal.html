@@ -1,0 +1,52 @@
+{% extends 'admin/^core/base.html' %}
+{% block title %}Закрытый OCR-кандидат | Админ-панель{% endblock %}
+{% block content %}
+<div class="admin-page">
+    <header class="admin-page__header"><div class="admin-page__heading">
+        <h1 class="admin-page__title">Кандидат в научную очередь</h1>
+        <p>Проверенный OCR-фрагмент · {{ page.locator }} · скан {{ fragment.revision }} · проверка {{ fragment.review_version }}</p>
+        <a href="{{ url_for('admin.archive_ocr',source_id=page.source_id,page_id=page.id,revision=fragment.revision,version=fragment.review_version) }}">К транскрипции и области скана</a>
+    </div></header>
+    <section class="admin-card"><div class="admin-card__header"><h2 class="admin-card__title">Закрытое свидетельство</h2></div><div class="admin-card__body admin-stack">
+        <p style="white-space:pre-wrap;overflow-wrap:anywhere;">{{ fragment.quote }}</p>
+        <p>Область {{ fragment.x }}, {{ fragment.y }} · {{ fragment.width }} × {{ fragment.height }} px</p>
+        <p>Предложение доступно только администраторам, имеющим доступ к архиву. Подтверждение кандидата не создаёт исторический факт, не изменяет статью, ссылку или публичность скана.</p>
+    </div></section>
+    {% if not citation %}
+    <section class="admin-card"><div class="admin-card__header"><h2 class="admin-card__title">Выберите статью с точной ссылкой на страницу</h2></div><div class="admin-card__body admin-stack">
+        <form method="get" class="admin-form-grid">
+            <label class="form__group"><span class="form__label">Название статьи</span><input name="q" class="form__input" maxlength="100" value="{{ q }}"></label>
+            <div><button type="submit" class="btn btn-secondary">Найти статью</button></div>
+        </form>
+        {% for row in rows %}<div class="admin-stack"><strong>{{ row.title }}</strong><span>Точная ссылка: {{ row.pages }}</span><div><a class="btn btn-secondary" href="{{ url_for('admin.archive_ocr_proposal',source_id=page.source_id,page_id=page.id,fragment_id=fragment.id,citation_id=row.id) }}">Выбрать ссылку</a></div></div><hr>
+        {% else %}<p>В этой порции нет точной ссылки. Уточните название или просмотрите следующую порцию. Без существующей точной ссылки кандидат не создаётся.</p>{% endfor %}
+        {% if next_after %}<a href="{{ url_for('admin.archive_ocr_proposal',source_id=page.source_id,page_id=page.id,fragment_id=fragment.id,q=q,after=next_after) }}">Следующая порция ссылок</a>{% endif %}
+        {% if request.args.get('after') %}<a href="{{ url_for('admin.archive_ocr_proposal',source_id=page.source_id,page_id=page.id,fragment_id=fragment.id,q=q) }}">К первым ссылкам</a>{% endif %}
+    </div></section>
+    {% else %}
+    <section class="admin-card"><div class="admin-card__header"><h2 class="admin-card__title">Статья и точная ссылка</h2></div><div class="admin-card__body admin-stack">
+        <p><a href="{{ url_for('admin.articles_edit',article_id=article.id) }}" target="_blank" rel="noopener">{{ article.title }}</a> · {{ citation.pages }}</p>
+        <a href="{{ url_for('admin.archive_ocr_proposal',source_id=page.source_id,page_id=page.id,fragment_id=fragment.id) }}">Выбрать другую статью</a>
+    </div></section>
+    <section class="admin-card"><div class="admin-card__header"><h2 class="admin-card__title">Выберите существующую сущность</h2></div><div class="admin-card__body admin-stack">
+        <form method="get" class="admin-form-grid"><input type="hidden" name="citation_id" value="{{ citation.id }}">
+            <label class="form__group"><span class="form__label">Имя или название</span><input name="entity_q" class="form__input" maxlength="100" value="{{ entity_q }}"></label>
+            <div><button type="submit" class="btn btn-secondary">Найти сущность</button></div>
+        </form>
+        {% if entity_page > 1 %}<a href="{{ url_for('admin.archive_ocr_proposal',source_id=page.source_id,page_id=page.id,fragment_id=fragment.id,citation_id=citation.id,entity_q=entity_q,entity_page=entity_page-1) }}">Предыдущая порция сущностей</a>{% endif %}
+        {% if next_page %}<a href="{{ url_for('admin.archive_ocr_proposal',source_id=page.source_id,page_id=page.id,fragment_id=fragment.id,citation_id=citation.id,entity_q=entity_q,entity_page=next_page) }}">Следующая порция сущностей</a>{% endif %}
+        {% if entities %}
+        <form method="post" class="admin-form-grid">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="citation_id" value="{{ citation.id }}">
+            <label class="form__group admin-form-grid__wide"><span class="form__label">Кандидат в сущность</span><select name="entity_id" class="form__select" required><option value="">Выберите существующую сущность</option>{% for item in entities %}<option value="{{ item.id }}" {% if draft.get('entity_id') == item.id|string %}selected{% endif %}>{{ item.label }}{% if item.detail %} · {{ item.detail }}{% endif %}</option>{% endfor %}</select></label>
+            <label class="form__group admin-form-grid__wide"><span class="form__label">Точный отрывок сохранённого текста статьи</span><textarea name="excerpt" class="form__input" rows="4" maxlength="5000" required>{{ draft.get('excerpt','') }}</textarea></label>
+            <label class="form__group"><span class="form__label">Номер вхождения отрывка (если повторяется)</span><input name="occurrence" type="number" min="1" max="10001" class="form__input" value="{{ draft.get('occurrence','') }}"></label>
+            <label class="form__group admin-form-grid__wide"><span class="form__label">Почему это может быть эта сущность</span><textarea name="reason" class="form__input" rows="4" maxlength="2000" required>{{ draft.get('reason','') }}</textarea></label>
+            <p class="admin-form-grid__wide">Отрывок должен присутствовать в сохранённой статье, а при повторе — иметь однозначное местоположение. Исходная OCR-цитата не переносится в статью.</p>
+            <div><button class="btn btn-primary" type="submit">Создать закрытый кандидат</button></div>
+        </form>
+        {% else %}<p>Сущностей не найдено. Уточните название. Новая сущность автоматически не создаётся.</p>{% endif %}
+    </div></section>
+    {% endif %}
+</div>
+{% endblock %}

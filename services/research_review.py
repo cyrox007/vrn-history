@@ -188,7 +188,7 @@ def _visible_questions(db, actor_id):
     groups = select(HistoricalAssertionGroup.id).join(HistoricalEntity,
         HistoricalEntity.id==HistoricalAssertionGroup.entity_id).join(Article,
         Article.id==HistoricalEntity.primary_article_id).where(article_manageable(actor, include_deleted=False)).correlate(None)
-    return article_manageable(actor, include_deleted=False) & or_(
+    return article_manageable(actor, include_deleted=False) & (ResearchSuggestion.suggestion_type != "ocr_entity") & or_(
         ResearchSuggestion.assertion_group_id.is_(None),ResearchSuggestion.assertion_group_id.in_(groups))
 
 
@@ -231,15 +231,17 @@ def get_article_questions(db, actor_id, article_id, *, offset=0, limit=50, statu
 
 
 def question_page(db,actor_id,article_id,*,after_id=None,offset=0,limit=100,statuses=UNRESOLVED,
-                  legacy=False,excluded_ids=()):
+                  legacy=False,excluded_ids=(),include_ocr_stale=False):
     article=db.get(Article,article_id,populate_existing=True)
     if article is None:raise ValueError("Статья не найдена")
     article_actor(db,actor_id,article)
     if not 1<=limit<=100 or offset<0 or (after_id is not None and after_id<0):
         raise ValueError("Недопустимая пагинация")
-    predicates=[_visible_questions(db,actor_id),ResearchSuggestion.article_id==article_id,
-                ResearchSuggestion.status.in_(statuses)]
-    if legacy:predicates.append(ResearchSuggestion.suggestion_type!="assertion")
+    status_predicate=ResearchSuggestion.status.in_(statuses)
+    if include_ocr_stale:
+        status_predicate=or_(status_predicate,(ResearchSuggestion.suggestion_type=="ocr_entity") & (ResearchSuggestion.status=="stale"))
+    predicates=[_visible_questions(db,actor_id),ResearchSuggestion.article_id==article_id,status_predicate]
+    if legacy:predicates.append(ResearchSuggestion.suggestion_type.notin_(("assertion","ocr_entity")))
     if excluded_ids:predicates.append(ResearchSuggestion.id.notin_(excluded_ids))
     aggregate=db.execute(select(func.count(ResearchSuggestion.id),func.max(ResearchSuggestion.id),
         func.coalesce(func.sum(ResearchSuggestion.id),0),func.coalesce(func.sum(ResearchSuggestion.version),0))
@@ -353,8 +355,13 @@ def resolve_question(db, actor_id, question_id, *, expected_version, action, rea
         initial = _get(db, ResearchSuggestion, question_id)
         article, actor = _article_lock(db, initial.article_id, actor_id)
         row = db.get(ResearchSuggestion,question_id,with_for_update=True,populate_existing=True)
+        if row.suggestion_type == "ocr_entity" and not actor.is_admin:
+            raise PermissionError("Нет доступа к закрытому кандидату OCR")
         if row.version != expected_version:
             raise ReviewConflict("Вопрос уже изменён другим редактором")
+        if row.suggestion_type == "ocr_entity":
+            from services.archive_ocr_proposals import resolve_ocr_question
+            return resolve_ocr_question(db,article,actor,row,action=action,reason=reason,detail=detail)
         if action == "reopen":
             if row.status not in {"accepted","rejected","deferred"}:
                 raise ReviewConflict("Вопрос уже открыт или устарел")

@@ -1,5 +1,7 @@
 """Приёмка электронного архива через реальные формы Flask, PG и Redis."""
 import json
+import os
+from pathlib import Path
 from io import BytesIO
 from urllib.parse import urljoin
 from uuid import uuid4
@@ -9,7 +11,7 @@ from PIL import Image, ImageDraw, ImageFont
 from playwright.sync_api import sync_playwright
 from sqlalchemy import select
 
-from components.models import ArchivePage, Article, ArticleCitation, ResearchSource, User
+from components.models import ArchivePage, Article, ArticleCitation, HistoricalEntity, ResearchSuggestion, ResearchSource, User
 from database import SessionFactory
 from services.archive_ocr import process_one
 from browser_admin_fields import assert_admin_fields
@@ -33,8 +35,11 @@ def check_archive_pages(app, origin, out):
                 article = Article(title="Лабораторная статья", slug=slug, status="published",
                                   content="<p>Синтетический архив</p>", author_id=admin.id)
                 citation = ArticleCitation(source=source, article=article, pages="12")
-                db.add(citation)
+                entity = HistoricalEntity(kind="person",canonical_name="Лабораторная персона "+suffix,slug="ocr-person-"+suffix)
+                db.add_all([citation,entity])
                 db.commit()
+                entity_id = entity.id
+                article_id = article.id
                 source_id = source.id
             data = BytesIO()
             synthetic = Image.new("RGB", (850, 1200), (239, 230, 205))
@@ -52,7 +57,17 @@ def check_archive_pages(app, origin, out):
 
             browser = engine.launch(headless=True)
             ctx = browser.new_context(viewport={"width": width, "height": 900})
-            ctx.route("**/*", lambda route: route.continue_() if route.request.url.startswith(origin + "/") else route.abort())
+            def admin_route(route):
+                url=route.request.url
+                # Используем тот же закреплённый Quill, что редактор статьи.
+                if url.startswith("https://cdn.jsdelivr.net/npm/quill@2.0.3/dist/") and url.split("/")[-1] in ("quill.min.js","quill.snow.css"):
+                    if os.getenv("BROWSER_QUILL_FIXTURE_DIR"):
+                        route.fulfill(path=Path(os.environ["BROWSER_QUILL_FIXTURE_DIR"])/url.split("/")[-1])
+                    else:
+                        route.continue_()
+                elif url.startswith(origin + "/"):route.continue_()
+                else:route.abort()
+            ctx.route("**/*", admin_route)
             anon = browser.new_context(viewport={"width": width, "height": 900})
             anon.route("**/*", lambda route: route.continue_() if route.request.url.startswith(origin + "/") else route.abort())
             try:
@@ -152,6 +167,35 @@ def check_archive_pages(app, origin, out):
                 assert 'Ѳеодоръ' in page.locator('.archive-ocr-fragment').inner_text()
                 page.get_by_role('button',name='Показать область').click()
                 assert page.locator('[data-ocr-overlay]').is_visible()
+                # A06.3: связать только с реальной статьёй и точной существующей цитатой.
+                page.get_by_role('link',name='В научную очередь').click()
+                page.get_by_role('link',name='Выбрать ссылку').click()
+                page.locator('input[name="entity_q"]').fill(suffix)
+                with page.expect_navigation():
+                    page.get_by_role('button',name='Найти сущность').click()
+                page.locator('select[name="entity_id"]').select_option(str(entity_id))
+                page.locator('textarea[name="excerpt"]').fill('Синтетический архив')
+                page.locator('textarea[name="reason"]').fill('Синтетическая научная гипотеза')
+                assert page.evaluate('document.documentElement.scrollWidth <= innerWidth + 1')
+                assert_admin_fields(page.locator('.admin-page'))
+                page.screenshot(path=str(out / f'a063-ocr-proposal-{width}.png'),full_page=True)
+                with page.expect_navigation():
+                    page.get_by_role('button',name='Создать закрытый кандидат').click()
+                page.locator('[data-article-tab="research"]').click()
+                candidate=page.locator('.research-suggestion').filter(has_text='Закрытый OCR-кандидат: Лабораторная персона '+suffix)
+                candidate.wait_for(state='visible',timeout=20000)
+                assert 'Ѳеодоръ' in candidate.inner_text()
+                candidate.get_by_text('Разрешить вопрос',exact=True).click()
+                candidate.get_by_label('Решение').select_option('accept')
+                candidate.get_by_label('Аргументация').fill('Подтверждена проверяемая гипотеза, не факт')
+                candidate.get_by_role('button',name='Сохранить решение').click()
+                page.locator('select[aria-label="Состояние вопросов"]').select_option('resolved')
+                candidate.get_by_text('Ручной кандидат · рассмотрен',exact=True).wait_for(state='visible')
+                with SessionFactory() as db:
+                    question=db.query(ResearchSuggestion).filter_by(article_id=article_id,suggestion_type='ocr_entity').one()
+                    assert question.status=='accepted'
+                    assert db.get(Article,article_id).content=='<p>Синтетический архив</p>'
+                page.goto(ocr_url,wait_until='domcontentloaded')
                 page.get_by_text('Уточнить транскрипцию',exact=True).click()
                 page.locator('textarea[name="transcription"]').fill('Ѳеодоръ: проверенное мѣсто, уточнено')
                 page.locator('input[name="reason"]').fill('Синтетическое уточнение по скану')
@@ -244,7 +288,7 @@ def check_archive_pages(app, origin, out):
                 assert anon.request.get(urljoin(origin, card_path)).status == 404
                 results.append({"engine": engine.name, "width": width, "upload": True,
                                 "private_denied": True, "page_link": True, "image": True,
-                                "withdrawn": True, "classification": True, "classification_filter": True, "standalone": True, "replacement_history": True, "standalone_withdrawn": True, "ocr_review_private": True, "ocr_fragment_history": True, "overflow": False})
+                                "withdrawn": True, "classification": True, "classification_filter": True, "standalone": True, "replacement_history": True, "standalone_withdrawn": True, "ocr_review_private": True, "ocr_fragment_history": True, "ocr_entity_proposal": True, "overflow": False})
             finally:
                 anon.close()
                 ctx.close()
