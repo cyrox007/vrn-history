@@ -10,6 +10,7 @@ from components.models.research import ArticleProfile
 from services.historical_entities import public_endpoint_for_kind
 from services.public_content import get_public_article_directory
 from services.public_sources import public_source_sitemap_ids
+from services.dictionary import public_dictionary_sitemap_ids
 from setting import config
 from utils.seo import article_public_url, category_is_indexable, public_url_for
 
@@ -112,6 +113,13 @@ class Sitemap(MethodView):
         pages.append({"url": public_url_for("public.source_catalog")})
         for source_id in public_source_sitemap_ids(db_session):
             pages.append({"url": public_url_for("public.source_detail", source_id=source_id)})
+
+        # Действующие определения A07 имеют собственные канонические URL.
+        # Используем тот же SQL-снимок подтверждения, что сама карточка:
+        # отзыв статьи, цитаты или определения исключает URL без N+1.
+        pages.append({"url": public_url_for("public.dictionary_catalog")})
+        for entry_id in public_dictionary_sitemap_ids(db_session):
+            pages.append({"url": public_url_for("public.dictionary_detail", entry_id=entry_id)})
 
         xml = render_template("public/sitemap.xml", pages=pages)
         response = Response(xml, mimetype="application/xml")

@@ -13,9 +13,11 @@ import sqlalchemy as sa
 from sqlalchemy.orm import Session
 
 from app import create_app
-from components.models import Article, ArticleCitation, ArticleProfile, ArticleSource, HistoricalEntity, ResearchSource, User
+from components.models import Article, ArticleCitation, ArticleProfile, ArticleSource, HistoricalEntity, ResearchSource, User, DictionaryEntry
 from database import engine
 from setting import config
+from services.citation_binding import citation_snapshot
+from services.research_locator import digest
 
 
 def seed(start, end):
@@ -35,23 +37,31 @@ def seed(start, end):
                     for i in range(start, end)]
         db.add_all(articles)
         db.flush()
-        # 10% публикаций имеют отдельную персону и точную цитату; ещё 5%
+        # 10% публикаций имеют отдельную персону, точную цитату и активную
+        # карточку словаря с подтверждённым снимком; ещё 5%
         # содержат старую плоскую библиографию с однозначным совпадением.
         # Остальные — старые HTML, без искусственной генерации оценок.
+        dictionary_citations = []
         for i, article in zip(range(start, end), articles):
             if i % 10 == 0:
                 entity = HistoricalEntity(kind="person", canonical_name=f"Персона {i}",
                                           slug=f"seo-person-{i}", primary_article_id=article.id)
                 source = ResearchSource(title=f"Источник {i}", source_type="archive",
                                         archive_code=f"Ф. {i}", fingerprint=uuid4().hex)
-                db.add_all([ArticleProfile(article=article, entity=entity, kind="person"),
-                            ArticleCitation(article=article, source=source, pages="1")])
+                citation = ArticleCitation(article=article, source=source, pages="1")
+                db.add_all([ArticleProfile(article=article, entity=entity, kind="person"), citation])
+                dictionary_citations.append((i, citation, article, source))
             elif i % 20 == 5:
                 title = f"Старый источник {i}"
                 code = f"Ф. {i}"
                 db.add_all([ResearchSource(title=title, source_type="archive", archive_code=code,
                                            fingerprint=uuid4().hex),
                             ArticleSource(article=article, title=title, archive_code=code, pages="2")])
+        db.flush()
+        for i, citation, article, source in dictionary_citations:
+            values = dict(term=f"Синтетический термин {i}", kind="term", definition="Синтетическое значение",
+                          **citation_snapshot(citation, article, source))
+            db.add(DictionaryEntry(**values, fingerprint=digest(values), active=True, version=1, reviewed_by=author.id))
         db.commit()
 
 
@@ -72,7 +82,7 @@ def measure(app, size, phase):
     assert response.status_code == 200
     root = ElementTree.fromstring(response.data)
     links = [node.text for node in root.findall(".//{*}loc")]
-    assert len(links) == len(set(links)) == size + (size // 10) * 2 + size // 20 + 4
+    assert len(links) == len(set(links)) == size + (size // 10) * 3 + size // 20 + 6
     assert not any("seo-draft" in link for link in links)
     assert not root.findall(".//{*}lastmod")
     assert set(statements) <= {"SELECT", "SAVEPOINT", "RELEASE"}, statements
@@ -102,22 +112,28 @@ def main():
         citation = db.scalar(sa.select(ArticleCitation).join(Article).where(Article.slug == "seo-0"))
         article_id, source_id = citation.article_id, citation.source_id
         article = db.get(Article, article_id)
+        entry_id = db.scalar(sa.select(DictionaryEntry.id).where(DictionaryEntry.citation_id == citation.id))
         before = (article.content, article.created_at, article.updated_at)
         with app.test_request_context("/"):
             from flask import url_for
             path = url_for("public.source_detail", source_id=source_id)
+            dictionary_path = url_for("public.dictionary_detail", entry_id=entry_id)
         client = app.test_client()
         origin = app.config["PUBLIC_BASE_URL"]
         for _ in range(2):
             assert client.get(path, base_url=origin).status_code == 200
+            assert client.get(dictionary_path, base_url=origin).status_code == 200
         assert origin + path in client.get("/sitemap.xml", base_url=origin).get_data(as_text=True)
+        assert origin + dictionary_path in client.get("/sitemap.xml", base_url=origin).get_data(as_text=True)
         db.delete(citation)
         db.commit()
         assert client.get(path, base_url=origin).status_code == 404
+        assert client.get(dictionary_path, base_url=origin).status_code == 404
+        assert origin + dictionary_path not in client.get("/sitemap.xml", base_url=origin).get_data(as_text=True)
         assert origin + path not in client.get("/sitemap.xml", base_url=origin).get_data(as_text=True)
         db.refresh(article)
         assert before == (article.content, article.created_at, article.updated_at)
-    print(json.dumps({"measurements": results, "warm_redis_revocation": "PASS"}, ensure_ascii=False, indent=2))
+    print(json.dumps({"measurements": results, "warm_redis_source_and_dictionary_revocation": "PASS"}, ensure_ascii=False, indent=2))
 
 
 if __name__ == "__main__":

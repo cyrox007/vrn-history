@@ -12,7 +12,7 @@ from alembic.migration import MigrationContext
 from sqlalchemy.orm import sessionmaker
 from components.models import Article, ArticleCitation, ResearchSource, DictionaryEntry, DictionaryLink, User, UserActivity
 from database import engine
-from services.dictionary import save_entry,citation_token,confirm_link,occurrence_choices,public_entry
+from services.dictionary import save_entry,citation_token,confirm_link,occurrence_choices,public_entry,public_dictionary_sitemap_ids
 from services.research_review import ReviewConflict
 from setting import config
 
@@ -58,12 +58,15 @@ class DictionaryPostgresTests(unittest.TestCase):
                     with factory() as db:
                         entry=db.get(DictionaryEntry,eid)
                         self.assertTrue(entry.active);self.assertIsNone(entry.citation_token);self.assertIsNone(public_entry(db,eid))
+                        self.assertEqual([],public_dictionary_sitemap_ids(db))
                         c=db.get(ArticleCitation,citation)
                         row,changed=save_entry(db,admin,entry_id=eid,expected_version=1,term=entry.term,kind=entry.kind,
                             definition=entry.definition,citation_id=citation,expected_citation_token=citation_token(c,c.article,c.source))
                         db.commit();self.assertTrue(changed);self.assertEqual(2,row.version);self.assertIsNotNone(public_entry(db,eid))
+                        self.assertEqual([eid],public_dictionary_sitemap_ids(db))
                         self.assertEqual('<p>Точный термин.</p>',db.get(Article,article).content)
                         c.note='Изменена вновь';db.commit();self.assertIsNone(public_entry(db,eid))
+                        self.assertEqual([],public_dictionary_sitemap_ids(db))
                     with self.assertRaises(RuntimeError):command.downgrade(cfg,'a07_dictionary')
                 finally:target.dispose()
         finally:
@@ -94,6 +97,7 @@ class DictionaryPostgresTests(unittest.TestCase):
                     alternative,_=save_entry(db,admin,term='Термин',kind='term',definition='Другое значение',citation_id=citation,expected_citation_token=token)
                     third,_=save_entry(db,admin,term='Термин',kind='term',definition='Третье значение',citation_id=citation,expected_citation_token=token)
                     db.commit();term_id,alt_id,third_id=term.id,alternative.id,third.id
+                    self.assertEqual([term_id,alt_id,third_id],public_dictionary_sitemap_ids(db))
                     key=occurrence_choices(db,db.get(User,editor),article,'термин')[0]['key']
                 barrier=Barrier(2)
                 def command_link(entry_id,version):
@@ -125,6 +129,7 @@ class DictionaryPostgresTests(unittest.TestCase):
                 with factory() as db:
                     db.get(Article,evidence).status='draft';db.commit()
                     self.assertIsNone(public_entry(db,term_id))
+                    self.assertEqual([],public_dictionary_sitemap_ids(db))
                     self.assertEqual(original,db.get(Article,article).content)
                 with self.assertRaises(RuntimeError):command.downgrade(cfg,'a063_ocr_suggestions')
             finally:target.dispose()

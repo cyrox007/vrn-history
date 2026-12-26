@@ -2,6 +2,7 @@
 import json
 from urllib.parse import urljoin
 from uuid import uuid4
+from xml.etree import ElementTree
 from flask import url_for
 from playwright.sync_api import sync_playwright
 from components.models import Article,ArticleCitation,ResearchSource,User,DictionaryEntry,DictionaryLink
@@ -31,7 +32,7 @@ def check_dictionary(app,origin,out):
                 article_admin=url_for('admin.article_dictionary',article_id=article_id)
                 editor_url=url_for('admin.articles_edit',article_id=article_id)
                 public_url=url_for('public.article_detail',article_slug=slug)
-                catalog_url=url_for('public.dictionary_catalog')
+                catalog_url=url_for('public.dictionary_catalog');sitemap_url=url_for('public.sitemap')
             browser=engine.launch(headless=True)
             ctx=browser.new_context(viewport={'width':width,'height':900})
             editor_ctx=browser.new_context(viewport={'width':width,'height':900})
@@ -43,6 +44,12 @@ def check_dictionary(app,origin,out):
                 tab.locator('input[name="username_or_email"]').fill(username);tab.locator('input[name="password"]').fill(password)
                 with tab.expect_navigation():tab.locator('form').locator('input[type="submit"],button[type="submit"]').first.click()
                 return tab
+            def sitemap_links():
+                response=anon.request.get(urljoin(origin,sitemap_url))
+                assert response.status==200
+                urls=[node.text for node in ElementTree.fromstring(response.body()).findall(".//{*}loc")]
+                assert len(urls)==len(set(urls))
+                return set(urls)
             try:
                 public=anon.new_page();public.goto(urljoin(origin,public_url),wait_until='domcontentloaded')
                 assert public.locator('.article-dictionary-link').count()==0
@@ -101,10 +108,26 @@ def check_dictionary(app,origin,out):
                     link.focus();public.keyboard.press('Enter')
                     public.get_by_role('heading',name='Термин '+uid,exact=True).wait_for(state='visible')
                 assert public.get_by_text('Проверенное синтетическое определение '+uid,exact=True).is_visible()
+                detail_url=public.url
+                assert public.locator('link[rel=canonical]').get_attribute('href')==detail_url
+                metadata=json.loads(public.locator('script[type="application/ld+json"]').inner_text())
+                assert metadata["mainEntity"]["@type"]=="DefinedTerm"
+                assert metadata["mainEntity"]["name"]=="Термин "+uid
+                assert metadata["mainEntity"]["description"]=="Проверенное синтетическое определение "+uid
+                links=sitemap_links()
+                assert urljoin(origin,catalog_url) in links and detail_url in links
+
                 assert public.evaluate('document.documentElement.scrollWidth <= innerWidth + 1')
                 public.screenshot(path=str(out/f'a07-dictionary-card-{width}.png'))
                 public.goto(urljoin(origin,catalog_url)+'?q='+uid,wait_until='domcontentloaded')
                 assert public.get_by_role('link',name='Термин '+uid,exact=True).count()==2
+                assert "noindex" in public.locator('meta[name=robots]').get_attribute('content')
+                assert public.locator('link[rel=canonical]').get_attribute('href')==urljoin(origin,catalog_url)
+                assert public.locator('script[type="application/ld+json"]').count()==0
+                public.goto(urljoin(origin,catalog_url)+'?page=1',wait_until='domcontentloaded')
+                assert public.url==urljoin(origin,catalog_url)
+                assert public.locator('link[rel=canonical]').get_attribute('href')==public.url
+
                 public.goto(urljoin(origin,public_url),wait_until='domcontentloaded')
                 public.evaluate("""()=>{document.activeElement?.blur();const range=document.createRange(),body=document.querySelector('[data-article-copy-body]');range.selectNodeContents(body);let selection=window.getSelection();selection.removeAllRanges();selection.addRange(range);}""")
                 public.keyboard.press('Control+c')
@@ -120,12 +143,14 @@ def check_dictionary(app,origin,out):
                 assert public.locator('.article-dictionary-link').count()==0
                 with app.test_request_context('/'):detail_url=url_for('public.dictionary_detail',entry_id=entry_id)
                 assert anon.request.get(urljoin(origin,detail_url)).status==404
+                assert urljoin(origin,detail_url) not in sitemap_links()
                 public.goto(urljoin(origin,catalog_url)+'?q='+uid,wait_until='domcontentloaded')
                 assert public.get_by_role('link',name='Термин '+uid,exact=True).count()==0
                 admin.goto(entry_url,wait_until='domcontentloaded')
                 assert admin.get_by_text('Новое примечание '+uid,exact=True).is_visible()
                 admin.get_by_role('button',name='Подтвердить карточку').click()
                 admin.get_by_text('Подтверждена · Версия 2',exact=True).wait_for(state='visible')
+                assert urljoin(origin,detail_url) in sitemap_links()
                 public.goto(urljoin(origin,public_url),wait_until='domcontentloaded')
                 assert public.locator('.article-dictionary-link').count()==0
                 edit.goto(urljoin(origin,article_admin),wait_until='domcontentloaded')
@@ -143,7 +168,8 @@ def check_dictionary(app,origin,out):
                 assert public.locator('.article-dictionary-link').count()==0
                 with app.test_request_context('/'):detail_url=url_for('public.dictionary_detail',entry_id=entry_id)
                 assert anon.request.get(urljoin(origin,detail_url)).status==404
-                results.append(dict(engine=engine.name,width=width,explicit_selection=True,ajax=True,keyboard=True,touch=engine.name=='chromium',copy=True,withdrawal=True,citation_snapshot=True,overflow=False))
+                assert urljoin(origin,detail_url) not in sitemap_links()
+                results.append(dict(engine=engine.name,width=width,explicit_selection=True,ajax=True,keyboard=True,touch=engine.name=='chromium',copy=True,withdrawal=True,citation_snapshot=True,sitemap=True,seo_metadata=True,overflow=False))
             finally:
                 anon.close();editor_ctx.close();ctx.close();browser.close()
     print('A07 dictionary browser:',json.dumps(results,ensure_ascii=False),flush=True)
