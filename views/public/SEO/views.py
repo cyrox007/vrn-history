@@ -25,7 +25,7 @@ class Sitemap(MethodView):
         # достоверным lastmod полной страницы. Поле sitemap необязательно.
         pages = [
             {"url": public_url_for(endpoint)}
-            for endpoint in ("public.home", "public.alphabetical", "public.historical_map")
+            for endpoint in ("public.home", "public.alphabetical", "public.historical_map", "public.calendar")
         ]
 
         # Truly empty leaf categories add crawl volume without useful indexable

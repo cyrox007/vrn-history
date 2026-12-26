@@ -1,0 +1,27 @@
+{% if historical_calendar.incomplete %}
+<p>На эту дату слишком много вариантов для полной проверки. Историческая выдача не сформирована.</p>
+{% else %}
+{% if historical_calendar.entries %}
+<div class="commemoration-block">
+    <h3>Подтверждённые даты и памятные события</h3>
+    <ul>{% for item in historical_calendar.entries %}
+        <li><a href="{{ url_for(calendar_entity_endpoint(item.entity_kind), entity_slug=item.entity_slug) }}">{{ item.title }}</a> · {{ item.label }}
+            <div>{% if item.feast %}Неподвижная церковная дата{% elif item.anniversary %}{{ item.anniversary }} лет{% else %}В этот день{% endif %}</div>
+            <div>Дата свидетельства: {{ item.old_style }} (ст. ст.) / {{ item.new_style }} (н. ст.)</div>
+            <div>Основание: {% for source in item.sources %}<a href="{{ url_for('public.source_detail', source_id=source.source_id) }}">{{ source.reference }}</a>{% if not loop.last %}; {% endif %}{% endfor %}</div>
+        </li>{% endfor %}</ul>
+</div>
+{% endif %}
+{% if historical_calendar.literal_dates %}
+<div class="commemoration-block">
+    <h3>Документальные даты без установленного календарного стиля</h3>
+    <p>Совпадение дня и месяца исходной записи. Это не вычисленная годовщина; старый или новый стиль не установлен.</p>
+    <ul>{% for item in historical_calendar.literal_dates %}
+        <li><a href="{{ url_for(calendar_entity_endpoint(item.entity_kind), entity_slug=item.entity_slug) }}">{{ item.title }}</a> · {{ item.label }} · {{ item.original }}
+        <div>Основание: {% for source in item.sources %}<a href="{{ url_for('public.source_detail', source_id=source.source_id) }}">{{ source.reference }}</a>{% if not loop.last %}; {% endif %}{% endfor %}</div></li>{% endfor %}</ul>
+</div>
+{% endif %}
+{% if not historical_calendar.entries and not historical_calendar.literal_dates %}
+<p>На эту дату нет подтверждённых исторических записей календаря.</p>
+{% endif %}
+{% endif %}

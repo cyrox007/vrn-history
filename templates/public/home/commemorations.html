@@ -1,0 +1,44 @@
+	{% set clergy = today_commemorations | selectattr('commemoration_type', '==', 'clergy_death') | list %}
+	{% if clergy %}
+		<div class="commemoration-block commemoration--clergy">
+			<h3>В этот день отошли ко Господу:</h3>
+			<ul>
+			{% for item in clergy %}
+				<li>
+					<a href="{{ article_public_path(item) }}">{{ item.title }}</a>
+					{% if item.commemoration_date %}(† {{ item.commemoration_date.strftime('%Y') }}){% endif %}
+				</li>
+			{% endfor %}
+			</ul>
+		</div>
+	{% endif %}
+
+	{% set temples = today_commemorations | selectattr('commemoration_type', '==', 'temple_feast') | list %}
+	{% if temples %}
+		<div class="commemoration-block commemoration--temple">
+			<h3>{% if query_date %}Престольный праздник в выбранный день:{% else %}Сегодня престольный праздник:{% endif %}</h3>
+			<ul>
+			{% for item in temples %}
+				<li><a href="{{ article_public_path(item) }}">{{ item.title }}</a></li>
+			{% endfor %}
+			</ul>
+		</div>
+	{% endif %}
+
+	{% set saints = today_commemorations | selectattr('commemoration_type', '==', 'saint_feast') | list %}
+	{% if saints %}
+		<div class="commemoration-block commemoration--saint">
+			<h3>{% if query_date %}День памяти святых в выбранный день:{% else %}Сегодня день памяти святых:{% endif %}</h3>
+			<ul>
+			{% for item in saints %}
+				<li><a href="{{ article_public_path(item) }}">{{ item.title }}</a></li>
+			{% endfor %}
+			</ul>
+		</div>
+	{% endif %}
+
+	{% if not clergy and not temples and not saints %}
+		<div class="commemoration-block commemoration--empty">
+			<p class="commemoration-empty-text">В редакционном месяцеслове на этот день нет записей.</p>
+		</div>
+	{% endif %}
