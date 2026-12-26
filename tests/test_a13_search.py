@@ -4,7 +4,7 @@ from unittest.mock import patch
 from urllib.parse import urlencode
 
 import test_search_structured as fixtures
-from components.models import Article, ArticleCitation, ResearchSource, EventCitation
+from components.models import Article, ArticleCitation, ResearchSource, EventCitation, HistoricalEntity, ArticleProfile
 from services.public_search import ranked_public_identities, SearchLimit
 from services.historical_assertions import create_group, create_assertion, add_evidence, review_assertion
 from services.public_historical_assertions import compare_public_entity_assertions
@@ -87,3 +87,24 @@ class A13SearchTests(unittest.TestCase):
         body=self.search(question="кто служил и был назначен в Покровском храме в 1890-х")
         self.assertIn("Уточните неоднозначный вопрос",body)
         self.assertNotIn("Служение в Покровском храме",body)
+
+    def test_identity_and_nonplace_questions_survive_place_limit(self):
+        for i in range(501):
+            article=Article(title=f"Место {i}",slug=f"a13-place-{i}",status="published",
+                content="<p>Фикстура.</p>",author=self.case.fixture.author,category=self.case.fixture.category)
+            entity=HistoricalEntity(kind="place",canonical_name=f"Место {i}",slug=f"a13-place-entity-{i}",primary_article=article)
+            article.profile=ArticleProfile(kind="article",entity=entity)
+            self.db.add(article)
+        self.db.commit()
+        for query in ("найти: Иван Петров", "сравнить источники: Иван Петров"):
+            body=self.search(question=query)
+            self.assertIn("Иван Петров",body)
+            self.assertIn("Сопоставить исторические версии",body)
+            self.assertNotIn("Не удалось уверенно разобрать вопрос",body)
+            self.assertNotIn("Иван Петров Черновой",body)
+        body=self.search(question="кто служил в 1890-х")
+        self.assertIn("Служение в Покровском храме",body)
+        for query in ("кто служил в Покровском храме в 1890-х", "кто служил Покровский храм в 1890-х", "кто служил в Roma в 1890-х"):
+            body=self.search(question=query)
+            self.assertIn("Уточните неоднозначный вопрос",body)
+            self.assertNotIn("Служение в Покровском храме",body)
