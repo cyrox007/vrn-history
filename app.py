@@ -136,6 +136,8 @@ def create_app() -> Flask:
     public_SEO.install(app)
     public_search.install(app)
     public_alphabetical_list_router.install(app)
+    from views.public import offline
+    offline.install(app)
 
     # Ролевая проверка должна предшествовать hooks редактора и аудита.
     from components.decorators.auth import install_admin_role_guard

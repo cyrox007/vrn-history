@@ -584,3 +584,7 @@
   .article-export__actions::before,
   .article-export__actions::after { display: none; }
 }
+
+[data-offline-save]{border:1px solid var(--border-color);border-radius:var(--radius-sm);background:var(--surface);color:var(--accent-strong);font:inherit;min-height:44px;padding:.4rem .8rem;cursor:pointer;white-space:normal}
+[data-offline-save]:focus-visible{outline:2px solid var(--accent-strong);outline-offset:3px}
+[data-offline-save]:disabled{opacity:.6;cursor:wait}
