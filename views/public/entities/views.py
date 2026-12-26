@@ -6,11 +6,15 @@ from services.historical_entities import (
     format_historical_event_date,
     get_public_entity,
     public_endpoint_for_kind,
+    public_entity_has_profile, public_entity_timeline, TimelineLimit,
 )
 from services.historical_map import get_public_map_points
 from services.historical_relations import public_entity_relations
 from services.public_content import get_public_category_tree
-from services.public_historical_assertions import get_public_entity_assertions
+from services.public_historical_assertions import compare_public_entity_assertions
+from services.entity_card import public_card_bibliography, selection_summary, MAX_CARD_PROFILES
+from services.structured_search import EVENT_TYPE_LABELS
+from components.models import HistoricalEntity, Article, ArticleProfile
 from services.archive_pages import page_links
 from utils.seo import article_public_url, public_url_for, research_citations_for_schema
 
@@ -95,43 +99,121 @@ class HistoricalEntityDetail(MethodView):
 
     @get_session
     def get(self, db_session, entity_slug):
-        bundle = get_public_entity(db_session, self.entity_kind, entity_slug)
+        bundle = get_public_entity(db_session, self.entity_kind, entity_slug,
+                                   include_events=False,max_profiles=MAX_CARD_PROFILES)
         if bundle is None:
             abort(404)
 
         endpoint = public_endpoint_for_kind(self.entity_kind)
         canonical_url = public_url_for(endpoint, entity_slug=entity_slug)
-        historical_groups = get_public_entity_assertions(db_session, bundle.entity.id, exclude_parish=self.entity_kind == "church")
-        parish = None
-        if self.entity_kind == "church":
-            from services.parish_history import public_parish_history
-            raw_year = request.args.get("year", "")
+        def year_arg(key):
+            raw=request.args.get(key,"").strip()
+            if not raw:
+                return None
+            if len(raw)>4 or not raw.isascii() or not raw.isdigit() or not 1<=int(raw)<=9999:
+                abort(400)
+            return int(raw)
+        start,end=year_arg("year_from"),year_arg("year_to")
+        compare_start,compare_end=year_arg("compare_from"),year_arg("compare_to")
+        comparing=compare_start is not None or compare_end is not None
+        if start is not None and end is not None and start>end:
+            abort(400)
+        if comparing and (None in (start,end,compare_start,compare_end) or compare_start>compare_end):
+            abort(400)
+        event_type=request.args.get("event_type","")
+        if event_type and event_type not in EVENT_TYPE_LABELS:
+            abort(400)
+        filtered=any(value is not None for value in (start,end,compare_start,compare_end)) or bool(event_type)
+        filters=dict(year_from=start,year_to=end,compare_from=compare_start,compare_to=compare_end,event_type=event_type)
+        selection_error=comparison_error=None
+        timeline=comparison=()
+        try:
+            timeline=public_entity_timeline(db_session,bundle.entity.id,start=start,end=end,event_type=event_type or None)
+        except TimelineLimit as exc:
+            selection_error=str(exc)
+        if comparing:
             try:
-                year = int(raw_year) if raw_year else None
-            except ValueError:
-                abort(400)
-            if year is not None and not 1 <= year <= 9999:
-                abort(400)
-            parish = public_parish_history(db_session, bundle.entity.id, year)
-        archive_page_links = page_links(db_session, [(citation.source_id, citation.pages)
-                                         for event in bundle.events for citation in event.citations])
-        return render_template(
-            "public/entities/detail.html",
-            archive_page_links=archive_page_links,
-            nav_categories=get_public_category_tree(db_session),
-            bundle=bundle,
-            entity=bundle.entity,
-            profile=bundle.primary_profile,
-            articles=bundle.articles,
-            events=bundle.events,
-            historical_groups=historical_groups,
-            relations=public_entity_relations(db_session, bundle.entity.id),
-            geography=bundle.entity.geography,
-            format_event_date=format_historical_event_date,
-            canonical_url=canonical_url,
-            entity_schema=_public_entity_schema(bundle, canonical_url, historical_groups, parish),
-            parish=parish,
-        )
+                comparison=public_entity_timeline(db_session,bundle.entity.id,start=compare_start,end=compare_end,event_type=event_type or None)
+            except TimelineLimit as exc:
+                comparison_error=str(exc)
+        summaries=None
+        if comparing and selection_error is None and comparison_error is None:
+            summaries=dict(first=selection_summary(timeline),second=selection_summary(comparison),
+                overlap=len({item.event.id for item in timeline}&{item.event.id for item in comparison}))
+        historical_groups=()
+        assertion_error=None
+        try:
+            historical_groups=compare_public_entity_assertions(db_session,bundle.entity.id,
+                    exclude_parish=self.entity_kind=="church")
+        except ValueError as exc:
+            assertion_error=str(exc)
+        parish=None
+        year=None
+        if self.entity_kind=="church":
+            from services.parish_history import public_parish_history
+            year=year_arg("year")
+            parish=public_parish_history(db_session,bundle.entity.id,year)
+        relations=()
+        relations_error=None
+        try:
+            relations=public_entity_relations(db_session,bundle.entity.id,max_relations=100,max_evidence=300)
+        except ValueError as exc:
+            relations_error=str(exc)
+        bibliography,legacy_bibliography,bibliography_overflow=public_card_bibliography(db_session,bundle.articles)
+        archive_page_links=page_links(db_session,[(citation.source_id,citation.pages)
+                 for item in (*timeline,*comparison) for citation in item.citations])
+        graph=chart=None
+        status_labels={}
+        geography_rows=[]
+        geography_overflow=False
+        if self.entity_kind=="person":
+            from services.genealogy import public_genealogy, public_person, STATUS_LABELS
+            person=public_person(db_session,entity_slug)
+            if person is None:
+                abort(404)
+            graph=public_genealogy(db_session,person,1)
+            status_labels=STATUS_LABELS
+            if len(graph.people)<=12 and not graph.incomplete:
+                chart=graph.tree_layout()
+        else:
+            from services.geography_observations import public_observations
+            from components.models.historical_geography_observation import KINDS,PRECISIONS
+            from services.bibliographic_formatter import source_reference
+            rows,geography_overflow=public_observations(db_session,start,end,entity_id=bundle.entity.id)
+            for record,_,citation,article,source in rows[:10]:
+                ref=source_reference(source,pages=citation.pages)
+                geography_rows.append(dict(label=record.label,kind=KINDS[record.kind],precision=PRECISIONS[record.precision],
+                    period="Дата не установлена" if record.start_year is None else str(record.start_year)
+                        if record.start_year==record.end_year else f"{record.start_year}–{record.end_year}",
+                    reference=ref.text,source_id=source.id))
+        # Live visibility, including a publication withdrawn during projection.
+        shown_ids={article.id for article in bundle.articles}
+        live_ids=set(db_session.scalars(db_session.query(Article.id).join(ArticleProfile,
+            ArticleProfile.article_id==Article.id).filter(Article.id.in_(shown_ids),
+            Article.status=="published",ArticleProfile.entity_id==bundle.entity.id).statement))
+        if live_ids!=shown_ids:
+            abort(404)
+        response=make_response(render_template(
+            "public/entities/detail.html", archive_page_links=archive_page_links,
+            nav_categories=get_public_category_tree(db_session), bundle=bundle,
+            entity=bundle.entity, profile=bundle.primary_profile, articles=bundle.articles,
+            timeline=timeline, comparison=comparison, comparing=comparing, summaries=summaries,
+            filters=filters, event_type_labels=EVENT_TYPE_LABELS,
+            selection_error=selection_error,comparison_error=comparison_error,year=year,
+            historical_groups=historical_groups, assertion_error=assertion_error,
+            relations=relations, relations_error=relations_error,
+            bibliography=bibliography,legacy_bibliography=legacy_bibliography,
+            bibliography_overflow=bibliography_overflow,
+            graph=graph,chart=chart,status_labels=status_labels,
+            geography_rows=geography_rows,geography_overflow=geography_overflow,
+            format_event_date=format_historical_event_date, canonical_url=canonical_url,
+            entity_schema=_public_entity_schema(bundle,canonical_url,historical_groups,parish),
+            parish=parish,filtered=filtered or year is not None,
+        ))
+        response.headers["Cache-Control"]="no-store"
+        if filtered or year is not None:
+            response.headers["X-Robots-Tag"]="noindex, follow"
+        return response
 
 
 class HistoricalMap(MethodView):
@@ -156,6 +238,15 @@ class HistoricalMap(MethodView):
         person_slug=request.args.get("person","").strip()
         if len(person_slug)>255:abort(404)
         person_query=request.args.get("person_q","").strip()[:100]
+        focus_slug=request.args.get("entity","").strip()
+        if len(focus_slug)>255 or (focus_slug and person_slug):
+            abort(400)
+        focus=None
+        if focus_slug:
+            focus=db_session.query(HistoricalEntity).filter(HistoricalEntity.slug==focus_slug,
+                HistoricalEntity.kind.in_(("church","place")),public_entity_has_profile(HistoricalEntity.id)).first()
+            if focus is None:
+                abort(404)
         person=public_person(db_session,person_slug) if person_slug else None
         if person_slug and person is None:abort(404)
         people=search_people(db_session,person_query) if person_query else ()
@@ -163,12 +254,12 @@ class HistoricalMap(MethodView):
         filtered=year_from is not None or year_to is not None
         points=[]
         # Legacy canonical points have no dated source. Never project them into a specific historical period.
-        for point in ([] if filtered or person else get_public_map_points(db_session)):
+        for point in ([] if filtered or person or focus else get_public_map_points(db_session)):
             points.append(dict(id=point.entity.id,name=point.entity.canonical_name,kind=point.entity.kind,
                 latitude=point.latitude,longitude=point.longitude,label=point.label,precision=point.precision,
                 event_count=point.event_count,years=list(point.years),legacy=True,
                 url=url_for(public_endpoint_for_kind(point.entity.kind),entity_slug=point.entity.slug)))
-        rows,overflow=public_observations(db_session,year_from,year_to) if not person else ([],False)
+        rows,overflow=public_observations(db_session,year_from,year_to,entity_id=focus.id if focus else None) if not person else ([],False)
         observations=[]
         boundaries=[]
         for row,entity,citation,article,source in rows:
@@ -201,9 +292,9 @@ class HistoricalMap(MethodView):
         response=make_response(render_template(
             "public/map/index.html",title="Историческая карта",nav_categories=get_public_category_tree(db_session),
             points=points,boundaries=boundaries,observations=observations,overflow=overflow,
-            year_from=year_from,year_to=year_to,filtered=filtered,person=person,person_query=person_query,people=people,route_entries=route_entries,route_overflow=route_overflow,
+            year_from=year_from,year_to=year_to,filtered=filtered,person=person,person_query=person_query,people=people,route_entries=route_entries,route_overflow=route_overflow,focus=focus,
             canonical_url=public_url_for("public.historical_map")))
-        if filtered or person or person_query:response.headers["X-Robots-Tag"]="noindex, follow"
+        if filtered or person or person_query or focus:response.headers["X-Robots-Tag"]="noindex, follow"
         # Current source withdrawal is reflected on every request.
         response.headers["Cache-Control"]="no-store"
         return response

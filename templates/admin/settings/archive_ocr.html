@@ -16,17 +16,27 @@
             <p>OCR и проверка текста не дают разрешения публикации; историческое написание сохраняется. Проверяйте текст по <a href="{{ image_url }}" target="_blank" rel="noopener">оригиналу скана</a>.</p>
             {% set states = {'queued':'В очереди', 'running':'Выполняется', 'recognized':'Ожидает проверки', 'reviewed':'Транскрипция проверена', 'failed':'Не удалось распознать', 'obsolete':'Версия устарела'} %}
             <p>{{ states[job.status] if job else 'Ещё не распознавалась' }}{% if job and job.engine %} · {{ job.engine }}{% endif %}</p>
-            {% if job and job.manual_transcription %}<p>Источник транскрипции: ручной ввод по оригиналу. OCR не распознал скан; исходный машинный результат отсутствует. Причина: {{ 'ошибка движка' if job.error_code == 'engine_failed' else 'исчерпан лимит аренды очереди' }}.</p>{% endif %}
+            {% if job %}<p>Профиль: {{ profiles[job.ocr_profile].label if job.ocr_profile else 'Не сохранялся в прежней версии' }}.</p>{% if job.error_code and not job.manual_transcription %}<p>{{ profile_errors.get(job.error_code, 'Ошибка распознавания.') }}</p>{% endif %}
+            {% if job.model_provenance %}<details><summary>Версия движка и контрольные суммы моделей</summary><p>{{ job.model_provenance.engine_version }} · {{ job.model_provenance.model_release }}</p>{% for language, digest in job.model_provenance.model_sha256.items() %}<p style="overflow-wrap:anywhere">{{ language }} SHA-256: {{ digest }}</p>{% endfor %}</details>{% endif %}{% endif %}
+            {% if job and job.manual_transcription %}<p>Источник транскрипции: ручной ввод по оригиналу. Исходный машинный результат отсутствует. Причина: {{ profile_errors.get(job.error_code, 'Ошибка распознавания.') }}</p>{% endif %}
             {% if editable and (not job or job.status == 'failed') %}
-            <form method="post"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="revision" value="{{ scan.revision }}">
+            <form method="post" class="admin-form-grid admin-stack"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="revision" value="{{ scan.revision }}">
                 <input type="hidden" name="queue_generation" value="{{ job.queue_generation if job else 0 }}">
-                <button class="btn btn-primary" name="action" value="queue" type="submit">{{ 'Повторить OCR' if job else 'Запустить OCR' }}</button></form>
+                <label class="form__group"><span class="form__label">Язык и тип печати</span>
+                    <select class="form__select" name="ocr_profile" required>
+                        {% if not default_profile and not (job and job.ocr_profile) %}<option value="" selected>Выберите профиль</option>{% endif %}
+                        {% for key, profile in profiles.items() %}<option value="{{ key }}" {% if key == (job.ocr_profile if job and job.ocr_profile else default_profile) %}selected{% endif %}>{{ profile.label }}{% if not profile.languages or (profile.expected_hash_env and not profile.pinned_sha256) %} (пока только вручную){% elif profile.expected_hash_env %} (экспериментальный){% endif %}</option>{% endfor %}
+                    </select>
+                </label>
+                <details><summary>О профилях распознавания</summary>{% for profile in profiles.values() %}<p><strong>{{ profile.label }}:</strong> {{ profile.note }}</p>{% endfor %}</details>
+                <p>Проверка наличия модели выполняется на OCR-worker. При её отсутствии доступен ручной ввод; язык не подменяется автоматически.</p>
+                <div><button class="btn btn-primary" name="action" value="queue"  type="submit">{{ 'Повторить OCR' if job else 'Запустить OCR' }}</button></div></form>
             {% endif %}
             {% if editable and job and job.status == 'failed' and job.error_code in job.MANUAL_FAILURE_CODES %}
                 <details><summary>Ввести транскрипцию вручную</summary>
                     <form method="post" class="admin-form-grid admin-stack" data-ocr-manual-form>
                         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="revision" value="{{ scan.revision }}"><input type="hidden" name="review_version" value="0"><input type="hidden" name="queue_generation" value="{{ job.queue_generation }}">
-                        <p>OCR не распознал скан. Сверьте текст с оригиналом; результат не выдаётся за машинное распознавание и не публикуется.</p>
+                        <p>Машинный результат отсутствует. Сверьте текст с оригиналом; результат не выдаётся за машинное распознавание и не публикуется.</p>
                         <label class="form__group"><span class="form__label">Ручная транскрипция</span><textarea class="form__input" name="transcription" rows="12" maxlength="100000" required></textarea></label>
                         <label class="form__group"><span class="form__label">Основание ручного ввода</span><input class="form__input" name="reason" maxlength="200" required></label>
                         <div><button class="btn btn-primary" name="action" value="manual_review" type="submit">Подтвердить ручную транскрипцию</button></div>

@@ -130,6 +130,9 @@ document.addEventListener('DOMContentLoaded', () => {
 				</span>
 			{% endif %}
 		</h1>
+        <p><button type="button" data-offline-save="{{ article.slug }}">Сохранить для офлайн-чтения</button> <a href="{{ url_for('public.offline_reader') }}">Сохранённые статьи</a></p><p role="status" aria-live="polite" data-offline-status></p>
+        <script src="{{ url_for('static',filename='js/offline-reading.js') }}" defer></script>
+        <p><a href="{{ url_for('researcher.workspace',target_kind='article',target_id=article.id) }}">Сохранить в кабинет или предложить дополнение</a></p>
 		{% if is_commemoration_day %}
 			<div class="commemoration-banner">
 				{% if article.commemoration_type == 'clergy_death' %}

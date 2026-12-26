@@ -1,0 +1,88 @@
+"""Thematic opt-in, existing filters, dedupe, revocation and fake-only delivery."""
+import unittest
+from datetime import datetime,timedelta
+from uuid import uuid4
+from unittest.mock import patch
+from components.models import (Article,ArticleProfile,HistoricalEntity,User,ResearchWorkspaceItem,
+    ThematicEmailPreference as Preference,ThematicEmailDelivery as Delivery)
+from services.thematic_notifications import configure,prepare_batch,dispatch_one
+from tasks.thematic_notifications import prepare_thematic_email
+import test_admin_runtime_routes as fixtures
+
+
+class ThematicNotificationTests(unittest.TestCase):
+    def setUp(self):
+        self.fx=fixtures.AdminRuntimeRouteTests();self.fx.setUpClass();self.fx.setUp();self.db=self.fx.db;self.owner=self.fx.editor_id
+    def tearDown(self):self.fx.tearDown()
+    def subscribe(self,query='Петров',kind='person',owner=None):
+        row=ResearchWorkspaceItem(owner_id=owner or self.owner,kind='subscription',title='Тема',text='',filters={'q':query,'kind':kind},created_at=datetime.utcnow()-timedelta(days=1));self.db.add(row);self.db.commit();return row.id
+    def article(self,title='Иван Петров',status='published',kind='person'):
+        a=Article(title=title,slug=uuid4().hex,status=status,content='<p>Тестовый текст</p>',author_id=self.fx.admin_id,updated_at=datetime.utcnow())
+        e=HistoricalEntity(kind=kind,slug=uuid4().hex,canonical_name='Каноническое имя',primary_article=a)
+        a.profile=ArticleProfile(article=a,entity=e,kind='person' if kind=='person' else 'temple');self.db.add(a);self.db.commit();return a.id
+    def test_default_off_consent_scope_and_deduplication(self):
+        self.subscribe();self.subscribe('Иван');self.subscribe(owner=self.fx.admin_id)
+        old=self.article();self.assertEqual(0,prepare_batch(self.db));self.db.commit()
+        configure(self.db,self.owner,True);self.db.commit();first=self.article();self.article(status='draft');self.article('Другой человек');self.article('Петров храм',kind='church')
+        self.assertEqual(1,prepare_batch(self.db));self.db.commit();self.assertEqual(0,prepare_batch(self.db));self.db.commit()
+        row=self.db.query(Delivery).one();self.assertEqual((self.owner,first,'pending'),(row.owner_id,row.article_id,row.status));self.assertNotEqual(old,first)
+        delivered=[]
+        self.assertEqual('sent',dispatch_one(self.db,lambda **message:(delivered.append(message) or True)));self.assertIsNone(dispatch_one(self.db,lambda **message:self.fail('duplicate')))
+        self.assertEqual(1,len(delivered));self.assertEqual('editor@example.test',delivered[0]['recipient']);self.assertEqual('sent',self.db.query(Delivery).one().status)
+    def test_historical_orthography_is_shared_by_subscription_and_title(self):
+        # Both spellings express the same search term, without changing the
+        # title delivered or applying the query length cap to article titles.
+        self.subscribe('место');self.subscribe('мѣсто')
+        configure(self.db,self.owner,True);self.db.commit()
+        historical_title='Мѣсто '+('описаніе историческаго источника '*5).strip()
+        self.assertGreater(len(historical_title),120)
+        first=self.article(historical_title)
+        second=self.article('Место служения')
+        self.article('Иная запись')
+        self.article('Мѣсто закрытое',status='draft')
+        self.article('Мѣсто храма',kind='church')
+        self.assertEqual(2,prepare_batch(self.db));self.db.commit()
+        self.assertEqual({first,second},{r.article_id for r in self.db.query(Delivery).all()})
+        # Recheck at dispatch also accepts a historical spelling introduced
+        # after queue preparation; dedupe and publication threshold remain.
+        self.db.get(Article,second).title='Мѣсто служенія';self.db.commit()
+        delivered=[]
+        self.assertEqual('sent',dispatch_one(self.db,lambda **message:(delivered.append(message) or True)))
+        self.assertEqual('sent',dispatch_one(self.db,lambda **message:(delivered.append(message) or True)))
+        self.assertIsNone(dispatch_one(self.db,lambda **message:self.fail('duplicate')))
+        self.assertEqual({historical_title,'Мѣсто служенія'},{message['title'] for message in delivered})
+    def test_unsubscribe_withdrawal_and_ambiguous_no_retry(self):
+        sid=self.subscribe();configure(self.db,self.owner,True);self.db.commit();first=self.article();self.assertEqual(1,prepare_batch(self.db));self.db.commit()
+        configure(self.db,self.owner,False);self.db.commit();self.assertIsNone(dispatch_one(self.db,lambda **_:self.fail('opt-out')));self.assertEqual('suppressed',self.db.query(Delivery).one().status)
+        configure(self.db,self.owner,True);self.db.commit();second=self.article();self.assertEqual(1,prepare_batch(self.db));self.db.commit()
+        self.db.get(Article,second).status='draft';self.db.commit();self.assertEqual('suppressed',dispatch_one(self.db,lambda **_:self.fail('withdrawn')))
+        third=self.article();self.assertEqual(1,prepare_batch(self.db));self.db.commit();self.assertEqual('uncertain',dispatch_one(self.db,lambda **_:None));self.assertIsNone(dispatch_one(self.db,lambda **_:self.fail('retry ambiguous')))
+        fourth=self.article();self.assertEqual(1,prepare_batch(self.db));self.db.commit();self.db.delete(self.db.get(ResearchWorkspaceItem,sid));self.db.commit();self.assertEqual('suppressed',dispatch_one(self.db,lambda **_:self.fail('subscription removed')))
+    def test_invalid_legacy_filters_never_prepare_or_dispatch(self):
+        sid=self.subscribe('Петров')
+        configure(self.db,self.owner,True);self.db.commit()
+        invalid='Петров '+'я'*114
+        first=self.article(invalid);self.assertEqual(1,prepare_batch(self.db));self.db.commit()
+        self.db.get(ResearchWorkspaceItem,sid).filters={'q':invalid,'kind':'person'}
+        self.db.commit()
+        second=self.article(invalid)
+        self.assertEqual(0,prepare_batch(self.db));self.db.commit()
+        self.assertEqual('suppressed',dispatch_one(self.db,lambda **message:self.fail('Invalid legacy subscription delivered')))
+        self.assertEqual(invalid,self.db.get(ResearchWorkspaceItem,sid).filters['q'])
+        self.assertEqual(first,self.db.query(Delivery).one().article_id)
+        self.assertNotEqual(first,second)
+    def test_email_change_revokes_consent_and_celery_disabled(self):
+        self.subscribe();configure(self.db,self.owner,True);self.db.commit();self.article();self.assertEqual(1,prepare_batch(self.db));self.db.commit()
+        self.db.get(User,self.owner).email='new@example.test';self.db.commit()
+        self.assertEqual('suppressed',dispatch_one(self.db,lambda **_:self.fail('email changed')))
+        self.assertEqual(0,prepare_batch(self.db));self.db.commit();self.assertFalse(self.db.get(Preference,self.owner).enabled)
+        with patch.dict('os.environ',{'THEMATIC_EMAIL_PREPARE_ENABLED':'false'}):
+            self.assertEqual({'state':'disabled','created':0},prepare_thematic_email.apply().get())
+        # No real adapter, only the explicit preparation task.
+        with patch.dict('os.environ',{'THEMATIC_EMAIL_PREPARE_ENABLED':'true'}),patch('database.SessionFactory',return_value=self.db):
+            self.assertEqual({'state':'prepared_only','created':0},prepare_thematic_email.apply().get())
+    def test_workspace_settings_are_owner_scoped(self):
+        url=self.fx._url('researcher.workspace');self.fx._login_as(self.owner)
+        self.assertEqual(200,self.fx.client.post(url,json={'action':'enable_thematic_email','owner_id':self.fx.admin_id}).status_code)
+        self.assertTrue(self.db.get(Preference,self.owner).enabled);self.assertIsNone(self.db.get(Preference,self.fx.admin_id))
+        self.assertEqual(200,self.fx.client.post(url,json={'action':'disable_thematic_email'}).status_code);self.assertFalse(self.db.get(Preference,self.owner,populate_existing=True).enabled)

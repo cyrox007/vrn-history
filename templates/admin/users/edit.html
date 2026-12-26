@@ -39,8 +39,8 @@
 					<div class="admin-user-summary__email">{{ user.username }} · {{ user.email }}</div>
 					<div class="user-edit__role">
 						<span class="status-badge status-badge--{{ user.role or "unknown" }}">
-							<i class="fa-solid {{ 'fa-shield-halved' if user.is_admin else ('fa-pen-to-square' if user.role == 'editor' else 'fa-lock') }}" aria-hidden="true"></i>
-							{{ 'Администратор' if user.is_admin else ('Редактор' if user.role == 'editor' else 'Нет доступа: роль не назначена') }}
+							<i class="fa-solid {{ 'fa-shield-halved' if user.is_admin else ({'editor':'fa-pen-to-square','researcher':'fa-bookmark'}.get(user.role,'fa-lock')) }}" aria-hidden="true"></i>
+							{{ 'Администратор' if user.is_admin else ({'editor':'Редактор','researcher':'Исследователь'}.get(user.role,'Нет доступа: роль не назначена')) }}
 						</span>
 						{% if current_user.id == user.id %}<span class="status-badge">Ваш аккаунт</span>{% endif %}
                         {% if user.is_blocked %}<span class="status-badge status-badge--unknown">Заблокирован</span>{% endif %}

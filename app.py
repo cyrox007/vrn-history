@@ -136,6 +136,10 @@ def create_app() -> Flask:
     public_SEO.install(app)
     public_search.install(app)
     public_alphabetical_list_router.install(app)
+    from views.public import offline
+    offline.install(app)
+    from views.public import api_v1
+    api_v1.install(app)
 
     # Ролевая проверка должна предшествовать hooks редактора и аудита.
     from components.decorators.auth import install_admin_role_guard
@@ -147,6 +151,8 @@ def create_app() -> Flask:
     dashboard_categories.install(app)
     dashboard_settings.install(app)
     dashboard_track.install(app)
+    from views import research_workspace
+    research_workspace.install(app)
 
     # Публичная аналитика отправляется без Flask-сессии и имеет собственную валидацию.
     csrf.exempt(app.view_functions["public.track_view"])
@@ -171,7 +177,8 @@ def create_app() -> Flask:
                 "X-Robots-Tag", "noindex, nofollow, noarchive"
             )
         response.headers.setdefault("X-Content-Type-Options", "nosniff")
-        response.headers.setdefault("X-Frame-Options", "DENY")
+        if not (endpoint.startswith("public.widget_v1_") and response.status_code == 200 and request.method in {"GET","HEAD"}):
+            response.headers.setdefault("X-Frame-Options", "DENY")
         response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
         response.headers.setdefault(
             "Permissions-Policy", "camera=(), microphone=(), geolocation=()"

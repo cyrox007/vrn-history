@@ -1,0 +1,52 @@
+/* Entity cards extend existing public article/genealogy tokens and components. */
+.historical-entity { overflow-wrap: anywhere; }
+.entity-card__nav, .entity-card__actions {
+    display:flex; flex-wrap:wrap; gap:.45rem .7rem; align-items:center;
+    margin: .85rem 0;
+}
+.entity-card__nav {
+    padding: .7rem 0;
+    border-block: 1px solid var(--border-color);
+}
+.entity-card__nav a, .entity-card__actions a, .entity-card__actions button {
+    display:inline-flex; align-items:center; min-height:44px; padding:.45rem .7rem;
+    color:var(--accent-strong); border-radius:.4rem; text-decoration:none;
+    border:1px solid var(--border-color); background:var(--surface);
+    font:inherit;
+}
+.entity-card__nav a:hover, .entity-card__actions a:hover { background:var(--surface-muted); }
+.entity-card__actions button { background:var(--accent-strong); color:var(--surface); cursor:pointer; }
+.entity-card__nav a:focus-visible, .entity-card__actions a:focus-visible,
+.entity-card__actions button:focus-visible, .entity-card__filters input:focus-visible,
+.entity-card__filters select:focus-visible { outline:2px solid var(--accent-strong); outline-offset:3px; }
+.entity-card__filters { display:grid; gap:.8rem; }
+.entity-card__filters fieldset {
+    display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.65rem;
+    border:1px solid var(--border-color); padding:.75rem; min-width:0; border-radius:.5rem;
+}
+.entity-card__filters legend { font-weight:600; padding:0 .25rem; }
+.entity-card__filters label { display:grid; gap:.3rem; min-width:0; font-weight:600; }
+.entity-card__filters input, .entity-card__filters select {
+    min-height:44px; min-width:0; width:100%; font:inherit;
+    border:1px solid var(--border-color); background:var(--surface); color:var(--text-color);
+    border-radius:.4rem; padding:.45rem .6rem; box-sizing:border-box;
+}
+.entity-card__filters fieldset p { grid-column:1/-1; color:var(--text-muted); }
+.entity-card__comparison { background:var(--surface-muted); padding:.8rem; border-radius:.5rem; }
+.entity-card__metrics { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.7rem; margin:.6rem 0; }
+.entity-card__metrics div { min-width:0; border-inline-start:3px solid var(--accent); padding-inline-start:.6rem; }
+.entity-card__metrics dd { margin: .3rem 0 0; }
+.entity-card__selections--compare { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:1rem; }
+.entity-selection { min-width:0; }
+.entity-card__muted { color:var(--text-muted); }
+.entity-card__notice { padding:.65rem; border-inline-start:3px solid var(--accent); }
+.entity-card__family { list-style:none; padding-left:0; }
+.historical-entity section[id], .historical-entity [id$="-heading"] { scroll-margin-block-start:7rem; }
+@media(max-width:720px) {
+    .entity-card__selections--compare, .entity-card__metrics { grid-template-columns:minmax(0,1fr); }
+    .entity-card__actions a,.entity-card__actions button { max-width:100%; }
+}
+@media print {
+    .entity-card__nav,.entity-card__filters,.entity-card__actions { display:none; }
+    .entity-card__selections--compare { display:block; }
+}

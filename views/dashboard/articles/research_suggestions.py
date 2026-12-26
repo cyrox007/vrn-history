@@ -177,7 +177,7 @@ class ArticleResearchSuggestionsView(MethodView):
                 suggestions.extend(extract_relation_suggestions(db_session, article, html=content))
                 suggestions.sort(key=lambda row: (-row.get("confidence", 0), row.get("suggestion_type", ""), row.get("target_key", "")))
         actor=db_session.get(type(current_user),current_user.id,populate_existing=True)
-        if actor is None or not actor.has_access:return jsonify({"error":"Нет доступа"}),403
+        if actor is None or not actor.can_access_admin:return jsonify({"error":"Нет доступа"}),403
         access=HistoricalAccess(db_session,actor,suggestions)
         return jsonify({"suggestions":[value for item in suggestions for value,hidden in [access.sanitize(item)] if not hidden]})
 
@@ -225,14 +225,14 @@ class ArticleResearchSuggestionReviewView(MethodView):
             return jsonify({"error":"Нет доступа к статье"}),403
         data = request.get_json(silent=True) or {}
         action = data.get("action")
-        if row.suggestion_type == "ocr_entity":
-            if not actor.is_admin:
+        if row.suggestion_type in {"ocr_entity","correction"}:
+            if row.suggestion_type == "ocr_entity" and not actor.is_admin:
                 return jsonify({"error":"Нет доступа к вопросу"}),403
             try:
                 result=resolve_question(db_session,current_user.id,row.id,expected_version=data.get("expected_version"),
                     action=action,reason=data.get("reason"),detail=data.get("detail"))
                 db_session.commit()
-                g.admin_audit_recorded=True
+                if row.suggestion_type=="ocr_entity":g.admin_audit_recorded=True
                 return jsonify({"ok":True,"status":result.status,"version":result.version})
             except PermissionError:
                 db_session.rollback();return jsonify({"error":"Нет доступа к вопросу"}),403

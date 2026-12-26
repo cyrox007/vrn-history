@@ -104,7 +104,7 @@
 {% call modal("quality-research", "Требуется научная проверка") %}
 <form method="get" class="quality-modal-intro admin-form-grid">
     <label><span class="form__label">Тип</span> <select class="form__select" name="research_type">
-        {% for val,label in [('','Все'),('assertion','Утверждения'),('citation','Источники'),('event','События'),('relation','Связи'),('profile','Паспорт')] + ([('ocr_entity','Закрытые OCR-кандидаты')] if current_user.is_admin else []) %}
+        {% for val,label in [('','Все'),('assertion','Утверждения'),('citation','Источники'),('event','События'),('relation','Связи'),('profile','Паспорт'),('correction','Дополнения исследователей')] + ([('ocr_entity','Закрытые OCR-кандидаты')] if current_user.is_admin else []) %}
         <option value="{{ val }}" {% if research_type==val %}selected{% endif %}>{{ label }}</option>{% endfor %}
     </select></label>
     <label><span class="form__label">Состояние</span> <select class="form__select" name="research_status">

@@ -2,7 +2,9 @@
 
 {% block meta_description %}Поиск по персонам, храмам и историческим местам с разбором вопроса, подтверждёнными событиями, источниками и связями.{% endblock %}
 {% block meta_robots %}noindex, follow{% endblock %}
+{% block analytics %}{% endblock %}
 {% block meta %}
+<meta name="referrer" content="no-referrer">
 <link rel="canonical" href="{{ canonical_url }}">
 {% endblock %}
 
@@ -12,6 +14,7 @@
         <p class="research-search-eyebrow">Исследовательская база</p>
         <h1>Поиск по историческим данным</h1>
         <p>Задайте простой исторический вопрос или настройте фильтры вручную. Система распознаёт только те части вопроса, которые можно напрямую сопоставить с подтверждёнными структурированными данными.</p>
+        {% if submitted and not errors and (filters.query or filters.kind or filters.event_type or filters.place or filters.year_from or filters.year_to) %}<p ><a href="{{ url_for('researcher.workspace',save_query=1,q=filters.query,kind=filters.kind,event_type=filters.event_type,place=filters.place,year_from=filters.year_from,year_to=filters.year_to) }}">Сохранить параметры поиска в кабинет</a></p>{% endif %}
     </header>
 
     <form class="research-question-form" method="get" action="{{ url_for('public.search') }}">
@@ -44,7 +47,7 @@
         {% if question %}<input type="hidden" name="question" value="{{ question }}">{% endif %}
         <label class="research-search-field research-search-field--wide">
             <span>Имя или название</span>
-            <input type="search" name="q" value="{{ filters.query }}" placeholder="например, Иван Петров">
+            <input type="search" name="q" maxlength="{{ max_query }}" value="{{ filters.query }}" placeholder="например, Иван Петров">
         </label>
         <label class="research-search-field">
             <span>Тип объекта</span>
@@ -89,6 +92,61 @@
         </div>
     </form>
 
+    {% if comparison %}
+    <section class="research-search-results" id="research-comparison" aria-live="polite">
+        <h2>Сопоставление исторических версий{% if comparison.name %}: {{ comparison.name }}{% endif %}</h2>
+        <p>Показаны только публичные версии с действующим научным основанием. Статус и характер свидетельства определены редактором; система не разрешает противоречия и не утверждает, что разные значения обязательно относятся к одному моменту.</p>
+        {% if comparison.error %}<p>{{ comparison.error }}</p>
+        {% elif not comparison.groups %}<p>Доступных подтверждающих источников для сравнения нет. Отсутствие доказательств не означает отсутствие факта.</p>
+        {% else %}
+        <ol class="research-search-list">
+            {% for group in comparison.groups %}
+            <li class="research-search-card">
+                <h3>{{ group.label }}</h3>
+                {% if group.alternatives|length > 1 %}<p>Несколько версий: сопоставьте исходные датировки и свидетельства.</p>{% endif %}
+                <ol class="research-search-sources">
+                    {% for variant in group.alternatives %}
+                    <li><strong>{{ variant.value }}</strong> · {{ variant.status }}
+                        {% if variant.primary %} · Основная версия редактора{% endif %}
+                        <ul>
+                            {% for source in variant.sources %}
+                            <li>{{ source.character }}: {{ source.reference }}
+                                {% if source.url %}<a href="{{ source.url }}" rel="noopener noreferrer">Цифровая копия</a>{% endif %}
+                                {% if source.archive_code %} · {{ source.archive_code }}{% endif %}
+                            </li>
+                            {% endfor %}
+                        </ul>
+                    </li>
+                    {% endfor %}
+                </ol>
+            </li>
+            {% endfor %}
+        </ol>
+        {% endif %}
+        {% if comparison.chronology and not comparison.error %}
+        <h3>Хронология опубликованных свидетельств</h3>
+        <ol class="research-search-list">
+            {% for item in comparison.chronology %}
+            {% set event=item.event %}
+            <li class="research-search-card">
+                <strong>{{ format_event_date(event) }} · {{ event.title }}</strong>
+                <p>Публикация: <a href="{{ article_public_path(event.origin_article) }}">{{ event.origin_article.title }}</a></p>
+                {% if item.citations %}
+                <ul class="research-search-sources">
+                    {% for citation in item.citations %}
+                    <li>{{ citation.source.title }}{% if citation.pages %} · с. {{ citation.pages }}{% endif %}
+                        {% if citation.source.archive_code %} · {{ citation.source.archive_code }}{% endif %}
+                        {% if citation.quote %}<blockquote>{{ citation.quote }}</blockquote>{% endif %}
+                    </li>
+                    {% endfor %}
+                </ul>
+                {% else %}<p>Прямая цитата не прикреплена: датировка не подтверждена источником в системе.</p>{% endif %}
+            </li>
+            {% endfor %}
+        </ol>
+        {% endif %}
+    </section>
+    {% endif %}
     {% if errors %}
     <section class="research-search-errors" aria-live="polite">
         <h2>Проверьте запрос</h2>
@@ -98,7 +156,7 @@
     <section class="research-search-results" aria-live="polite">
         <header>
             <h2>Результаты</h2>
-            <p>Найдено: {{ rows|length }}</p>
+            <p>Показано: {{ rows|length }} (не более 50)</p>
         </header>
         {% if rows %}
         <ol class="research-search-list">
@@ -108,6 +166,8 @@
                     <span class="research-search-badge">{{ row.type_label }}</span>
                     <h3><a href="{{ row.url }}">{{ row.entity.canonical_name }}</a></h3>
                 </div>
+                {% if row.match_label %}<p>{{ row.match_label }}. Совпадение имени не доказывает тождество персон.</p>{% endif %}
+                <p><a href="{{ url_for('public.search', compare=row.entity.id) }}#research-comparison">Сопоставить исторические версии и источники</a></p>
                 {% if row.events %}
                 <div class="research-search-events">
                     <strong>Подходящие события</strong>
@@ -121,7 +181,7 @@
                             </div>
                             <div class="research-search-proof">
                                 <span class="research-search-proof__label">Почему найдено</span>
-                                <p>Сущность участвует в подтверждённом историческом событии, которое соответствует выбранным фильтрам.</p>
+                                <p>Событие из опубликованного материала соответствует фильтрам. Само совпадение не доказывает достоверность или точность датировки.</p>
                                 {% if event.origin_article and event.origin_article.status == 'published' %}
                                 <p class="research-search-proof__origin">
                                     Публикация: <a href="{{ article_public_path(event.origin_article) }}">{{ event.origin_article.title }}</a>
@@ -191,7 +251,7 @@
         {% else %}
         <div class="research-search-empty">
             <h3>Совпадений нет</h3>
-            <p>Попробуйте расширить период, убрать место или выбрать другой исторический факт.</p>
+            <p>В доступных данных нет совпадений; это не доказывает отсутствие события. Попробуйте расширить период, убрать место или выбрать другой исторический факт.</p>
         </div>
         {% endif %}
     </section>
@@ -199,7 +259,7 @@
     <section class="research-search-intro">
         <h2>Как работает этот поиск</h2>
         <p>Вопрос не отправляется во внешнюю AI-модель. Мы детерминированно распознаём тип объекта, исторический факт, опубликованное место и период, а затем выполняем обычный структурированный поиск.</p>
-        <p>Например, «кто служил в Покровском храме в 1890-х» превращается в фильтры «Персона», «Служение», выбранный храм и годы 1890–1899. Для найденных событий поиск показывает прямые источники, если редактор прикрепил их к событию.</p>
+        <p>Например, «кто служил в Покровском храме в 1890-х» превращается в фильтры «Персона», «Служение», выбранный храм и годы 1890–1899. Для найденных событий поиск показывает прямые источники, если редактор прикрепил их к событию. Вопрос «сравнить источники: Иван Петров» найдёт кандидатов, после чего можно выбрать карточку для сравнения версий. Варианты имени берутся из открытых паспортов; дореформенные буквы нормализуются только при поиске.</p>
     </section>
     {% endif %}
 </main>

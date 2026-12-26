@@ -109,6 +109,7 @@
         }
 
         function labelFor(item) {
+            if(item.suggestion_type==='correction')return 'Предложение исследователя';
             if(item.suggestion_type==='ocr_entity')return 'Закрытый OCR-кандидат: '+(item.payload?.candidate_name||'сущность');
             if(item.suggestion_type==='assertion')return 'Историческое утверждение: '+(assertionLabels[item.target_key]||item.target_key);
             if (item.suggestion_type === 'profile') return PROFILE_LABELS[item.target_key] || 'Поле паспорта';
@@ -257,7 +258,7 @@
         }}
         function forget(node){if(node?.dataset.draftKey){formDrafts.delete(node.dataset.draftKey);delete node.dataset.dirty;}}
         function unavailable(node){return node?.dataset.unavailable||node?.querySelector('[data-unavailable]');}
-        const assertionLabels={name:'Имя',birth_date:'Дата рождения',birth_place:'Место рождения',death_date:'Дата смерти',death_place:'Место смерти',education:'Образование',church_rank:'Сан',ordination:'Рукоположение',appointment:'Назначение',transfer:'Перевод',retirement:'Покой',service:'Служение',award:'Награда',kinship:'Родство',marriage:'Брак',origin:'Происхождение',family:'Семья',construction:'Строительство',consecration:'Освящение',closure:'Закрытие',destruction:'Утрата',parish:'Приход',parish_history:'История прихода',deanery:'Благочиние',other:'Другое'};
+        const assertionLabels={name:'Имя',birth_date:'Дата рождения',birth_place:'Место рождения',death_date:'Дата смерти',death_place:'Место смерти',education:'Образование',church_rank:'Сан',ordination:'Рукоположение',appointment:'Назначение',transfer:'Перевод',retirement:'Покой',service:'Служение',award:'Награда',kinship:'Родство',marriage:'Брак',origin:'Происхождение',family:'Семья',construction:'Строительство',consecration:'Освящение',closure:'Закрытие',destruction:'Утрата',parish:'Приход',parish_history:'История прихода',jubilee:'Юбилей',church_feast:'Церковная дата (неподвижная)',deanery:'Благочиние',other:'Другое'};
         const statusLabels={unreviewed:'Не оценено',confirmed:'Подтверждено',tentative:'Предположительно',disputed:'Спорно',refuted:'Опровергнуто'};
         const actionLabels={accept:'Принято',alternative:'Выбрана альтернатива',custom:'Собственный вариант',add_evidence:'Добавлено доказательство',keep_conflict:'Сохранено противоречие',reject:'Отклонено',defer:'Отложено',reopen:'Возобновлено',new_evidence:'Новые доказательства',check:'Проверено'};
         const drafts=new Map();
@@ -313,7 +314,8 @@
             const ocrActions={pending:[['accept','Подтвердить кандидата (без записи факта)'],['reject','Отклонить'],['defer','Отложить'],['check','Проверить актуальность']],
                 deferred:[['accept','Подтвердить кандидата (без записи факта)'],['reject','Отклонить'],['reopen','Вернуть к рассмотрению'],['check','Проверить актуальность']],
                 accepted:[['reopen','Пересмотреть'],['check','Проверить актуальность']],rejected:[['reopen','Пересмотреть']],stale:[['reopen','Пересмотреть при восстановленном контексте'],['check','Проверить актуальность']]};
-            const actions=options(field(details,'Решение','select'),ocr?(ocrActions[item.status]||[]):item.status==='accepted'||item.status==='rejected'?[['reopen','Пересмотреть']]:
+            const correctionActions={pending:[['accept','Принять к работе (без изменения статьи)'],['reject','Отклонить'],['defer','Отложить']],deferred:[['accept','Принять к работе'],['reject','Отклонить'],['reopen','Вернуть']],accepted:[['reopen','Пересмотреть']],rejected:[['reopen','Пересмотреть']]};
+            const actions=options(field(details,'Решение','select'),item.suggestion_type==='correction'?(correctionActions[item.status]||[]):ocr?(ocrActions[item.status]||[]):item.status==='accepted'||item.status==='rejected'?[['reopen','Пересмотреть']]:
                 item.suggestion_type==='assertion'?[['accept','Выбрать вариант'],['custom','Собственный вариант'],['add_evidence','Добавить доказательство'],['keep_conflict','Сохранить противоречие'],['reject','Отклонить'],['defer','Отложить']]:
                 [['accept','Выбрать источник'],['reject','Отклонить'],['defer','Отложить']]);
             draftKey(details,'question:'+item.id);
@@ -429,7 +431,7 @@
                 headers: {'Content-Type': 'application/json', 'X-CSRFToken': csrf},
                 credentials: 'same-origin',
                 body: JSON.stringify({action, expected_version: item.version,
-                    reason: action === 'reopen' ? 'Возвращено к рассмотрению редактором' : undefined})
+                    reason: item.suggestion_type === 'correction' ? (action === 'accept' ? 'Принято к редакционной работе; статья не изменена' : action === 'reject' ? 'Отклонено редактором' : 'Возвращено к рассмотрению редактором') : action === 'reopen' ? 'Возвращено к рассмотрению редактором' : undefined})
             });
             const data = await response.json().catch(() => ({}));
             if (!response.ok) {
@@ -491,9 +493,15 @@
                     <div class="research-suggestion__evidence"></div>
                     <div class="research-suggestion__actions"></div>`;
                 card.querySelector('.research-suggestion__kind').textContent = labelFor(item);
-                card.querySelector('.research-suggestion__confidence').textContent = item.suggestion_type==='assertion'?'Историческое утверждение':item.suggestion_type==='ocr_entity'?('Ручной кандидат · '+({pending:'ожидает',deferred:'отложен',accepted:'рассмотрен',rejected:'отклонён',stale:'устарел'}[item.status]||'')):`${item.confidence || 0}%`;
+                card.querySelector('.research-suggestion__confidence').textContent = item.suggestion_type==='correction'?'Ручное дополнение':item.suggestion_type==='assertion'?'Историческое утверждение':item.suggestion_type==='ocr_entity'?('Ручной кандидат · '+({pending:'ожидает',deferred:'отложен',accepted:'рассмотрен',rejected:'отклонён',stale:'устарел'}[item.status]||'')):`${item.confidence || 0}%`;
                 card.querySelector('.research-suggestion__source').textContent = sourceLabel;
                 card.querySelector('.research-suggestion__evidence').textContent = item.evidence_text || '';
+                if (item.suggestion_type === 'correction') {
+                    const info=elem('div',undefined,'research-suggestion__evidence');
+                    info.append(elem('p','Предлагаемое изменение: '+(item.payload?.proposed_text||'Недоступно')),elem('p','Источник № '+(item.payload?.source_id||'недоступен')+' · '+(item.payload?.locator||'')),elem('p',item.payload?.quote||''),elem('p','Решение касается только предложения, не изменяет статью и не подтверждает факт.'));
+                    if(item.payload?.source_id){const link=elem('a','Открыть источник');link.href='/sources/'+Number(item.payload.source_id)+'/';info.append(link);}
+                    card.querySelector('.research-suggestion__evidence').after(info);
+                }
                 if (item.suggestion_type === 'ocr_entity') {
                     const ocr=elem('div',undefined,'research-suggestion__evidence');
                     ocr.append(elem('strong','Закрытая цитата скана (не текст статьи)'),elem('p',item.ocr_quote||'Фрагмент недоступен'));
@@ -516,9 +524,9 @@
                 locate.className = 'btn btn-sm btn-outline';
                 locate.textContent = 'Показать в тексте';
                 locate.addEventListener('click', () => showEvidence(item));
-                actions.appendChild(locate);
+                if(item.suggestion_type!=='correction')actions.appendChild(locate);
 
-                if (item.status === 'deferred' && item.suggestion_type !== 'ocr_entity') {
+                if (item.status === 'deferred' && !['ocr_entity','correction'].includes(item.suggestion_type)) {
                     const reopen = document.createElement('button');
                     reopen.type = 'button'; reopen.className = 'btn btn-sm btn-outline';
                     reopen.textContent = 'Вернуть к рассмотрению';
@@ -579,7 +587,7 @@
                     });
                     actions.appendChild(reject);
                 }
-                if(item.id&&['assertion','citation','ocr_entity'].includes(item.suggestion_type))questionForm(item,card);
+                if(item.id&&['assertion','citation','ocr_entity','correction'].includes(item.suggestion_type))questionForm(item,card);
                 desired.push(card);
             });
             const keep=new Set(desired);

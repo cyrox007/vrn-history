@@ -20,7 +20,7 @@ celery_app = Celery(
     "vrn_history",
     broker=redis_url,
     backend=redis_url,
-    include=["tasks.recommendations", "tasks.archive_ocr"],
+    include=["tasks.recommendations", "tasks.archive_ocr", "tasks.thematic_notifications"],
 )
 
 celery_app.conf.update(

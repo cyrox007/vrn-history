@@ -347,7 +347,7 @@ def persist_article_suggestions(db_session, article: Article, *, dry_run=False, 
 def pending_article_suggestions(db_session, article_id: int) -> list[ResearchSuggestion]:
     return db_session.query(ResearchSuggestion).filter(
         ResearchSuggestion.article_id == article_id,
-        ResearchSuggestion.suggestion_type != "ocr_entity",  # закрытая очередь только через actor-aware API
+        ResearchSuggestion.suggestion_type.notin_(("ocr_entity","correction")),  # закрытая очередь только через actor-aware API
         ResearchSuggestion.status == "pending",
     ).order_by(ResearchSuggestion.confidence.desc(), ResearchSuggestion.id.asc()).all()
 

@@ -10,8 +10,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime
 
-from sqlalchemy import and_, or_, select
-from sqlalchemy.orm import joinedload, selectinload
+from sqlalchemy import and_, or_, select, case
+from sqlalchemy.orm import joinedload, selectinload, load_only
 
 from components.models.article import Article
 from components.models.historical_entity import HistoricalEntity, PROFILE_TO_ENTITY_KIND
@@ -39,6 +39,7 @@ class PublicEntityBundle:
     primary_profile: ArticleProfile
     profiles: tuple[ArticleProfile, ...]
     events: tuple[HistoricalEvent, ...] = ()
+    profiles_truncated: bool = False
 
     @property
     def articles(self):
@@ -243,7 +244,7 @@ def _public_events(db_session, entity_id: int) -> tuple[HistoricalEvent, ...]:
     return tuple(events)
 
 
-def get_public_entity(db_session, kind: str, slug: str) -> PublicEntityBundle | None:
+def get_public_entity(db_session, kind: str, slug: str, *, include_events=True, max_profiles=None) -> PublicEntityBundle | None:
     """Return an entity only when at least one linked publication is public."""
     entity = (
         db_session.query(HistoricalEntity)
@@ -253,21 +254,27 @@ def get_public_entity(db_session, kind: str, slug: str) -> PublicEntityBundle | 
     if entity is None:
         return None
 
-    profiles = (
-        db_session.query(ArticleProfile)
+    query = (db_session.query(ArticleProfile)
         .join(Article, Article.id == ArticleProfile.article_id)
-        .options(
+        .filter(ArticleProfile.entity_id == entity.id, Article.status == "published"))
+    if max_profiles is None:
+        query=query.options(
             joinedload(ArticleProfile.article).joinedload(Article.category),
             joinedload(ArticleProfile.article).selectinload(Article.tags),
             joinedload(ArticleProfile.article).selectinload(Article.sources),
-        )
-        .filter(
-            ArticleProfile.entity_id == entity.id,
-            Article.status == "published",
-        )
-        .order_by(Article.created_at.asc(), Article.id.asc())
-        .all()
-    )
+        ).order_by(Article.created_at.asc(),Article.id.asc())
+    else:
+        # Keep the actual published primary passport even beyond the display cap.
+        # Card does not require full article bodies, tags or unbounded bibliography.
+        query=query.options(joinedload(ArticleProfile.article).load_only(
+            Article.id,Article.title,Article.slug,Article.status,Article.preview_image,
+            Article.category_id,Article.created_at).joinedload(Article.category)
+        ).order_by(case((Article.id==entity.primary_article_id,0),else_=1),
+                   Article.created_at.asc(),Article.id.asc()).limit(max_profiles+1)
+    profiles=query.all()
+    truncated=max_profiles is not None and len(profiles)>max_profiles
+    if truncated:
+        profiles=profiles[:max_profiles]
     if not profiles:
         return None
 
@@ -284,5 +291,77 @@ def get_public_entity(db_session, kind: str, slug: str) -> PublicEntityBundle | 
         entity=entity,
         primary_profile=primary_profile,
         profiles=tuple(ordered),
-        events=_public_events(db_session, entity.id),
+        events=_public_events(db_session, entity.id) if include_events else (),
+        profiles_truncated=truncated,
     )
+
+
+class TimelineLimit(ValueError):
+    """The full public selection cannot fit within the requested bound."""
+
+
+@dataclass(frozen=True)
+class PublicTimelineEntry:
+    event: HistoricalEvent
+    citations: tuple[EventCitation, ...]
+    uncertain: bool
+
+
+def public_entity_event_query(db, entity_id):
+    """Single public threshold for card timeline and research comparison."""
+    return db.query(HistoricalEvent).filter(
+        public_event_visibility(),
+        HistoricalEvent.event_type.notin_(tuple(PARISH_EVENT_LABELS)),
+        or_(HistoricalEvent.place_entity_id == entity_id,
+            HistoricalEvent.participants.any(HistoricalEventParticipant.entity_id == entity_id)),
+    )
+
+
+def public_entity_timeline(db, entity_id, *, start=None, end=None, event_type=None,
+                           max_events=100, max_citations=300):
+    """Filter by recorded dates, never infer continuous service or a missing date.
+
+    Exact/closed ranges are selected by overlap. Circa/before/after are only
+    shown as uncertain, if compatible with the specified limits. Unknown
+    dates are included only in the unfiltered timeline.
+    """
+    e=HistoricalEvent
+    query=public_entity_event_query(db,entity_id)
+    if event_type:
+        query=query.filter(e.event_type==event_type)
+    if start is not None or end is not None:
+        exact=[e.date_qualifier=="exact",e.start_year.is_not(None)]
+        between=[e.date_qualifier=="between",e.start_year.is_not(None),e.end_year.is_not(None)]
+        before=[e.date_qualifier=="before",e.start_year.is_not(None)]
+        after=[e.date_qualifier=="after",e.start_year.is_not(None)]
+        circa=[e.date_qualifier=="circa",e.start_year.is_not(None)]
+        if start is not None:
+            exact.append(e.start_year>=start);between.append(e.end_year>=start)
+            before.append(e.start_year>=start);circa.append(e.start_year>=start)
+        if end is not None:
+            exact.append(e.start_year<=end);between.append(e.start_year<=end)
+            after.append(e.start_year<=end);circa.append(e.start_year<=end)
+        query=query.filter(or_(and_(*exact),and_(*between),and_(*before),and_(*after),and_(*circa)))
+    events=query.options(joinedload(e.origin_article).load_only(Article.id,Article.title,
+        Article.slug,Article.status,Article.category_id).joinedload(Article.category),
+        joinedload(e.place_entity)).order_by(e.start_year.asc().nulls_last(),
+        e.start_month.asc().nulls_first(),e.start_day.asc().nulls_first(),e.id
+        ).limit(max_events+1).execution_options(populate_existing=True).all()
+    if len(events)>max_events:
+        raise TimelineLimit("Слишком много событий для полного сопоставления. Уточните период или вид события.")
+    ids=[event.id for event in events]
+    # The actual proof fetch is bounded, not a count followed by unbounded eagerload.
+    proofs=db.query(EventCitation).filter(EventCitation.event_id.in_(ids),
+        EventCitation.event.has(public_event_visibility())).options(joinedload(EventCitation.source)
+        ).order_by(EventCitation.event_id,EventCitation.position,EventCitation.id
+        ).limit(max_citations+1).execution_options(populate_existing=True).all()
+    if len(proofs)>max_citations:
+        raise TimelineLimit("Слишком много прямых цитат; уточните выборку.")
+    by_id={}
+    for proof in proofs:
+        by_id.setdefault(proof.event_id,[]).append(proof)
+    # Recheck visibility for a publication withdrawn during this request.
+    live=set(db.scalars(select(e.id).where(e.id.in_(ids),public_event_visibility())))
+    return tuple(PublicTimelineEntry(event,tuple(by_id.get(event.id,())),
+        event.date_qualifier!="exact" or event.start_year is None)
+        for event in events if event.id in live)

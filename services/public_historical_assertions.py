@@ -22,7 +22,7 @@ _TYPES={
     "transfer":"Перевод","retirement":"Покой","service":"Служение","award":"Награда",
     "kinship":"Родство","marriage":"Брак","origin":"Происхождение","family":"Семья",
     "construction":"Строительство","consecration":"Освящение","closure":"Закрытие",
-    "destruction":"Утрата","parish":"Приход","deanery":"Благочиние","parish_history":"История прихода","other":"Другие сведения",
+    "destruction":"Утрата","parish":"Приход","deanery":"Благочиние","parish_history":"История прихода","jubilee":"Юбилей","church_feast":"Церковная дата","other":"Другие сведения",
 }
 _STATUSES={"confirmed":"Подтверждено","tentative":"Предположительно",
            "disputed":"Спорная версия","refuted":"Опровергнуто"}
@@ -49,6 +49,7 @@ class PublicAssertion:
     sources:tuple[PublicEvidence,...]
     entity_kind:str|None=None
     entity_slug:str|None=None
+    value_kind:str|None=None
 
 
 @dataclass(frozen=True)
@@ -174,25 +175,44 @@ def public_relation_claims(db, relation_ids, *, max_assertions=480, max_evidence
     return dict(claims), False
 
 
-def _projection(db, entity_predicate):
+def _projection(db, entity_predicate, *, max_assertions=None, max_evidence=None, raise_on_limit=False):
     # Не использовать кеш статьи или ранее загруженные связи: разрешение может
     # быть отозвано без пересохранения публикации.
-    rows=db.execute(
-        select(HistoricalAssertionGroup,HistoricalAssertion,HistoricalEntity.canonical_name)
+    query=(select(HistoricalAssertionGroup,HistoricalAssertion,HistoricalEntity.canonical_name)
         .select_from(HistoricalAssertionGroup)
         .join(HistoricalAssertion,HistoricalAssertion.group_id==HistoricalAssertionGroup.id)
         .join(HistoricalEntity,HistoricalEntity.id==HistoricalAssertionGroup.entity_id)
         .where(entity_predicate,HistoricalAssertion.is_public.is_(True),
                HistoricalAssertion.status.in_(tuple(_STATUSES)),
                HistoricalAssertion.origin_article.has(Article.status=="published"))
-        .options(selectinload(HistoricalAssertion.evidence).joinedload(AssertionEvidence.source))
         .order_by(HistoricalAssertionGroup.id,HistoricalAssertion.is_primary.desc(),HistoricalAssertion.id)
-        .execution_options(populate_existing=True)).all()
+        .execution_options(populate_existing=True))
+    if max_assertions is None:
+        rows=db.execute(query.options(selectinload(HistoricalAssertion.evidence).joinedload(AssertionEvidence.source))).all()
+        proof_rows=None
+    else:
+        rows=db.execute(query.limit(max_assertions+1)).all()
+        if len(rows)>max_assertions:
+            if raise_on_limit:raise ValueError("Слишком много научных версий для полного сравнения.")
+            return None
+        # No unbounded selectinload of arbitrary evidence in the API projection.
+        proof_rows=db.scalars(select(AssertionEvidence).where(AssertionEvidence.assertion_id.in_([a.id for _,a,_ in rows]))
+            .options(joinedload(AssertionEvidence.source)).order_by(AssertionEvidence.id)
+            .limit(max_evidence+1).execution_options(populate_existing=True)).all() if rows else []
+        if len(proof_rows)>max_evidence:
+            if raise_on_limit:raise ValueError("Слишком много свидетельств для полного сравнения.")
+            return None
     if not rows:
         return ()
     assertions=[a for _,a,_ in rows]
     entities,events,relations=_references(db,assertions)
-    evidence=_evidence(db,assertions)
+    if proof_rows is None:
+        evidence=_evidence(db,assertions)
+    else:
+        from types import SimpleNamespace
+        by_id=defaultdict(list)
+        for proof in proof_rows:by_id[proof.assertion_id].append(proof)
+        evidence=_evidence(db,[SimpleNamespace(id=a.id,evidence=by_id[a.id]) for a in assertions])
     groups={}
     for group,a,name in rows:
         proofs=evidence.get(a.id,[])
@@ -220,7 +240,7 @@ def _projection(db, entity_predicate):
         value={"value_kind":a.value_kind,"value_text":a.value_text,**{k:getattr(a,k) for k in _DATE_FIELDS}}
         sources=tuple(dict.fromkeys(item for _,item in proofs))
         item=PublicAssertion(format_value(value,reference),_STATUSES[a.status],a.is_primary,sources,
-                             entity_kind,entity_slug)
+                             entity_kind,entity_slug,a.value_kind)
         if group.id not in groups:
             groups[group.id]=(_TYPES.get(group.assertion_type,"Исторические сведения"),name,[])
         groups[group.id][2].append(item)
@@ -254,3 +274,19 @@ def get_public_entity_article_assertions(db, entity_id):
     )
     return _projection(db, (HistoricalEntity.id == entity_id) &
                        or_(primary_published, public_entity_has_profile(HistoricalEntity.id)))
+
+
+def get_bounded_public_entity_assertions(db,entity_id,*,exclude_parish=False,max_assertions=300,max_evidence=4500):
+    """Same scientific projection with explicit fail-closed output cap for consumers."""
+    scope=(HistoricalEntity.id==entity_id)&public_entity_has_profile(HistoricalEntity.id)
+    if exclude_parish:scope=scope & (HistoricalAssertionGroup.assertion_type!="parish_history")
+    rows=_projection(db,scope,max_assertions=max_assertions,max_evidence=max_evidence)
+    return ((),True) if rows is None else (rows,False)
+
+
+def compare_public_entity_assertions(db, entity_id, *, exclude_parish=False):
+    """Reuse the live scientific projection; all versions or an explicit limit."""
+    scope=(HistoricalEntity.id==entity_id)&public_entity_has_profile(HistoricalEntity.id)
+    if exclude_parish:
+        scope=scope & (HistoricalAssertionGroup.assertion_type!="parish_history")
+    return _projection(db,scope,max_assertions=100,max_evidence=300,raise_on_limit=True)

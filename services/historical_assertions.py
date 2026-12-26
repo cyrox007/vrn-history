@@ -18,7 +18,7 @@ ASSERTION_TYPES = {
     "education", "church_rank", "ordination", "appointment", "transfer",
     "retirement", "service", "award", "kinship", "marriage", "origin",
     "family", "construction", "consecration", "closure", "destruction",
-    "parish", "deanery", "parish_history", "other",
+    "parish", "deanery", "parish_history", "jubilee", "church_feast", "other",
 }
 STATUSES = {"unreviewed", "tentative", "confirmed", "disputed", "refuted"}
 CHARACTERS = {"supports", "refutes", "indirect", "context"}
@@ -49,7 +49,7 @@ def _authorize(db, actor_id, entity):
     # Каноническую сущность редактирует администратор либо редактор
     # её основной публикации; роль и владелец читаются из БД.
     actor = db.get(User, actor_id, populate_existing=True) if actor_id else None
-    if actor is None or not actor.has_access:
+    if actor is None or not actor.can_access_admin:
         raise PermissionError("Требуются полномочия редактора")
     if not actor.is_admin:
         entity = db.get(HistoricalEntity,entity.id,populate_existing=True)

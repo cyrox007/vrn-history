@@ -14,3 +14,5 @@
 
 {% include 'public/entities/genealogy.css' %}
 {% include "public/entities/parish.css" %}
+
+{% include "public/entities/card.css" %}

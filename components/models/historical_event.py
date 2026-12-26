@@ -127,13 +127,14 @@ class ResearchSuggestion(Base):
 
     __tablename__ = "research_suggestions"
     __table_args__ = (
-        CheckConstraint("suggestion_type IN ('profile','event','relation','citation','assertion','ocr_entity')", name="ck_research_suggestions_type"),
+        CheckConstraint("suggestion_type IN ('profile','event','relation','citation','assertion','ocr_entity','correction')", name="ck_research_suggestions_type"),
         CheckConstraint("status IN ('pending','accepted','rejected','stale','deferred')", name="ck_research_suggestions_status"),
         CheckConstraint("(suggestion_type = 'assertion' AND assertion_group_id IS NOT NULL) OR (suggestion_type <> 'assertion' AND assertion_group_id IS NULL)",name="ck_research_suggestions_assertion_group"),
         CheckConstraint("(suggestion_type = 'ocr_entity' AND ocr_fragment_id IS NOT NULL) OR (suggestion_type <> 'ocr_entity' AND ocr_fragment_id IS NULL)", name="ck_research_suggestions_ocr_fragment"),
         UniqueConstraint("article_id", "fingerprint", name="uq_research_suggestions_article_fingerprint"),
         Index("ix_research_suggestions_article_status", "article_id", "status", "id"),
         Index("ix_research_suggestions_status_confidence", "status", "confidence", "id"),
+        Index("ix_research_suggestions_submitter", "submitted_by", "id"),
         Index("ix_research_suggestions_queue", "status", "suggestion_type", "article_id", "id"),
     )
 
@@ -159,4 +160,5 @@ class ResearchSuggestion(Base):
     basis_hash = Column(String(64), nullable=True)
     decision_history = Column(JSON, nullable=True)
     assertion_group = relationship("HistoricalAssertionGroup")
-    reviewer = relationship("User")
+    submitted_by = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    reviewer = relationship("User", foreign_keys=[reviewed_by])
