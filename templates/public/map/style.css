@@ -209,3 +209,8 @@
 .historical-map-fallback + .historical-map-fallback { margin-top:14px; }
 .historical-map-controls input[type="search"] { width:min(220px,100%); }
 #historical-service-route li { overflow-wrap:anywhere; margin:8px 0; }
+
+.historical-map-overlay-controls select { max-width:min(100%, 340px); min-width:0; }
+.historical-map-overlay-controls input[type="range"] { width: min(150px, 100%); }
+.historical-map-overlay-note, #historical-overlay-status { flex: 1 1 100%; margin:0; font-size:.86rem; }
+.historical-map-overlay-controls .historical-map-filter-group { min-width:0; max-width:100%; }
