@@ -1,0 +1,14 @@
+[
+  {
+    "id": "1",
+    "title": "Первый номер, официальная часть",
+    "year": 1866,
+    "issue": "1",
+    "locator": "1 (титульная страница)",
+    "url": "https://arsvo.ru/images/cms/data/voronezhskie-eparhialnye-vedomosti-1866-1917-gg/1.png",
+    "scan": "scans/1.png",
+    "scan_sha256": "e826802c260d35e9f5f09c4be230571812e8af1ab8da05d7683dd9089936084a",
+    "reference": "reference/1.txt",
+    "reference_sha256": "842d0c39f952fa6097f491361e4a5f5fa1f8bc42af6075abd375c300445f0c37"
+  }
+]
