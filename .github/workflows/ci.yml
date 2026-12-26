@@ -52,7 +52,7 @@ jobs:
       - name: Install tools for document regressions
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends fonts-dejavu-core poppler-utils tesseract-ocr tesseract-ocr-eng fonts-dejavu-extra
+          sudo apt-get install -y --no-install-recommends fonts-dejavu-core poppler-utils tesseract-ocr tesseract-ocr-eng tesseract-ocr-rus tesseract-ocr-lat tesseract-ocr-ell tesseract-ocr-grc fonts-dejavu-extra
           python -m pip install bibtexparser==1.4.3 rispy==0.10.0
 
       - name: Compile Python sources
@@ -65,6 +65,8 @@ jobs:
         run: node --test tests/test_article_footnote_history.js
 
       - name: Run test suite with coverage
+        env:
+          REQUIRE_OCR_MODELS: "1"
         run: |
           python -m coverage run --branch \
             --source=app,celery_app,database,setting,components,services,tasks,utils,schemas,views \

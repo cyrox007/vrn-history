@@ -8,6 +8,7 @@ from components.decorators.auth import admin_required
 from components.decorators.db import get_session
 from components.models import ArchiveOCR, ArchiveOCRReview, ArchiveOCRFragment
 from services.archive_ocr import current_page, request_ocr, review_ocr
+from services.archive_ocr_profiles import PROFILES, PROFILE_ERRORS, default_profile
 from services.archive_ocr_fragments import scan_metadata, scan_preview, save_fragment
 from views.public.sources.archive import scan_response
 
@@ -70,8 +71,13 @@ class ArchiveOCRAdmin(MethodView):
             fragments = db_session.scalars(select(ArchiveOCRFragment).where(*fragment_filter)
                 .order_by(ArchiveOCRFragment.id).offset((fragment_page-1)*25).limit(25)).all()
         editable = revision==page.revision and (job is None or selected==job.review_version)
+        try:
+            preferred = default_profile()
+        except ValueError:
+            preferred = ''  # configuration error; require a selection rather than guessing
         return render_template('admin/settings/archive_ocr.html', current_user=current_user, page=page, scan=scan,
                                job=job, review=review, versions=versions, fragments=fragments, editable=editable,
+                               profiles=PROFILES, profile_errors=PROFILE_ERRORS, default_profile=preferred,
                                history_page=history_page,history_pages=history_pages,
                                fragment_page=fragment_page,fragment_pages=fragment_pages)
 
@@ -83,7 +89,8 @@ class ArchiveOCRAdmin(MethodView):
             action = request.form.get('action')
             if action == 'queue':
                 changed = request_ocr(db_session, current_user.id, source_id, page_id, revision,
-                                      expected_generation=_form_int('queue_generation',optional=True,default=0))
+                                      expected_generation=_form_int('queue_generation',optional=True,default=0),
+                                      profile=request.form.get('ocr_profile'))
             elif action == 'review':
                 changed = review_ocr(db_session, current_user.id, source_id, page_id, revision,
                                      request.form.get('transcription'), expected_version=_form_int('review_version',optional=True,default=0),
