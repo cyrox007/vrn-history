@@ -49,11 +49,11 @@
         if(!('serviceWorker' in navigator)||!('indexedDB' in window)||!window.isSecureContext)throw Error('Для офлайн-чтения требуется поддерживаемый браузер и HTTPS');
         const existing=await navigator.serviceWorker.getRegistration('/');
         if(existing?.active&&new URL(existing.active.scriptURL).pathname!=='/offline/sw.js')throw Error('На сайте уже работает другой сервис-воркер');
-        if(existing?.active&&await caches.match(new URL('/offline/',location.origin).href,{cacheName:'vrn-public-offline-shell-v1'}))return;
+        if(existing?.active&&await caches.match(new URL('/offline/',location.origin).href,{cacheName:'vrn-public-offline-shell-v2'}))return;
         if(existing?.active)await existing.unregister();
         await navigator.serviceWorker.register('/offline/sw.js',{scope:'/'});
         const ready=await Promise.race([navigator.serviceWorker.ready,new Promise((_,reject)=>setTimeout(()=>reject(Error('Офлайн-приложение не готово')),10000))]);
-        if(!ready.active||new URL(ready.active.scriptURL).pathname!=='/offline/sw.js'||!await caches.match(new URL('/offline/',location.origin).href,{cacheName:'vrn-public-offline-shell-v1'}))throw Error('Офлайн-оболочка не готова');
+        if(!ready.active||new URL(ready.active.scriptURL).pathname!=='/offline/sw.js'||!await caches.match(new URL('/offline/',location.origin).href,{cacheName:'vrn-public-offline-shell-v2'}))throw Error('Офлайн-оболочка не готова');
     }
     let pending=false;
     for(const button of document.querySelectorAll('[data-offline-save]'))button.addEventListener('click',async()=>{
@@ -78,10 +78,41 @@
         const row=items.find(r=>r.slug===slug);if(row){reader.querySelector('[data-offline-title]').textContent=row.title;reader.querySelector('[data-offline-body]').textContent=row.text;reader.querySelector('[data-offline-expiry]').textContent='Снимок опубликованного текста; действует до '+new Date(row.expires_at).toLocaleString('ru-RU');reader.querySelector('[data-offline-original]').href=row.url;article.hidden=false;}
     }
     let checking=false;
-    async function refresh(){if(checking)return;checking=true;hide();notice('Проверка актуальности…');let unavailable=false,withdrawn=0;
-        try{const expected=generation(),items=await all();if(navigator.onLine!==false){for(const row of items){if(generation()!==expected)break;try{const result=await snapshot(row.slug);if(generation()!==expected)break;if(result.withdrawn){await remove(row.slug);withdrawn++;}else if(result.packet){try{await put(result.packet,expected);}catch(_){await remove(row.slug);withdrawn++;}}}catch(_){unavailable=true;break;}}}else unavailable=true;
-            await render();notice(unavailable?'Нет подтверждённой связи. Доступны только неистёкшие локальные снимки; отзыв публикации офлайн неизвестен.':withdrawn?'Недоступные или отозванные материалы удалены: '+withdrawn+'.':'Доступность сохранённых материалов проверена.');
-        }catch(e){hide();notice(e.message||'Локальное хранилище недоступно');}finally{checking=false;}
+    async function refresh(){
+        if(checking)return;
+        checking=true;hide();notice('Проверка актуальности…');
+        let unavailable=false,withdrawn=0;
+        try{
+            const expected=generation(),items=await all();
+            for(const row of items){
+                if(generation()!==expected)break;
+                if(navigator.onLine===false){unavailable=true;break;}
+                let result;
+                // Ошибка этого снимка не подтверждает отзыв и не отменяет
+                // проверку оставшейся библиотеки. Старый TTL не продлевается.
+                try{result=await snapshot(row.slug);}
+                catch(_){unavailable=true;continue;}
+                if(generation()!==expected)break;
+                try{
+                    if(result.withdrawn){await remove(row.slug);withdrawn++;}
+                    else if(result.packet){
+                        try{await put(result.packet,expected);}
+                        catch(_){
+                            if(generation()!==expected)break;
+                            await remove(row.slug);withdrawn++;
+                        }
+                    }
+                }catch(_){unavailable=true;}
+            }
+            await render();
+            const removed=withdrawn?'Недоступные или отозванные материалы удалены: '+withdrawn+'.':'';
+            if(unavailable){
+                notice('Не все сохранённые материалы удалось проверить. Для непроверенных записей отзыв публикации неизвестен; доступны только неистёкшие локальные снимки.'+(removed?' '+removed:''));
+            }else{
+                notice(removed||'Доступность сохранённых материалов проверена.');
+            }
+        }catch(e){hide();notice(e.message||'Локальное хранилище недоступно');}
+        finally{checking=false;}
     }
     reader.querySelector('[data-offline-enable]').onclick=async()=>{try{await enable();notice('Офлайн-приложение готово. Сохраняйте статьи с их страниц.');}catch(e){notice(e.message);}};
     reader.querySelector('[data-offline-refresh]').onclick=refresh;
