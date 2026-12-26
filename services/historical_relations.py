@@ -209,27 +209,34 @@ def public_relation_visibility():
     )
 
 
-def public_entity_relations(db_session, entity_id: int) -> tuple[PublicRelation, ...]:
+def public_entity_relations(db_session, entity_id: int, *, max_relations=None, max_evidence=None) -> tuple[PublicRelation, ...]:
     """Return only incident edges backed by public entities and evidence."""
-    rows = (
-        db_session.query(HistoricalRelation)
-        .options(
-            joinedload(HistoricalRelation.source_entity),
-            joinedload(HistoricalRelation.target_entity),
-            joinedload(HistoricalRelation.evidence).joinedload(HistoricalRelationEvidence.origin_article),
-        )
-        .filter(
-            or_(
-                HistoricalRelation.source_entity_id == entity_id,
-                HistoricalRelation.target_entity_id == entity_id,
-            ),
-            public_relation_visibility(),
-            ~HistoricalRelation.relation_type.in_(GENEALOGY_TYPES),
-        )
-        .order_by(HistoricalRelation.relation_type.asc(), HistoricalRelation.id.asc())
-        .all()
-    )
-
+    query=(db_session.query(HistoricalRelation)
+        .options(joinedload(HistoricalRelation.source_entity),joinedload(HistoricalRelation.target_entity))
+        .filter(or_(HistoricalRelation.source_entity_id==entity_id,
+                    HistoricalRelation.target_entity_id==entity_id),
+                public_relation_visibility(),~HistoricalRelation.relation_type.in_(GENEALOGY_TYPES))
+        .order_by(HistoricalRelation.relation_type.asc(),HistoricalRelation.id.asc()))
+    if max_relations is not None:
+        query=query.limit(max_relations+1)
+    if max_evidence is None:
+        query=query.options(joinedload(HistoricalRelation.evidence).joinedload(HistoricalRelationEvidence.origin_article))
+    rows=query.execution_options(populate_existing=True).all()
+    if max_relations is not None and len(rows)>max_relations:
+        raise ValueError("Слишком много исторических связей для полной выборки.")
+    if max_evidence is not None:
+        from collections import defaultdict
+        proofs=db_session.query(HistoricalRelationEvidence).filter(
+            HistoricalRelationEvidence.relation_id.in_([row.id for row in rows]),
+            HistoricalRelationEvidence.origin_article.has(Article.status=="published")
+        ).options(joinedload(HistoricalRelationEvidence.origin_article).load_only(
+            Article.id,Article.title,Article.slug,Article.status,Article.category_id).joinedload(Article.category)
+        ).order_by(HistoricalRelationEvidence.id).limit(max_evidence+1).all()
+        if len(proofs)>max_evidence:
+            raise ValueError("Слишком много подтверждений исторических связей.")
+        by_id=defaultdict(list)
+        for proof in proofs:
+            by_id[proof.relation_id].append(proof)
     result = []
     for relation in rows:
         if relation.source_entity_id == entity_id:
@@ -240,7 +247,7 @@ def public_entity_relations(db_session, entity_id: int) -> tuple[PublicRelation,
             direction = "incoming"
         if other is None:
             continue
-        evidence = tuple(proof for proof in relation.evidence
+        evidence = tuple(proof for proof in (relation.evidence if max_evidence is None else by_id[relation.id])
                          if proof.origin_article and proof.origin_article.status == "published")
         if not evidence:
             continue

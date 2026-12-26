@@ -36,6 +36,7 @@ from browser_service_routes import check_service_routes
 from browser_research_workspace import check_research_workspace
 from browser_offline_pwa import check_offline_pwa
 from browser_research_search import check_research_search
+from browser_entity_cards import check_entity_cards
 from browser_preview_cards import check_preview_cards
 from components.models import Article, ArticleCitation, ResearchSource
 from components.models.historical_entity import HistoricalEntity
@@ -383,6 +384,7 @@ def main():
         check_research_workspace(app, origin, OUT, role="researcher")
         check_offline_pwa(app, origin, OUT)
         check_research_search(app, origin, OUT)
+        check_entity_cards(app, origin, OUT)
         check_article_copy(app, origin, OUT)
         check_preview_cards(app, origin, OUT)
         check_genealogy(app, origin, OUT)

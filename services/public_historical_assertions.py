@@ -284,7 +284,9 @@ def get_bounded_public_entity_assertions(db,entity_id,*,exclude_parish=False,max
     return ((),True) if rows is None else (rows,False)
 
 
-def compare_public_entity_assertions(db, entity_id):
+def compare_public_entity_assertions(db, entity_id, *, exclude_parish=False):
     """Reuse the live scientific projection; all versions or an explicit limit."""
     scope=(HistoricalEntity.id==entity_id)&public_entity_has_profile(HistoricalEntity.id)
+    if exclude_parish:
+        scope=scope & (HistoricalAssertionGroup.assertion_type!="parish_history")
     return _projection(db,scope,max_assertions=100,max_evidence=300,raise_on_limit=True)

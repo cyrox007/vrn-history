@@ -21,6 +21,7 @@
 		<div>
 			<p class="historical-map-eyebrow">Исследовательская база</p>
 			<h1>Историческая карта</h1>
+            {% if focus %}<p><strong>Географические свидетельства: <a href="{{ url_for('public.church_detail' if focus.kind=='church' else 'public.place_detail',entity_slug=focus.slug) }}">{{ focus.canonical_name }}</a></strong> · <a href="{{ url_for('public.historical_map') }}">Вся карта</a></p><p>Только документальные свидетельства выбранного объекта. Прежние недатированные точки доступны на общей карте.</p>{% endif %}
             {% if person %}<p><strong>Места служения: <a href="{{ url_for('public.person_detail',entity_slug=person.slug) }}">{{ person.name }}</a></strong> · <a href="{{ url_for('public.historical_map') }}">Вся карта</a></p>{% endif %}
 			<p class="historical-map-lead">
 				Документальные географические свидетельства с датировкой и точностью. Прежние точки без датированного источника помечены кольцом и не относятся автоматически к историческому периоду.
@@ -48,10 +49,11 @@
 		</div>
         <form method="get" class="historical-map-filter-group historical-map-year-filter">
             {% if person %}<input type="hidden" name="person" value="{{ person.slug }}">{% endif %}
+            {% if focus %}<input type="hidden" name="entity" value="{{ focus.slug }}">{% endif %}
             <label><span>Год от</span><input type="number" name="year_from" id="historical-map-year-from" min="1" max="9999" value="{{ year_from or '' }}" inputmode="numeric"></label>
             <label><span>до</span><input type="number" name="year_to" id="historical-map-year-to" min="1" max="9999" value="{{ year_to or '' }}" inputmode="numeric"></label>
             <button type="submit" class="historical-map-reset">Показать период</button>
-            <a class="historical-map-reset" href="{{ url_for('public.historical_map',person=person.slug if person else None) }}" id="historical-map-reset">Сбросить</a>
+            <a class="historical-map-reset" href="{{ url_for('public.historical_map',person=person.slug if person else None,entity=focus.slug if focus else None) }}" id="historical-map-reset">Сбросить</a>
         </form>
     </section>
     {% if overflow %}<p role="status">Слишком много свидетельств. Уточните период: неполный набор конкурирующих версий не показан.</p>{% endif %}

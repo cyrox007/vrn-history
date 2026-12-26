@@ -1,0 +1,40 @@
+<div class="entity-selection">
+    <h3>{{ heading }}</h3>
+    {% if error %}<p role="status" class="entity-card__notice">{{ error }} Неполная выборка не показана.</p>
+    {% elif items %}
+    <ol class="historical-timeline">
+    {% for item in items %}
+        {% set event=item.event %}
+        <li class="historical-timeline__item">
+            <p class="historical-timeline__date"><strong>{{ format_event_date(event) }}</strong>{% if item.uncertain %} · Неопределённая датировка{% endif %}</p>
+            <h4>{{ event_type_labels.get(event.event_type,'Событие') }}{% if event.title and event.title!=event_type_labels.get(event.event_type) %}: {{ event.title }}{% endif %}</h4>
+            {% if event.description %}<p>{{ event.description }}</p>{% endif %}
+            {% if event.place_entity %}
+                <p>Место: <a href="{{ url_for('public.person_detail' if event.place_entity.kind=='person' else 'public.church_detail' if event.place_entity.kind=='church' else 'public.place_detail',entity_slug=event.place_entity.slug) }}">{{ event.place_entity.canonical_name }}</a></p>
+            {% elif event.place_text %}<p>Место: {{ event.place_text }}</p>{% endif %}
+            <p>Публикация: <a href="{{ article_public_path(event.origin_article) }}">{{ event.origin_article.title }}</a></p>
+            {% if item.citations %}
+                <details class="historical-timeline__sources">
+                    <summary>Прямые источники: {{ item.citations|length }}</summary>
+                    <ol>
+                    {% for citation in item.citations %}
+                        <li>
+                            <a href="{{ url_for('public.source_detail',source_id=citation.source_id) }}"><strong>{{ citation.source.title }}</strong></a>
+                            {% if citation.source.publication %}<span> — {{ citation.source.publication }}</span>{% endif %}
+                            {% if citation.source.publication_year %}<span>, {{ citation.source.publication_year }}</span>{% endif %}
+                            {% if citation.source.issue %}<span>, выпуск {{ citation.source.issue }}</span>{% endif %}
+                            {% if citation.pages %}<span>, с. {{ citation.pages }}</span>{% endif %}
+                            {% if citation.source.archive_code %}<p>Архивный шифр: {{ citation.source.archive_code }}</p>{% endif %}
+                            {% if citation.quote %}<blockquote>{{ citation.quote }}</blockquote>{% endif %}
+                            {% set scan_id = archive_page_links.get((citation.source_id,citation.pages)) %}
+                            {% if scan_id %}<p><a href="{{ url_for('public.archive_page_detail',source_id=citation.source_id,page_id=scan_id) }}">Скан страницы</a></p>{% endif %}
+                        </li>
+                    {% endfor %}
+                    </ol>
+                </details>
+            {% else %}<p class="entity-card__muted">Прямой источник события не прикреплён. Совпадение с периодом не доказывает датировку.</p>{% endif %}
+        </li>
+    {% endfor %}
+    </ol>
+    {% else %}<p>Открытых записей в выборке нет. Это не доказывает отсутствие исторических событий.</p>{% endif %}
+</div>
