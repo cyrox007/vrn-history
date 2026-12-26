@@ -4,7 +4,7 @@ from datetime import datetime
 from bs4 import BeautifulSoup
 from sqlalchemy import event as sql_event
 from components.models import (Article, ArticleProfile, HistoricalEvent, HistoricalEventParticipant,
-    EventCitation, ArticleCitation, ResearchSource, HistoricalEntity)
+    EventCitation, ArticleCitation, ArticleSource, ResearchSource, HistoricalEntity)
 from services.historical_entities import get_public_entity, public_entity_timeline, TimelineLimit
 from services.entity_card import public_card_bibliography
 import test_historical_entity_routes as fixtures
@@ -105,6 +105,46 @@ class A14CardTests(unittest.TestCase):
         citations,legacy,overflow=public_card_bibliography(self.db,bundle.articles)
         self.assertFalse(overflow);self.assertEqual(len(citations),1);self.assertEqual(citations[0].source_id,self.source)
         self.assertFalse(legacy)
+
+    def test_bibliography_deduplicates_before_public_cap(self):
+        article=self.db.get(Article,self.article)
+        for i in range(100):
+            fields=dict(title=f"Фикстура {i:03d}",archive_code=f"Ф. {i+1}, оп. 1, д. 1")
+            source=ResearchSource(source_type="archive",fingerprint=f"a14-duplicate-{i}",**fields)
+            self.db.add_all([ArticleCitation(source=source,article=article,pages="7"),
+                ArticleSource(article=article,pages="8",**fields)])
+        self.db.add(ArticleSource(article=article,title="Самостоятельный прежний источник",archive_code="Ф. 999",pages="9"))
+        self.db.add(ArticleSource(article_id=self.case.fixture.draft.id,title="СКРЫТАЯ БИБЛИОГРАФИЯ",archive_code="Ф. 1000"))
+        self.db.commit()
+        canonical,legacy,overflow=public_card_bibliography(self.db,[article,self.case.fixture.draft])
+        self.assertFalse(overflow)
+        self.assertEqual(len(canonical),101)
+        self.assertEqual(len(legacy),1)
+        merged=next(x for x in canonical if "Фикстура 099" in x.reference)
+        self.assertEqual(len([x for x in canonical if "Фикстура 099" in x.reference]),1)
+        self.assertEqual(len(merged.locators),2)
+        body=self.get().get_data(as_text=True)
+        self.assertIn("Фикстура 099",body)
+        self.assertIn("Самостоятельный прежний источник",body)
+        self.assertNotIn("СКРЫТАЯ БИБЛИОГРАФИЯ",body)
+        self.assertNotIn("Библиография превышает предел",body)
+        for i in range(99):
+            self.db.add(ArticleSource(article=article,title=f"Независимый {i}",archive_code=f"Ф. {2000+i}"))
+        self.db.commit()
+        self.assertEqual(public_card_bibliography(self.db,[article]),((),(),True))
+
+    def test_bibliography_does_not_merge_competing_source_identities(self):
+        article=self.db.get(Article,self.article)
+        fields=dict(title="Конкурентные экземпляры",archive_code="Ф. 888, оп. 1, д. 2")
+        for i in range(2):
+            canonical=ResearchSource(source_type="archive",fingerprint=f"a14-competing-{i}",**fields)
+            self.db.add(ArticleCitation(source=canonical,article=article,pages=str(i+1)))
+        self.db.add(ArticleSource(article=article,pages="3",**fields))
+        self.db.commit()
+        structured,legacy,overflow=public_card_bibliography(self.db,[article])
+        self.assertFalse(overflow)
+        self.assertEqual(len([x for x in structured if "Конкурентные" in x.reference]),2)
+        self.assertEqual(len([x for x in legacy if "Конкурентные" in x.reference]),1)
 
 class A14FocusedMapTests(unittest.TestCase):
     def setUp(self):

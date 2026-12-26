@@ -187,13 +187,13 @@
     <section class="article-research" aria-labelledby="entity-sources-heading">
         <h2 id="entity-sources-heading">Источники опубликованных материалов</h2>
         <p>Библиография связанных публикаций, не автоматическое доказательство конкретного события. Точные свидетельства находятся рядом с версиями и событиями.</p>
-        {% if bibliography_overflow %}<p role="status">Библиография превышает предел 200 записей. Откройте конкретную публикацию; неполный список не показан.</p>
+        {% if bibliography_overflow %}<p role="status">Библиография превышает предел 200 записей или допустимый объём исходных данных. Откройте конкретную публикацию; неполный список не показан.</p>
         {% else %}
         {% if bibliography %}<h3>Связанные цитаты</h3><ol>
-            {% for item in bibliography %}<li><a href="{{ url_for('public.source_detail',source_id=item.source_id) }}">{{ item.reference }}</a> · <a href="{{ article_public_path(item.article) }}">{{ item.article.title }}</a></li>{% endfor %}
+            {% for item in bibliography %}<li><a href="{{ url_for('public.source_detail',source_id=item.source_id) }}">{{ item.reference }}</a>{% if item.locators %} · {{ item.locators|join("; ") }}{% endif %} · <a href="{{ article_public_path(item.article) }}">{{ item.article.title }}</a></li>{% endfor %}
         </ol>{% endif %}
         {% if legacy_bibliography %}<h3>Прежние библиографические записи</h3><ol>
-            {% for item in legacy_bibliography %}<li>{{ item.reference }} · <a href="{{ article_public_path(item.article) }}">{{ item.article.title }}</a>{% if item.url %} · <a href="{{ item.url }}" rel="noopener noreferrer">Цифровая копия</a>{% endif %}</li>{% endfor %}
+            {% for item in legacy_bibliography %}<li>{{ item.reference }}{% if item.locators %} · {{ item.locators|join("; ") }}{% endif %} · <a href="{{ article_public_path(item.article) }}">{{ item.article.title }}</a>{% if item.url %} · <a href="{{ item.url }}" rel="noopener noreferrer">Цифровая копия</a>{% endif %}</li>{% endfor %}
         </ol>{% endif %}
         {% if not bibliography and not legacy_bibliography %}<p>В показанных публикациях библиографические записи пока отсутствуют.</p>{% endif %}
         {% endif %}
