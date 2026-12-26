@@ -63,11 +63,18 @@ def check_map_calibration(app,origin,out):
                 width_before=layer.evaluate("(el)=>el.getBoundingClientRect().width")
                 public.locator(".leaflet-control-zoom-in").click()
                 public.wait_for_function("(w)=>document.querySelector('.leaflet-image-layer').getBoundingClientRect().width>w*1.5",arg=width_before)
-                public.wait_for_timeout(350)
+                # Wait until zoom animation ends and make the intended drag
+                # point genuinely visible instead of hitting the sticky search
+                # bar after range-input focus scrolling (particularly Firefox).
+                public.wait_for_function("!document.querySelector('#historical-map').classList.contains('leaflet-zoom-anim')")
+                map_node=public.locator("#historical-map")
+                map_node.evaluate("(el)=>el.scrollIntoView({block:'center',inline:'nearest',behavior:'instant'})")
+                box=map_node.bounding_box()
+                x,y=box["x"]+box["width"]/2,box["y"]+box["height"]/2
+                public.wait_for_function("([x,y])=>!!document.elementFromPoint(x,y)?.closest('#historical-map')",arg=[x,y])
                 transform=layer.evaluate("(el)=>el.getBoundingClientRect().left")
-                box=public.locator("#historical-map").bounding_box()
-                public.mouse.move(box["x"]+box["width"]/2,box["y"]+box["height"]/2);public.mouse.down()
-                public.mouse.move(box["x"]+box["width"]/2+45,box["y"]+box["height"]/2+20,steps=6);public.mouse.up()
+                public.mouse.move(x,y);public.mouse.down()
+                public.mouse.move(x+45,y+20,steps=6);public.mouse.up()
                 public.wait_for_function("(x)=>Math.abs(document.querySelector('.leaflet-image-layer').getBoundingClientRect().left-x)>10",arg=transform)
                 slider.press("End")
                 public.wait_for_function("getComputedStyle(document.querySelector('.leaflet-image-layer')).opacity==='1'")
