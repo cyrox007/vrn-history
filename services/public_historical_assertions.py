@@ -175,7 +175,7 @@ def public_relation_claims(db, relation_ids, *, max_assertions=480, max_evidence
     return dict(claims), False
 
 
-def _projection(db, entity_predicate, *, max_assertions=None, max_evidence=None):
+def _projection(db, entity_predicate, *, max_assertions=None, max_evidence=None, raise_on_limit=False):
     # Не использовать кеш статьи или ранее загруженные связи: разрешение может
     # быть отозвано без пересохранения публикации.
     query=(select(HistoricalAssertionGroup,HistoricalAssertion,HistoricalEntity.canonical_name)
@@ -192,12 +192,16 @@ def _projection(db, entity_predicate, *, max_assertions=None, max_evidence=None)
         proof_rows=None
     else:
         rows=db.execute(query.limit(max_assertions+1)).all()
-        if len(rows)>max_assertions:return None
+        if len(rows)>max_assertions:
+            if raise_on_limit:raise ValueError("Слишком много научных версий для полного сравнения.")
+            return None
         # No unbounded selectinload of arbitrary evidence in the API projection.
         proof_rows=db.scalars(select(AssertionEvidence).where(AssertionEvidence.assertion_id.in_([a.id for _,a,_ in rows]))
             .options(joinedload(AssertionEvidence.source)).order_by(AssertionEvidence.id)
             .limit(max_evidence+1).execution_options(populate_existing=True)).all() if rows else []
-        if len(proof_rows)>max_evidence:return None
+        if len(proof_rows)>max_evidence:
+            if raise_on_limit:raise ValueError("Слишком много свидетельств для полного сравнения.")
+            return None
     if not rows:
         return ()
     assertions=[a for _,a,_ in rows]
@@ -278,3 +282,9 @@ def get_bounded_public_entity_assertions(db,entity_id,*,exclude_parish=False,max
     if exclude_parish:scope=scope & (HistoricalAssertionGroup.assertion_type!="parish_history")
     rows=_projection(db,scope,max_assertions=max_assertions,max_evidence=max_evidence)
     return ((),True) if rows is None else (rows,False)
+
+
+def compare_public_entity_assertions(db, entity_id):
+    """Reuse the live scientific projection; all versions or an explicit limit."""
+    scope=(HistoricalEntity.id==entity_id)&public_entity_has_profile(HistoricalEntity.id)
+    return _projection(db,scope,max_assertions=100,max_evidence=300,raise_on_limit=True)

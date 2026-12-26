@@ -73,6 +73,7 @@
     {% block content %}{% endblock %}
     {% include 'public/^shared/footer/index.html' %}
 
+	{% block analytics %}
 	{% if not config.TESTING %}
 	<!-- Yandex.Metrika counter -->
 	<script type="text/javascript">
@@ -88,6 +89,7 @@
 	<noscript><div><img src="https://mc.yandex.ru/watch/104080244" style="position:absolute; left:-9999px;" alt=""></div></noscript>
 	<!-- /Yandex.Metrika counter -->
 	{% endif %}
+	{% endblock %}
 	{% block scripts %}{% endblock %}
 </body>
 

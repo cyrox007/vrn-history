@@ -10,6 +10,7 @@ from dataclasses import dataclass
 import re
 
 from utils.search import normalize_query
+from services.archive_ocr import normalize_transcription
 
 
 EVENT_KEYWORDS = {
@@ -52,10 +53,12 @@ class HistoricalQueryInterpretation:
     place_entity_id: int | None = None
     place_label: str | None = None
     warnings: tuple[str, ...] = ()
+    identity_query: str | None = None
 
     @property
     def recognized(self) -> bool:
         return any((
+            self.identity_query,
             self.kind,
             self.event_type,
             self.year_from is not None,
@@ -118,7 +121,7 @@ def _match_place(normalized_question: str, places) -> tuple[object | None, str |
     candidates = []
     padded_question = f" {normalized_question} "
     for place in places:
-        normalized_name = normalize_query(getattr(place, "canonical_name", "") or "")
+        normalized_name = normalize_query(normalize_transcription(getattr(place, "canonical_name", "") or ""))
         if not normalized_name:
             continue
         if f" {normalized_name} " in padded_question:
@@ -135,18 +138,41 @@ def _match_place(normalized_question: str, places) -> tuple[object | None, str |
     return best[0], None
 
 
-def interpret_historical_query(question: str, places) -> HistoricalQueryInterpretation:
+def interpret_historical_query(question: str, places, *, places_limited=False) -> HistoricalQueryInterpretation:
     """Interpret a narrow, explainable subset of Russian historical questions."""
     question = " ".join(str(question or "").split())
     if not question:
         return HistoricalQueryInterpretation()
 
-    normalized_question = normalize_query(question)
+    named = re.fullmatch(r"(?:найти|сравнить источники|сопоставить версии)\s*:\s*(.+)", question, re.IGNORECASE)
+    if named:
+        return HistoricalQueryInterpretation(identity_query=named.group(1).strip())
+    normalized_question = normalize_query(normalize_transcription(question))
     kind = _infer_kind(normalized_question)
     event_type = _infer_event_type(normalized_question)
     year_from, year_to = _infer_period(question)
-    place, place_warning = _match_place(normalized_question, places)
+    # A truncated catalogue cannot reliably distinguish homonyms or
+    # establish that a place is absent. Keep non-place interpretation, but
+    # do not silently broaden a question containing a possible location.
+    if places_limited:
+        place = None
+        unresolved = question
+        if year_from is not None:
+            for pattern in (_RANGE_RE, _DECADE_RE, _YEAR_WITH_CONTEXT_RE, _YEAR_AFTER_PREPOSITION_RE):
+                unresolved = pattern.sub(" ", unresolved)
+        grammar = {"кто", "какой", "храм", "церковь", "место", "быть", "в", "за", "на", "год", "период", "и"}
+        grammar.update(token for words in EVENT_KEYWORDS.values() for word in words
+                       for token in normalize_query(word).split())
+        possible_location = set(normalize_query(normalize_transcription(unresolved)).split()) - grammar
+        place_warning = ("Место нельзя уверенно распознать при ограниченном списке; выберите его вручную."
+                         if possible_location else None)
+    else:
+        place, place_warning = _match_place(normalized_question, places)
     warnings = (place_warning,) if place_warning else ()
+    event_matches = [key for key, words in EVENT_KEYWORDS.items()
+                     if any(_contains_phrase(normalized_question, word) for word in words)]
+    if len(event_matches)>1:
+        warnings += ("Несколько исторических событий в вопросе; выберите факт вручную.",)
 
     return HistoricalQueryInterpretation(
         kind=kind,

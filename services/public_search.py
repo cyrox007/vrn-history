@@ -1,93 +1,137 @@
-"""Structured public search helpers for historical entities.
-
-The existing Whoosh index remains responsible for article full-text search.
-This module adds a small database-backed layer for stable historical entities so
-Search 2.0 can evolve without coupling canonical identities to publication text.
-"""
-from __future__ import annotations
-
-from heapq import nsmallest
+"""Public canonical identity lookup; article full text stays in Whoosh."""
+from dataclasses import dataclass
+from functools import lru_cache
+import re
+from sqlalchemy import func, case
 
 from components.models.article import Article
 from components.models.historical_entity import HistoricalEntity
 from components.models.research import ArticleProfile
+from services.archive_ocr import normalize_transcription
 from utils.search import normalize_query
 
+ENTITY_KIND_LABELS = {"person": "Персона", "church": "Храм", "place": "Место"}
+MAX_PROFILES = 5000
+MAX_VARIANTS = 8000
+MAX_QUERY = 120
+MAX_TERMS = 8
 
-ENTITY_KIND_LABELS = {
-    "person": "Персона",
-    "church": "Храм",
-    "place": "Место",
-}
+# Lexical equivalents only, never promote a person to a rank.
+RANK_EQUIVALENTS = (("диакон", "дьякон"), ("иерей", "священник"),
+                    ("протодиакон", "протодьякон"))
+_RANK = {normalize_query(word): normalize_query(group[0])
+         for group in RANK_EQUIVALENTS for word in group}
 
 
-def _normalized_terms(query: str) -> tuple[str, ...]:
-    normalized = normalize_query(query)
-    return tuple(term for term in normalized.split() if term)
+class SearchLimit(ValueError):
+    """Refuse an incomplete corpus rather than present a truncated answer."""
 
 
-def _entity_score(entity_id, name, normalized_name, raw_query, normalized_query):
-    raw_name = (name or "").casefold()
+@dataclass(frozen=True)
+class IdentityMatch:
+    entity_id: int
+    rank: tuple
+    label: str
 
-    if raw_name == raw_query:
-        rank = 0
-    elif normalized_name == normalized_query:
-        rank = 1
-    elif raw_name.startswith(raw_query):
-        rank = 2
-    elif normalized_name.startswith(normalized_query):
-        rank = 3
-    elif raw_query in raw_name:
-        rank = 4
-    else:
-        rank = 5
 
-    return rank, len(raw_name), raw_name, entity_id
+def _terms(value):
+    return tuple(normalize_query(normalize_transcription(value or "")).split())
+
+
+def _one_edit(a, b):
+    """At most one insertion/deletion/substitution/adjacent transposition."""
+    if a == b or min(len(a), len(b)) < 5 or abs(len(a)-len(b)) > 1:
+        return False
+    if len(a) == len(b):
+        bad = [i for i,(x,y) in enumerate(zip(a,b)) if x != y]
+        return len(bad) == 1 or (len(bad)==2 and bad[1]==bad[0]+1
+            and a[bad[0]]==b[bad[1]] and a[bad[1]]==b[bad[0]])
+    if len(a)>len(b):
+        a,b=b,a
+    pos=next((i for i,(x,y) in enumerate(zip(a,b)) if x!=y),len(a))
+    return a==b[:pos]+b[pos+1:]
+
+
+def _raw_terms(value):
+    return tuple(re.findall(r"[A-Za-zА-Яа-яЁё0-9-]+",normalize_transcription(value or "")))
+
+def _match(terms, raw_terms, candidate, rank_terms, normalize):
+    if not terms:
+        return 0
+    words=normalize(candidate)
+    if not words:
+        return None
+    rank_words={_RANK.get(t,t) for t in rank_terms}
+    fuzzy=0
+    raw_words=_raw_terms(candidate)
+    for i,term in enumerate(terms):
+        if _RANK.get(term,term) in rank_words or any(term in w for w in words):
+            continue
+        raw_match=len(terms)==len(raw_terms) and any(_one_edit(raw_terms[i],w) for w in raw_words)
+        if fuzzy or not (raw_match or any(_one_edit(term,w) for w in words)):
+            return None
+        fuzzy+=1
+    return 3 if fuzzy else (0 if terms==words else 1)
+
+
+def ranked_public_identities(db, query="", *, kind=None):
+    if len(query)>MAX_QUERY:
+        raise SearchLimit("Сократите запрос до 120 символов.")
+    terms=_terms(query)
+    raw_terms=_raw_terms(query)
+    if len(terms)>MAX_TERMS:
+        raise SearchLimit("Укажите не более восьми слов.")
+    if query and not terms:
+        return []
+    # Fetch scalar columns only. Limit row count and field lengths at SQL
+    # boundary; never load draft passports (including their alias/rank).
+    q=(db.query(HistoricalEntity.id,HistoricalEntity.canonical_name,
+                case((func.length(ArticleProfile.alternate_names)<=1024,ArticleProfile.alternate_names),else_=None),
+                ArticleProfile.secular_name,ArticleProfile.church_rank)
+       .join(ArticleProfile,ArticleProfile.entity_id==HistoricalEntity.id)
+       .join(Article,Article.id==ArticleProfile.article_id)
+       .filter(Article.status=="published",HistoricalEntity.kind.in_(tuple(ENTITY_KIND_LABELS))))
+    if kind:
+        q=q.filter(HistoricalEntity.kind==kind)
+    profiles=q.order_by(HistoricalEntity.id,ArticleProfile.article_id).limit(MAX_PROFILES+1).all()
+    if len(profiles)>MAX_PROFILES:
+        raise SearchLimit("Слишком много открытых паспортов для полного сравнения. Уточните тип объекта.")
+    ranked={}
+    normalize=lru_cache(maxsize=MAX_VARIANTS)(_terms)
+    scanned_variants=0
+    for entity_id,name,aliases,secular,church_rank in profiles:
+        ranks=normalize(church_rank)
+        variants=[(name,"Имя или название")]
+        if secular:
+            variants.append((secular,"Мирское имя из опубликованного паспорта"))
+        variants.extend((a.strip(),"Вариант имени из опубликованного паспорта")
+                        for a in re.split(r"[,;\n]+",aliases or "")[:30] if 0<len(a.strip())<=255)
+        scanned_variants+=len(variants)
+        if scanned_variants>MAX_VARIANTS:
+            raise SearchLimit("Слишком много вариантов имён для полного сравнения. Уточните тип объекта.")
+        for value,label in variants:
+            score=_match(terms,raw_terms,value,ranks,normalize)
+            if score is None:
+                continue
+            # Canonical literal first, then exact normalized, existing aliases,
+            # and finally approximate matches. No claims of identity equivalence.
+            priority=(score, value!=name, name.casefold()!=query.casefold(),
+                      len(name),name.casefold(),entity_id)
+            hint=("Возможное совпадение (опечатка)" if score==3 else
+                  "Имя / сан из опубликованного паспорта" if ranks and
+                  any(_RANK.get(t,t) in {_RANK.get(r,r) for r in ranks} for t in terms) else label)
+            old=ranked.get(entity_id)
+            if old is None or priority<old.rank:
+                ranked[entity_id]=IdentityMatch(entity_id,priority,hint)
+    return sorted(ranked.values(),key=lambda m:m.rank if terms else m.rank[-2:])
 
 
 def search_public_entities(db_session, query: str, limit: int = 3):
-    """Find public person/church/place identities by canonical name.
-
-    Only entities backed by at least one published ArticleProfile are eligible.
-    Russian morphology is normalized with the same helper already used by the
-    article search, so queries such as ``храмами`` can still match ``храм``.
-
-    Name matching is intentionally performed after the public SQL projection.
-    Keeping Unicode/morphology matching in Python avoids database-specific
-    case-folding differences (notably SQLite vs PostgreSQL) until Search 2.0
-    gets a dedicated normalized-name index.
-    """
-    if limit <= 0:
+    if limit<=0 or not query.strip():
         return []
-
-    raw_query = " ".join(str(query or "").split()).casefold()
-    normalized_query = normalize_query(query)
-    terms = _normalized_terms(query)
-    if not raw_query or not normalized_query or not terms:
+    try:
+        ids=[m.entity_id for m in ranked_public_identities(db_session,query)[:min(50,limit)]]
+    except SearchLimit:
         return []
-
-    public_entities = (
-        db_session.query(HistoricalEntity.id, HistoricalEntity.canonical_name)
-        .join(ArticleProfile, ArticleProfile.entity_id == HistoricalEntity.id)
-        .join(Article, Article.id == ArticleProfile.article_id)
-        .filter(
-            Article.status == "published",
-            HistoricalEntity.kind.in_(tuple(ENTITY_KIND_LABELS)),
-        )
-        .distinct()
-        .yield_per(200)
-    )
-
-    def matches():
-        for entity_id, name in public_entities:
-            normalized_name = normalize_query(name or "")
-            if all(term in normalized_name for term in terms):
-                yield _entity_score(entity_id, name, normalized_name, raw_query, normalized_query)
-
-    ranked = nsmallest(limit, matches())
-    ids = [row[-1] for row in ranked]
-    if not ids:
-        return []
-    entities = {entity.id: entity for entity in db_session.query(HistoricalEntity)
-                .filter(HistoricalEntity.id.in_(ids)).all()}
-    return [entities[entity_id] for entity_id in ids if entity_id in entities]
+    entities={e.id:e for e in db_session.query(HistoricalEntity).filter(HistoricalEntity.id.in_(ids)).all()}
+    return [entities[i] for i in ids if i in entities]
