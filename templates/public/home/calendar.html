@@ -16,7 +16,7 @@
     <a href="{{ url_for('public.calendar') }}">Сегодня</a>
 </form>
 <p aria-label="Выбранная дата"><strong>{{ historical_calendar.selected.isoformat() }} — новый стиль</strong>{% if historical_calendar.old_style %} · {{ historical_calendar.old_style }} — старый стиль{% endif %}</p>
-<nav aria-label="Соседние даты" class="source-filters">{% if previous %}<a href="{{ url_for('public.calendar',date=previous) }}">← Предыдущий день</a>{% endif %}{% if following %}<a href="{{ url_for('public.calendar',date=following) }}">Следующий день →</a>{% endif %}</nav>
+<nav aria-label="Соседние даты" class="source-filters">{% if previous %}<a href="{{ url_for('public.calendar',date=previous,style=style) }}">← Предыдущий день</a>{% endif %}{% if following %}<a href="{{ url_for('public.calendar',date=following,style=style) }}">Следующий день →</a>{% endif %}</nav>
 <h2>Поминовения и праздники редакционного месяцеслова</h2>
 <p>Прежние записи статей сохраняют установленный редакцией день и месяц; их исторический календарный стиль не предполагается.</p>
 {% include 'public/home/commemorations.html' %}
