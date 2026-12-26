@@ -138,7 +138,7 @@ def _match_place(normalized_question: str, places) -> tuple[object | None, str |
     return best[0], None
 
 
-def interpret_historical_query(question: str, places) -> HistoricalQueryInterpretation:
+def interpret_historical_query(question: str, places, *, places_limited=False) -> HistoricalQueryInterpretation:
     """Interpret a narrow, explainable subset of Russian historical questions."""
     question = " ".join(str(question or "").split())
     if not question:
@@ -151,7 +151,23 @@ def interpret_historical_query(question: str, places) -> HistoricalQueryInterpre
     kind = _infer_kind(normalized_question)
     event_type = _infer_event_type(normalized_question)
     year_from, year_to = _infer_period(question)
-    place, place_warning = _match_place(normalized_question, places)
+    # A truncated catalogue cannot reliably distinguish homonyms or
+    # establish that a place is absent. Keep non-place interpretation, but
+    # do not silently broaden a question containing a possible location.
+    if places_limited:
+        place = None
+        unresolved = question
+        if year_from is not None:
+            for pattern in (_RANGE_RE, _DECADE_RE, _YEAR_WITH_CONTEXT_RE, _YEAR_AFTER_PREPOSITION_RE):
+                unresolved = pattern.sub(" ", unresolved)
+        grammar = {"кто", "какой", "храм", "церковь", "место", "быть", "в", "за", "на", "год", "период", "и"}
+        grammar.update(token for words in EVENT_KEYWORDS.values() for word in words
+                       for token in normalize_query(word).split())
+        possible_location = set(normalize_query(normalize_transcription(unresolved)).split()) - grammar
+        place_warning = ("Место нельзя уверенно распознать при ограниченном списке; выберите его вручную."
+                         if possible_location else None)
+    else:
+        place, place_warning = _match_place(normalized_question, places)
     warnings = (place_warning,) if place_warning else ()
     event_matches = [key for key, words in EVENT_KEYWORDS.items()
                      if any(_contains_phrase(normalized_question, word) for word in words)]

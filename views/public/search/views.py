@@ -65,8 +65,8 @@ class StructuredSearchView(MethodView):
         places = places[:500]
         explicit_filters = any(name in request.args for name in STRUCTURED_FILTER_ARGS)
         interpretation = (
-            interpret_historical_query(question, places)
-            if question and len(question)<=500 and not places_limited
+            interpret_historical_query(question, places, places_limited=places_limited)
+            if question and len(question)<=500
             else HistoricalQueryInterpretation()
         )
         use_interpretation = bool(question and not explicit_filters and interpretation.recognized)
