@@ -147,6 +147,8 @@ def create_app() -> Flask:
     dashboard_categories.install(app)
     dashboard_settings.install(app)
     dashboard_track.install(app)
+    from views import research_workspace
+    research_workspace.install(app)
 
     # Публичная аналитика отправляется без Flask-сессии и имеет собственную валидацию.
     csrf.exempt(app.view_functions["public.track_view"])

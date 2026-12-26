@@ -25,6 +25,7 @@
 				</a>
 			</li>
 
+            <li class="{{ 'active' if request.endpoint == 'researcher.workspace' }}"><a href="{{ url_for('researcher.workspace') }}"><i class="fa-solid fa-bookmark sidebar-icon" aria-hidden="true"></i><span>Кабинет исследователя</span></a></li>
 			{% if current_user.is_admin %}
 			<li class="{{ 'active' if users_active }}">
 				<a href="{{ url_for('admin.users_list') }}" {% if users_active %}aria-current="page"{% endif %}>

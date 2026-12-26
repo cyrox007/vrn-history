@@ -241,7 +241,7 @@ def question_page(db,actor_id,article_id,*,after_id=None,offset=0,limit=100,stat
     if include_ocr_stale:
         status_predicate=or_(status_predicate,(ResearchSuggestion.suggestion_type=="ocr_entity") & (ResearchSuggestion.status=="stale"))
     predicates=[_visible_questions(db,actor_id),ResearchSuggestion.article_id==article_id,status_predicate]
-    if legacy:predicates.append(ResearchSuggestion.suggestion_type.notin_(("assertion","ocr_entity")))
+    if legacy:predicates.append(ResearchSuggestion.suggestion_type.notin_(("assertion","ocr_entity","correction")))
     if excluded_ids:predicates.append(ResearchSuggestion.id.notin_(excluded_ids))
     aggregate=db.execute(select(func.count(ResearchSuggestion.id),func.max(ResearchSuggestion.id),
         func.coalesce(func.sum(ResearchSuggestion.id),0),func.coalesce(func.sum(ResearchSuggestion.version),0))
@@ -428,6 +428,9 @@ def resolve_question(db, actor_id, question_id, *, expected_version, action, rea
                 row.basis_hash = content_hash(json.dumps(material,sort_keys=True))
                 row.payload_json = json.dumps(payload,ensure_ascii=False)
                 row.status = "accepted"
+        elif row.suggestion_type == "correction":
+            from services.research_workspace import review_correction
+            review_correction(db,article,actor,row,action)
         elif row.suggestion_type in {"profile","event","relation"}:
             if row.content_hash != content_hash(article.content):
                 raise ReviewConflict("Обновите извлечённое предложение")

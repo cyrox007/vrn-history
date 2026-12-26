@@ -225,14 +225,14 @@ class ArticleResearchSuggestionReviewView(MethodView):
             return jsonify({"error":"Нет доступа к статье"}),403
         data = request.get_json(silent=True) or {}
         action = data.get("action")
-        if row.suggestion_type == "ocr_entity":
-            if not actor.is_admin:
+        if row.suggestion_type in {"ocr_entity","correction"}:
+            if row.suggestion_type == "ocr_entity" and not actor.is_admin:
                 return jsonify({"error":"Нет доступа к вопросу"}),403
             try:
                 result=resolve_question(db_session,current_user.id,row.id,expected_version=data.get("expected_version"),
                     action=action,reason=data.get("reason"),detail=data.get("detail"))
                 db_session.commit()
-                g.admin_audit_recorded=True
+                if row.suggestion_type=="ocr_entity":g.admin_audit_recorded=True
                 return jsonify({"ok":True,"status":result.status,"version":result.version})
             except PermissionError:
                 db_session.rollback();return jsonify({"error":"Нет доступа к вопросу"}),403
