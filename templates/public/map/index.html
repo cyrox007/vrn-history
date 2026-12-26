@@ -1,6 +1,7 @@
 {% extends "public/^core/base.html" %}
 
 {% block meta_description %}Интерактивная историческая карта храмов и мест, связанных с публикациями проекта «Церковная генеалогия».{% endblock %}
+{% block meta_robots %}{% if filtered or person or person_query or focus %}noindex, follow{% else %}{{ super() }}{% endif %}{% endblock %}
 {% block meta %}
 	<meta property="og:title" content="Историческая карта">
 	<meta property="og:description" content="Храмы и исторические места на карте с переходом к связанным материалам.">
@@ -58,7 +59,17 @@
     </section>
     {% if overflow %}<p role="status">Слишком много свидетельств. Уточните период: неполный набор конкурирующих версий не показан.</p>{% endif %}
     {% if filtered %}<p>Прежние недатированные точки и свидетельства без установленной даты исключены. Показаны только записи, чей засвидетельствованный период пересекается с выборкой.</p>{% endif %}
-    {% if points or boundaries %}
+    {% if calibration_overflow %}<p role="status">Слишком много привязанных карт для полного сравнения. Уточните период или объект.</p>{% endif %}
+    {% if overlays %}
+    <section class="historical-map-controls historical-map-overlay-controls" aria-label="Сравнение исторических карт">
+      <div class="historical-map-filter-group"><label><input id="historical-overlay-toggle" type="checkbox" disabled> Показать исторический слой</label>
+      <label for="historical-overlay-select">Карта</label><select id="historical-overlay-select" disabled>{% for layer in overlays %}<option value="{{ layer.id }}">{{ layer.label }} · {{ layer.period }}</option>{% endfor %}</select></div>
+      <div class="historical-map-filter-group"><label for="historical-overlay-opacity">Прозрачность слоя</label><input type="range" id="historical-overlay-opacity" min="0" max="100" step="5" value="60" disabled><output id="historical-overlay-opacity-value" for="historical-overlay-opacity">60%</output></div>
+      <p class="historical-map-overlay-note">Современная подложка сохраняется. Слой приближённый: только проверенный север-вверх WebMercator с равномерным масштабом; контрольный остаток не гарантирует исторической точности. Другие карты доступны как сканы.</p>
+      <p id="historical-overlay-status" role="status" aria-live="polite">Включите слой для сравнения с современной картой.</p>
+    </section><script type="application/json" id="historical-overlay-data">{{ overlays|tojson }}</script>
+    {% endif %}
+    {% if points or boundaries or overlays %}
 
 	<div id="historical-map" class="historical-map-canvas" aria-label="Карта исторических мест"></div>
 	<p id="historical-map-status" class="historical-map-status" aria-live="polite"></p>
@@ -102,7 +113,10 @@
     <strong>{{ item.observation_kind }}: {{ item.label }}</strong>
     <p><a href="{{ item.url }}">{{ item.name }}</a> · {{ item.period }} · {{ item.precision }}</p>
     <p>Источник: <a href="{{ item.source_url }}">{{ item.source }}</a></p>
-    {% if item.map_url %}<p><a href="{{ item.map_url }}">Открыть точный оригинал карты (версия {{ item.map_revision }})</a>. Геопривязка не установлена; скан не наложен на современную карту.</p>{% endif %}
+    {% if item.map_url %}<p><a href="{{ item.map_url }}">Открыть точный оригинал карты (версия {{ item.map_revision }})</a>.
+      {% if item.overlay %}Доступен подтверждённый приближённый слой. Заявленная погрешность {{ item.overlay.uncertainty }} м; контрольный остаток {{ item.overlay.residual }} м.{% elif not year_from or not year_to %}Для проверенных наложений выберите обе границы периода. Без проверки показывается только оригинал.{% else %}Действующая геопривязка для наложения не установлена или недоступна; доступен оригинал.{% endif %}</p>
+      {% if item.overlay %}<details><summary>Основание и контрольные положения геопривязки</summary><p>{{ item.overlay.basis }}</p><ol>{% for ref in item.overlay.references %}<li>{{ ref }}</li>{% endfor %}</ol><p>Это калибровка изображения, не подтверждение отдельных географических фактов.</p></details>{% endif %}
+    {% endif %}
   </li>{% else %}<li>Для выбранного периода нет подтверждённых свидетельств.</li>{% endfor %}</ul>
 </section>
 {% endif %}
@@ -110,7 +124,7 @@
 {% endblock %}
 
 {% block scripts %}
-{% if points or boundaries %}
+{% if points or boundaries or overlays %}
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
 {% endif %}
 <script src="{{ url_for('static', filename='js/historical-map.js') }}"></script>

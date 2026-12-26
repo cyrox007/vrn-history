@@ -33,6 +33,7 @@ from browser_historical_calendar import check_historical_calendar
 from browser_public_api import check_public_api
 from browser_geography_observations import check_geography_observations
 from browser_service_routes import check_service_routes
+from browser_map_calibration import check_map_calibration
 from browser_research_workspace import check_research_workspace
 from browser_offline_pwa import check_offline_pwa
 from browser_research_search import check_research_search
@@ -380,6 +381,7 @@ def main():
         check_public_api(app, origin, OUT)
         check_geography_observations(app, origin, OUT)
         check_service_routes(app, origin, OUT)
+        check_map_calibration(app, origin, OUT)
         check_research_workspace(app, origin, OUT)
         check_research_workspace(app, origin, OUT, role="researcher")
         check_offline_pwa(app, origin, OUT)

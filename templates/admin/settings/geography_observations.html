@@ -37,6 +37,30 @@
 <label class="form__group"><span class="form__label">Долгота (только для точки)</span><input class="form__input" name="longitude" inputmode="decimal" value="{{ draft.get('longitude','') if draft else (observation.longitude if observation and observation.longitude is not none else '') }}"></label>
 <label class="form__group admin-form-grid__wide"><span class="form__label">Линия (только для границы)</span><textarea class="form__input" name="vertices" maxlength="12000" rows="4" placeholder="[[51.0,39.0],[51.1,39.2]]">{{ draft.get('vertices','') if draft else (observation.vertices|tojson if observation and observation.vertices else '') }}</textarea><small>Пары [широта, долгота] только из документально проверенной привязки. Линия не достраивается и не замыкается автоматически.</small></label>
 <div><button name="action" value="confirm" class="btn btn-primary" type="submit">Подтвердить свидетельство</button></div></form></section>{% endif %}
+{% if observation and observation.kind=='historical_map' %}
+<section class="admin-card" id="map-calibration">
+<div class="admin-card__header"><h2 class="admin-card__title">Проверенная геопривязка карты</h2></div>
+<div class="admin-card__body">
+<p>Только датированный открытый растр севером вверх, равномерный масштаб WebMercator (EPSG:3857). Неподходящий скан остаётся документом, не растягивайте его на карту.</p>
+{% if calibration %}<p role="status">Геопривязка версия {{ calibration.version }} — {{ 'подтверждена' if calibration.active and observation.id in live else 'не действует' }}; контрольный остаток {{ '%.1f'|format(calibration.residual_m) }} м, заявленная погрешность {{ '%.1f'|format(calibration.uncertainty_m) }} м.</p>{% endif %}
+{% if calibration_page and observation.start_year %}
+<p><a target="_blank" rel="noopener noreferrer" href="{{ url_for('public.archive_page_detail',source_id=calibration_page.source_id,page_id=calibration_page.id,revision=observation.map_page_revision,sha=observation.map_page_sha256) }}">Точный оригинал, версия {{ observation.map_page_revision }}</a> · {{ calibration_page.width }} × {{ calibration_page.height }} px · {{ observation.start_year }}–{{ observation.end_year }}</p>
+<p>Координаты пикселей от левого верхнего угла исходного растра; X направлена вправо, Y вниз. Для каждого угла выберите реальный проверяемый ориентир в крайней четверти по обеим осям. NW/SE задают преобразование, NE/SW проверяют его независимо. Укажите десятичные координаты WGS84 и основание каждого положения; данные привязки и описание основания будут публичными.</p>
+<form method="post" class="admin-form-grid" data-geography-ajax>
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="observation_version" value="{{ observation.version }}"><input type="hidden" name="calibration_version" value="{{ calibration.version if calibration else 0 }}">
+{% for role in control_roles %}{% set point=calibration.controls[loop.index0] if calibration else {} %}
+<fieldset class="admin-form-grid__wide admin-form-grid"><legend class="form__label">{{ control_labels[role] }}</legend>
+{% for key,label in [('x','X (px)'),('y','Y (px)'),('lat','Широта (WGS84)'),('lon','Долгота (WGS84)')] %}
+<label class="form__group"><span class="form__label">{{ label }}</span><input class="form__input" name="{{ role }}_{{ key }}" type="number" step="any" required value="{{ calibration_draft.get(role+'_'+key,'') if calibration_draft else point.get(key,'') }}"></label>{% endfor %}
+<label class="form__group admin-form-grid__wide"><span class="form__label">Документальное основание контрольного положения</span><input class="form__input" name="{{ role }}_reference" maxlength="255" required value="{{ calibration_draft.get(role+'_reference','') if calibration_draft else point.get('reference','') }}"></label>
+</fieldset>{% endfor %}
+<label class="form__group"><span class="form__label">Заявленная погрешность, м</span><input class="form__input" name="uncertainty_m" type="number" min="1" max="5000" step="any" required value="{{ calibration_draft.get('uncertainty_m','') if calibration_draft else (calibration.uncertainty_m if calibration else '') }}"></label>
+<label class="form__group admin-form-grid__wide"><span class="form__label">Публичное основание подготовки растра и проверки</span><textarea class="form__input" name="basis" rows="3" maxlength="1000" required>{{ calibration_draft.get('basis','') if calibration_draft else (calibration.basis if calibration else '') }}</textarea></label>
+<label class="form__group admin-form-grid__wide"><span><input type="checkbox" name="confirm_north_up" value="yes" required> Подтверждаю северную ориентацию, единый масштаб и документальность всех контрольных положений. Не считаю остаток полной исторической точностью.</span></label>
+<div><button name="action" value="calibrate" class="btn btn-primary" type="submit">Подтвердить геопривязку</button></div></form>
+{% else %}<p>Сначала подтвердите датированную историческую карту с живой цитатой и точным открытым оригиналом.</p>{% endif %}
+{% if calibration and calibration.active %}<form method="post" data-geography-ajax><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="observation_version" value="{{ observation.version }}"><input type="hidden" name="calibration_version" value="{{ calibration.version }}"><button name="action" value="withdraw_calibration" class="btn btn-secondary" type="submit">Отозвать геопривязку</button></form>{% endif %}
+</div></section>{% endif %}
 {% if observation and observation.active %}<section class="admin-card"><form class="admin-card__body" method="post" data-geography-ajax><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="expected_version" value="{{ observation.version }}"><button name="action" value="withdraw" class="btn btn-secondary" type="submit">Отозвать подтверждение</button></form></section>{% endif %}
 </div>
 <script src="{{ url_for('static',filename='js/dictionary-admin.js') }}" defer></script>

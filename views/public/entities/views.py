@@ -260,6 +260,9 @@ class HistoricalMap(MethodView):
                 event_count=point.event_count,years=list(point.years),legacy=True,
                 url=url_for(public_endpoint_for_kind(point.entity.kind),entity_slug=point.entity.slug)))
         rows,overflow=public_observations(db_session,year_from,year_to,entity_id=focus.id if focus else None) if not person else ([],False)
+        from services.map_calibration import public_calibrations
+        calibrations,calibration_overflow=public_calibrations(db_session,[r.id for r,*_ in rows if r.kind=="historical_map"],year_from,year_to)
+        overlays=[]
         observations=[]
         boundaries=[]
         for row,entity,citation,article,source in rows:
@@ -274,6 +277,15 @@ class HistoricalMap(MethodView):
                 item["map_url"]=url_for("public.archive_page_detail",source_id=source.id,page_id=row.map_page_id,
                     revision=row.map_page_revision,sha=row.map_page_sha256)
                 item["map_revision"]=row.map_page_revision
+                calibration=calibrations.get(row.id)
+                if calibration:
+                    layer=dict(id=str(calibration.id),label=row.label,period=period,source=ref.text,source_url=item["source_url"],
+                        map_url=item["map_url"],bounds=[[calibration.south,calibration.west],[calibration.north,calibration.east]],
+                        image_url=url_for("public.historical_map_overlay",calibration_id=calibration.id,version=calibration.version),
+                        uncertainty=calibration.uncertainty_m,residual=round(calibration.residual_m,1),basis=calibration.basis,
+                        references=[p["reference"] for p in calibration.controls])
+                    item["overlay"]=layer
+                    overlays.append(layer)
             observations.append(item)
             if row.kind=="position":
                 points.append(dict(item,latitude=row.latitude,longitude=row.longitude))
@@ -291,13 +303,21 @@ class HistoricalMap(MethodView):
                         sources=entry["source_links"],geo_sources=stop["geo_links"]))
         response=make_response(render_template(
             "public/map/index.html",title="Историческая карта",nav_categories=get_public_category_tree(db_session),
-            points=points,boundaries=boundaries,observations=observations,overflow=overflow,
+            points=points,boundaries=boundaries,observations=observations,overflow=overflow,overlays=overlays,calibration_overflow=calibration_overflow,
             year_from=year_from,year_to=year_to,filtered=filtered,person=person,person_query=person_query,people=people,route_entries=route_entries,route_overflow=route_overflow,focus=focus,
             canonical_url=public_url_for("public.historical_map")))
         if filtered or person or person_query or focus:response.headers["X-Robots-Tag"]="noindex, follow"
         # Current source withdrawal is reflected on every request.
         response.headers["Cache-Control"]="no-store"
         return response
+
+
+class HistoricalMapOverlay(MethodView):
+    @get_session
+    def get(self,db_session,calibration_id,version):
+        from services.map_calibration import public_calibration_bytes
+        from views.public.sources.archive import scan_response
+        return scan_response(public_calibration_bytes(db_session,calibration_id,version))
 
 
 class PublicGenealogy(MethodView):

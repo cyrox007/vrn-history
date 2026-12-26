@@ -1,0 +1,62 @@
+[
+  {
+    "id": "1",
+    "title": "Первый номер, официальная часть",
+    "year": 1866,
+    "issue": "1",
+    "locator": "1 (титульная страница)",
+    "url": "https://arsvo.ru/images/cms/data/voronezhskie-eparhialnye-vedomosti-1866-1917-gg/1.png",
+    "scan": "scans/1.png",
+    "scan_sha256": "e826802c260d35e9f5f09c4be230571812e8af1ab8da05d7683dd9089936084a",
+    "reference": "reference/1.txt",
+    "reference_sha256": "842d0c39f952fa6097f491361e4a5f5fa1f8bc42af6075abd375c300445f0c37"
+  },
+  {
+    "id": "10",
+    "title": "Из синодика святителя Митрофана",
+    "year": 1896,
+    "issue": "13",
+    "locator": "345",
+    "url": "https://arsvo.ru/images/cms/data/voronezhskie-eparhialnye-vedomosti-1866-1917-gg/10.png",
+    "scan": "scans/10.png",
+    "scan_sha256": "440b7cfd35d8444b1f5a375d8361c70d0d846bfe1306c471fcbbfbce54133333",
+    "reference": "reference/10.txt",
+    "reference_sha256": "891b6f6b8f19890e37e2062cd5b383ec85b1ae55347cc74bb8f6449c2a4e943b"
+  },
+  {
+    "id": "14",
+    "title": "Распоряжения епархиального начальства",
+    "year": 1900,
+    "issue": "4",
+    "locator": "1",
+    "url": "https://arsvo.ru/images/cms/data/voronezhskie-eparhialnye-vedomosti-1866-1917-gg/14.png",
+    "scan": "scans/14.png",
+    "scan_sha256": "587a0116915a7fd0fbd8ffdc9587ea65f89382383576b169a5446438eb73f901",
+    "reference": "reference/14.txt",
+    "reference_sha256": "968a284006689d5bf34052a826359db4ec91d9517a63468d43242928e25c2e0b"
+  },
+  {
+    "id": "26",
+    "title": "Разрядный список воспитанников Воронежской духовной семинарии",
+    "year": 1915,
+    "issue": "25",
+    "locator": "295",
+    "url": "https://arsvo.ru/images/cms/data/voronezhskie-eparhialnye-vedomosti-1866-1917-gg/26.png",
+    "scan": "scans/26-p295.png",
+    "scan_sha256": "b814fc391358e4fa6214ebe2e6e280e37312f4e60b60e330e85314e74490a51a",
+    "reference": "reference/26.txt",
+    "reference_sha256": "6ce041b29852c13c2c2670f143f1eb5748d75b72473313cfc793c60afb39c905"
+  },
+  {
+    "id": "29",
+    "title": "В Воронежском совете рабочих, солдатских и крестьянских депутатов",
+    "year": 1917,
+    "issue": "25",
+    "locator": "525",
+    "url": "https://arsvo.ru/images/cms/data/voronezhskie-eparhialnye-vedomosti-1866-1917-gg/29.png",
+    "scan": "scans/29.png",
+    "scan_sha256": "3ed9a937c5b997aab67b352551768c640dd3c67a73effc43b5b8b651e298fd9f",
+    "reference": "reference/29.txt",
+    "reference_sha256": "a7a976c265761875e9c8284c61b7cc72e2d83bafaad48f2749662769386e89bd"
+  }
+]

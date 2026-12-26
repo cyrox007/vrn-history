@@ -25,3 +25,4 @@ from .dictionary import DictionaryEntry, DictionaryLink
 from components.models.historical_geography_observation import HistoricalGeographyObservation
 from .research_workspace import ResearchCollection, ResearchWorkspaceItem
 from .thematic_notifications import ThematicEmailPreference, ThematicEmailDelivery
+from .historical_map_calibration import HistoricalMapCalibration

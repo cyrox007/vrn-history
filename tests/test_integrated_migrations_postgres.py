@@ -27,6 +27,7 @@ WORKSPACE = "a10_research_workspace"
 ROLE = "a10_researcher_role"
 EMAIL = "a12_thematic_email"
 MERGE = "a065_a10_a12_merge"
+HEAD = "a083_map_calibration"
 
 
 @unittest.skipUnless(os.getenv("RUN_SERVICE_INTEGRATION") == "1", "requires isolated PostgreSQL")
@@ -79,7 +80,8 @@ class IntegratedMigrationPostgresTests(unittest.TestCase):
         self.assertEqual(config.DB_NAME,"vrn_history_integration")
         self.assertIn(config.DB_HOST,("localhost","127.0.0.1","::1"))
         cfg=Config("alembic.ini")
-        self.assertEqual([MERGE],ScriptDirectory.from_config(cfg).get_heads())
+        self.assertEqual([HEAD],ScriptDirectory.from_config(cfg).get_heads())
+        self.assertEqual(MERGE,ScriptDirectory.from_config(cfg).get_revision(HEAD).down_revision)
         for starts,guard in (
                 ((BASE,),None),
                 ((OCR,),"Откат утратит профиль"),
@@ -101,7 +103,7 @@ class IntegratedMigrationPostgresTests(unittest.TestCase):
                             self._seed(target,starts)
                             columns,before=self._snapshot(target)
                             command.upgrade(cfg,"head")
-                            self.assertEqual({MERGE},self._heads(target))
+                            self.assertEqual({HEAD},self._heads(target))
                             self.assertEqual(before,self._snapshot(target,columns)[1])
                             with target.connect() as conn:
                                 self.assertEqual(10,next(c["type"].length for c in sa.inspect(conn).get_columns("users") if c["name"]=="role"))
@@ -115,7 +117,7 @@ class IntegratedMigrationPostgresTests(unittest.TestCase):
                                 self.assertEqual({BASE},self._heads(target))
                                 self.assertEqual(before,self._snapshot(target,columns)[1])
                                 command.upgrade(cfg,"head")
-                                self.assertEqual({MERGE},self._heads(target))
+                                self.assertEqual({HEAD},self._heads(target))
                                 self.assertEqual(combined,self._snapshot(target,combined_columns)[1])
                             else:
                                 # All branch DDL is transactional: no loss even
@@ -126,7 +128,7 @@ class IntegratedMigrationPostgresTests(unittest.TestCase):
                                 else:
                                     with self.assertRaises(RuntimeError):
                                         command.downgrade(cfg,BASE)
-                                self.assertEqual({MERGE},self._heads(target))
+                                self.assertEqual({HEAD},self._heads(target))
                                 self.assertEqual(combined,self._snapshot(target,combined_columns)[1])
                         finally:
                             target.dispose()

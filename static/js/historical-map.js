@@ -22,9 +22,11 @@
 
     let points = [];
     let boundaries = [];
+    let overlays = [];
     try {
         points = JSON.parse(dataNode.textContent || '[]');
         boundaries = JSON.parse(document.getElementById('historical-boundary-data')?.textContent || '[]');
+        overlays = JSON.parse(document.getElementById('historical-overlay-data')?.textContent || '[]');
     } catch (error) {
         console.error('Не удалось прочитать данные исторической карты', error);
         container.hidden = true;
@@ -34,7 +36,7 @@
         }
         return;
     }
-    if (!Array.isArray(points) || !Array.isArray(boundaries) || (!points.length && !boundaries.length)) return;
+    if (!Array.isArray(points) || !Array.isArray(boundaries) || !Array.isArray(overlays) || (!points.length && !boundaries.length && !overlays.length)) return;
 
     const map = window.L.map(container, {
         scrollWheelZoom: false,
@@ -46,6 +48,45 @@
         maxZoom: 19,
         attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>',
     }).addTo(map);
+
+    const overlayToggle=document.getElementById('historical-overlay-toggle');
+    const overlaySelect=document.getElementById('historical-overlay-select');
+    const opacityInput=document.getElementById('historical-overlay-opacity');
+    const opacityValue=document.getElementById('historical-overlay-opacity-value');
+    const overlayStatus=document.getElementById('historical-overlay-status');
+    let activeOverlay=null;
+    const opacity=()=>Number(opacityInput.value)/100;
+    const removeOverlay=()=>{if(activeOverlay){activeOverlay.removeFrom(map);activeOverlay=null;}};
+    const showOverlay=()=>{
+        removeOverlay();
+        if(!overlayToggle.checked){overlayStatus.textContent='Исторический слой скрыт; показана современная подложка.';return;}
+        const entry=overlays.find(layer=>layer.id===overlaySelect.value);
+        if(!entry)return;
+        const bounds=window.L.latLngBounds(entry.bounds);
+        const layer=window.L.imageOverlay(entry.image_url,bounds,{opacity:opacity(),interactive:false,
+            alt:'Историческая карта: '+entry.label});
+        activeOverlay=layer;
+        layer.on('error',()=>{
+            if(activeOverlay!==layer)return;
+            removeOverlay();overlayToggle.checked=false;
+            overlayStatus.textContent='Слой недоступен или отозван. Проверьте актуальность страницы; исторический оригинал доступен только при действующем разрешении.';
+        });
+        layer.on('load',()=>{
+            if(activeOverlay===layer)overlayStatus.textContent=entry.label+' · '+entry.period+' · заявленная погрешность '+entry.uncertainty+' м; контрольный остаток '+entry.residual+' м. Источник указан в свидетельствах ниже.';
+        });
+        overlayStatus.textContent='Загрузка проверенного изображения…';
+        layer.addTo(map);
+        map.fitBounds(bounds,{padding:[28,28],maxZoom:13});
+    };
+    if(overlays.length&&overlayToggle&&overlaySelect&&opacityInput&&opacityValue&&overlayStatus){
+        for(const node of [overlayToggle,overlaySelect,opacityInput])node.disabled=false;
+        overlayToggle.addEventListener('change',showOverlay);
+        overlaySelect.addEventListener('change',()=>{if(overlayToggle.checked)showOverlay();});
+        opacityInput.addEventListener('input',()=>{
+            opacityValue.textContent=opacityInput.value+'%';
+            activeOverlay?.setOpacity(opacity());
+        });
+    }
 
     const markers = [];
     const markerByEntityId = new Map();
@@ -151,6 +192,7 @@
 
     kindInputs.forEach(input => input.addEventListener('change', () => applyFilters({ refit: true })));
     applyFilters({ refit: true });
+    if(!points.length&&!boundaries.length&&overlays.length)map.fitBounds(window.L.latLngBounds(overlays[0].bounds),{padding:[28,28],maxZoom:13});
     // Keep the text list visible for keyboard and assistive technologies even when Leaflet loads.
 
     const hashMatch = window.location.hash.match(/^#entity-(\d+)$/);
