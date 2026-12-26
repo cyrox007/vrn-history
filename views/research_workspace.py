@@ -6,8 +6,8 @@ from components.decorators.auth import login_required
 from components.decorators.db import get_session
 from services.research_review import ReviewConflict
 from services.research_workspace import (KINDS, private_state, collection_command, item_command,
-    public_target, submit_correction, integer, search_filters)
-from services.public_search import ENTITY_KIND_LABELS
+    public_target, submit_correction, integer, search_filters, saved_query_error)
+from services.public_search import ENTITY_KIND_LABELS, MAX_QUERY, MAX_TERMS
 from components.models import ThematicEmailPreference
 from services.thematic_notifications import configure, email_consent_active
 from services.structured_search import EVENT_TYPE_LABELS, list_public_search_places
@@ -26,15 +26,16 @@ class Workspace(MethodView):
         target_id=request.args.get('target_id',type=int)
         target=public_target(db_session,target_kind,target_id) if target_kind and target_id else None
         if (target_kind or target_id) and target is None:abort(404)
-        prefill={}
+        prefill={};prefill_error=None
         if request.args.get('save_query')=='1':
             try:prefill=search_filters(db_session,{**request.args,'entity_kind':request.args.get('kind','')},'query')
-            except ValueError:prefill={}
+            except ValueError as exc:prefill_error=str(exc)
         preference=db_session.get(ThematicEmailPreference,current_user.id)
         return render_template('admin/research_workspace/index.html',current_user=current_user,collections=collections,
             items=items,targets=targets,corrections=corrections,kinds=KINDS,target=target,target_kind=target_kind,target_id=target_id,
             email_preference=preference,email_active=email_consent_active(current_user,preference),
-            entity_kinds=ENTITY_KIND_LABELS,event_types=EVENT_TYPE_LABELS,places=list_public_search_places(db_session),prefill=prefill)
+            entity_kinds=ENTITY_KIND_LABELS,event_types=EVENT_TYPE_LABELS,places=list_public_search_places(db_session),prefill=prefill,prefill_error=prefill_error,
+            query_errors={item.id:saved_query_error(item) for item in items},max_query=MAX_QUERY,max_terms=MAX_TERMS)
 
     @login_required
     @get_session

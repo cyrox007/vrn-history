@@ -9,6 +9,7 @@ from sqlalchemy import select, update, or_, and_
 from components.models import (User, Article, ArticleProfile, HistoricalEntity, ResearchWorkspaceItem,
     ThematicEmailPreference as Preference, ThematicEmailDelivery as Delivery)
 from utils.search import normalize_query
+from services.public_search import validate_query, SearchLimit, ENTITY_KIND_LABELS
 
 MAX_USERS=20
 MAX_ARTICLES=100
@@ -34,8 +35,14 @@ def email_consent_active(user,pref):return _active(user,pref)
 def _subscriptions(db,owner):
     rows=db.scalars(select(ResearchWorkspaceItem).where(ResearchWorkspaceItem.owner_id==owner,
         ResearchWorkspaceItem.kind=='subscription').order_by(ResearchWorkspaceItem.id).limit(500)).all()
-    return [(v.filters.get('kind'),normalize_query(v.filters['q']).split(),v.created_at) for v in rows
-        if isinstance(v.filters,dict) and isinstance(v.filters.get('q'),str)]
+    active=[]
+    for row in rows:
+        filters=row.filters
+        if not isinstance(filters,dict) or not isinstance(filters.get('kind'),str) or filters['kind'] not in ENTITY_KIND_LABELS:continue
+        try:_,terms=validate_query(filters.get('q',''),required=True)
+        except SearchLimit:continue
+        active.append((filters['kind'],terms,row.created_at))
+    return active
 
 
 def _matches(title,kind,updated,subscriptions):

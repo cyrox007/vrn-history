@@ -38,6 +38,21 @@ def _terms(value):
     return tuple(normalize_query(normalize_transcription(value or "")).split())
 
 
+def validate_query(value, *, required=False):
+    """Validate the exact text that public lookup executes, before storing it."""
+    if not isinstance(value, str) or "\x00" in value:
+        raise SearchLimit("Некорректный поисковый запрос.")
+    query = value.strip()
+    if len(query) > MAX_QUERY:
+        raise SearchLimit(f"Сократите запрос до {MAX_QUERY} символов.")
+    terms = _terms(query)
+    if len(terms) > MAX_TERMS:
+        raise SearchLimit("Укажите не более восьми слов.")
+    if (required or query) and not terms:
+        raise SearchLimit("Укажите слова поиска.")
+    return query, terms
+
+
 def _one_edit(a, b):
     """At most one insertion/deletion/substitution/adjacent transposition."""
     if a == b or min(len(a), len(b)) < 5 or abs(len(a)-len(b)) > 1:
@@ -75,14 +90,8 @@ def _match(terms, raw_terms, candidate, rank_terms, normalize):
 
 
 def ranked_public_identities(db, query="", *, kind=None):
-    if len(query)>MAX_QUERY:
-        raise SearchLimit("Сократите запрос до 120 символов.")
-    terms=_terms(query)
-    raw_terms=_raw_terms(query)
-    if len(terms)>MAX_TERMS:
-        raise SearchLimit("Укажите не более восьми слов.")
-    if query and not terms:
-        return []
+    query, terms = validate_query(query)
+    raw_terms = _raw_terms(query)
     # Fetch scalar columns only. Limit row count and field lengths at SQL
     # boundary; never load draft passports (including their alias/rank).
     q=(db.query(HistoricalEntity.id,HistoricalEntity.canonical_name,

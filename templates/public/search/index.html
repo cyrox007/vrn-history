@@ -14,7 +14,7 @@
         <p class="research-search-eyebrow">Исследовательская база</p>
         <h1>Поиск по историческим данным</h1>
         <p>Задайте простой исторический вопрос или настройте фильтры вручную. Система распознаёт только те части вопроса, которые можно напрямую сопоставить с подтверждёнными структурированными данными.</p>
-        <p ><a href="{{ url_for('researcher.workspace',save_query=1,q=filters.query,kind=filters.kind,event_type=filters.event_type,place=filters.place,year_from=filters.year_from,year_to=filters.year_to) }}">Сохранить параметры поиска в кабинет</a></p>
+        {% if submitted and not errors and (filters.query or filters.kind or filters.event_type or filters.place or filters.year_from or filters.year_to) %}<p ><a href="{{ url_for('researcher.workspace',save_query=1,q=filters.query,kind=filters.kind,event_type=filters.event_type,place=filters.place,year_from=filters.year_from,year_to=filters.year_to) }}">Сохранить параметры поиска в кабинет</a></p>{% endif %}
     </header>
 
     <form class="research-question-form" method="get" action="{{ url_for('public.search') }}">
@@ -47,7 +47,7 @@
         {% if question %}<input type="hidden" name="question" value="{{ question }}">{% endif %}
         <label class="research-search-field research-search-field--wide">
             <span>Имя или название</span>
-            <input type="search" name="q" maxlength="120" value="{{ filters.query }}" placeholder="например, Иван Петров">
+            <input type="search" name="q" maxlength="{{ max_query }}" value="{{ filters.query }}" placeholder="например, Иван Петров">
         </label>
         <label class="research-search-field">
             <span>Тип объекта</span>

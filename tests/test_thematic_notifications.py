@@ -36,6 +36,19 @@ class ThematicNotificationTests(unittest.TestCase):
         self.db.get(Article,second).status='draft';self.db.commit();self.assertEqual('suppressed',dispatch_one(self.db,lambda **_:self.fail('withdrawn')))
         third=self.article();self.assertEqual(1,prepare_batch(self.db));self.db.commit();self.assertEqual('uncertain',dispatch_one(self.db,lambda **_:None));self.assertIsNone(dispatch_one(self.db,lambda **_:self.fail('retry ambiguous')))
         fourth=self.article();self.assertEqual(1,prepare_batch(self.db));self.db.commit();self.db.delete(self.db.get(ResearchWorkspaceItem,sid));self.db.commit();self.assertEqual('suppressed',dispatch_one(self.db,lambda **_:self.fail('subscription removed')))
+    def test_invalid_legacy_filters_never_prepare_or_dispatch(self):
+        sid=self.subscribe('Петров')
+        configure(self.db,self.owner,True);self.db.commit()
+        invalid='Петров '+'я'*114
+        first=self.article(invalid);self.assertEqual(1,prepare_batch(self.db));self.db.commit()
+        self.db.get(ResearchWorkspaceItem,sid).filters={'q':invalid,'kind':'person'}
+        self.db.commit()
+        second=self.article(invalid)
+        self.assertEqual(0,prepare_batch(self.db));self.db.commit()
+        self.assertEqual('suppressed',dispatch_one(self.db,lambda **message:self.fail('Invalid legacy subscription delivered')))
+        self.assertEqual(invalid,self.db.get(ResearchWorkspaceItem,sid).filters['q'])
+        self.assertEqual(first,self.db.query(Delivery).one().article_id)
+        self.assertNotEqual(first,second)
     def test_email_change_revokes_consent_and_celery_disabled(self):
         self.subscribe();configure(self.db,self.owner,True);self.db.commit();self.article();self.assertEqual(1,prepare_batch(self.db));self.db.commit()
         self.db.get(User,self.owner).email='new@example.test';self.db.commit()

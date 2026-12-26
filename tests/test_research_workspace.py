@@ -1,6 +1,8 @@
 import unittest
+from bs4 import BeautifulSoup
+from urllib.parse import urlsplit, parse_qs
 from uuid import uuid4
-from components.models import (Article, ArticleCitation, ResearchSource, ResearchCollection, ResearchWorkspaceItem, ResearchSuggestion, HistoricalEvent)
+from components.models import (Article, ArticleCitation, ResearchSource, ResearchCollection, ResearchWorkspaceItem, ResearchSuggestion, HistoricalEvent, User)
 import test_admin_runtime_routes as fixtures
 
 
@@ -71,6 +73,57 @@ class ResearchWorkspaceTests(unittest.TestCase):
         row=self.fx._fresh(ResearchSuggestion,qid);self.assertEqual('accepted',row.status);self.assertEqual(2,row.version)
         self.assertEqual(409,self.client.post(review,json=decision).status_code)
         self.assertEqual(before,self.db.get(Article,self.fx.article_id).content);self.assertEqual(0,self.db.query(HistoricalEvent).count())
+    def test_query_and_subscription_match_public_limits_and_preserve_legacy(self):
+        researcher=User.create_user(self.db,'query-reader',uuid4().hex+'@example.test','synthetic-test-password',role='researcher')
+        self.db.commit()
+        good='я'*120
+        eight='Иван Пётр Павел Николай Алексей Мария Анна Ольга'
+        nine=eight+' София'
+        for actor in (self.fx.editor_id,researcher.id):
+            self.fx._login_as(actor)
+            for kind in ('query','subscription'):
+                for query in (good,'  '+eight+'  '):
+                    with self.subTest(role=actor,kind=kind,query=query):
+                        self.assertEqual(200,self.post(action='create_item',kind=kind,title=kind+query,q=query,entity_kind='person').status_code)
+                for query in (good+'я',nine):
+                    with self.subTest(role=actor,kind=kind,query=query):
+                        response=self.post(action='create_item',kind=kind,title='Invalid',q=query,entity_kind='person')
+                        self.assertEqual(400,response.status_code)
+                        public=self.client.get(self.fx._url('public.search'),query_string={'q':query,'kind':'person'})
+                        self.assertIn(response.json['error'].encode(),public.data)
+                        self.assertNotIn(b'save_query=1',public.data)
+                        prefill=self.client.get(self.url,query_string={'save_query':1,'q':query,'kind':'person'})
+                        self.assertIn(response.json['error'].encode(),prefill.data)
+            rows=self.db.query(ResearchWorkspaceItem).filter_by(owner_id=actor).all()
+            self.assertEqual(4,len(rows))
+            self.assertTrue(all(r.filters['q'] in (good,eight) for r in rows))
+            for kind in ('query','subscription'):
+                self.db.add(ResearchWorkspaceItem(owner_id=actor,kind=kind,title='Старая '+kind,text='Сохранить',
+                    filters={'q':good+'я','kind':'person'}))
+            self.db.commit()
+            html=BeautifulSoup(self.client.get(self.url).data,'html.parser')
+            for details in html.select('details'):
+                summary=details.find('summary')
+                if summary and 'Старая ' in summary.get_text():
+                    self.assertIsNone(details.find('a',href=lambda href: href and '/search?' in href))
+                    self.assertIn('Исправьте параметры',details.get_text())
+                    self.assertEqual(good+'я',details.select_one('input[name=q]')['value'])
+            self.assertEqual(6,self.db.query(ResearchWorkspaceItem).filter_by(owner_id=actor).count())
+            links=[parse_qs(urlsplit(a['href']).query).get('q',[''])[0] for a in html.select('a[href]') if '/search?' in a['href']]
+            self.assertEqual(4,sum(q in (good,eight) for q in links))
+            self.assertEqual(0,sum(q==good+'я' for q in links))
+            for link in html.select('a[href]'):
+                href=link['href']
+                if '/search?' in href and parse_qs(urlsplit(href).query).get('q',[''])[0] in (good,eight):
+                    executed=self.client.get(href)
+                    self.assertEqual(200,executed.status_code)
+                    self.assertIsNone(BeautifulSoup(executed.data,'html.parser').select_one('.research-search-errors'))
+            from services.thematic_notifications import _subscriptions
+            active=_subscriptions(self.db,actor)
+            self.assertEqual(2,len(active))
+            legacy=self.db.query(ResearchWorkspaceItem).filter_by(owner_id=actor,title='Старая subscription').one()
+            self.assertEqual(200,self.post(action='update_item',id=legacy.id,version=legacy.version,title=legacy.title,text=legacy.text,q='Петров',entity_kind='person').status_code)
+            self.assertEqual(3,len(_subscriptions(self.db,actor)))
     def test_self_moderation_and_stale_source(self):
         data=dict(action='submit_correction',article_id=self.fx.article_id,source_id=self.sid,locator='1',quote='Цитата',fragment='Фрагмент',proposed_text='Поправка')
         self.assertEqual(200,self.post(**data).status_code);row=self.db.query(ResearchSuggestion).one()

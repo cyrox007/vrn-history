@@ -6,7 +6,7 @@ from components.models.article import Article
 from services.historical_entities import format_historical_event_date, public_endpoint_for_kind
 from services.historical_query import HistoricalQueryInterpretation, interpret_historical_query
 from services.public_content import get_public_category_tree
-from services.public_search import ENTITY_KIND_LABELS, search_public_entities, SearchLimit, MAX_QUERY
+from services.public_search import ENTITY_KIND_LABELS, search_public_entities, SearchLimit, MAX_QUERY, validate_query
 from services.public_historical_assertions import compare_public_entity_assertions
 from components.models import HistoricalEntity
 from services.historical_entities import public_entity_has_profile
@@ -108,8 +108,10 @@ class StructuredSearchView(MethodView):
             year_to_raw = request.args.get("year_to", "").strip()
             place_entity_id = None
 
-        if len(query)>MAX_QUERY:
-            errors.append("Сократите запрос до 120 символов.")
+        try:
+            query,_=validate_query(query)
+        except SearchLimit as exc:
+            errors.append(str(exc))
         if kind and kind not in ENTITY_KIND_LABELS:
             errors.append("Неизвестный тип исторического объекта.")
         if event_type and event_type not in EVENT_TYPE_LABELS:
@@ -200,6 +202,7 @@ class StructuredSearchView(MethodView):
             },
             errors=errors,
             submitted=submitted,
+            max_query=MAX_QUERY,
             format_event_date=format_historical_event_date,
             article_public_path=article_public_path,
         ))
@@ -212,7 +215,9 @@ class SearchAjaxView(MethodView):
     @get_session
     def get(self, db_session):
         query = request.args.get("q", "").strip()
-        if len(query) < 2 or len(query)>MAX_QUERY:
+        try:query,_=validate_query(query)
+        except SearchLimit:return jsonify([])
+        if len(query) < 2:
             return jsonify([])
 
         suggestions = []

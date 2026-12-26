@@ -13,7 +13,7 @@ from services.research_extraction import content_hash
 from services.research_review import ReviewConflict
 from services.bibliographic_formatter import source_reference
 from services.structured_search import EVENT_TYPE_LABELS
-from services.public_search import ENTITY_KIND_LABELS
+from services.public_search import ENTITY_KIND_LABELS, validate_query
 from utils.seo import article_public_path
 from flask import url_for
 
@@ -79,7 +79,7 @@ def public_target(db, kind, target_id):
 def search_filters(db, data, kind):
     if kind not in {'query','subscription'}:
         return None
-    query=clean_text(data.get('q',''),200,required=kind=='subscription')
+    query,_=validate_query(data.get('q',''),required=kind=='subscription')
     entity_kind=clean_text(data.get('entity_kind',''),16)
     if entity_kind and entity_kind not in ENTITY_KIND_LABELS:
         raise ValueError('Неизвестный тип объекта')
@@ -100,6 +100,19 @@ def search_filters(db, data, kind):
     values={'q':query,'kind':entity_kind,'event_type':event,'place':place,'year_from':start,'year_to':end}
     if not any(values.values()):raise ValueError('Укажите параметры поиска')
     return {k:v for k,v in values.items() if v}
+
+
+def saved_query_error(item):
+    """Do not truncate, delete, or execute historical invalid query records."""
+    if item.kind not in {'query','subscription'}:
+        return None
+    if not isinstance(item.filters,dict):
+        return 'Некорректные параметры поиска.'
+    try:
+        validate_query(item.filters.get('q',''),required=item.kind=='subscription')
+    except ValueError as exc:
+        return str(exc)
+    return None
 
 
 def _version(row, value):
