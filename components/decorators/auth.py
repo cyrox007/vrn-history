@@ -3,7 +3,7 @@ import logging
 
 from flask import abort, g, redirect, request, session, url_for
 
-from components.models.user import User
+from components.models.user import User, EDITORIAL_ROLES
 from database import db_session
 
 
@@ -73,6 +73,9 @@ def install_admin_role_guard(app):
             if not current_user.has_access:
                 g.admin_acl_denied = True
                 return redirect(url_for("auth.change_password"))
+            if current_user.role not in EDITORIAL_ROLES:
+                g.admin_acl_denied = True
+                abort(403)
             # Единственный источник требования admin — существующий декоратор
             # метода. Проверить его до остальных before_request hooks.
             view = app.view_functions.get(request.endpoint)
@@ -120,6 +123,8 @@ def admin_required(view):
     def wrapped_view(*args, current_user=None, **kwargs):
         if not current_user or not current_user.is_admin:
             g.admin_acl_denied = True
+            if current_user and current_user.role not in EDITORIAL_ROLES:
+                abort(403)
             return redirect(url_for("admin.dashboard"))
         kwargs["current_user"] = current_user
         return view(*args, **kwargs)

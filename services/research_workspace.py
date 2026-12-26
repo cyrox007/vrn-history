@@ -223,6 +223,9 @@ def submit_correction(db,actor_id,data):
 
 
 def review_correction(db,article,actor,row,action):
+    from services.historical_access import managed_article
+    if actor is None or managed_article(db, actor, article.id, include_deleted=False) is None:
+        raise PermissionError('Требуются полномочия редактора статьи')
     if row.submitted_by==actor.id:
         raise PermissionError('Собственное предложение должен рассмотреть другой редактор')
     if action not in {'accept','reject','defer','reopen'}:

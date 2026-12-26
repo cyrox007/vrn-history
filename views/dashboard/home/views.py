@@ -25,12 +25,15 @@ from setting import cache, config
 logger = logging.getLogger(__name__)
 
 
-def _safe_next_url(target: str | None) -> str:
+def _safe_next_url(target: str | None, *, role=None) -> str:
+    fallback = url_for("researcher.workspace" if role == "researcher" else "admin.dashboard")
     if not target:
-        return url_for("admin.dashboard")
+        return fallback
     parsed = urlparse(target)
     if parsed.scheme or parsed.netloc or not target.startswith("/"):
-        return url_for("admin.dashboard")
+        return fallback
+    if role == "researcher" and parsed.path != fallback:
+        return fallback
     return target
 
 
@@ -189,7 +192,7 @@ class LoginPage(MethodView):
                 except Exception:
                     logger.warning("Не удалось сбросить счётчик входа", exc_info=True)
 
-                next_page = _safe_next_url(request.args.get("next"))
+                next_page = _safe_next_url(request.args.get("next"), role=user.role)
                 previous_user_id = session.get("user_id")
                 _clear_live_presence(previous_user_id)
                 session.clear()
@@ -245,7 +248,7 @@ class OwnPasswordPage(MethodView):
             form.password.errors.append("Выберите пароль, отличный от текущего")
             return self._render(user, form, 400)
         user.replace_password(form.password.data, temporary=False)
-        user_id, username, version = user.id, user.username, user.session_version
+        user_id, username, version, role = user.id, user.username, user.session_version, user.role
         try:
             stage_user_activity(db_session, actor_id=user_id, username=username,
                                 target_id=user_id, action="user.password",
@@ -263,7 +266,7 @@ class OwnPasswordPage(MethodView):
         session.update(user_id=user_id, username=username, session_version=version)
         session.permanent = True
         flash("Пароль изменён. Прежние сеансы завершены.", "success")
-        return redirect(url_for("admin.dashboard"))
+        return redirect(_safe_next_url(None, role=role))
 
 
 class RegisterPage(MethodView):
@@ -300,7 +303,7 @@ class RegisterPage(MethodView):
                     db_session,
                     form.username.data.strip(),
                     form.email.data.strip(),
-                    form.password.data,
+                    form.password.data, role="researcher",
                 )
                 user.update_profile(
                     db_session,

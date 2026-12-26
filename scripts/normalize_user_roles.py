@@ -28,7 +28,7 @@ def read_mapping(path):
     result = {}
     for key, role in data.items():
         if not (key.isascii() and key.isdecimal() and key[0] != "0") or (role is not None and normalize_role(role) is None):
-            raise ValueError("Требуются положительные ID без ведущих нулей и роли admin/editor либо null")
+            raise ValueError("Требуются положительные ID без ведущих нулей и роли admin/editor/researcher либо null")
         result[int(key)] = role
     return result
 
@@ -55,7 +55,7 @@ def run(db, mapping=None, *, apply=False):
         raise ValueError("В соответствии присутствуют несуществующие ID")
 
     changes, unresolved, malformed, conflicts, left_unassigned = [], [], [], [], []
-    admins, editors = 0, 0
+    admins, editors, researchers = 0, 0, 0
     for user in users:
         old_role = user.role
         if user.user_data is not None and not isinstance(user.user_data, dict):
@@ -76,6 +76,7 @@ def run(db, mapping=None, *, apply=False):
         final_role = old_role or mapping.get(user.id)
         admins += final_role == "admin" and not user.is_blocked
         editors += final_role == "editor" and not user.is_blocked
+        researchers += final_role == "researcher" and not user.is_blocked
 
     ready = bool(admins) and not (unresolved or malformed or conflicts)
     summary = {
@@ -83,6 +84,7 @@ def run(db, mapping=None, *, apply=False):
         "scanned": len(users),
         "admin_after": admins,
         "editor_after": editors,
+        "researcher_after": researchers,
         "unresolved": unresolved,
         "left_unassigned": left_unassigned,
         "malformed_profiles": malformed,

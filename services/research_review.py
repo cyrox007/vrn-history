@@ -180,7 +180,7 @@ def _visible_questions(db, actor_id):
     if actor_id is None:
         return Article.status != "deleted"
     actor=db.get(User,actor_id,populate_existing=True)
-    if actor is None or not actor.has_access:raise PermissionError("Требуются полномочия редактора")
+    if actor is None or not actor.can_access_admin:raise PermissionError("Требуются полномочия редактора")
     if actor.is_admin:
         return Article.status != "deleted"
     if actor.role != "editor":
@@ -258,7 +258,7 @@ def question_page(db,actor_id,article_id,*,after_id=None,offset=0,limit=100,stat
 def serialize_questions(db,actor_id,rows):
     """Проверка прав также при прямой сериализации сохранённых объектов и истории."""
     actor=db.get(User,actor_id,populate_existing=True)
-    if actor is None or not actor.has_access:
+    if actor is None or not actor.can_access_admin:
         raise PermissionError("Требуются полномочия редактора")
     ids=[row.id for row in rows]
     valid=set(db.scalars(select(ResearchSuggestion.id).join(Article,Article.id==ResearchSuggestion.article_id)

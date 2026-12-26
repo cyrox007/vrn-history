@@ -14,7 +14,7 @@ def article_manageable(actor, *, include_deleted=True):
     Удалённая собственная статья доступна истории и восстановлению, но не
     научной очереди. Публичность статьи не даёт прав на её редактирование.
     """
-    if actor is None or not actor.has_access:
+    if actor is None or not actor.can_access_admin:
         return false()
     scope = true() if actor.is_admin else Article.author_id == actor.id
     return scope if include_deleted else scope & (Article.status != "deleted")
@@ -22,7 +22,7 @@ def article_manageable(actor, *, include_deleted=True):
 
 def article_visible(actor):
     """Ссылка для научного аппарата: опубликованные и собственные материалы."""
-    if actor is None or not actor.has_access:
+    if actor is None or not actor.can_access_admin:
         return false()
     scope = true() if actor.is_admin else or_(Article.status == "published", Article.author_id == actor.id)
     return (Article.status != "deleted") & scope
@@ -35,11 +35,15 @@ def managed_article(db, actor, article_id, *, include_deleted=True):
 
 
 def event_visible(actor):
+    if actor is None or not actor.can_access_admin:
+        return false()
     return or_(HistoricalEvent.origin_article.has((Article.author_id == actor.id) & (Article.status!="deleted")),
                public_event_visibility())
 
 
 def entity_visible(actor):
+    if actor is None or not actor.can_access_admin:
+        return false()
     return or_(HistoricalEntity.primary_article_id.in_(select(Article.id).where(
         Article.author_id==actor.id,Article.status!="deleted")),public_entity_has_profile(HistoricalEntity.id))
 

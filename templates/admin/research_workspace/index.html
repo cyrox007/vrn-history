@@ -19,7 +19,7 @@
 {% endif %}
 {% endmacro %}
 <div class="admin-page" id="research-workspace">
-<header class="admin-page__header"><div class="admin-page__heading"><span class="admin-page__eyebrow">Личное пространство</span><h1 class="admin-page__title">Кабинет исследователя</h1><p class="admin-page__description">Ваши материалы приватны. Только отправленные вами дополнения доступны редактору статьи; они не публикуются автоматически.</p></div></header>
+<header class="admin-page__header"><div class="admin-page__heading"><span class="admin-page__eyebrow">Личное пространство{% if current_user.role=='researcher' %} · <span data-researcher-role>Исследователь</span>{% endif %}</span><h1 class="admin-page__title">Кабинет исследователя</h1><p class="admin-page__description">Ваши материалы приватны. Только отправленные вами дополнения доступны редактору статьи; они не публикуются автоматически.</p></div></header>
 <p id="workspace-message" role="status" aria-live="polite"></p>
 {% if target %}<section class="admin-card"><div class="admin-card__header"><h2 class="admin-card__title">Сохранить материал</h2></div><div class="admin-card__body admin-stack"><p><a href="{{ target.url }}">{{ target.title }}</a></p>
 {% for kind in ['favorite','note'] + (['bibliography'] if target_kind=='source' else []) %}<details><summary>{{ kinds[kind] }}</summary>

@@ -308,8 +308,9 @@ class AdminRuntimeRouteTests(unittest.TestCase):
         self.db.expire_all()
         user = User.get_by_username_or_email(self.db, fields["username"])
         self.assertIsNotNone(user)
-        self.assertEqual(user.role, "editor")
+        self.assertEqual(user.role, "researcher")
         self.assertFalse(user.is_admin)
+        self.assertFalse(user.can_access_admin)
 
     def test_admin_can_inspect_unassigned_roles_without_granting_rights(self):
         user = self.db.get(User, self.editor_id)
