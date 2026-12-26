@@ -34,7 +34,8 @@ class IdentityMatch:
     label: str
 
 
-def _terms(value):
+def normalized_search_terms(value):
+    """Normalize historical spelling and morphology without query-only limits."""
     return tuple(normalize_query(normalize_transcription(value or "")).split())
 
 
@@ -45,7 +46,7 @@ def validate_query(value, *, required=False):
     query = value.strip()
     if len(query) > MAX_QUERY:
         raise SearchLimit(f"Сократите запрос до {MAX_QUERY} символов.")
-    terms = _terms(query)
+    terms = normalized_search_terms(query)
     if len(terms) > MAX_TERMS:
         raise SearchLimit("Укажите не более восьми слов.")
     if (required or query) and not terms:
@@ -106,7 +107,7 @@ def ranked_public_identities(db, query="", *, kind=None):
     if len(profiles)>MAX_PROFILES:
         raise SearchLimit("Слишком много открытых паспортов для полного сравнения. Уточните тип объекта.")
     ranked={}
-    normalize=lru_cache(maxsize=MAX_VARIANTS)(_terms)
+    normalize=lru_cache(maxsize=MAX_VARIANTS)(normalized_search_terms)
     scanned_variants=0
     for entity_id,name,aliases,secular,church_rank in profiles:
         ranks=normalize(church_rank)

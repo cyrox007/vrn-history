@@ -8,8 +8,7 @@ import hashlib
 from sqlalchemy import select, update, or_, and_
 from components.models import (User, Article, ArticleProfile, HistoricalEntity, ResearchWorkspaceItem,
     ThematicEmailPreference as Preference, ThematicEmailDelivery as Delivery)
-from utils.search import normalize_query
-from services.public_search import validate_query, SearchLimit, ENTITY_KIND_LABELS
+from services.public_search import validate_query, normalized_search_terms, SearchLimit, ENTITY_KIND_LABELS
 
 MAX_USERS=20
 MAX_ARTICLES=100
@@ -48,7 +47,7 @@ def _subscriptions(db,owner):
 def _matches(title,kind,updated,subscriptions):
     # Match the user's thematic filters with the same morphology used by public
     # search; match a currently published passport title, not a draft canonical name.
-    normalized=normalize_query(title or '')
+    normalized=' '.join(normalized_search_terms(title))
     for target,terms,created in subscriptions:
         if target!=kind or (updated and created>updated):continue
         if terms and all(term in normalized for term in terms):return True

@@ -29,6 +29,28 @@ class ThematicNotificationTests(unittest.TestCase):
         delivered=[]
         self.assertEqual('sent',dispatch_one(self.db,lambda **message:(delivered.append(message) or True)));self.assertIsNone(dispatch_one(self.db,lambda **message:self.fail('duplicate')))
         self.assertEqual(1,len(delivered));self.assertEqual('editor@example.test',delivered[0]['recipient']);self.assertEqual('sent',self.db.query(Delivery).one().status)
+    def test_historical_orthography_is_shared_by_subscription_and_title(self):
+        # Both spellings express the same search term, without changing the
+        # title delivered or applying the query length cap to article titles.
+        self.subscribe('место');self.subscribe('мѣсто')
+        configure(self.db,self.owner,True);self.db.commit()
+        historical_title='Мѣсто '+('описаніе историческаго источника '*5).strip()
+        self.assertGreater(len(historical_title),120)
+        first=self.article(historical_title)
+        second=self.article('Место служения')
+        self.article('Иная запись')
+        self.article('Мѣсто закрытое',status='draft')
+        self.article('Мѣсто храма',kind='church')
+        self.assertEqual(2,prepare_batch(self.db));self.db.commit()
+        self.assertEqual({first,second},{r.article_id for r in self.db.query(Delivery).all()})
+        # Recheck at dispatch also accepts a historical spelling introduced
+        # after queue preparation; dedupe and publication threshold remain.
+        self.db.get(Article,second).title='Мѣсто служенія';self.db.commit()
+        delivered=[]
+        self.assertEqual('sent',dispatch_one(self.db,lambda **message:(delivered.append(message) or True)))
+        self.assertEqual('sent',dispatch_one(self.db,lambda **message:(delivered.append(message) or True)))
+        self.assertIsNone(dispatch_one(self.db,lambda **message:self.fail('duplicate')))
+        self.assertEqual({historical_title,'Мѣсто служенія'},{message['title'] for message in delivered})
     def test_unsubscribe_withdrawal_and_ambiguous_no_retry(self):
         sid=self.subscribe();configure(self.db,self.owner,True);self.db.commit();first=self.article();self.assertEqual(1,prepare_batch(self.db));self.db.commit()
         configure(self.db,self.owner,False);self.db.commit();self.assertIsNone(dispatch_one(self.db,lambda **_:self.fail('opt-out')));self.assertEqual('suppressed',self.db.query(Delivery).one().status)
