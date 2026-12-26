@@ -1,6 +1,4 @@
 {% extends 'public/sources/base.html' %}
-{% set title='Энциклопедический словарь' %}
-{% set description='Исторические и церковные понятия с проверенными научными источниками.' %}
 {% block source_content %}
 <form class="source-filters" method="get" role="search" aria-label="Найти термин">
     <label>Термин <input type="search" name="q" maxlength="100" value="{{ q }}"></label>

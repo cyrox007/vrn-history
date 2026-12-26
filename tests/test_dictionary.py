@@ -46,6 +46,94 @@ class DictionaryTests(unittest.TestCase):
         self.assertEqual(200,response.status_code)
         return BeautifulSoup(response.data,'html.parser')
 
+    def test_sitemap_dictionary_matches_confirmed_anonymous_pages_and_revocation(self):
+        from xml.etree import ElementTree
+        origin=self.fx.app.config["PUBLIC_BASE_URL"]
+        valid,_=self.entry(term="Действующая карточка")
+        hidden,_=self.entry(term="Отозванная карточка")
+        vid,hid=valid.id,hidden.id
+        self.assertTrue(withdraw_entry(self.db,self.admin,hid,hidden.version));self.db.commit()
+        catalog=self.fx._url("public.dictionary_catalog")
+        detail=self.fx._url("public.dictionary_detail",entry_id=vid)
+        revoked=self.fx._url("public.dictionary_detail",entry_id=hid)
+        sitemap=self.fx._url("public.sitemap")
+        def urls():
+            nodes=ElementTree.fromstring(self.client.get(sitemap,base_url=origin).data)
+            entries=[r.text for r in nodes.findall(".//{*}loc")]
+            self.assertEqual(len(entries),len(set(entries)))
+            self.assertFalse(nodes.findall(".//{*}lastmod"))
+            return entries
+        with self.client.session_transaction() as session:session.clear()
+        before=urls()
+        self.assertIn(origin+catalog,before)
+        self.assertIn(origin+detail,before)
+        self.assertNotIn(origin+revoked,before)
+        for path in (catalog,detail):
+            response=self.client.get(path,base_url=origin)
+            self.assertEqual(200,response.status_code)
+            doc=BeautifulSoup(response.data,"html.parser")
+            self.assertEqual(origin+path,doc.select_one('link[rel=canonical]')["href"])
+            self.assertIn("index, follow",doc.select_one('meta[name=robots]')["content"])
+        self.assertEqual(404,self.client.get(revoked,base_url=origin).status_code)
+        # Repeated request has a warm application cache; no new snapshot or
+        # cached ID may keep a withdrawn scientific dictionary entry public.
+        self.assertIn(origin+detail,urls())
+        citation=self.db.get(ArticleCitation,self.citation_id)
+        citation.note="Изменённое основание";self.db.commit()
+        self.assertNotIn(origin+detail,urls())
+        self.assertEqual(404,self.client.get(detail,base_url=origin).status_code)
+        self.entry(term="Действующая карточка",entry_id=vid,expected_version=1)
+        self.assertIn(origin+detail,urls())
+        self.db.get(Article,self.evidence_id).status="draft";self.db.commit()
+        self.assertNotIn(origin+detail,urls())
+        self.assertEqual(404,self.client.get(detail,base_url=origin).status_code)
+
+    def test_public_pagination_uses_clean_links_and_truthful_schema(self):
+        import json
+        origin=self.fx.app.config["PUBLIC_BASE_URL"]
+        for n in range(25):self.entry(term=f"Синтетический термин {n:02}")
+        path=self.fx._url("public.dictionary_catalog")
+        def get(suffix=""):
+            return self.client.get(path+suffix,base_url=origin)
+        def doc(response):
+            self.assertEqual(200,response.status_code)
+            return BeautifulSoup(response.data,"html.parser")
+        def schema(page):
+            return json.loads(page.select_one('script[type="application/ld+json"]').string)
+        with self.client.session_transaction() as session:session.clear()
+        first=doc(get());second=doc(get("?page=2"))
+        self.assertEqual(path+"?page=2",first.select_one("a[rel=next]")["href"])
+        self.assertEqual(path,second.select_one("a[rel=prev]")["href"])
+        self.assertEqual(origin+path+"?page=2",second.select_one("link[rel=canonical]")["href"])
+        self.assertNotEqual(first.title.text,second.title.text)
+        self.assertEqual(301,get("?page=1").status_code)
+        self.assertTrue(get("?page=1").location.endswith(path))
+        filtered=get("?q=Синтетический&page=1")
+        self.assertEqual(301,filtered.status_code)
+        self.assertIn("q=",filtered.location)
+        self.assertNotIn("page=",filtered.location)
+        filtered_doc=doc(get("?q=Синтетический"))
+        self.assertIn("noindex",filtered_doc.select_one("meta[name=robots]")["content"])
+        self.assertEqual(origin+path,filtered_doc.select_one("link[rel=canonical]")["href"])
+        self.assertIsNone(filtered_doc.select_one('script[type="application/ld+json"]'))
+        self.assertEqual(404,get("?page=3").status_code)
+        for number,page in ((1,first),(2,second)):
+            data=schema(page)
+            self.assertEqual("CollectionPage",data["@type"])
+            items=data["mainEntity"]["itemListElement"]
+            actual=page.select(".source-results li a")
+            self.assertEqual([origin+r["href"] for r in actual],[r["url"] for r in items])
+            self.assertEqual(list(range((number-1)*24+1,(number-1)*24+1+len(items))),[r["position"] for r in items])
+        entry=second.select_one(".source-results li a")
+        page=doc(self.client.get(entry["href"],base_url=origin))
+        data=schema(page)
+        self.assertEqual("WebPage",data["@type"])
+        self.assertEqual("DefinedTerm",data["mainEntity"]["@type"])
+        self.assertEqual(entry.text,data["mainEntity"]["name"])
+        self.assertEqual(page.select_one(".article-reference").text,data["mainEntity"]["description"])
+        self.assertEqual(origin+entry["href"],data["mainEntity"]["url"])
+        self.assertNotIn("note",data)
+
     def test_explicit_ambiguous_term_and_old_article_preserved(self):
         term,_=self.entry();other,_=self.entry('Второе синтетическое значение')
         self.assertNotEqual(term.id,other.id)

@@ -119,6 +119,21 @@ class ArchivePageRouteTests(unittest.TestCase):
         self.assertEqual(200, result.status_code, result.data[:500])
         self.assertIn(image_url.encode(), result.data)
         self.assertIn("noindex", result.headers["X-Robots-Tag"])
+        from bs4 import BeautifulSoup
+        from xml.etree import ElementTree
+        doc = BeautifulSoup(result.data, "html.parser")
+        self.assertEqual("noindex, follow", doc.select_one('meta[name=robots]')["content"])
+        origin = self.fixture.app.config["PUBLIC_BASE_URL"]
+        listing_path = self.url("public.archive_page_list", source_id=self.source_id)
+        listed = self.client.get(listing_path)
+        self.assertEqual("noindex, follow", listed.headers["X-Robots-Tag"])
+        self.assertEqual("noindex, follow", BeautifulSoup(listed.data, "html.parser").select_one('meta[name=robots]')["content"])
+        urls = {node.text for node in ElementTree.fromstring(self.client.get(self.url("public.sitemap")).data).findall(".//{*}loc")}
+        self.assertIn(origin + self.url("public.source_detail", source_id=self.source_id), urls)
+        self.assertNotIn(origin + listing_path, urls)
+        self.assertNotIn(origin + page_url, urls)
+        self.assertNotIn(origin + image_url, urls)
+
         scan = self.client.get(image_url)
         self.assertEqual(200, scan.status_code)
         self.assertEqual(self.data, scan.data)

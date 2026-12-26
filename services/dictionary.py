@@ -90,6 +90,12 @@ def public_page(db,q='',kind='',page=1):
     return db.execute(query.options(load_only(Article.id,Article.title,Article.slug,Article.category_id,Article.status)).order_by(func.lower(DictionaryEntry.term),DictionaryEntry.id).offset((page-1)*PAGE_SIZE).limit(PAGE_SIZE)).all(), (total+PAGE_SIZE-1)//PAGE_SIZE
 
 
+def public_dictionary_sitemap_ids(db):
+    """Единственный SQL-порог карточки, каталога и sitemap; только действующие ID."""
+    query = _public_query().with_only_columns(DictionaryEntry.id).order_by(DictionaryEntry.id)
+    return db.scalars(query).all()
+
+
 def public_entry(db,entry_id):
     return db.execute(_public_query().where(DictionaryEntry.id==entry_id).execution_options(populate_existing=True)).one_or_none()
 
