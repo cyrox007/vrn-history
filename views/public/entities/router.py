@@ -1,6 +1,6 @@
 from flask import Flask
 
-from views.public.entities.views import HistoricalEntityDetail, HistoricalMap, PublicGenealogy
+from views.public.entities.views import HistoricalEntityDetail, HistoricalMap, HistoricalMapOverlay, PublicGenealogy
 
 
 def install(app: Flask):
@@ -8,6 +8,7 @@ def install(app: Flask):
         "/map",
         view_func=HistoricalMap.as_view("public.historical_map"),
     )
+    app.add_url_rule("/map/overlays/<int:calibration_id>/<int:version>/image",view_func=HistoricalMapOverlay.as_view("public.historical_map_overlay"))
     app.add_url_rule(
         "/people/<entity_slug>",
         view_func=HistoricalEntityDetail.as_view(
