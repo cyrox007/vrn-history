@@ -13,6 +13,7 @@ from database import engine
 from setting import config
 from components.models import Article,HistoricalAssertion,HistoricalAssertionGroup
 from test_historical_calendar_postgres import calendar_fixture
+from services.public_historical_assertions import compare_public_entity_assertions
 from utils.content_cache import redis_client
 
 
@@ -62,6 +63,11 @@ class PublicApiPostgresTests(unittest.TestCase):
                         db.add_all([HistoricalAssertion(group_id=group.id,value_kind='text',value_text='Synthetic',is_public=True,status='confirmed',origin_article_id=article_id) for _ in range(305)])
                         db.commit()
                     data=get(detail).json['data'];self.assertTrue(data['assertions_incomplete']);self.assertEqual([],data['assertions'])
+                    # The shared bounded projection must keep the API's incomplete
+                    # response and the stricter search comparison limit distinct.
+                    with factory() as db:
+                        with self.assertRaisesRegex(ValueError,'Слишком много научных версий'):
+                            compare_public_entity_assertions(db,entity_id)
                     with factory() as db:
                         db.get(Article,article_id).status='draft';db.commit()
                     self.assertEqual(404,get(detail).status_code);self.assertEqual([],get('/api/v1/people').json['data']['items'])
