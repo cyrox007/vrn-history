@@ -8,6 +8,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from uuid import uuid4
 import shutil
+from subprocess import PIPE, CompletedProcess
 import unittest
 
 from PIL import Image, ImageDraw, ImageFont
@@ -260,6 +261,34 @@ class ArchiveOCRTests(unittest.TestCase):
         self.assertFalse(request_ocr(self.db,self.fixture.admin_id,self.source_id,self.page_id,1,profile='rus'))
         self.assertEqual('grc', self.current().ocr_profile)
 
+    def test_partial_model_load_with_success_exit_cannot_save_provenance(self):
+        details = self.fixture._url('admin.archive_ocr', source_id=self.source_id,page_id=self.page_id)
+        self.client.post(details,data={'action':'queue','revision':1,'ocr_profile':'rus+eng'})
+        hashes={'rus':'0'*64,'eng':'1'*64}
+        provenance={'profile':'rus+eng','model_sha256':hashes,'engine_version':'fixture','model_release':'fixture'}
+        # Tesseract can return code 0 and a nonempty result using just eng,
+        # though both named files existed and were hashed during setup.
+        with patch('services.archive_ocr_profiles.setup_profile',return_value=(Path('/synthetic'),provenance)), \
+                patch('services.archive_ocr_profiles._run',return_value=CompletedProcess(
+                    [],0,b'PARTIAL TEXT',b"Failed loading language 'rus'\nEstimating resolution as 502\n")) as run:
+            self.assertTrue(process_one(self.fixture.Session))
+        self.assertEqual('rus+eng',self.current().ocr_profile)
+        self.assertEqual(('failed','engine_failed'),(self.current().status,self.current().error_code))
+        self.assertIsNone(self.current().raw_text)
+        self.assertIsNone(self.current().engine)
+        self.assertIsNone(self.current().model_provenance)
+        self.assertEqual(PIPE,run.call_args.kwargs['stderr'])
+        result=self.client.get(details)
+        self.assertIn('Ввести транскрипцию вручную'.encode(),result.data)
+        self.assertNotIn(b'PARTIAL TEXT',result.data)
+        self.assertNotIn(b'Failed loading language',result.data)
+        self.assertTrue(review_ocr(self.db,self.fixture.admin_id,self.source_id,self.page_id,1,
+                                   'Сверено по оригиналу',manual=True,expected_generation=1,reason='Сверено'))
+        self.db.commit()
+        self.assertTrue(self.current().manual_transcription)
+        self.assertIsNone(self.current().raw_text)
+        self.assertIsNone(self.current().model_provenance)
+
     def test_old_queued_profile_adopted_at_first_lease(self):
         self.queue()
         job=self.current();job.ocr_profile=None;self.db.commit()
@@ -307,6 +336,39 @@ class ArchiveOCRTextTests(unittest.TestCase):
                     setup_profile('cu')
             with self.assertRaises(ValueError):
                 setup_profile('../../eng')
+
+    @unittest.skipUnless(shutil.which('tesseract'), 'Tesseract not installed')
+    def test_real_mixed_profile_rejects_missing_and_corrupt_file(self):
+        # Only temporary copies. A nonempty invalid file is hashable, and
+        # some Tesseract versions nevertheless return 0 with partial text.
+        directory,_=setup_profile('eng')
+        image=Image.new('RGB',(800,160),'white')
+        ImageDraw.Draw(image).text((25,35),'ARCHIVE TEST 1910',
+            font=ImageFont.truetype('/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf',52),fill='black')
+        data=BytesIO();image.save(data,'PNG')
+        with TemporaryDirectory() as tmp:
+            model=Path(tmp)/'rus.traineddata'
+            shutil.copyfile(directory/'eng.traineddata',Path(tmp)/'eng.traineddata')
+            with patch.dict(os.environ,{'TESSDATA_PREFIX':tmp}):
+                with self.assertRaisesRegex(ProfileUnavailable,'model_missing'):
+                    recognize_scan(data.getvalue(),'rus+eng')
+                model.write_bytes(b'corrupt nonempty fixture')
+                with self.assertRaisesRegex(ProfileUnavailable,'engine_failed'):
+                    recognize_scan(data.getvalue(),'rus+eng')
+                # Normal diagnostics (e.g. resolution estimation) are not
+                # a language-load failure for the valid selected model.
+                text,engine,provenance=recognize_scan(data.getvalue(),'eng')
+                self.assertIn('ARCHIVE TEST 1910',text)
+                self.assertEqual('tesseract/eng',engine)
+                self.assertEqual({'eng'},set(provenance['model_sha256']))
+                if (directory/'rus.traineddata').is_file():
+                    shutil.copyfile(directory/'rus.traineddata',model)
+                    text,engine,provenance=recognize_scan(data.getvalue(),'rus+eng')
+                    self.assertTrue(text.strip())
+                    self.assertEqual('tesseract/rus+eng',engine)
+                    self.assertEqual({'rus','eng'},set(provenance['model_sha256']))
+                elif os.getenv('REQUIRE_OCR_MODELS')=='1':
+                    self.fail('Official model missing: rus')
 
     def test_real_official_language_profiles_when_installed(self):
         # CI installs the official language packages. This is a routing/Unicode

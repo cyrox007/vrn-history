@@ -58,9 +58,9 @@ def validate_profile(profile):
     return profile
 
 
-def _run(args, **kwargs):
+def _run(args, *, stderr=subprocess.DEVNULL, **kwargs):
     return subprocess.run(['tesseract', *args], stdout=subprocess.PIPE,
-                          stderr=subprocess.DEVNULL, check=True,
+                          stderr=stderr, check=True,
                           env={**os.environ, 'OMP_THREAD_LIMIT': '1', 'LC_ALL': 'C'}, **kwargs)
 
 
@@ -113,8 +113,17 @@ def setup_profile(profile):
 def run_profile(png, profile):
     directory, provenance = setup_profile(profile)
     languages = PROFILES[profile].languages
-    result = _run(['stdin', 'stdout', '-l', '+'.join(languages), '--tessdata-dir', str(directory)],
-                  input=png, timeout=60)
+    try:
+        result = _run(['stdin', 'stdout', '-l', '+'.join(languages), '--tessdata-dir', str(directory)],
+                      input=png, timeout=60, stderr=subprocess.PIPE)
+    except subprocess.CalledProcessError:
+        raise ProfileUnavailable('engine_failed') from None
+    # Tesseract может вернуть код 0 и текст при частичной загрузке (rus+eng),
+    # даже если существующий traineddata повреждён. Не приписываем текст
+    # всем выбранным языкам: диагностика остаётся только в памяти worker.
+    if re.search(rb"(?im)^\s*(?:Failed loading language|Error opening data file|"
+                 rb"Error reading data file|Tesseract couldn't load any languages)\b", result.stderr):
+        raise ProfileUnavailable('engine_failed')
     # Не приписываем результат другой модели при административной замене файлов.
     if _hashes(directory, languages) != provenance['model_sha256']:
         raise ProfileUnavailable('model_unverified')
