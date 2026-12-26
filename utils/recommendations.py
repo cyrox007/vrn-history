@@ -70,8 +70,53 @@ def _load_ranked_articles(db_session, article_id, article_ids):
     return [by_id[item_id] for item_id in unique_ids if item_id in by_id]
 
 
+def _tag_ranked_articles(db_session, article, limit):
+    """Bounded live editorial candidates, independent of model availability."""
+    shared = article_tags.alias("shared")
+    source_tags = select(article_tags.c.tag_id).where(article_tags.c.article_id == article.id)
+    ranked_ids = db_session.scalars(
+        select(shared.c.article_id)
+        .join(Article, Article.id == shared.c.article_id)
+        .where(
+            shared.c.tag_id.in_(source_tags),
+            Article.status == "published",
+            Article.category_id.isnot(None),
+            Article.id != article.id,
+        )
+        .group_by(shared.c.article_id, Article.updated_at)
+        .order_by(
+            func.count(func.distinct(shared.c.tag_id)).desc(),
+            Article.updated_at.desc(),
+            shared.c.article_id.desc(),
+        )
+        .limit(limit)
+    ).all()
+    return _load_ranked_articles(db_session, article.id, ranked_ids)
+
+
+def _combined_rank(model_rows, tag_rows, limit):
+    """Reciprocal rank fusion of independent editorial and textual signals.
+
+    A result supported by both sources receives both contributions. Equal
+    single-source ranks favor explicit editorial relevance; candidates
+    supported by only one source keep its order. No unbounded candidate fetch or
+    cross-source comparison of incompatible raw scores is needed.
+    """
+    model_ranks = {row.id: rank for rank, row in enumerate(model_rows, 1)}
+    tag_ranks = {row.id: rank for rank, row in enumerate(tag_rows, 1)}
+    rows = {row.id: row for row in model_rows + tag_rows}
+
+    def sort_key(row):
+        model_rank = model_ranks.get(row.id)
+        tag_rank = tag_ranks.get(row.id)
+        score = sum(1 / (5 + rank) for rank in (model_rank, tag_rank) if rank is not None)
+        return (-score, tag_rank is None, tag_rank or 0, model_rank or 0, row.id)
+
+    return sorted(rows.values(), key=sort_key)[:limit]
+
+
 def _fallback_recommendations(db_session, article, excluded_ids, limit):
-    """Prefer recent articles from the same category, then other publications."""
+    """Fill unused slots from the same category, then other publications."""
     if limit <= 0:
         return []
 
@@ -86,22 +131,9 @@ def _fallback_recommendations(db_session, article, excluded_ids, limit):
             Article.id.notin_(excluded),
         )
     )
-
-    # Explicit editorial tags are more specific than the broad category
-    # fallback. Keep the existing ML ranking as first priority.
-    shared = article_tags.alias("shared")
-    source_tags = select(article_tags.c.tag_id).where(article_tags.c.article_id==article.id)
-    ranked_ids = db_session.scalars(select(shared.c.article_id).join(Article,Article.id==shared.c.article_id)
-        .where(shared.c.tag_id.in_(source_tags),Article.status=="published",Article.category_id.isnot(None),
-               Article.id.notin_(excluded))
-        .group_by(shared.c.article_id,Article.updated_at)
-        .order_by(func.count(func.distinct(shared.c.tag_id)).desc(),Article.updated_at.desc(),shared.c.article_id.desc())
-        .limit(limit)).all()
-    recommendations = _load_ranked_articles(db_session,article.id,ranked_ids)
-    excluded.update(item.id for item in recommendations)
-    base_query = base_query.filter(Article.id.notin_(excluded))
-    remaining = limit-len(recommendations)
-    if article.category_id is not None and remaining>0:
+    recommendations = []
+    remaining = limit
+    if article.category_id is not None and remaining > 0:
         recommendations.extend(
             base_query.filter(Article.category_id == article.category_id)
             .order_by(Article.updated_at.desc(), Article.created_at.desc(), Article.id.desc())
@@ -142,21 +174,24 @@ def get_article_recommendations(db_session, article_id, top_n=5):
     if article is None:
         return []
 
-    ranked = []
+    candidate_limit = top_n * 3
+    model_rows = []
     try:
         model = _ensure_model()
         if model is not None:
             similar_ids = model.get_similar_articles(
                 article_id,
-                top_n=max(top_n * 3, top_n),
+                top_n=candidate_limit,
             )
-            ranked = _load_ranked_articles(db_session, article_id, similar_ids)[:top_n]
+            model_rows = _load_ranked_articles(db_session, article_id, similar_ids[:candidate_limit])
     except Exception:
         logger.exception(
             "Не удалось получить модельные рекомендации для статьи %s",
             article_id,
         )
 
+    tag_rows = _tag_ranked_articles(db_session, article, candidate_limit)
+    ranked = _combined_rank(model_rows, tag_rows, top_n)
     if len(ranked) < top_n:
         ranked.extend(
             _fallback_recommendations(

@@ -97,6 +97,85 @@ class RecommendationRegressionTests(unittest.TestCase):
         self.session.get(Article,3).status="draft";self.session.commit()
         self.assertEqual(self.read_recommendations(),[2])
 
+    def test_full_real_model_also_considers_editorial_tags(self):
+        from components.models.tags import Tag
+        shared = Tag(name="Общая тема", slug="full-model-theme")
+        other = Tag(name="Дополнительная тема", slug="other-theme")
+        self.session.add_all([shared, other])
+        for item_id in range(7, 11):
+            self.session.add(Article(
+                id=item_id, title="епархия храм пастырь", content="епархия храм пастырь",
+                slug=f"model-candidate-{item_id}", category_id=1, status="published",
+            ))
+        # Article 3 is editorially related but textually unrelated. Article 2
+        # has both signals; hidden/categoryless records must not surface.
+        by_id = {i: self.session.get(Article, i) for i in (1, 2, 3, 4, 5, 6)}
+        for row in by_id.values():
+            row.tags.append(shared)
+        for item_id in (1, 3):
+            by_id[item_id].tags.append(other)
+        self.session.commit()
+        model = self.publish_model()
+        ml_ids = model.get_similar_articles(1, top_n=15)
+        self.assertEqual(len(ml_ids), 5)
+        self.assertNotIn(3, ml_ids)
+
+        actual = self.read_recommendations(top_n=5)
+        self.assertEqual(len(actual), 5)
+        self.assertEqual(len(set(actual)), 5)
+        self.assertIn(3, actual)
+        self.assertEqual(actual[0], 2)  # independently supported by both signals
+        self.assertEqual([i for i in actual if i not in (2, 3)],
+                         [i for i in ml_ids if i != 2][:3])
+        self.assertTrue(set(actual).isdisjoint({1, 4, 5, 6}))
+        self.assertEqual(actual, self.read_recommendations(top_n=5))
+
+        # Stale tag/ML records never bypass live publication validation.
+        self.session.get(Article, 3).status = "draft"
+        self.session.get(Article, 2).status = "draft"
+        self.session.commit()
+        self.assertEqual(self.read_recommendations(top_n=5),
+                         [i for i in ml_ids if i != 2])
+
+    def test_ranked_candidate_queries_are_capped(self):
+        from components.models.tags import Tag
+        from sqlalchemy import event
+        shared = Tag(name="Общая тема", slug="bounded-theme")
+        source = self.session.get(Article, 1)
+        source.tags.append(shared)
+        for item_id in range(10, 90):
+            # Two vocabularies keep shared terms below the real TF-IDF max_df.
+            words = "епархия пастырь" if item_id % 2 else "храм служитель"
+            row = Article(id=item_id, title=words,
+                          content=words, slug=f"bounded-{item_id}",
+                          category_id=1, status="published")
+            row.tags.append(shared)
+            self.session.add(row)
+        self.session.commit()
+        self.publish_model()
+        statements = []
+
+        def capture(conn, cursor, statement, parameters, context, executemany):
+            statements.append((statement, parameters))
+
+        event.listen(self.engine, "before_cursor_execute", capture)
+        try:
+            actual = self.read_recommendations(top_n=500)
+        finally:
+            event.remove(self.engine, "before_cursor_execute", capture)
+        self.assertEqual(len(actual), 20)
+        self.assertEqual(len(set(actual)), 20)
+        tag_queries = [(stmt, params) for stmt, params in statements
+                       if "GROUP BY shared.article_id" in stmt]
+        self.assertEqual(len(tag_queries), 1)
+        self.assertIn("LIMIT ?", tag_queries[0][0])
+        self.assertEqual(tag_queries[0][1][-2:], (60, 0))
+        candidate_loads = [params for stmt, params in statements
+                           if "articles.id IN (" in stmt]
+        self.assertEqual(len(candidate_loads), 2)
+        self.assertTrue(all(len(params) <= 62 for params in candidate_loads))
+        self.assertEqual(len(statements), 4)
+
     def test_article_request_uses_database_fallback_without_training(self):
         app = Flask(__name__)
         app.add_url_rule(
