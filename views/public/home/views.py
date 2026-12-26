@@ -46,13 +46,18 @@ class CalendarPage(MethodView):
         except (ValueError,OverflowError):
             abort(400)
         result=calendar_day(db_session,selected)
-        value=iso_parts(to_julian(selected)) if style=="julian" else selected.isoformat()
+        # Move by one civil day, then express the result in the user's
+        # selected calendar (including Julian leap days and year boundaries).
+        def selected_style_value(day):
+            return iso_parts(to_julian(day)) if style=="julian" else day.isoformat()
+
+        value=selected_style_value(selected)
         if value is None:
             abort(400)
         return render_template("public/home/calendar.html", historical_calendar=result,
             today_commemorations=Article.get_today_commemorations(db_session,today=selected),
             calendar_entity_endpoint=public_endpoint_for_kind, style=style, selected_value=value,
-            previous=(selected-timedelta(days=1)).isoformat() if selected>date.min else None,
-            following=(selected+timedelta(days=1)).isoformat() if selected<date.max else None,
+            previous=selected_style_value(selected-timedelta(days=1)) if selected>date.min else None,
+            following=selected_style_value(selected+timedelta(days=1)) if selected<date.max else None,
             query_date=raw is not None or style!="gregorian", data={"pages":1,"page":1}, canonical_url=public_url_for("public.calendar"),
             nav_categories=get_public_category_tree(db_session))

@@ -62,6 +62,21 @@ def check_historical_calendar(app,origin,out):
                 assert page.get_by_text("2026-01-13 — новый стиль",exact=True).is_visible()
                 page.get_by_role("link",name="Следующий день →").click()
                 assert page.get_by_text("2026-01-14 — новый стиль",exact=True).is_visible()
+                assert page.locator('input[name="date"]').input_value()=="2026-01-01"
+                assert page.locator('select[name="style"]').input_value()=="julian"
+                page.get_by_role("link",name="← Предыдущий день").click()
+                assert page.locator('input[name="date"]').input_value()=="2025-12-31"
+                assert page.locator('select[name="style"]').input_value()=="julian"
+                page.locator('input[name="date"]').fill("1900-02-28")
+                with page.expect_navigation():
+                    page.get_by_role("button",name="Показать дату").click()
+                page.get_by_role("link",name="Следующий день →").click()
+                assert page.locator('input[name="date"]').input_value()=="1900-02-29"
+                assert page.locator('select[name="style"]').input_value()=="julian"
+                assert page.get_by_text("1900-03-13 — новый стиль",exact=True).is_visible()
+                page.get_by_role("link",name="Следующий день →").click()
+                assert page.locator('input[name="date"]').input_value()=="1900-03-01"
+                assert page.locator('select[name="style"]').input_value()=="julian"
                 assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
             finally:
                 ctx.close();browser.close()

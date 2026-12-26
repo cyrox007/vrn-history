@@ -2,6 +2,8 @@
 from datetime import date
 import unittest
 from unittest.mock import patch
+from urllib.parse import parse_qs, urlsplit
+from bs4 import BeautifulSoup
 from services.calendar_dates import to_gregorian,to_julian,parse_calendar_day
 from services.historical_calendar import calendar_day
 from components.models import AssertionEvidence, HistoricalEvent,HistoricalEventParticipant
@@ -114,6 +116,49 @@ class HistoricalCalendarTests(unittest.TestCase):
         self.assertEqual(400,f._get(route,query_string={"date":"1900-02-29","style":"gregorian"}).status_code)
         self.assertEqual(200,f._get(route).status_code)
         self.assertEqual(200,f._get(f._url("public.home")).status_code)
+
+
+    def test_adjacent_links_preserve_calendar_style_and_date(self):
+        f=self.fixture.fixture
+        route=f._url("public.calendar")
+
+        def page(raw,style):
+            response=f._get(route,query_string={"date":raw,"style":style})
+            self.assertEqual(200,response.status_code,response.data[:200])
+            body=BeautifulSoup(response.data,"html.parser")
+            self.assertEqual(raw,body.select_one('input[name=date]')["value"])
+            self.assertEqual(style,body.select_one('select[name=style] option[selected]')["value"])
+            return body
+
+        for style,start,expected_previous,expected_next in (
+                ("julian","2025-12-31","2025-12-30","2026-01-01"),
+                ("julian","1900-02-28","1900-02-27","1900-02-29"),
+                ("julian","1900-02-29","1900-02-28","1900-03-01"),
+                ("gregorian","1900-02-28","1900-02-27","1900-03-01")):
+            with self.subTest(style=style,start=start):
+                body=page(start,style)
+                links=body.select('nav[aria-label="Соседние даты"] a')
+                self.assertEqual(2,len(links))
+                for link,expected in zip(links,(expected_previous,expected_next)):
+                    url=urlsplit(link["href"])
+                    query=parse_qs(url.query)
+                    self.assertEqual(route,url.path)
+                    self.assertEqual({"date":[expected],"style":[style]},query)
+                    target=f._get(url.path,query_string={key:values[0] for key,values in query.items()})
+                    self.assertEqual(200,target.status_code)
+                    reached=BeautifulSoup(target.data,"html.parser")
+                    self.assertEqual(expected,reached.select_one('input[name=date]')["value"])
+                    self.assertEqual(style,reached.select_one('select[name=style] option[selected]')["value"])
+                    civil=parse_calendar_day(expected,style).isoformat()
+                    self.assertIn(civil+" — новый стиль",reached.select_one('[aria-label="Выбранная дата"]').get_text())
+
+        for style in ("gregorian","julian"):
+            for civil,present,absent in ((date.min,"Следующий день","Предыдущий день"),
+                                         (date.max,"Предыдущий день","Следующий день")):
+                raw=civil.isoformat() if style=="gregorian" else "%04d-%02d-%02d" % to_julian(civil)
+                nav=page(raw,style).select_one('nav[aria-label="Соседние даты"]')
+                self.assertIn(present,nav.get_text())
+                self.assertNotIn(absent,nav.get_text())
 
 class CalendarEditorHTTPTests(unittest.TestCase):
     def test_existing_ajax_editor_creates_reviewed_feast_and_revokes_it(self):
