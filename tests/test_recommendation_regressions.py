@@ -85,6 +85,18 @@ class RecommendationRegressionTests(unittest.TestCase):
         self.assertEqual(self.read_recommendations(), [2, 3])
         self.assertFalse(self.model_path.exists())
 
+    def test_tag_fallback_precedes_broad_category_and_excludes_withdrawn(self):
+        from components.models.tags import Tag
+        shared=Tag(name="Общая тема",slug="common-theme")
+        self.session.add(shared)
+        rows=[self.session.get(Article,aid) for aid in [1,3,4,5]]
+        for row in rows:
+            row.tags.append(shared)
+        self.session.commit()
+        self.assertEqual(self.read_recommendations(),[3,2])
+        self.session.get(Article,3).status="draft";self.session.commit()
+        self.assertEqual(self.read_recommendations(),[2])
+
     def test_article_request_uses_database_fallback_without_training(self):
         app = Flask(__name__)
         app.add_url_rule(

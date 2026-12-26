@@ -1,0 +1,5 @@
+{% extends 'admin/^core/base.html' %}
+{% block title %}Код привязки Telegram{% endblock %}
+{% block content %}
+<div class="admin-page"><section class="admin-card"><div class="admin-card__header"><h1 class="admin-card__title">Одноразовый код</h1></div><div class="admin-card__body admin-stack"><p>Код действителен 5 минут. Не передавайте посторонним. Реальный бот ещё не подключён; отправка сообщений недоступна.</p><code>{{ code }}</code><a class="btn btn-outline" href="{{ url_for('researcher.workspace') }}">Вернуться в кабинет</a></div></section></div>
+{% endblock %}

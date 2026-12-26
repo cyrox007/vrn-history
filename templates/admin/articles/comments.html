@@ -1,0 +1,11 @@
+{% extends 'admin/^core/base.html' %}
+{% block title %}Модерация комментариев{% endblock %}
+{% block content %}
+<div class="admin-page"><header class="admin-page__header"><div class="admin-page__heading"><h1 class="admin-page__title">Модерация комментариев</h1><p>Комментарий не является историческим доказательством. Одобрите только корректный текст к текущей редакции.</p></div><div class="admin-page__actions"><a class="btn btn-outline" href="{{ url_for('admin.article_comments') }}">Очередь</a>{% if article_id %}<a class="btn btn-outline" href="{{ url_for('admin.articles_edit',article_id=article_id) }}">К редактору</a>{% endif %}</div></header>
+<section class="admin-card"><div class="admin-card__body admin-stack">
+{% for row,title,status,updated,id in rows %}<article class="admin-card"><div class="admin-card__body admin-stack"><p><a href="{{ url_for('admin.article_comments',article_id=id) }}">{{ title }}</a> · {{ row.display_name }} · {{ {'pending':'ожидает модерации','approved':'одобрен','rejected':'отклонён','withdrawn':'отозван'}[row.status] }}</p><p style="white-space:pre-wrap;overflow-wrap:anywhere">{{ row.body }}</p><p>Редакция комментария: <code style="overflow-wrap:anywhere">{{ row.binding[:16] }}</code></p>
+{% if row.status in ['pending','approved'] %}<form method="post" action="{{ url_for('admin.article_comments',article_id=id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="id" value="{{ row.id }}"><input type="hidden" name="version" value="{{ row.version }}"><input type="hidden" name="binding" value="{{ row.binding }}">{% if row.status=='pending' %}<button class="btn btn-primary" name="decision" value="approve">Одобрить текущую редакцию</button> <button class="btn btn-outline" name="decision" value="reject">Отклонить</button>{% else %}<button class="btn btn-outline" name="decision" value="revoke">Отозвать</button>{% endif %}</form>{% endif %}
+</div></article>{% else %}<p>Комментариев нет.</p>{% endfor %}
+{% if next_id %}<a class="btn btn-outline" href="{{ url_for('admin.article_comments',article_id=article_id,after=next_id) if article_id else url_for('admin.article_comments',after=next_id) }}">Следующая страница</a>{% endif %}
+</div></section></div>
+{% endblock %}

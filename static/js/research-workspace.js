@@ -44,7 +44,7 @@
             const next=doc.querySelector('#research-workspace');
             if(!refresh.ok||!next)throw Error('Изменения сохранены; обновите страницу для проверки');
             root.replaceWith(next);history.replaceState(null,'',refresh.url);setup();
-            const updated=next.querySelector('#workspace-message');updated.textContent='Изменения сохранены';updated.setAttribute('tabindex','-1');updated.focus();
+            const updated=next.querySelector('#workspace-message');updated.textContent=data.one_time_code?'Одноразовый код привязки (5 минут, не передавайте посторонним): '+data.one_time_code:'Изменения сохранены';updated.setAttribute('tabindex','-1');updated.focus();
         } catch(error) {
             message.textContent=error.message||'Ошибка связи';message.setAttribute('role','alert');
             if(button)button.disabled=false;

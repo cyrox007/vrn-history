@@ -3,6 +3,8 @@ import os
 from threading import Lock
 
 from sqlalchemy.orm import joinedload
+from sqlalchemy import select, func
+from components.models.associations import article_tags
 
 from components.models.article import Article
 from services.recommendation_service import ArticleRecommendationModel, recommendation_model
@@ -85,12 +87,25 @@ def _fallback_recommendations(db_session, article, excluded_ids, limit):
         )
     )
 
-    recommendations = []
-    if article.category_id is not None:
-        recommendations = (
+    # Explicit editorial tags are more specific than the broad category
+    # fallback. Keep the existing ML ranking as first priority.
+    shared = article_tags.alias("shared")
+    source_tags = select(article_tags.c.tag_id).where(article_tags.c.article_id==article.id)
+    ranked_ids = db_session.scalars(select(shared.c.article_id).join(Article,Article.id==shared.c.article_id)
+        .where(shared.c.tag_id.in_(source_tags),Article.status=="published",Article.category_id.isnot(None),
+               Article.id.notin_(excluded))
+        .group_by(shared.c.article_id,Article.updated_at)
+        .order_by(func.count(func.distinct(shared.c.tag_id)).desc(),Article.updated_at.desc(),shared.c.article_id.desc())
+        .limit(limit)).all()
+    recommendations = _load_ranked_articles(db_session,article.id,ranked_ids)
+    excluded.update(item.id for item in recommendations)
+    base_query = base_query.filter(Article.id.notin_(excluded))
+    remaining = limit-len(recommendations)
+    if article.category_id is not None and remaining>0:
+        recommendations.extend(
             base_query.filter(Article.category_id == article.category_id)
             .order_by(Article.updated_at.desc(), Article.created_at.desc(), Article.id.desc())
-            .limit(limit)
+            .limit(remaining)
             .all()
         )
 
