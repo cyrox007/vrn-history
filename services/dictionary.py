@@ -31,7 +31,7 @@ def _text(value, limit):
 def _actor(db, actor_id, admin=False):
     locked_rows(db,select(User.id).where(User.id==actor_id))
     actor=db.get(User,actor_id,populate_existing=True)
-    if not actor or not actor.has_access or (admin and not actor.is_admin):
+    if not actor or not actor.can_access_admin or (admin and not actor.is_admin):
         raise PermissionError('Недостаточно полномочий.')
     return actor
 

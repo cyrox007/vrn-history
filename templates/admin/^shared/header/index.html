@@ -1,10 +1,12 @@
+{% set editorial = current_user is defined and current_user and current_user.can_access_admin %}
+{% set researcher = current_user is defined and current_user and current_user.role == "researcher" %}
 <header class="admin-header">
 	<div class="header-left">
-		<a class="logo" href="{{ url_for('admin.dashboard') }}" aria-label="Админ-панель — главная">
+		<a class="logo" href="{{ url_for('admin.dashboard' if editorial else ('researcher.workspace' if researcher else 'public.home')) }}" aria-label="{{ 'Админ-панель — главная' if editorial else ('Кабинет исследователя' if researcher else 'Церковная генеалогия — главная') }}">
 			<span class="logo-mark" aria-hidden="true"><i class="fa-solid fa-landmark"></i></span>
 			<span class="logo-copy">
 				<span class="logo-title">Церковная генеалогия</span>
-				<span class="logo-subtitle">Админ-панель</span>
+				<span class="logo-subtitle">{{ "Админ-панель" if editorial else "Личный кабинет" }}</span>
 			</span>
 		</a>
 
@@ -23,7 +25,7 @@
 				</span>
 				<span class="user-button__copy">
 					<strong>{{ header_user_data.get('firstname') or current_user.username }}</strong>
-					<small>{{ 'Администратор' if current_user.is_admin else 'Редактор' }}</small>
+					<small>{{ {'admin':'Администратор','editor':'Редактор','researcher':'Исследователь'}.get(current_user.role, 'Нет доступа') }}</small>
 				</span>
 				<i class="fa-solid fa-chevron-down user-button__chevron" aria-hidden="true"></i>
 			</summary>
@@ -38,7 +40,7 @@
 					<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
 					<button type="submit">
 						<i class="fa-solid fa-right-from-bracket" aria-hidden="true"></i>
-						Выйти из панели
+						{{ "Выйти из панели" if editorial else "Выйти из кабинета" }}
 					</button>
 				</form>
 			</div>

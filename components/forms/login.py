@@ -65,7 +65,7 @@ class RegistrationForm(AccountIdentityForm):
     submit = SubmitField('Зарегистрироваться')
 # Роль задаёт только защищённая административная форма. Публичная
 # RegistrationForm этого поля по-прежнему не содержит.
-ROLE_CHOICES = [("editor", "Редактор"), ("admin", "Администратор")]
+ROLE_CHOICES = [("editor", "Редактор"), ("researcher", "Исследователь"), ("admin", "Администратор")]
 
 
 class AdminUserCreateForm(RegistrationForm):

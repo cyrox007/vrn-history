@@ -12,7 +12,8 @@ from setting import config
 from utils.image_processor import save_avatar_image
 
 
-USER_ROLES = frozenset({"admin", "editor"})
+EDITORIAL_ROLES = frozenset({"admin", "editor"})
+USER_ROLES = EDITORIAL_ROLES | {"researcher"}
 
 
 def normalize_role(value):
@@ -34,7 +35,7 @@ def default_user_data():
 
 class User(Base):
     __tablename__ = "users"
-    __table_args__ = (CheckConstraint("role IS NULL OR role IN ('admin', 'editor')",
+    __table_args__ = (CheckConstraint("role IS NULL OR role IN ('admin', 'editor', 'researcher')",
                                       name="ck_users_role"),)
 
     id = Column(Integer, primary_key=True)
@@ -42,7 +43,7 @@ class User(Base):
     hash_password = Column(String(255), nullable=False)
     email = Column(String(255), nullable=False, unique=True)
     user_data = Column(JSON, default=default_user_data)
-    role = Column(String(6), nullable=True)
+    role = Column(String(10), nullable=True)
     is_blocked = Column(Boolean, nullable=False, default=False, server_default=false())
     must_change_password = Column(Boolean, nullable=False, default=False, server_default=false())
     session_version = Column(BigInteger, nullable=False, default=0, server_default=text("0"))
@@ -63,6 +64,11 @@ class User(Base):
     @property
     def has_access(self) -> bool:
         return self.can_login and not self.must_change_password
+
+    @property
+    def can_access_admin(self) -> bool:
+        """Login to the private workspace is not editorial authority."""
+        return self.has_access and self.role in EDITORIAL_ROLES
 
     def revoke_sessions(self):
         self.session_version = (self.session_version or 0) + 1

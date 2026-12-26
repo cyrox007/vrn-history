@@ -7,12 +7,12 @@ from components.models import Article,ArticleCitation,ResearchSource,ResearchSug
 from database import SessionFactory
 
 
-def check_research_workspace(app,origin,out):
+def check_research_workspace(app,origin,out,role="editor"):
     with sync_playwright() as pw:
         for engine,width in ((pw.chromium,390),(pw.firefox,1440)):
             uid=uuid4().hex[:8];password='synthetic-password'
             with SessionFactory() as db:
-                user=User.create_user(db,'workspace-'+uid,'workspace-'+uid+'@example.test',password,role='editor')
+                user=User.create_user(db,'workspace-'+uid,'workspace-'+uid+'@example.test',password,role=role)
                 other=User.create_user(db,'workspace-admin-'+uid,'workspace-admin-'+uid+'@example.test',password,role='admin')
                 article=Article(title='Материал кабинета '+uid,slug='workspace-'+uid,status='published',content='<p>Тестовый материал.</p>',author_id=other.id)
                 source=ResearchSource(title='Синтетический источник '+uid,source_type='archive',fingerprint=uuid4().hex)
@@ -34,7 +34,14 @@ def check_research_workspace(app,origin,out):
                 page.get_by_text('Избранное · Личный маркер '+uid,exact=True).click()
                 assert page.get_by_text('Материал кабинета '+uid,exact=True).is_visible()
                 assert page.evaluate('document.documentElement.scrollWidth <= innerWidth+1')
-                page.screenshot(path=str(out/f'a10-workspace-{width}.png'),full_page=True)
+                page.screenshot(path=str(out/f'a10-{role}-workspace-{width}.png'),full_page=True)
+                if role=='researcher':
+                    with app.test_request_context('/'):
+                        admin_path=url_for('admin.dashboard')
+                    assert page.locator(f'a[href="{admin_path}"]').count()==0
+                    assert page.locator('[data-researcher-role]').is_visible()
+                    assert page.locator('meta[name="research-suggestions-url"]').count()==0
+                    denied=page.request.get(urljoin(origin,admin_path));assert denied.status==403
                 # Submit exact evidence from the public article with the real source picker.
                 page.goto(urljoin(origin,article_path));page.get_by_role('link',name='Сохранить в кабинет или предложить дополнение').click()
                 page.locator('#workspace-source-query').fill('Синтетический источник '+uid)
@@ -53,4 +60,4 @@ def check_research_workspace(app,origin,out):
                 with otherpage.expect_navigation():otherpage.locator('form').locator('input[type="submit"],button[type="submit"]').first.click()
                 otherpage.goto(urljoin(origin,workspace_path));assert 'Личный маркер '+uid not in otherpage.content();ctx2.close()
             finally:ctx.close();browser.close()
-    print('A10 researcher workspace Chromium390/Firefox1440 PASS')
+    print(f'A10 {role} workspace Chromium390/Firefox1440 PASS')

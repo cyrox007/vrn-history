@@ -9,7 +9,7 @@
       <span class="admin-page__eyebrow">Доступ и роли</span>
       <h1 class="admin-page__title">Пользователи</h1>
       <p class="admin-page__description">
-        Учетные записи редакторов и администраторов. Откройте пользователя, чтобы изменить профиль, параметры входа или пароль.
+        Учетные записи исследователей, редакторов и администраторов. Откройте пользователя, чтобы изменить профиль, параметры входа или пароль.
       </p>
     </div>
     <div class="admin-page__actions">
@@ -27,7 +27,7 @@
         <div class="form__group">
           <label for="user-role-filter" class="form__label">Роль</label>
           <select id="user-role-filter" name="role" class="form__select">
-            {% for value, label in [('', 'Все роли'), ('admin', 'Администраторы'), ('editor', 'Редакторы'), ('unassigned', 'Без доступа')] %}
+            {% for value, label in [('', 'Все роли'), ('admin', 'Администраторы'), ('editor', 'Редакторы'), ('researcher', 'Исследователи'), ('unassigned', 'Без доступа')] %}
               <option value="{{ value }}"{% if role_filter == value %} selected{% endif %}>{{ label }}</option>
             {% endfor %}
           </select>
@@ -95,8 +95,8 @@
               <td><a href="mailto:{{ user.email }}" class="admin-link">{{ user.email }}</a></td>
               <td>
                 <span class="status-badge status-badge--{{ user.role or "unknown" }}">
-                  <i class="fa-solid {{ 'fa-shield-halved' if user.is_admin else ('fa-pen-to-square' if user.role == 'editor' else 'fa-lock') }}" aria-hidden="true"></i>
-                  {{ 'Администратор' if user.is_admin else ('Редактор' if user.role == 'editor' else 'Нет доступа: роль не назначена') }}
+                  <i class="fa-solid {{ 'fa-shield-halved' if user.is_admin else ({'editor':'fa-pen-to-square','researcher':'fa-bookmark'}.get(user.role,'fa-lock')) }}" aria-hidden="true"></i>
+                  {{ 'Администратор' if user.is_admin else ({'editor':'Редактор','researcher':'Исследователь'}.get(user.role,'Нет доступа: роль не назначена')) }}
                 </span>
               </td>
               <td>

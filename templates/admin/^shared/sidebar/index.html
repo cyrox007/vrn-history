@@ -4,10 +4,11 @@
 	'admin.categories_create', 'admin.categories_edit'
 ] %}
 {% set users_active = request.endpoint in ['admin.users_list', 'admin.user_edit'] %}
-<aside class="admin-sidebar" aria-label="Навигация админ-панели">
+<aside class="admin-sidebar" aria-label="{{ 'Навигация админ-панели' if current_user.can_access_admin else 'Навигация личного кабинета' }}">
 	<nav>
-		<div class="sidebar-section-label">Управление</div>
+		<div class="sidebar-section-label">{{ "Управление" if current_user.can_access_admin else "Личный кабинет" }}</div>
 		<ul>
+			{% if current_user.can_access_admin %}
 			<li class="{{ 'active' if request.endpoint == 'admin.dashboard' }}">
 				<a href="{{ url_for('admin.dashboard') }}" {% if request.endpoint == 'admin.dashboard' %}aria-current="page"{% endif %}>
 					<i class="fa-solid fa-gauge-high sidebar-icon" aria-hidden="true"></i>
@@ -25,6 +26,7 @@
 				</a>
 			</li>
 
+            {% endif %}
             <li class="{{ 'active' if request.endpoint == 'researcher.workspace' }}"><a href="{{ url_for('researcher.workspace') }}"><i class="fa-solid fa-bookmark sidebar-icon" aria-hidden="true"></i><span>Кабинет исследователя</span></a></li>
 			{% if current_user.is_admin %}
 			<li class="{{ 'active' if users_active }}">

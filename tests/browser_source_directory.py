@@ -374,6 +374,7 @@ def main():
         check_geography_observations(app, origin, OUT)
         check_service_routes(app, origin, OUT)
         check_research_workspace(app, origin, OUT)
+        check_research_workspace(app, origin, OUT, role="researcher")
         check_article_copy(app, origin, OUT)
         check_preview_cards(app, origin, OUT)
         check_genealogy(app, origin, OUT)

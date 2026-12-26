@@ -408,6 +408,7 @@ textarea:focus {
 }
 
 .status-badge--editor,
+.status-badge--researcher,
 .status-badge--info {
 	color: #245f5c;
 	background: var(--admin-info-soft);

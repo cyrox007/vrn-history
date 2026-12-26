@@ -27,8 +27,9 @@ class ResearchWorkspacePostgresTests(unittest.TestCase):
             with patch.object(config,'DB_NAME',name):
                 target=sa.create_engine(config.database_url(),poolclass=sa.pool.NullPool);factory=sessionmaker(target);cfg=Config('alembic.ini')
                 try:
-                    command.upgrade(cfg,'a082_r01_live_maps');command.upgrade(cfg,'head')
+                    command.upgrade(cfg,'a082_r01_live_maps');command.upgrade(cfg,'a10_research_workspace')
                     with target.connect() as conn:self.assertEqual(('a10_research_workspace',),MigrationContext.configure(conn).get_current_heads())
+                    command.upgrade(cfg,'head')
                     command.downgrade(cfg,'a082_r01_live_maps');command.upgrade(cfg,'head')
                     with factory() as db:
                         author=User.create_user(db,'author-a10','author-a10@example.test','synthetic-password',role='editor')

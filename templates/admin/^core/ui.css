@@ -260,6 +260,7 @@
 }
 
 .status-badge--editor,
+.status-badge--researcher,
 .status-badge--info {
 	background: #eff6ff;
 	color: #1d4ed8;

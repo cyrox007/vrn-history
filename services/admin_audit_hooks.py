@@ -8,8 +8,8 @@ from setting import config
 
 
 _ACTIONS = {
-    "auth.login": ("login", "session", None, "Вход в административную панель"),
-    "auth.logout": ("logout", "session", None, "Выход из административной панели"),
+    "auth.login": ("login", "session", None, "Вход в учётную запись"),
+    "auth.logout": ("logout", "session", None, "Выход из учётной записи"),
     "admin.articles_create": ("article.create", "article", None, "Создание статьи"),
     "admin.articles_edit": ("article.update", "article", "article_id", "Изменение статьи"),
     "admin.articles_delete": ("article.delete", "article", "article_id", "Удаление статьи"),

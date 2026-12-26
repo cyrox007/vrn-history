@@ -6,8 +6,8 @@
 		{% if request.endpoint == 'researcher.workspace' %}<meta name="robots" content="noindex, nofollow">{% endif %}
 		<meta name="csrf-token" content="{{ csrf_token() }}">
 		<meta name="admin-session-user-id" content="{{ (session.get('user_id') or '') if request.endpoint != 'auth.change_password' else '' }}">
-		{% if request.endpoint != 'researcher.workspace' %}<meta name="admin-live-state-url" content="{{ url_for('admin.live_state') }}">{% endif %}
-		<meta name="research-suggestions-url" content="{{ url_for('admin.article_research_suggestions') }}">
+		{% if (request.endpoint or "").startswith('admin.') %}<meta name="admin-live-state-url" content="{{ url_for('admin.live_state') }}">{% endif %}
+		{% if (request.endpoint or "").startswith("admin.") %}<meta name="research-suggestions-url" content="{{ url_for('admin.article_research_suggestions') }}">{% endif %}
 		<link rel="icon" href="{{ url_for('static', filename='icons/favicon-v2.ico') }}" sizes="any">
 		<link rel="icon" type="image/png" sizes="64x64" href="{{ url_for('static', filename='icons/favicon-v2-64x64.png') }}">
 		<link rel="icon" type="image/png" sizes="32x32" href="{{ url_for('static', filename='icons/favicon-v2-32x32.png') }}">
@@ -64,9 +64,11 @@
 		</div>
 
 		<script src="{{ url_for('static', filename='js/admin.js') }}"></script>
+		{% if (request.endpoint or "").startswith("admin.") %}
 		<script src="{{ url_for('static', filename='js/article-autosave.js') }}"></script>
 		<script src="{{ url_for('static', filename='js/article-revisions.js') }}"></script>
 		<script src="{{ url_for('static', filename='js/research-suggestions.js') }}"></script>
-		{% if request.endpoint != 'researcher.workspace' %}<script src="{{ url_for('static', filename='js/admin-live-state.js') }}"></script>{% endif %}
+		{% endif %}
+		{% if (request.endpoint or "").startswith('admin.') %}<script src="{{ url_for('static', filename='js/admin-live-state.js') }}"></script>{% endif %}
 	</body>
 </html>
