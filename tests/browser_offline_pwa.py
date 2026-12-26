@@ -7,7 +7,7 @@ from urllib.parse import urljoin
 from flask import url_for
 from playwright.sync_api import sync_playwright, Error
 from database import SessionFactory
-from components.models import Article,User
+from components.models import Article,User,ThematicEmailPreference,ThematicEmailDelivery
 
 
 def check_offline_pwa(app,origin,out):
@@ -16,6 +16,8 @@ def check_offline_pwa(app,origin,out):
             uid=uuid4().hex[:8];password='synthetic-password';title='Офлайн свидетельство '+uid;second_title='Вторая статья '+uid
             with SessionFactory() as db:
                 user=User.create_user(db,'pwa-'+uid,'pwa-'+uid+'@example.test',password,role='editor')
+                researcher=User.create_user(db,'pwa-reader-'+uid,'pwa-reader-'+uid+'@example.test',password,role='researcher')
+                researcher_id=researcher.id;researcher_username=researcher.username
                 article=Article(title=title,slug='pwa-'+uid,status='published',content='<p>Публичный текст '+uid+'</p><div hidden>SECRET-HIDDEN</div>',author_id=user.id)
                 second=Article(title=second_title,slug='pwa-two-'+uid,status='published',content='<p>Второй открытый текст</p>',author_id=user.id)
                 draft=Article(title='СЕКРЕТНЫЙ ЧЕРНОВИК',slug='pwa-draft-'+uid,status='draft',content='<p>SECRET-DRAFT</p>',author_id=user.id)
@@ -135,8 +137,37 @@ def check_offline_pwa(app,origin,out):
                 with page.expect_navigation():page.locator('form').locator('input[type="submit"],button[type="submit"]').first.click()
                 page.locator('.header-user summary').click();page.get_by_role('button',name='Выйти из панели').click();page.locator('input[name="username_or_email"]').wait_for()
                 page.goto(test_origin+'/offline/#'+second_slug);page.get_by_text('Сохранённых статей нет.',exact=True).wait_for();assert not page.get_by_role('heading',name=second_title).is_visible()
+                # Combined A10/A12/#146: a non-editor can manage their
+                # own explicit consent and logout still clears offline data.
+                page.goto(test_origin+'/article/'+second_slug)
+                page.get_by_role('button',name='Сохранить для офлайн-чтения').click()
+                page.get_by_text('Текст сохранён для чтения офлайн (до 72 часов).',exact=True).wait_for()
+                page.goto(urljoin(test_origin,login))
+                page.locator('input[name="username_or_email"]').fill(researcher_username)
+                page.locator('input[name="password"]').fill(password)
+                with page.expect_navigation():
+                    page.locator('form').locator('input[type="submit"],button[type="submit"]').first.click()
+                page.get_by_role('heading',name='Кабинет исследователя').wait_for()
+                assert page.locator('[data-researcher-role]').is_visible()
+                assert page.locator(f'a[href="{dashboard}"]').count()==0
+                page.get_by_role('heading',name='Тематические уведомления').wait_for()
+                page.get_by_role('button',name='Разрешить тематические письма').click()
+                page.get_by_text('Письма по сохранённым подпискам: согласие включено.',exact=False).wait_for()
+                with SessionFactory() as db:
+                    assert db.get(ThematicEmailPreference,researcher_id).enabled
+                    assert db.query(ThematicEmailDelivery).filter_by(owner_id=researcher_id).count()==0
+                page.get_by_role('button',name='Отписаться').click()
+                page.get_by_text('Письма по сохранённым подпискам: выключено.',exact=False).wait_for()
+                with SessionFactory() as db:
+                    assert not db.get(ThematicEmailPreference,researcher_id).enabled
+                page.locator('.header-user summary').click()
+                page.get_by_role('button',name='Выйти из кабинета').click()
+                page.locator('input[name="username_or_email"]').wait_for()
+                page.goto(test_origin+'/offline/#'+second_slug)
+                page.get_by_text('Сохранённых статей нет.',exact=True).wait_for()
+                assert not page.get_by_role('heading',name=second_title).is_visible()
                 assert page.evaluate('''async()=>{const cache=await caches.open('vrn-public-offline-shell-v2');const keys=await cache.keys();return keys.length===3&&keys.every(r=>['/offline/','/static/js/offline-reading.js','/static/css/offline-reading.css'].includes(new URL(r.url).pathname))}''')
             finally:
                 network(False);ctx.close();browser.close()
                 server.shutdown();thread.join();app.config['PUBLIC_BASE_URL']=old_origin
-    print('A12 PWA Chromium390 network-offline/Firefox1440 local TCP outage PASS; service worker, TTL, partial 503/withdrawal/update, logout',flush=True)
+    print('A12 PWA Chromium390 network-offline/Firefox1440 local TCP outage PASS; service worker, TTL, partial 503/withdrawal/update, editor and researcher logout, explicit researcher consent (no transport)',flush=True)

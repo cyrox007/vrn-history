@@ -28,7 +28,7 @@ class ThematicNotificationPostgresTests(unittest.TestCase):
         try:
             with patch.object(config,'DB_NAME',name):
                 target=create_engine(config.database_url());factory=sessionmaker(target);cfg=Config('alembic.ini')
-                command.upgrade(cfg,'a10_research_workspace');command.upgrade(cfg,'head')
+                command.upgrade(cfg,'a10_research_workspace');command.upgrade(cfg,'a12_thematic_email')
                 with target.connect() as conn:self.assertEqual(('a12_thematic_email',),MigrationContext.configure(conn).get_current_heads())
                 command.downgrade(cfg,'a10_research_workspace');command.upgrade(cfg,'head')
                 with factory() as db:
