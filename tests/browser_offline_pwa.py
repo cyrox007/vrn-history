@@ -71,13 +71,13 @@ def check_offline_pwa(app,origin,out):
                 page=ctx.new_page();page.goto(test_origin+'/article/'+slug,wait_until='domcontentloaded')
                 # A changed offline-reader JS must replace only its own old
                 # shell cache. The IndexedDB schema/storage is unchanged.
-                page.evaluate("async()=>{await caches.open('vrn-public-offline-shell-v1');await caches.open('fixture-unrelated')}")
+                page.evaluate("async()=>{await caches.open('vrn-public-offline-shell-v1');await caches.open('vrn-public-offline-shell-v2');await caches.open('fixture-unrelated')}")
                 page.get_by_role('button',name='Сохранить для офлайн-чтения').click()
                 page.get_by_text('Текст сохранён для чтения офлайн (до 72 часов).',exact=True).wait_for(timeout=20000)
-                page.wait_for_function("async()=>{const keys=await caches.keys();return !keys.includes('vrn-public-offline-shell-v1')&&keys.includes('fixture-unrelated')&&keys.includes('vrn-public-offline-shell-v2')}")
+                page.wait_for_function("async()=>{const keys=await caches.keys();return !keys.includes('vrn-public-offline-shell-v1')&&!keys.includes('vrn-public-offline-shell-v2')&&keys.includes('fixture-unrelated')&&keys.includes('vrn-public-offline-shell-v3')}")
                 page.goto(test_origin+'/offline/#'+slug);page.get_by_role('heading',name=title).wait_for();assert page.get_by_text('Публичный текст '+uid,exact=True).is_visible()
                 assert 'SECRET-HIDDEN' not in page.content();assert page.evaluate('document.documentElement.scrollWidth <= innerWidth+1')
-                assert page.evaluate('''async()=>{const cache=await caches.open('vrn-public-offline-shell-v2');return (await cache.keys()).every(r=>['/offline/','/static/js/offline-reading.js','/static/css/offline-reading.css'].includes(new URL(r.url).pathname))}''')
+                assert page.evaluate('''async()=>{const cache=await caches.open('vrn-public-offline-shell-v3');return (await cache.keys()).every(r=>['/offline/','/static/js/offline-reading.js','/static/css/offline-reading.css'].includes(new URL(r.url).pathname))}''')
                 assert page.evaluate('''async url=>(await fetch(url,{credentials:'omit',cache:'no-store'})).status''',test_origin+'/offline/v1/articles/'+draft_slug)==404
                 network(True)
                 previous=page;page=ctx.new_page();page.goto(test_origin+'/offline/#'+slug,wait_until='domcontentloaded');previous.close();page.get_by_role('heading',name=title).wait_for(timeout=15000)
@@ -127,6 +127,50 @@ def check_offline_pwa(app,origin,out):
                 gate['unavailable'].clear()
                 page.locator('[data-offline-clear]').click()
                 page.get_by_text('Сохранённых статей нет.',exact=True).wait_for()
+                # Valid 200 followed by an IndexedDB quota/transaction failure
+                # is not publication withdrawal. Continue through later copies.
+                with SessionFactory() as db:
+                    db.get(Article,partial_ids[1]).status='published';db.commit()
+                for part in partial_slugs:
+                    page.goto(test_origin+'/article/'+part)
+                    page.get_by_role('button',name='Сохранить для офлайн-чтения').click()
+                    page.get_by_text('Текст сохранён для чтения офлайн (до 72 часов).',exact=True).wait_for()
+                before_quota={row['slug']:row for row in page.evaluate(read_packets)}
+                with SessionFactory() as db:
+                    db.get(Article,partial_ids[0]).content='<p>Не удалось записать новый текст '+uid+'</p>'
+                    db.get(Article,partial_ids[1]).status='draft'
+                    db.get(Article,partial_ids[2]).content='<p>После сбоя записан текст '+uid+'</p>'
+                    db.commit()
+                import json
+                ctx.add_init_script('''(() => {
+                    if(location.pathname!=='/offline/')return;
+                    const slug='''+json.dumps(partial_slugs[0])+''',original=IDBObjectStore.prototype.put;
+                    IDBObjectStore.prototype.put=function(value,...args){
+                        if(this.name==='articles'&&value.slug===slug){
+                            window.__quotaWriteAttempts=(window.__quotaWriteAttempts||0)+1;
+                            this.transaction.abort();
+                            throw new DOMException('Synthetic quota failure','QuotaExceededError');
+                        }
+                        return original.call(this,value,...args);
+                    };
+                })()''')
+                gate['snapshots'].clear()
+                page.goto(test_origin+'/offline/#'+partial_slugs[0])
+                page.get_by_text("Недоступные или отозванные материалы удалены:",exact=False).wait_for(timeout=15000)
+                assert page.evaluate('window.__quotaWriteAttempts')==1
+                assert gate['snapshots']==partial_slugs,gate['snapshots']
+                status=page.locator('[data-offline-status]').inner_text()
+                after_quota={row['slug']:row for row in page.evaluate(read_packets)}
+                assert after_quota.get(partial_slugs[0])==before_quota[partial_slugs[0]],f'Quota failure lost or changed old packet: {status}'
+                assert 'Не удалось записать обновлённые снимки: 1.' in status,status
+                assert 'Недоступные или отозванные материалы удалены: 1.' in status,status
+                assert 'Не все сохранённые материалы удалось проверить.' not in status,status
+                assert partial_slugs[1] not in after_quota
+                assert after_quota[partial_slugs[2]]['text']=='После сбоя записан текст '+uid
+                assert page.get_by_text(before_quota[partial_slugs[0]]['text'],exact=True).is_visible()
+                assert not page.get_by_role('link',name=partial_titles[1],exact=True).count()
+                page.locator('[data-offline-clear]').click()
+                page.get_by_text('Сохранённых статей нет.',exact=True).wait_for()
                 # New copy and expiry under offline conditions.
                 page.goto(test_origin+'/article/'+second_slug);page.get_by_role('button',name='Сохранить для офлайн-чтения').click();page.get_by_text('Текст сохранён для чтения офлайн (до 72 часов).',exact=True).wait_for()
                 network(True);page.goto(test_origin+'/offline/#'+second_slug);page.get_by_role('heading',name=second_title).wait_for()
@@ -166,8 +210,8 @@ def check_offline_pwa(app,origin,out):
                 page.goto(test_origin+'/offline/#'+second_slug)
                 page.get_by_text('Сохранённых статей нет.',exact=True).wait_for()
                 assert not page.get_by_role('heading',name=second_title).is_visible()
-                assert page.evaluate('''async()=>{const cache=await caches.open('vrn-public-offline-shell-v2');const keys=await cache.keys();return keys.length===3&&keys.every(r=>['/offline/','/static/js/offline-reading.js','/static/css/offline-reading.css'].includes(new URL(r.url).pathname))}''')
+                assert page.evaluate('''async()=>{const cache=await caches.open('vrn-public-offline-shell-v3');const keys=await cache.keys();return keys.length===3&&keys.every(r=>['/offline/','/static/js/offline-reading.js','/static/css/offline-reading.css'].includes(new URL(r.url).pathname))}''')
             finally:
                 network(False);ctx.close();browser.close()
                 server.shutdown();thread.join();app.config['PUBLIC_BASE_URL']=old_origin
-    print('A12 PWA Chromium390 network-offline/Firefox1440 local TCP outage PASS; service worker, TTL, partial 503/withdrawal/update, editor and researcher logout, explicit researcher consent (no transport)',flush=True)
+    print('A12 PWA Chromium390 network-offline/Firefox1440 local TCP outage PASS; service worker, TTL, partial 503/withdrawal/update, quota abort/TTL/withdrawal/update, editor and researcher logout, explicit researcher consent (no transport)',flush=True)

@@ -1,5 +1,5 @@
 /* Explicitly installed offline reader only. No wildcard/catch-all network cache. */
-const CACHE='vrn-public-offline-shell-v2';
+const CACHE='vrn-public-offline-shell-v3';
 const PATHS=['/offline/','/static/js/offline-reading.js','/static/css/offline-reading.css'];
 const origin=self.location.origin;
 self.addEventListener('install',event=>event.waitUntil((async()=>{
