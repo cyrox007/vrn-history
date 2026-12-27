@@ -59,9 +59,9 @@
 		{% endif %}
 	</div>
 {% endmacro %}
-<div class="categories-backdrop" id="categories-backdrop"></div>
-<nav class="floating-categories" id="floating-categories" aria-label="Меню сайта" aria-hidden="true" inert>
-	<div class="categories-content">
+<div class="categories-backdrop" id="categories-backdrop" aria-hidden="true"></div>
+<div class="floating-categories" id="floating-categories" role="dialog" aria-modal="true" aria-label="Меню сайта" aria-hidden="true" inert>
+	<nav class="categories-content" aria-label="Разделы и категории">
 		<button class="close-btn" id="close-categories" type="button" aria-label="Закрыть меню">×</button>
         <div class="drawer-primary">
             <h3>Разделы</h3>
@@ -77,8 +77,8 @@
 				{{ render_category(node) }}
 			{% endfor %}
 		</div>
-	</div>
-</nav>
+	</nav>
+</div>
 
 <script>
 	document.addEventListener('DOMContentLoaded', () => {
@@ -106,9 +106,34 @@
             }
         });
 
+        // Both existing drawer triggers open the same modal. The header, page,
+        // footer and any late widgets must be unreachable to assistive technology
+        // as well as to keyboard navigation; preserve pre-existing inert states.
+        const isolated = new Set();
+        const isolateBackground = () => {
+            for (const element of document.body.children) {
+                if (element === category || element === backdrop
+                    || ['SCRIPT', 'STYLE', 'LINK', 'TEMPLATE'].includes(element.tagName)
+                    || element.hasAttribute('inert')) continue;
+                element.setAttribute('inert', '');
+                isolated.add(element);
+            }
+        };
+        const backgroundObserver = new MutationObserver(isolateBackground);
+        const restoreBackground = () => {
+            backgroundObserver.disconnect();
+            for (const element of isolated) element.removeAttribute('inert');
+            isolated.clear();
+        };
+
 		let opener = burgerBtn;
         const setCategoriesOpen = (isOpen, trigger = null) => {
             if (isOpen && trigger) opener = trigger;
+            if (!isOpen) {
+                restoreBackground();
+                // Restore focus before hiding its former container.
+                (opener.getClientRects().length ? opener : burgerBtn).focus({preventScroll: true});
+            }
 			burgerBtn.classList.toggle('active', isOpen);
 			category.classList.toggle('open', isOpen);
 			backdrop.classList.toggle('open', isOpen);
@@ -121,12 +146,10 @@
 
 			if (isOpen) {
                 category.querySelector('.categories-content').scrollTop = 0;
-                requestAnimationFrame(() => {
-                    if (category.classList.contains('open')) closeBtn.focus({preventScroll: true});
-                });
-			} else {
-                (opener.getClientRects().length ? opener : burgerBtn).focus({preventScroll: true});
-            }
+                closeBtn.focus({preventScroll: true});
+                isolateBackground();
+                backgroundObserver.observe(document.body, {childList: true});
+			}
 		};
 
 		burgerBtn.addEventListener('click', () => {

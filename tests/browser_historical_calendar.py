@@ -4,6 +4,7 @@ from playwright.sync_api import sync_playwright
 from flask import url_for
 from database import SessionFactory
 from test_historical_calendar_postgres import calendar_fixture
+from browser_drawer_modal import check_drawer_modal
 
 
 def check_historical_calendar(app,origin,out):
@@ -23,6 +24,7 @@ def check_historical_calendar(app,origin,out):
             try:
                 page=ctx.new_page()
                 page.goto(origin+"/",wait_until="domcontentloaded")
+                check_drawer_modal(page)
                 if width==390:
                     expected = [
                         "Главная", "Статьи", "Алфавитный указатель", "Карта",
