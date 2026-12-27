@@ -32,6 +32,8 @@ class Config:
     )
     ADMIN_ROUTE_PREFIX = os.getenv("ADMIN_ROUTE_PREFIX", "/x321/dashboard")
     REGISTRATION_ENABLED = env_bool("REGISTRATION_ENABLED", False)
+    THEMATIC_TELEGRAM_ENABLED = env_bool("THEMATIC_TELEGRAM_ENABLED", False)
+    ARTICLE_COMMENTS_ENABLED = env_bool("ARTICLE_COMMENTS_ENABLED", False)
 
     # Публичный canonical origin. SEO-URL нельзя собирать из request.host:
     # иначе www/non-www и схема reverse proxy дают поисковику разные canonical.
@@ -64,6 +66,13 @@ class Config:
     INDEXNOW_TIMEOUT_SECONDS = max(
         0.5, float(os.getenv("INDEXNOW_TIMEOUT_SECONDS", "2.0"))
     )
+
+    # A18: independent optional analytics, disabled unless explicitly enabled.
+    ANALYTICS_FIRST_PARTY_ENABLED = env_bool("ANALYTICS_FIRST_PARTY_ENABLED", False)
+    ANALYTICS_YANDEX_ENABLED = env_bool("ANALYTICS_YANDEX_ENABLED", False)
+    ANALYTICS_YANDEX_COUNTER_ID = os.getenv("ANALYTICS_YANDEX_COUNTER_ID", "").strip()
+    if not re.fullmatch(r"[1-9][0-9]{0,11}", ANALYTICS_YANDEX_COUNTER_ID):
+        ANALYTICS_YANDEX_COUNTER_ID = ""
 
     SESSION_COOKIE_HTTPONLY = True
     # Secure-cookie нельзя включать неявно для существующих HTTP-развёртываний:
@@ -110,6 +119,11 @@ class Config:
         socket_timeout=CACHE_SOCKET_TIMEOUT,
     )
 
+    # Optional uploaded narration; disabled until owner operational acceptance.
+    ARTICLE_AUDIO_ENABLED = env_bool("ARTICLE_AUDIO_ENABLED", False)
+    ARTICLE_AUDIO_LIBRARY_BYTES = int(os.getenv("ARTICLE_AUDIO_LIBRARY_BYTES", str(256 * 1024 * 1024)))
+    ARTICLE_AUDIO_FFMPEG = os.getenv("ARTICLE_AUDIO_FFMPEG", "ffmpeg")
+
     # Медиа. Относительные пути из .env всегда считаются от корня проекта,
     # чтобы gunicorn/systemd/Celery не писали файлы в разные cwd.
     UPLOAD_FOLDER = project_path(
@@ -139,6 +153,8 @@ class Config:
 
     @classmethod
     def validate(cls) -> None:
+        if not 6 * 1024 * 1024 <= cls.ARTICLE_AUDIO_LIBRARY_BYTES <= 2 * 1024 * 1024 * 1024:
+            raise RuntimeError("ARTICLE_AUDIO_LIBRARY_BYTES должен быть от 6 МиБ до 2 ГиБ")
         unsafe_keys = {
             None,
             "",
