@@ -1,0 +1,654 @@
+{
+  "protocol": "2026-12-26 #73 fixed source-derived word bounding box union versus adjacent-line midpoint clipping only for monotonically ordered centers (otherwise unchanged boundary); no OCR or tuning before freeze; whole page inference unsupported by line recognizer; all GT lines included, per-region results; raw CTC only FP32+INT8 not published cascade; no language model or normalization except NFC and whitespace collapse, source U+00AC kept; no corpus/training overlap guarantee; compare exact tokens and letters-only separately; private local test only",
+  "model": {
+    "repository": "Typolith/cu-synodal",
+    "revision": "1edd5bba3b08603c4682828c1965b9d844069947",
+    "pack_sha256": "e9fcd97ea3dc36b52f3e1a7c202cdacd2bcc29e8592dae8a48ee560eba48f08a",
+    "license": "CC-BY-NC-SA-4.0, local non-commercial research evaluation"
+  },
+  "runtime": {
+    "onnxruntime": "1.23.2",
+    "numpy": "2.2.6",
+    "pillow": "10.3.0",
+    "beautifulsoup4": "4.15.0",
+    "flatbuffers": "25.9.23",
+    "cpu_threads": 2
+  },
+  "preregistration_sha256": "130ecddfbd677a9953312d6de588a329d29a4def37e53ef3380f27a58fa7c138",
+  "private_raw_results_sha256": "45837ecf6c4355c83d9cda589ebcb98ded4c099cb39476babeee40dfb6b99ecd",
+  "model_files": {
+    "fp32": "4c26e9b485a7d1d209ad13cebc2c987a279d13e06fa71bdc7447babad4df86f1",
+    "int8": "70ffcc417b55e48e32ad21045291df514eb3db3457e7384851c1216c731a3b28"
+  },
+  "excluded": [
+    {
+      "sample": "prolog-1890-p6",
+      "status": "DONE, not GT",
+      "reason": "excluded before any inference"
+    }
+  ],
+  "pages": [
+    {
+      "name": "arseny-1798-p7",
+      "title": "Житие Арсения Тверского, Москва, Синодальная типография, 1798",
+      "ppn": "1041833520",
+      "digital_page": 7,
+      "gt_url": "https://slavistik-portal.de/en/datenpool/ksl-db.html?data=1041833520&page=7",
+      "gt_status": "GT",
+      "scan_url": "https://content.staatsbibliothek-berlin.de/dms/PPN1041833520/2400/0/00000007.jpg",
+      "scan_sha256": "a963f267aa131e092fd5924a54a5a3fda035a201032bd3439dd0a733fd6f0d9d",
+      "html_sha256": "187591c3dda4c8070f7550a493cd3404696cb076e5fc20b73b665a3c01fc41a4",
+      "image_size": [
+        2400,
+        3250
+      ],
+      "regions": [
+        {
+          "id": "r1",
+          "reading_order": 0,
+          "type": "ksl-region--body",
+          "line_count": 24
+        },
+        {
+          "id": "region_1729859506651_66",
+          "reading_order": 1,
+          "type": "ksl-region--paragraph",
+          "line_count": 1
+        },
+        {
+          "id": "r2",
+          "reading_order": 2,
+          "type": "ksl-region--body",
+          "line_count": 2
+        }
+      ],
+      "semantic_target_count": 3
+    },
+    {
+      "name": "mikhail-1798-p9",
+      "title": "Житие Михаила Тверского, Москва, Синодальная типография, 1798",
+      "ppn": "1041833245",
+      "digital_page": 9,
+      "gt_url": "https://slavistik-portal.de/en/datenpool/ksl-db.html?data=1041833245&page=9",
+      "gt_status": "GT",
+      "scan_url": "https://content.staatsbibliothek-berlin.de/dms/PPN1041833245/2400/0/00000009.jpg",
+      "scan_sha256": "83cf867035fa9d143651cbc1ce83242368e017149c92dcc8f92045c08b15767d",
+      "html_sha256": "c8de893dc0426ec9087b9b669b6249961150df390049baa08e283e966083f7bd",
+      "image_size": [
+        2400,
+        3345
+      ],
+      "regions": [
+        {
+          "id": "r1",
+          "reading_order": 0,
+          "type": "ksl-region--body",
+          "line_count": 23
+        },
+        {
+          "id": "region_1729862597478_241",
+          "reading_order": 1,
+          "type": "ksl-region--paragraph",
+          "line_count": 1
+        },
+        {
+          "id": "region_1729862599194_244",
+          "reading_order": 2,
+          "type": "ksl-region--paragraph",
+          "line_count": 1
+        },
+        {
+          "id": "region_1729862594495_238",
+          "reading_order": 3,
+          "type": "ksl-region--paragraph",
+          "line_count": 1
+        }
+      ],
+      "semantic_target_count": 1
+    },
+    {
+      "name": "prolog-1890-p5",
+      "title": "Пролог, Санкт-Петербург, Синодальная типография, ок.1890",
+      "ppn": "884734420",
+      "digital_page": 5,
+      "gt_url": "https://slavistik-portal.de/en/datenpool/ksl-db.html?data=884734420&page=5",
+      "gt_status": "GT",
+      "scan_url": "https://content.staatsbibliothek-berlin.de/dms/PPN884734420/2400/0/00000005.jpg",
+      "scan_sha256": "fcbc34413ef6d07dfbb97039c25b4ad5d9c3c34626f5a3e06afd6b78060c71a8",
+      "html_sha256": "78e6994141a9ce35eb5a59c028fd392d201ca5b389d9443f6a483b4c30b5703c",
+      "image_size": [
+        2400,
+        3571
+      ],
+      "regions": [
+        {
+          "id": "r1",
+          "reading_order": 0,
+          "type": "ksl-region--body",
+          "line_count": 30
+        }
+      ],
+      "semantic_target_count": 7
+    },
+    {
+      "name": "menaion-1914-p9",
+      "title": "Минея праздничная, Москва, Синодальная типография, 1914",
+      "ppn": "1040834914",
+      "digital_page": 9,
+      "gt_url": "https://slavistik-portal.de/en/datenpool/ksl-db.html?data=1040834914&page=9",
+      "gt_status": "GT",
+      "scan_url": "https://content.staatsbibliothek-berlin.de/dms/PPN1040834914/2400/0/00000009.jpg",
+      "scan_sha256": "427c4230d8eab501959af5d456deaf22e45ac4e0722a4802f2ae1f873b55c384",
+      "html_sha256": "4d08c15f1b6ebe34438513aac468760ab9cf764f358568a26fca9ec3ade43bc1",
+      "image_size": [
+        2400,
+        3500
+      ],
+      "regions": [
+        {
+          "id": "TextRegion_1729866421257_752",
+          "reading_order": 0,
+          "type": "ksl-region--body",
+          "line_count": 27
+        },
+        {
+          "id": "region_1729866433492_775",
+          "reading_order": 1,
+          "type": "ksl-region--paragraph",
+          "line_count": 2
+        }
+      ],
+      "semantic_target_count": 4
+    }
+  ],
+  "runs": [
+    {
+      "model": "fp32",
+      "crop_variant": "raw",
+      "page_micro": {
+        "chars": 5728,
+        "char_errors": 320,
+        "words": 765,
+        "word_errors": 228,
+        "no_combining_chars": 4903,
+        "no_combining_errors": 217
+      },
+      "line_micro": {
+        "chars": 5620,
+        "char_errors": 319,
+        "words": 765,
+        "word_errors": 228,
+        "no_combining_chars": 4795,
+        "no_combining_errors": 216
+      },
+      "target_exact": 12,
+      "target_count": 15,
+      "target_no_combining": 12,
+      "elapsed": 17.1196708780044,
+      "pages": [
+        {
+          "name": "arseny-1798-p7",
+          "metrics": {
+            "chars": 1294,
+            "char_errors": 112,
+            "words": 177,
+            "word_errors": 71,
+            "no_combining_chars": 1100,
+            "no_combining_errors": 76
+          },
+          "line_micro": {
+            "chars": 1268,
+            "char_errors": 112,
+            "words": 177,
+            "word_errors": 71,
+            "no_combining_chars": 1074,
+            "no_combining_errors": 76
+          },
+          "target_exact": 2,
+          "target_count": 3,
+          "target_no_combining": 2,
+          "seconds": 3.938308937009424,
+          "line_count": 27
+        },
+        {
+          "name": "mikhail-1798-p9",
+          "metrics": {
+            "chars": 1272,
+            "char_errors": 129,
+            "words": 160,
+            "word_errors": 92,
+            "no_combining_chars": 1097,
+            "no_combining_errors": 90
+          },
+          "line_micro": {
+            "chars": 1247,
+            "char_errors": 128,
+            "words": 160,
+            "word_errors": 92,
+            "no_combining_chars": 1072,
+            "no_combining_errors": 89
+          },
+          "target_exact": 0,
+          "target_count": 1,
+          "target_no_combining": 0,
+          "seconds": 4.05876138000167,
+          "line_count": 26
+        },
+        {
+          "name": "prolog-1890-p5",
+          "metrics": {
+            "chars": 1980,
+            "char_errors": 52,
+            "words": 269,
+            "word_errors": 43,
+            "no_combining_chars": 1710,
+            "no_combining_errors": 31
+          },
+          "line_micro": {
+            "chars": 1951,
+            "char_errors": 52,
+            "words": 269,
+            "word_errors": 43,
+            "no_combining_chars": 1681,
+            "no_combining_errors": 31
+          },
+          "target_exact": 6,
+          "target_count": 7,
+          "target_no_combining": 6,
+          "seconds": 5.420321260986384,
+          "line_count": 30
+        },
+        {
+          "name": "menaion-1914-p9",
+          "metrics": {
+            "chars": 1182,
+            "char_errors": 27,
+            "words": 159,
+            "word_errors": 22,
+            "no_combining_chars": 996,
+            "no_combining_errors": 20
+          },
+          "line_micro": {
+            "chars": 1154,
+            "char_errors": 27,
+            "words": 159,
+            "word_errors": 22,
+            "no_combining_chars": 968,
+            "no_combining_errors": 20
+          },
+          "target_exact": 4,
+          "target_count": 4,
+          "target_no_combining": 4,
+          "seconds": 3.7022793000069214,
+          "line_count": 29
+        }
+      ]
+    },
+    {
+      "model": "fp32",
+      "crop_variant": "split",
+      "page_micro": {
+        "chars": 5728,
+        "char_errors": 614,
+        "words": 765,
+        "word_errors": 376,
+        "no_combining_chars": 4903,
+        "no_combining_errors": 346
+      },
+      "line_micro": {
+        "chars": 5620,
+        "char_errors": 613,
+        "words": 765,
+        "word_errors": 376,
+        "no_combining_chars": 4795,
+        "no_combining_errors": 345
+      },
+      "target_exact": 7,
+      "target_count": 15,
+      "target_no_combining": 7,
+      "elapsed": 23.54525038700376,
+      "pages": [
+        {
+          "name": "arseny-1798-p7",
+          "metrics": {
+            "chars": 1294,
+            "char_errors": 242,
+            "words": 177,
+            "word_errors": 136,
+            "no_combining_chars": 1100,
+            "no_combining_errors": 133
+          },
+          "line_micro": {
+            "chars": 1268,
+            "char_errors": 242,
+            "words": 177,
+            "word_errors": 136,
+            "no_combining_chars": 1074,
+            "no_combining_errors": 133
+          },
+          "target_exact": 0,
+          "target_count": 3,
+          "target_no_combining": 0,
+          "seconds": 5.412129193995497,
+          "line_count": 27
+        },
+        {
+          "name": "mikhail-1798-p9",
+          "metrics": {
+            "chars": 1272,
+            "char_errors": 225,
+            "words": 160,
+            "word_errors": 126,
+            "no_combining_chars": 1097,
+            "no_combining_errors": 135
+          },
+          "line_micro": {
+            "chars": 1247,
+            "char_errors": 224,
+            "words": 160,
+            "word_errors": 126,
+            "no_combining_chars": 1072,
+            "no_combining_errors": 134
+          },
+          "target_exact": 0,
+          "target_count": 1,
+          "target_no_combining": 0,
+          "seconds": 5.11875864600006,
+          "line_count": 26
+        },
+        {
+          "name": "prolog-1890-p5",
+          "metrics": {
+            "chars": 1980,
+            "char_errors": 117,
+            "words": 269,
+            "word_errors": 88,
+            "no_combining_chars": 1710,
+            "no_combining_errors": 57
+          },
+          "line_micro": {
+            "chars": 1951,
+            "char_errors": 117,
+            "words": 269,
+            "word_errors": 88,
+            "no_combining_chars": 1681,
+            "no_combining_errors": 57
+          },
+          "target_exact": 3,
+          "target_count": 7,
+          "target_no_combining": 3,
+          "seconds": 8.248023927008035,
+          "line_count": 30
+        },
+        {
+          "name": "menaion-1914-p9",
+          "metrics": {
+            "chars": 1182,
+            "char_errors": 30,
+            "words": 159,
+            "word_errors": 26,
+            "no_combining_chars": 996,
+            "no_combining_errors": 21
+          },
+          "line_micro": {
+            "chars": 1154,
+            "char_errors": 30,
+            "words": 159,
+            "word_errors": 26,
+            "no_combining_chars": 968,
+            "no_combining_errors": 21
+          },
+          "target_exact": 4,
+          "target_count": 4,
+          "target_no_combining": 4,
+          "seconds": 4.76633862000017,
+          "line_count": 29
+        }
+      ]
+    },
+    {
+      "model": "int8",
+      "crop_variant": "raw",
+      "page_micro": {
+        "chars": 5728,
+        "char_errors": 321,
+        "words": 765,
+        "word_errors": 231,
+        "no_combining_chars": 4903,
+        "no_combining_errors": 222
+      },
+      "line_micro": {
+        "chars": 5620,
+        "char_errors": 320,
+        "words": 765,
+        "word_errors": 231,
+        "no_combining_chars": 4795,
+        "no_combining_errors": 221
+      },
+      "target_exact": 12,
+      "target_count": 15,
+      "target_no_combining": 12,
+      "elapsed": 22.464639096026076,
+      "pages": [
+        {
+          "name": "arseny-1798-p7",
+          "metrics": {
+            "chars": 1294,
+            "char_errors": 114,
+            "words": 177,
+            "word_errors": 73,
+            "no_combining_chars": 1100,
+            "no_combining_errors": 79
+          },
+          "line_micro": {
+            "chars": 1268,
+            "char_errors": 114,
+            "words": 177,
+            "word_errors": 73,
+            "no_combining_chars": 1074,
+            "no_combining_errors": 79
+          },
+          "target_exact": 2,
+          "target_count": 3,
+          "target_no_combining": 2,
+          "seconds": 4.713708777009742,
+          "line_count": 27
+        },
+        {
+          "name": "mikhail-1798-p9",
+          "metrics": {
+            "chars": 1272,
+            "char_errors": 131,
+            "words": 160,
+            "word_errors": 94,
+            "no_combining_chars": 1097,
+            "no_combining_errors": 91
+          },
+          "line_micro": {
+            "chars": 1247,
+            "char_errors": 130,
+            "words": 160,
+            "word_errors": 94,
+            "no_combining_chars": 1072,
+            "no_combining_errors": 90
+          },
+          "target_exact": 0,
+          "target_count": 1,
+          "target_no_combining": 0,
+          "seconds": 4.8430490540049504,
+          "line_count": 26
+        },
+        {
+          "name": "prolog-1890-p5",
+          "metrics": {
+            "chars": 1980,
+            "char_errors": 50,
+            "words": 269,
+            "word_errors": 41,
+            "no_combining_chars": 1710,
+            "no_combining_errors": 31
+          },
+          "line_micro": {
+            "chars": 1951,
+            "char_errors": 50,
+            "words": 269,
+            "word_errors": 41,
+            "no_combining_chars": 1681,
+            "no_combining_errors": 31
+          },
+          "target_exact": 6,
+          "target_count": 7,
+          "target_no_combining": 6,
+          "seconds": 7.922872592011117,
+          "line_count": 30
+        },
+        {
+          "name": "menaion-1914-p9",
+          "metrics": {
+            "chars": 1182,
+            "char_errors": 26,
+            "words": 159,
+            "word_errors": 23,
+            "no_combining_chars": 996,
+            "no_combining_errors": 21
+          },
+          "line_micro": {
+            "chars": 1154,
+            "char_errors": 26,
+            "words": 159,
+            "word_errors": 23,
+            "no_combining_chars": 968,
+            "no_combining_errors": 21
+          },
+          "target_exact": 4,
+          "target_count": 4,
+          "target_no_combining": 4,
+          "seconds": 4.985008673000266,
+          "line_count": 29
+        }
+      ]
+    },
+    {
+      "model": "int8",
+      "crop_variant": "split",
+      "page_micro": {
+        "chars": 5728,
+        "char_errors": 612,
+        "words": 765,
+        "word_errors": 379,
+        "no_combining_chars": 4903,
+        "no_combining_errors": 345
+      },
+      "line_micro": {
+        "chars": 5620,
+        "char_errors": 611,
+        "words": 765,
+        "word_errors": 379,
+        "no_combining_chars": 4795,
+        "no_combining_errors": 344
+      },
+      "target_exact": 8,
+      "target_count": 15,
+      "target_no_combining": 8,
+      "elapsed": 26.289345122000668,
+      "pages": [
+        {
+          "name": "arseny-1798-p7",
+          "metrics": {
+            "chars": 1294,
+            "char_errors": 239,
+            "words": 177,
+            "word_errors": 135,
+            "no_combining_chars": 1100,
+            "no_combining_errors": 129
+          },
+          "line_micro": {
+            "chars": 1268,
+            "char_errors": 239,
+            "words": 177,
+            "word_errors": 135,
+            "no_combining_chars": 1074,
+            "no_combining_errors": 129
+          },
+          "target_exact": 1,
+          "target_count": 3,
+          "target_no_combining": 1,
+          "seconds": 5.8805624969973,
+          "line_count": 27
+        },
+        {
+          "name": "mikhail-1798-p9",
+          "metrics": {
+            "chars": 1272,
+            "char_errors": 222,
+            "words": 160,
+            "word_errors": 126,
+            "no_combining_chars": 1097,
+            "no_combining_errors": 132
+          },
+          "line_micro": {
+            "chars": 1247,
+            "char_errors": 221,
+            "words": 160,
+            "word_errors": 126,
+            "no_combining_chars": 1072,
+            "no_combining_errors": 131
+          },
+          "target_exact": 0,
+          "target_count": 1,
+          "target_no_combining": 0,
+          "seconds": 5.551446637997287,
+          "line_count": 26
+        },
+        {
+          "name": "prolog-1890-p5",
+          "metrics": {
+            "chars": 1980,
+            "char_errors": 122,
+            "words": 269,
+            "word_errors": 92,
+            "no_combining_chars": 1710,
+            "no_combining_errors": 62
+          },
+          "line_micro": {
+            "chars": 1951,
+            "char_errors": 122,
+            "words": 269,
+            "word_errors": 92,
+            "no_combining_chars": 1681,
+            "no_combining_errors": 62
+          },
+          "target_exact": 3,
+          "target_count": 7,
+          "target_no_combining": 3,
+          "seconds": 9.378393581995624,
+          "line_count": 30
+        },
+        {
+          "name": "menaion-1914-p9",
+          "metrics": {
+            "chars": 1182,
+            "char_errors": 29,
+            "words": 159,
+            "word_errors": 26,
+            "no_combining_chars": 996,
+            "no_combining_errors": 22
+          },
+          "line_micro": {
+            "chars": 1154,
+            "char_errors": 29,
+            "words": 159,
+            "word_errors": 26,
+            "no_combining_chars": 968,
+            "no_combining_errors": 22
+          },
+          "target_exact": 4,
+          "target_count": 4,
+          "target_no_combining": 4,
+          "seconds": 5.478942405010457,
+          "line_count": 29
+        }
+      ]
+    }
+  ]
+}
