@@ -264,6 +264,22 @@
   transform: rotate(6deg);
 }
 
+.floating-categories .drawer-main-links {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 2px 4px;
+  margin-bottom: 20px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--border-color);
+}
+
+.floating-categories .drawer-main-links .category-item > a {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  overflow-wrap: anywhere;
+}
+
 .floating-categories .category-item {
   margin: 2px 0;
 }

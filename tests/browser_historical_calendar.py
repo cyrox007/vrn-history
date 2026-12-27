@@ -24,8 +24,41 @@ def check_historical_calendar(app,origin,out):
                 page=ctx.new_page()
                 page.goto(origin+"/",wait_until="domcontentloaded")
                 if width==390:
-                    page.get_by_role("button",name="Открыть категории").click()
-                    page.locator("#floating-categories").get_by_role("link",name="Исторический и церковный календарь").click()
+                    expected = [
+                        "Главная", "Статьи", "Алфавитный указатель", "Карта",
+                        "Источники", "Словарь", "Календарь",
+                    ]
+                    drawer = page.locator("#floating-categories")
+                    burger = page.get_by_role("button", name="Открыть меню")
+                    for mobile_width in (320, 360, 390):
+                        page.set_viewport_size({"width": mobile_width, "height": 844})
+                        assert not page.locator(".top-nav").is_visible()
+                        assert drawer.get_attribute("inert") is not None
+                        burger.click()
+                        primary = drawer.locator(".drawer-main-links a")
+                        assert primary.all_text_contents() == expected
+                        assert primary.evaluate_all(
+                            "nodes=>nodes.every(a=>a.getBoundingClientRect().height>=44)"
+                        )
+                        assert drawer.locator(".category-tree").count() == 1
+                        assert drawer.get_attribute("aria-hidden") == "false"
+                        assert page.evaluate("document.activeElement.id") == "close-categories"
+                        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
+                        assert drawer.locator(".categories-content").evaluate(
+                            "el=>el.scrollWidth<=el.clientWidth+1"
+                        )
+                        page.screenshot(path=str(out/f"mobile-menu-open-{mobile_width}.png"),animations="disabled")
+                        page.keyboard.press("Escape")
+                        assert drawer.get_attribute("inert") is not None
+                        assert burger.get_attribute("aria-expanded") == "false"
+                        assert page.evaluate("document.activeElement.id") == "burger_btn"
+                    burger.click()
+                    drawer.get_by_role("link",name="Словарь",exact=True).click()
+                    page.get_by_role("heading",name="Энциклопедический словарь").wait_for()
+                    assert page.url.endswith("/dictionary/")
+                    page.go_back(wait_until="domcontentloaded")
+                    burger.click()
+                    drawer.get_by_role("link",name="Календарь",exact=True).click()
                 else:
                     nav=page.locator(".top-nav")
                     # Wait for the final typeface. Button and link heights can
