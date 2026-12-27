@@ -265,6 +265,10 @@
   transform: rotate(6deg);
 }
 
+.floating-categories .drawer-primary {
+  display: none;
+}
+
 .floating-categories .drawer-main-links {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
@@ -314,6 +318,10 @@
 
   .header .top-nav {
     display: none;
+  }
+
+  .floating-categories .drawer-primary {
+    display: block;
   }
 
   .sub_header {

@@ -63,11 +63,13 @@
 <nav class="floating-categories" id="floating-categories" aria-label="Меню сайта" aria-hidden="true" inert>
 	<div class="categories-content">
 		<button class="close-btn" id="close-categories" type="button" aria-label="Закрыть меню">×</button>
-        <h3>Разделы</h3>
-        <div class="drawer-main-links">
-            {% for label, href in main_links %}
-            <div class="category-item"><a href="{{ href }}">{{ label }}</a></div>
-            {% endfor %}
+        <div class="drawer-primary">
+            <h3>Разделы</h3>
+            <div class="drawer-main-links">
+                {% for label, href in main_links %}
+                <div class="category-item"><a href="{{ href }}">{{ label }}</a></div>
+                {% endfor %}
+            </div>
         </div>
         <h3>Категории</h3>
 		<div class="category-tree">
@@ -85,6 +87,24 @@
 		const closeBtn = document.getElementById('close-categories');
 		const topCategoriesBtn = document.getElementById('top-categories-btn');
 		const backdrop = document.getElementById('categories-backdrop');
+        const mobileNav = window.matchMedia('(max-width: 768px)');
+        const updateNavigationLabels = () => {
+            const open = category.classList.contains('open');
+            const label = mobileNav.matches ? 'меню' : 'категории';
+            burgerBtn.setAttribute('aria-label', (open ? 'Закрыть ' : 'Открыть ') + label);
+            closeBtn.setAttribute('aria-label', 'Закрыть ' + label);
+            category.setAttribute('aria-label', mobileNav.matches ? 'Меню сайта' : 'Категории');
+        };
+        updateNavigationLabels();
+        mobileNav.addEventListener('change', () => {
+            updateNavigationLabels();
+            if (category.classList.contains('open')) {
+                const active = document.activeElement;
+                if (!category.contains(active) || !active.getClientRects().length) {
+                    closeBtn.focus({preventScroll: true});
+                }
+            }
+        });
 
 		let opener = burgerBtn;
         const setCategoriesOpen = (isOpen, trigger = null) => {
@@ -94,7 +114,7 @@
 			backdrop.classList.toggle('open', isOpen);
 			document.body.classList.toggle('drawer-open', isOpen);
 			burgerBtn.setAttribute('aria-expanded', String(isOpen));
-			burgerBtn.setAttribute('aria-label', isOpen ? 'Закрыть меню' : 'Открыть меню');
+			updateNavigationLabels();
 			category.setAttribute('aria-hidden', String(!isOpen));
             topCategoriesBtn?.setAttribute('aria-expanded', String(isOpen));
             category.toggleAttribute('inert', !isOpen);
@@ -123,7 +143,8 @@
             if (event.key === 'Escape') {
                 setCategoriesOpen(false);
             } else if (event.key === 'Tab') {
-                const focusable = [...category.querySelectorAll('button:not([disabled]), a[href]')];
+                const focusable = [...category.querySelectorAll('button:not([disabled]), a[href]')]
+                    .filter(element => element.getClientRects().length);
                 const first = focusable[0];
                 const last = focusable[focusable.length - 1];
                 const active = document.activeElement;
