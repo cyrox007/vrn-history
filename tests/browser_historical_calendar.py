@@ -42,12 +42,16 @@ def check_historical_calendar(app,origin,out):
                         )
                         assert drawer.locator(".category-tree").count() == 1
                         assert drawer.get_attribute("aria-hidden") == "false"
-                        assert page.evaluate("document.activeElement.id") == "close-categories"
+                        page.wait_for_function("document.activeElement.id === 'close-categories'")
                         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
                         assert drawer.locator(".categories-content").evaluate(
                             "el=>el.scrollWidth<=el.clientWidth+1"
                         )
                         page.screenshot(path=str(out/f"mobile-menu-open-{mobile_width}.png"),animations="disabled")
+                        page.keyboard.press("Shift+Tab")
+                        assert drawer.locator("a[href]").last.evaluate("a=>a===document.activeElement")
+                        page.keyboard.press("Tab")
+                        page.wait_for_function("document.activeElement.id === 'close-categories'")
                         page.keyboard.press("Escape")
                         assert drawer.get_attribute("inert") is not None
                         assert burger.get_attribute("aria-expanded") == "false"

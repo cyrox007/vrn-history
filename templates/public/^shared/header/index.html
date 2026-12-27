@@ -100,7 +100,10 @@
             category.toggleAttribute('inert', !isOpen);
 
 			if (isOpen) {
-				closeBtn.focus();
+                category.querySelector('.categories-content').scrollTop = 0;
+                requestAnimationFrame(() => {
+                    if (category.classList.contains('open')) closeBtn.focus({preventScroll: true});
+                });
 			} else {
                 (opener.getClientRects().length ? opener : burgerBtn).focus({preventScroll: true});
             }
@@ -116,9 +119,20 @@
             if (event.target.closest('a[href]')) setCategoriesOpen(false);
         });
 		document.addEventListener('keydown', (event) => {
-			if (event.key === 'Escape' && category.classList.contains('open')) {
-				setCategoriesOpen(false);
-			}
+            if (!category.classList.contains('open')) return;
+            if (event.key === 'Escape') {
+                setCategoriesOpen(false);
+            } else if (event.key === 'Tab') {
+                const focusable = [...category.querySelectorAll('button:not([disabled]), a[href]')];
+                const first = focusable[0];
+                const last = focusable[focusable.length - 1];
+                const active = document.activeElement;
+                if (!category.contains(active) || (event.shiftKey && active === first)
+                    || (!event.shiftKey && active === last)) {
+                    event.preventDefault();
+                    (event.shiftKey ? last : first).focus();
+                }
+            }
 		});
 	});
 </script>
