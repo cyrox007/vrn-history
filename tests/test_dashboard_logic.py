@@ -115,93 +115,88 @@ class ReindexTaskTests(unittest.TestCase):
 class TrackViewTests(unittest.TestCase):
     def setUp(self):
         self.app = Flask(__name__)
-        self.app.config["SECRET_KEY"] = "tests"
+        self.app.config.update(SECRET_KEY="tests", PUBLIC_BASE_URL="https://example.test",
+                               ANALYTICS_FIRST_PARTY_ENABLED=True)
+        self.payload = {"article_id": 7, "duration": 42, "scroll_depth": 85,
+                        "device_type": "mobile", "event_nonce": "a" * 32}
+        self.headers = {"Content-Type": "application/json", "Origin": "https://example.test",
+                        "Sec-Fetch-Site": "same-origin", "X-Analytics-Consent": "first-party-v1",
+                        "X-Forwarded-For": "203.0.113.10, 10.0.0.1",
+                        "User-Agent": "fixture raw UA", "Referer": "https://example.test/source",
+                        "Cookie": "view_session_id=fixture-legacy-cookie"}
 
-    @staticmethod
-    def _session(article_exists=True):
-        session = MagicMock()
-        session.query.return_value.filter_by.return_value.first.return_value = (
-            SimpleNamespace(id=7) if article_exists else None
-        )
-        return session
+    def send(self, db, payload=None, headers=None, admitted=True):
+        with self.app.test_request_context("/special/track-view", method="POST",
+            data=json.dumps(self.payload if payload is None else payload),
+            headers=self.headers if headers is None else headers,
+            base_url="https://example.test"), patch("views.dashboard.track.views.admit", return_value=admitted) as admission:
+            response = TrackView.post.__wrapped__(TrackView(), db_session=db)
+        return response, admission
 
-    def test_tracking_creates_view_with_device_geo_and_forwarded_ip(self):
-        session = self._session()
-        geo = SimpleNamespace(
-            country=SimpleNamespace(name="Germany"), city=SimpleNamespace(name="Berlin")
-        )
-        payload = {"article_id": 7, "duration": 42, "scroll_depth": 85}
-        headers = {
-            "Content-Type": "application/json",
-            "X-Forwarded-For": "203.0.113.10, 10.0.0.1",
-            "User-Agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) Mobile",
-            "Referer": "https://example.test/source",
-            "Cookie": "view_session_id=session-123",
-        }
-        with self.app.test_request_context(
-            "/special/track-view",
-            method="POST",
-            data=json.dumps(payload),
-            headers=headers,
-        ), patch("views.dashboard.track.views.reader.city", return_value=geo):
-            response = TrackView.post.__wrapped__(TrackView(), db_session=session)
-
+    def test_tracking_stores_only_non_identifying_article_statistics(self):
+        db = MagicMock()
+        db.scalar.return_value = 7
+        response, admission = self.send(db)
         self.assertEqual(response.status_code, 204)
-        session.add.assert_called_once()
-        view = session.add.call_args.args[0]
-        self.assertEqual(view.article_id, 7)
-        self.assertEqual(view.ip_address, "203.0.113.10")
-        self.assertEqual(view.duration_seconds, 42)
-        self.assertEqual(view.scroll_depth, 85)
-        self.assertEqual(view.country, "Germany")
-        self.assertEqual(view.city, "Berlin")
-        self.assertEqual(view.session_id, "session-123")
-        self.assertEqual(view.device_type, "mobile")
-        session.commit.assert_called_once()
+        admission.assert_called_once_with(7, "a" * 32)
+        db.add.assert_called_once()
+        view = db.add.call_args.args[0]
+        self.assertEqual((view.article_id, view.duration_seconds, view.scroll_depth, view.device_type),
+                         (7, 42, 85, "mobile"))
+        for field in ("ip_address", "user_agent", "referrer", "session_id", "country", "city", "browser", "os"):
+            self.assertIsNone(getattr(view, field), field)
+        self.assertEqual(response.headers["Cache-Control"], "no-store")
+        self.assertNotIn("Set-Cookie", response.headers)
+        db.commit.assert_called_once()
 
-    def test_tracking_unknown_geo_falls_back_and_generates_session_id(self):
-        session = self._session()
-        with self.app.test_request_context(
-            "/special/track-view",
-            method="POST",
-            data=json.dumps({"article_id": 7}),
-            content_type="application/json",
-            environ_base={"REMOTE_ADDR": "127.0.0.1"},
-        ), patch("views.dashboard.track.views.reader.city", side_effect=RuntimeError("geo")):
-            response = TrackView.post.__wrapped__(TrackView(), db_session=session)
-
+    def test_disabled_missing_consent_cross_origin_and_privacy_signals(self):
+        db = MagicMock()
+        self.app.config["ANALYTICS_FIRST_PARTY_ENABLED"] = False
+        response, admission = self.send(db)
         self.assertEqual(response.status_code, 204)
-        view = session.add.call_args.args[0]
-        self.assertEqual(view.country, "Unknown")
-        self.assertEqual(view.city, "Unknown")
-        self.assertTrue(view.session_id)
-        self.assertEqual(view.device_type, "desktop")
+        admission.assert_not_called()
+        self.app.config["ANALYTICS_FIRST_PARTY_ENABLED"] = True
+        for changes in ({"X-Analytics-Consent": ""}, {"Origin": "https://other.test"},
+                        {"Sec-Fetch-Site": "cross-site"}, {"DNT": "1"}, {"Sec-GPC": "1"}):
+            response, admission = self.send(db, headers={**self.headers, **changes})
+            self.assertEqual(response.status_code, 403, changes)
+            admission.assert_not_called()
+        db.scalar.assert_not_called()
+        db.add.assert_not_called()
 
-    def test_tracking_returns_404_for_unknown_article(self):
-        session = self._session(article_exists=False)
-        with self.app.test_request_context(
-            "/special/track-view",
-            method="POST",
-            data=json.dumps({"article_id": 999}),
-            content_type="application/json",
-        ), patch("views.dashboard.track.views.reader.city", side_effect=RuntimeError("geo")):
-            response = TrackView.post.__wrapped__(TrackView(), db_session=session)
+    def test_invalid_payloads_and_no_admission_do_not_touch_database(self):
+        db = MagicMock()
+        for changes in ({"article_id": True}, {"duration": 1801}, {"scroll_depth": -1},
+                        {"device_type": "bot"}, {"event_nonce": "not-random-id"},
+                        {"ip_address": "203.0.113.10"}):
+            response, admission = self.send(db, {**self.payload, **changes})
+            self.assertEqual(response.status_code, 400, changes)
+            admission.assert_not_called()
+        for raw, status in (("x" * 513, 413), ('{"article_id":7,"article_id":8}', 400), ("{", 400)):
+            with self.app.test_request_context("/special/track-view", method="POST",
+                data=raw, headers=self.headers, base_url="https://example.test"), patch("views.dashboard.track.views.admit") as admission:
+                response = TrackView.post.__wrapped__(TrackView(), db_session=db)
+            self.assertEqual(status, response.status_code)
+            admission.assert_not_called()
+        response, admission = self.send(db, admitted=False)
+        self.assertEqual(response.status_code, 204)
+        admission.assert_called_once()
+        db.scalar.assert_not_called()
+        db.add.assert_not_called()
 
+    def test_unknown_or_unpublished_article_and_commit_failure(self):
+        db = MagicMock()
+        db.scalar.return_value = None
+        response, _ = self.send(db)
         self.assertEqual(response.status_code, 404)
-        session.add.assert_not_called()
-        session.commit.assert_not_called()
-
-    def test_tracking_commit_failure_does_not_break_beacon_response(self):
-        session = self._session()
-        session.commit.side_effect = RuntimeError("database busy")
-        with self.app.test_request_context(
-            "/special/track-view",
-            method="POST",
-            data=json.dumps({"article_id": 7}),
-            content_type="application/json",
-        ), patch("views.dashboard.track.views.reader.city", side_effect=RuntimeError("geo")):
-            response = TrackView.post.__wrapped__(TrackView(), db_session=session)
+        db.add.assert_not_called()
+        db.commit.assert_not_called()
+        db.scalar.return_value = 7
+        db.commit.side_effect = RuntimeError("synthetic busy")
+        with self.assertLogs("views.dashboard.track.views", "WARNING") as logs:
+            response, _ = self.send(db)
         self.assertEqual(response.status_code, 204)
+        self.assertNotIn("synthetic busy", str(logs.output))
 
 
 if __name__ == "__main__":

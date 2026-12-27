@@ -73,23 +73,35 @@
     {% block content %}{% endblock %}
     {% include 'public/^shared/footer/index.html' %}
 
-	{% block analytics %}
-	{% if not config.TESTING %}
-	<!-- Yandex.Metrika counter -->
-	<script type="text/javascript">
-		(function(m,e,t,r,i,k,a){
-			m[i]=m[i]||function(){(m[i].a=m[i].a||[]).push(arguments)};
-			m[i].l=1*new Date();
-			for (var j = 0; j < document.scripts.length; j++) {if (document.scripts[j].src === r) { return; }}
-			k=e.createElement(t),a=e.getElementsByTagName(t)[0],k.async=1,k.src=r,a.parentNode.insertBefore(k,a)
-		})(window, document,'script','https://mc.yandex.ru/metrika/tag.js?id=104080244', 'ym');
-
-		ym(104080244, 'init', {ssr:true, webvisor:true, clickmap:true, ecommerce:"dataLayer", accurateTrackBounce:true, trackLinks:true});
-	</script>
-	<noscript><div><img src="https://mc.yandex.ru/watch/104080244" style="position:absolute; left:-9999px;" alt=""></div></noscript>
-	<!-- /Yandex.Metrika counter -->
-	{% endif %}
-	{% endblock %}
+    {% block analytics %}
+    {% set external_analytics = config.ANALYTICS_YANDEX_ENABLED and config.ANALYTICS_YANDEX_COUNTER_ID %}
+    {% if config.ANALYTICS_FIRST_PARTY_ENABLED or external_analytics %}
+    <section id="analytics-preferences"
+             class="container analytics-preferences"
+             data-first-party="{{ '1' if config.ANALYTICS_FIRST_PARTY_ENABLED else '0' }}"
+             data-yandex-counter="{{ config.ANALYTICS_YANDEX_COUNTER_ID if external_analytics else '' }}"
+             data-yandex-allowed="{{ '1' if not request.query_string and (
+                 (request.endpoint == 'public.home' and articles_count is defined)
+                 or (request.endpoint == 'public.articles_by_category' and category is defined and category)
+                 or (request.endpoint in ('public.article_detail', 'public.article_detail_with_category') and article is defined and article)
+             ) else '0' }}">
+        <details>
+            <summary>Настройки необязательной статистики</summary>
+            <p>По умолчанию статистика отключена. Выбор сохраняется только в этом браузере, без идентификатора посетителя. Его можно изменить в любой момент.</p>
+            {% if config.ANALYTICS_FIRST_PARTY_ENABLED %}
+            <label><input id="analytics-first-party" type="checkbox"> Разрешить обезличенную статистику чтения: статья, приблизительное время, глубина прокрутки, тип экрана.</label>
+            {% endif %}
+            {% if external_analytics %}
+            <label><input id="analytics-yandex" type="checkbox"> Разрешить Яндекс.Метрику отдельно. Данные могут передаваться стороннему сервису Яндекса; запись действий Вебвизором отключена.</label>
+            {% endif %}
+            <button type="button" id="analytics-save">Сохранить выбор</button>
+            <button type="button" id="analytics-reject">Выключить всю статистику</button>
+            <p id="analytics-status" role="status" aria-live="polite"></p>
+        </details>
+    </section>
+    <script src="{{ url_for('static', filename='js/analytics-privacy.js') }}" defer></script>
+    {% endif %}
+    {% endblock %}
 	{% block scripts %}{% endblock %}
 </body>
 

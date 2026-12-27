@@ -11,3 +11,14 @@ def prepare_thematic_email():
     from services.thematic_notifications import prepare_batch
     with SessionFactory() as db:
         created=prepare_batch(db);db.commit();return {'state':'prepared_only','created':created}
+
+
+@celery_app.task(name='research.thematic.prepare_telegram')
+def prepare_thematic_telegram():
+    if not all(os.getenv(key,'').lower()=='true' for key in ('THEMATIC_TELEGRAM_ENABLED','THEMATIC_TELEGRAM_PREPARE_ENABLED')):
+        return {'state':'disabled','created':0}
+    from database import SessionFactory
+    from services.thematic_notifications import prepare_batch
+    with SessionFactory() as db:
+        created=prepare_batch(db,channel='telegram');db.commit()
+        return {'state':'prepared_only','created':created}

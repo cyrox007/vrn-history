@@ -1,0 +1,5 @@
+<section aria-labelledby="discussion-heading" class="article-discussion">
+<h2 id="discussion-heading">Комментарии</h2><p>Модерируемые комментарии читателей не являются подтверждёнными историческими сведениями.</p>
+{% for comment in discussion_comments %}<article><strong>{{ comment.display_name }}</strong><p style="white-space:pre-wrap;overflow-wrap:anywhere">{{ comment.body }}</p></article>{% else %}<p>Комментариев к текущей редакции пока нет.</p>{% endfor %}
+<p><a href="{{ url_for('researcher.workspace',target_kind='article',target_id=article.id) }}">Предложить комментарий в кабинете</a></p>
+</section>

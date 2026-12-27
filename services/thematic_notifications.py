@@ -31,6 +31,24 @@ def _active(user,pref):
 def email_consent_active(user,pref):return _active(user,pref)
 
 
+def _channel_fields(channel):
+    if channel=="email":
+        return "enabled","enabled_at","cursor_at","cursor_id","checked_at"
+    if channel=="telegram":
+        return "telegram_enabled","telegram_enabled_at","telegram_cursor_at","telegram_cursor_id","telegram_checked_at"
+    raise ValueError("Неизвестный канал")
+
+
+def _channel_active(user,pref,channel):
+    if channel=="email":return _active(user,pref)
+    return bool(user and user.has_access and pref and pref.telegram_enabled and pref.telegram_enabled_at and pref.telegram_binding)
+
+
+def _suppress(db,owner,channel):
+    db.execute(update(Delivery).where(Delivery.owner_id==owner,Delivery.channel==channel,
+        Delivery.status=='pending').values(status='suppressed',finished_at=datetime.utcnow()))
+
+
 def _subscriptions(db,owner):
     rows=db.scalars(select(ResearchWorkspaceItem).where(ResearchWorkspaceItem.owner_id==owner,
         ResearchWorkspaceItem.kind=='subscription').order_by(ResearchWorkspaceItem.id).limit(500)).all()
@@ -67,52 +85,49 @@ def configure(db,owner,enabled):
         pref.enabled=False;pref.email_binding=None
         # Already sent/claimed/uncertain rows remain terminal; pending jobs are
         # suppressed permanently, no historical resend after re-enabling.
-        db.execute(update(Delivery).where(Delivery.owner_id==owner,Delivery.status=='pending').values(status='suppressed',finished_at=datetime.utcnow()))
+        _suppress(db,owner,'email')
     db.flush();return pref
 
 
-def prepare_batch(db):
-    """Bounded scan of recently created/updated public passport publications.
-
-    This is not a reconstructed publication timeline. Article.updated_at is the
-    existing modification time; an old article newly edited/published can match
-    once after consent. No pre-consent digest and no duplicate per owner/article.
-    """
-    owners=db.scalars(select(Preference.owner_id).where(Preference.enabled.is_(True)).order_by(
-        Preference.checked_at.asc().nulls_first(),Preference.owner_id).limit(MAX_USERS)).all()
+def prepare_batch(db, channel="email"):
+    """Same bounded scan and durable dedupe, independently per verified channel."""
+    enabled,epoch,cursor_field,cursor_id,checked=_channel_fields(channel)
+    owners=db.scalars(select(Preference.owner_id).where(getattr(Preference,enabled).is_(True)).order_by(
+        getattr(Preference,checked).asc().nulls_first(),Preference.owner_id).limit(MAX_USERS)).all()
     created=0
     for owner in owners:
         user=_user(db,owner,skip=True)
         if user is None:continue
         pref=_preference(db,owner)
-        if not _active(user,pref):
+        if not _channel_active(user,pref,channel):
             if pref:
-                pref.enabled=False;pref.email_binding=None
-                db.execute(update(Delivery).where(Delivery.owner_id==owner,Delivery.status=='pending').values(status='suppressed',finished_at=datetime.utcnow()))
+                setattr(pref,enabled,False)
+                if channel=="email":pref.email_binding=None
+                _suppress(db,owner,channel)
             continue
         subs=_subscriptions(db,owner)
-        cursor=pref.cursor_at or pref.enabled_at
+        epoch_value=getattr(pref,epoch)
+        cursor=getattr(pref,cursor_field) or epoch_value
         rows=db.execute(select(Article.id,Article.title,Article.updated_at,HistoricalEntity.kind).join(
             ArticleProfile,ArticleProfile.article_id==Article.id).join(HistoricalEntity,HistoricalEntity.id==ArticleProfile.entity_id)
-            .where(Article.status=='published',Article.updated_at>=pref.enabled_at,
-                or_(Article.updated_at>cursor,and_(Article.updated_at==cursor,Article.id>pref.cursor_id)))
+            .where(Article.status=='published',Article.updated_at>=epoch_value,
+                or_(Article.updated_at>cursor,and_(Article.updated_at==cursor,Article.id>getattr(pref,cursor_id))))
             .order_by(Article.updated_at,Article.id).limit(MAX_ARTICLES)).all()
-        existing=set(db.scalars(select(Delivery.article_id).where(Delivery.owner_id==owner,Delivery.article_id.in_([r.id for r in rows])))) if rows else set()
+        existing=set(db.scalars(select(Delivery.article_id).where(Delivery.owner_id==owner,Delivery.channel==channel,
+            Delivery.article_id.in_([r.id for r in rows])))) if rows else set()
         for row in rows:
             if row.id not in existing and _matches(row.title,row.kind,row.updated_at,subs):
-                db.add(Delivery(owner_id=owner,article_id=row.id,status='pending'));created+=1
-            pref.cursor_at=row.updated_at;pref.cursor_id=row.id
-        # Revisit the consent epoch once the bounded cursor reaches the end.
-        # Late commits with an earlier updated_at are not lost forever; existing
-        # owner/article rows protect against re-scanning duplicates.
-        if len(rows)<MAX_ARTICLES:pref.cursor_at=pref.enabled_at;pref.cursor_id=0
-        pref.checked_at=datetime.utcnow();db.flush()
+                db.add(Delivery(owner_id=owner,article_id=row.id,channel=channel,status='pending'));created+=1
+            setattr(pref,cursor_field,row.updated_at);setattr(pref,cursor_id,row.id)
+        if len(rows)<MAX_ARTICLES:
+            setattr(pref,cursor_field,epoch_value);setattr(pref,cursor_id,0)
+        setattr(pref,checked,datetime.utcnow());db.flush()
     return created
 
 
 def _admissible(db,user,pref,row):
-    if not _active(user,pref):return None
-    if row.created_at<pref.enabled_at:return None
+    if not _channel_active(user,pref,row.channel):return None
+    if row.created_at<getattr(pref,_channel_fields(row.channel)[1]):return None
     article=db.execute(select(Article.id,Article.slug,Article.title,Article.updated_at,HistoricalEntity.kind).join(
         ArticleProfile,ArticleProfile.article_id==Article.id).join(HistoricalEntity,HistoricalEntity.id==ArticleProfile.entity_id)
         .where(Article.id==row.article_id,Article.status=='published').with_for_update(of=Article)).one_or_none()
@@ -120,7 +135,7 @@ def _admissible(db,user,pref,row):
     return article
 
 
-def dispatch_one(db,transport):
+def dispatch_one(db,transport,channel="email"):
     """Single durable attempt. Only the local fake is wired today.
 
     Persist the claim before invoking a transport. An ambiguous exception or
@@ -128,7 +143,8 @@ def dispatch_one(db,transport):
     reconciliation before any future provider implementation. No credentials,
     email text or exception payload are persisted in the queue.
     """
-    candidate=db.execute(select(Delivery.id,Delivery.owner_id).where(Delivery.status=='pending').order_by(Delivery.id).limit(1)).one_or_none()
+    _channel_fields(channel)
+    candidate=db.execute(select(Delivery.id,Delivery.owner_id).where(Delivery.channel==channel,Delivery.status=='pending').order_by(Delivery.id).limit(1)).one_or_none()
     if candidate is None:return None
     user=_user(db,candidate.owner_id,skip=True)
     if user is None:db.rollback();return None
@@ -148,8 +164,33 @@ def dispatch_one(db,transport):
     try:
         # A future provider must supply a verified idempotency/reconciliation
         # contract; current task never configures or invokes a real provider.
-        acknowledged=transport(recipient=user.email,subject='Новый тематический материал',article_slug=article.slug,title=article.title,delivery_id=row.id)
+        recipient=user.email if channel=='email' else pref.telegram_binding
+        acknowledged=transport(recipient=recipient,subject='Новый тематический материал',article_slug=article.slug,title=article.title,delivery_id=row.id)
         row.status='sent' if acknowledged is True else 'uncertain'
     except Exception:
         row.status='uncertain'
     row.finished_at=datetime.utcnow();db.commit();return row.status
+
+
+def thematic_recommendations(db, owner, limit=8):
+    """Private, explicitly saved interests only: at most 300 recent passports.
+
+    No tracking history, profile of visitors, new scientific claims, or cache.
+    """
+    from sqlalchemy.orm import joinedload, load_only
+    from utils.seo import article_public_path
+    user=db.get(User,owner,populate_existing=True)
+    if not user or not user.has_access:return []
+    subscriptions=_subscriptions(db,owner)[:20]
+    if not subscriptions:return []
+    rows=db.execute(select(Article,HistoricalEntity.kind).join(
+        ArticleProfile,ArticleProfile.article_id==Article.id).join(HistoricalEntity,HistoricalEntity.id==ArticleProfile.entity_id)
+        .where(Article.status=="published").options(load_only(Article.id,Article.title,Article.slug,Article.category_id,Article.updated_at),
+            joinedload(Article.category))
+        .order_by(Article.updated_at.desc(),Article.id.desc()).limit(300)).all()
+    results=[]
+    for article,kind in rows:
+        if _matches(article.title,kind,None,subscriptions):
+            results.append({"title":article.title,"url":article_public_path(article)})
+            if len(results)>=max(1,min(8,limit)):break
+    return results

@@ -164,6 +164,7 @@ document.addEventListener('DOMContentLoaded', () => {
 			alt="{{ article.title }}" class="article__image" width="300" height="300">
 	</div>
 	{% endif %}
+	{% include "public/articles/audio.html" %}
 	<div class="article__content" data-article-copy-body>
 		{{ article_body }}
 	</div>
@@ -217,6 +218,7 @@ document.addEventListener('DOMContentLoaded', () => {
 	{{ quote_macro.render_citation(article_citation) }}
 	{{ scientific_export.document_links(article) }}
 </article>
+{% if discussion_enabled %}{% include "public/articles/_discussion.html" %}{% endif %}
 {% if recommendations %}
 	<div class="container also-read-slider">
 		<h3 class="section-title">Читайте также</h3>
@@ -231,24 +233,8 @@ document.addEventListener('DOMContentLoaded', () => {
 {% endif %}
 <script src="{{ url_for('static', filename='js/article-citation-copy.js') }}" defer></script>
 <script src="{{ url_for('static', filename='js/article-export.js') }}" defer></script>
-<script>
-let startTime = new Date();
-let scrollDepth = 0;
-
-function updateScroll() {
-    const denominator = document.body.scrollHeight - window.innerHeight;
-    const scrolled = denominator > 0 ? (window.scrollY / denominator) * 100 : 100;
-    scrollDepth = Math.min(100, Math.max(scrollDepth, Math.round(scrolled)));
-}
-
-window.addEventListener('scroll', updateScroll, { passive: true });
-window.addEventListener('beforeunload', function () {
-    const duration = Math.floor((new Date() - startTime) / 1000);
-    navigator.sendBeacon("{{ url_for('public.track_view') }}", JSON.stringify({
-        article_id: {{ article.id }},
-        duration: duration,
-        scroll_depth: scrollDepth
-    }));
-});
-</script>
+{% if config.ANALYTICS_FIRST_PARTY_ENABLED %}
+<span id="article-analytics" hidden data-article-id="{{ article.id }}"
+      data-endpoint="{{ url_for('public.track_view') }}"></span>
+{% endif %}
 {% endblock %}
