@@ -26,3 +26,6 @@ from components.models.historical_geography_observation import HistoricalGeograp
 from .research_workspace import ResearchCollection, ResearchWorkspaceItem
 from .thematic_notifications import ThematicEmailPreference, ThematicEmailDelivery
 from .historical_map_calibration import HistoricalMapCalibration
+from .article_discussion import ArticleComment
+
+from .article_audio import ArticleNarration

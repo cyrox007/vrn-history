@@ -17,7 +17,7 @@ from components.models import (ArchiveOCR, Article, ResearchSource, ResearchWork
                                User)
 from database import engine
 from services.archive_pages import add_page
-from services.thematic_notifications import configure
+from hashlib import sha256
 from setting import config
 from test_archive_pages import sample_scan
 
@@ -27,7 +27,8 @@ WORKSPACE = "a10_research_workspace"
 ROLE = "a10_researcher_role"
 EMAIL = "a12_thematic_email"
 MERGE = "a065_a10_a12_merge"
-HEAD = "a083_map_calibration"
+HEAD = "a17_discussion"
+MAP_HEAD = "a083_map_calibration"
 
 
 @unittest.skipUnless(os.getenv("RUN_SERVICE_INTEGRATION") == "1", "requires isolated PostgreSQL")
@@ -56,7 +57,10 @@ class IntegratedMigrationPostgresTests(unittest.TestCase):
             if WORKSPACE in starts:
                 db.add(ResearchWorkspaceItem(owner_id=author.id,kind="note",title="Личная",text="Запись"))
             if EMAIL in starts:
-                configure(db,author.id,True)
+                # Seed the historical schema, not final ORM columns introduced
+                # by A16; this preserves an existing real email consent.
+                now=datetime.utcnow()
+                db.execute(sa.text("INSERT INTO thematic_email_preferences(owner_id,enabled,enabled_at,email_binding,cursor_at,cursor_id) VALUES (:id,true,:now,:binding,:now,0)"),{"id":author.id,"now":now,"binding":sha256(author.email.strip().casefold().encode()).hexdigest()})
             db.commit()
 
     @staticmethod
@@ -81,7 +85,10 @@ class IntegratedMigrationPostgresTests(unittest.TestCase):
         self.assertIn(config.DB_HOST,("localhost","127.0.0.1","::1"))
         cfg=Config("alembic.ini")
         self.assertEqual([HEAD],ScriptDirectory.from_config(cfg).get_heads())
-        self.assertEqual(MERGE,ScriptDirectory.from_config(cfg).get_revision(HEAD).down_revision)
+        self.assertEqual(MERGE,ScriptDirectory.from_config(cfg).get_revision(MAP_HEAD).down_revision)
+        self.assertEqual(MAP_HEAD,ScriptDirectory.from_config(cfg).get_revision("a15_article_audio").down_revision)
+        self.assertEqual("a15_article_audio",ScriptDirectory.from_config(cfg).get_revision("a16_telegram_channel").down_revision)
+        self.assertEqual("a16_telegram_channel",ScriptDirectory.from_config(cfg).get_revision(HEAD).down_revision)
         for starts,guard in (
                 ((BASE,),None),
                 ((OCR,),"Откат утратит профиль"),
@@ -108,7 +115,7 @@ class IntegratedMigrationPostgresTests(unittest.TestCase):
                             with target.connect() as conn:
                                 self.assertEqual(10,next(c["type"].length for c in sa.inspect(conn).get_columns("users") if c["name"]=="role"))
                                 self.assertIn("ocr_profile",{c["name"] for c in sa.inspect(conn).get_columns("archive_ocr")})
-                                self.assertTrue({"research_workspace_items","thematic_email_preferences","thematic_email_deliveries"}
+                                self.assertTrue({"research_workspace_items","thematic_email_preferences","thematic_email_deliveries","article_comments","article_narrations"}
                                                 <=set(sa.inspect(conn).get_table_names()))
                             combined_columns,combined=self._snapshot(target)
                             if starts==(BASE,):

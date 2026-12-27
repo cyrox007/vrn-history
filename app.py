@@ -53,6 +53,8 @@ def create_app() -> Flask:
         PUBLIC_BASE_URL=config.PUBLIC_BASE_URL,
         CANONICAL_HOST_REDIRECT_ENABLED=config.CANONICAL_HOST_REDIRECT_ENABLED,
         GOOGLE_SITE_VERIFICATION=config.GOOGLE_SITE_VERIFICATION,
+        THEMATIC_TELEGRAM_ENABLED=config.THEMATIC_TELEGRAM_ENABLED,
+        ARTICLE_COMMENTS_ENABLED=config.ARTICLE_COMMENTS_ENABLED,
         YANDEX_SITE_VERIFICATION=config.YANDEX_SITE_VERIFICATION,
     )
 
@@ -151,8 +153,12 @@ def create_app() -> Flask:
     dashboard_categories.install(app)
     dashboard_settings.install(app)
     dashboard_track.install(app)
+    from views import article_audio
+    article_audio.install(app)
     from views import research_workspace
     research_workspace.install(app)
+    from views import article_discussion
+    article_discussion.install(app)
 
     # Публичная аналитика отправляется без Flask-сессии и имеет собственную валидацию.
     csrf.exempt(app.view_functions["public.track_view"])

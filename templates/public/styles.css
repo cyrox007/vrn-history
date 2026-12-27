@@ -16,3 +16,21 @@
 {% include "public/entities/parish.css" %}
 
 {% include "public/entities/card.css" %}
+
+.analytics-preferences {
+    margin-top: 1rem;
+    margin-bottom: 1rem;
+    font-size: .9rem;
+}
+.analytics-preferences summary { cursor: pointer; font-weight: 600; }
+.analytics-preferences label { display: block; margin: .65rem 0; }
+.analytics-preferences button {
+    min-height: 44px;
+    margin: .35rem .5rem .35rem 0;
+    padding: .5rem .8rem;
+    border: 1px solid currentColor;
+    border-radius: .35rem;
+    background: transparent;
+    color: inherit;
+    cursor: pointer;
+}

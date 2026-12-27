@@ -1,0 +1,11 @@
+{% if article_audio %}
+<section class="article__audio" aria-labelledby="article-audio-title">
+  <h2 id="article-audio-title">Аудиоверсия статьи</h2>
+  <p>{{ article_audio.duration_ms // 60000 }} мин {{ (article_audio.duration_ms // 1000) % 60 }} сек · Запись чтения этой редакции</p>
+  <audio controls preload="none" aria-label="Прослушать аудиоверсию статьи">
+    <source src="{{ url_for('public.article_audio_media',article_slug=article.slug,narration_id=article_audio.id) }}" type="{{ article_audio.media_type }}">
+    Ваш браузер не поддерживает встроенное аудио.
+  </audio>
+  <p><a href="{{ url_for('public.article_audio_media',article_slug=article.slug,narration_id=article_audio.id) }}">Открыть аудиозапись отдельно</a>. Текст статьи доступен ниже.</p>
+</section>
+{% endif %}

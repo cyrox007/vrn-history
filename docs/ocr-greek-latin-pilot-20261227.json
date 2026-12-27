@@ -1,0 +1,886 @@
+{
+  "manifest": {
+    "corpus_license_sha256": "fe7b4ce83b8381cc5b216bbb4af73c570688d1b819c73bbaed8ca401f4677cd6",
+    "corpus_revision": "d2c4b09d12c2f73f804860938a7259317dca603c",
+    "engine_version": "tesseract 5.5.0",
+    "model_hashes": {
+      "grc": {
+        "bytes": 5168122,
+        "git_blob": "d556abf33b3347f0b7a50c55072fc59619f900aa",
+        "sha256": "dfc9bda286cd9d8755b1832e5731a5425d1cf0803393a5fa6dee078466178cf1"
+      },
+      "lat": {
+        "bytes": 9705145,
+        "git_blob": "02b4059d9a5e53d110b072729183d63472d47ec9",
+        "sha256": "60054dd32ac03ebd9b4f87d0665bd491a7ffe0d3ee99ceb91aefaf348b65e94f"
+      }
+    },
+    "model_license_sha256": "a6cba85bc92e0cff7a450b1d873c0eaa2e9fc96bf472df0247a26bec77bf3ff9",
+    "model_revision": "e12c65a915945e4c28e237a9b52bc4a8f39a0cec",
+    "normalization": "NFC and collapsed whitespace only; case, punctuation, accents retained",
+    "parent_images": [
+      {
+        "path": "data/bsb10234118/imgs/bsb10234118_0027.png",
+        "sha256": "9b9441e82c152130b1cdb9c9a0d4069a367b09fb2cd48241f8349c136321b1b8"
+      },
+      {
+        "path": "data/bsb10234118/imgs/bsb10234118_0029.png",
+        "sha256": "4c21a98f9341be78ed15d57129da8a21f7537a63d2f916f559ac766037ea024a"
+      },
+      {
+        "path": "data/bsb10234118/imgs/bsb10234118_0090.png",
+        "sha256": "6c6b9ebce8568e9be2f0fcd9ec961dc4a11aaadfde9ea2fa13791d480929a2ed"
+      },
+      {
+        "path": "data/bsb10234118/imgs/bsb10234118_0096.png",
+        "sha256": "076e77dc0fbbed52571be7e65badae244566c66fc57216be8353f4870c029cb4"
+      },
+      {
+        "path": "data/bsb10234118/imgs/bsb10234118_0116.png",
+        "sha256": "3f66d26238785a0ea0b90f70f3d725682313a0dac7507fb8a79e9efde1b024a1"
+      },
+      {
+        "path": "data/bsb10234118/imgs/bsb10234118_0170.png",
+        "sha256": "d980e5abc21817c9370e24b6416727108a03723cfaac844e0a7beca4c718ec2a"
+      }
+    ],
+    "samples": [
+      {
+        "class": "greek",
+        "empty": false,
+        "gt": "data/bsb10234118/GT-pairs/bsb10234118_0027_0.gt.txt",
+        "gt_sha256": "98ffe7cd498bc78343d0ec08700cf95e5361d507a1fc2129b244dabe337ffc90",
+        "id": "0027_0",
+        "image": "data/bsb10234118/GT-pairs/bsb10234118_0027_0.png",
+        "image_sha256": "26c3461af1fbd8368c5e7547099204a8065add344a3a709d1726fae56607015b",
+        "page": "0027",
+        "targets_count": 1
+      },
+      {
+        "class": "greek",
+        "empty": false,
+        "gt": "data/bsb10234118/GT-pairs/bsb10234118_0027_4.gt.txt",
+        "gt_sha256": "86a522f095c4cde583cab410d1ac2ed7586ed0947e64648ee37f29fd780d0cf2",
+        "id": "0027_4",
+        "image": "data/bsb10234118/GT-pairs/bsb10234118_0027_4.png",
+        "image_sha256": "9c2432113afb9e8e528d55c35648cac58c36016d7144a146307a353fb6704b4a",
+        "page": "0027",
+        "targets_count": 0
+      },
+      {
+        "class": "greek",
+        "empty": false,
+        "gt": "data/bsb10234118/GT-pairs/bsb10234118_0027_8.gt.txt",
+        "gt_sha256": "f078225d4cf480710e3d33bf7cacb0266abee83c2bf0f972b9165b7905c61b2c",
+        "id": "0027_8",
+        "image": "data/bsb10234118/GT-pairs/bsb10234118_0027_8.png",
+        "image_sha256": "c3b1d083d1a58702017d77bb484d212cc52f765448ed0da7b3d9c599c177f764",
+        "page": "0027",
+        "targets_count": 0
+      },
+      {
+        "class": "greek",
+        "empty": false,
+        "gt": "data/bsb10234118/GT-pairs/bsb10234118_0027_12.gt.txt",
+        "gt_sha256": "f2d0df343fd429f56441b087f82835fd27bcb9331c16cfc6b0a61845838b8f13",
+        "id": "0027_12",
+        "image": "data/bsb10234118/GT-pairs/bsb10234118_0027_12.png",
+        "image_sha256": "8115f8d1526adfa8110c95d124601f5b63a2f86935f360903c705b7706e38724",
+        "page": "0027",
+        "targets_count": 0
+      },
+      {
+        "class": "greek",
+        "empty": false,
+        "gt": "data/bsb10234118/GT-pairs/bsb10234118_0027_16.gt.txt",
+        "gt_sha256": "db8d563d1fd828618ab13646c905d1bce80137ee48c0a170c6d21e31c548ae15",
+        "id": "0027_16",
+        "image": "data/bsb10234118/GT-pairs/bsb10234118_0027_16.png",
+        "image_sha256": "fe21a9267ac82290c7972de03e8e6bacbf5786c1478bf80eaa61bd6d766e44ff",
+        "page": "0027",
+        "targets_count": 0
+      },
+      {
+        "class": "greek",
+        "empty": false,
+        "gt": "data/bsb10234118/GT-pairs/bsb10234118_0027_20.gt.txt",
+        "gt_sha256": "c6b479fd41ef1d83babc4f0a316020671ac60534425ce83c338d3413f1e2bb35",
+        "id": "0027_20",
+        "image": "data/bsb10234118/GT-pairs/bsb10234118_0027_20.png",
+        "image_sha256": "d8b0d0d245ac7d8eb15a20d96fd90a484ed95bf13acfcef88e9601b40492c932",
+        "page": "0027",
+        "targets_count": 1
+      },
+      {
+        "class": "greek",
+        "empty": false,
+        "gt": "data/bsb10234118/GT-pairs/bsb10234118_0027_24.gt.txt",
+        "gt_sha256": "fad83e64c76cb8553a922ecbcf01f113b0c1c14109b606594e31c09192ebbdf0",
+        "id": "0027_24",
+        "image": "data/bsb10234118/GT-pairs/bsb10234118_0027_24.png",
+        "image_sha256": "84b526fa5247e1e09deac7ac00c479a0b61f6c5a6de7658530fb1966efd310e8",
+        "page": "0027",
+        "targets_count": 1
+      },
+      {
+        "class": "greek",
+        "empty": false,
+        "gt": "data/bsb10234118/GT-pairs/bsb10234118_0027_28.gt.txt",
+        "gt_sha256": "b308eb03ea48a40d6ac93f8d0f29bce74ba24b4eb3f03ff45ea354aa3aea95ee",
+        "id": "0027_28",
+        "image": "data/bsb10234118/GT-pairs/bsb10234118_0027_28.png",
+        "image_sha256": "e9c6edfd54c8c2b40ce338b7e0a7d5ef0d4d7ddcceb9390095f491f15379f6b0",
+        "page": "0027",
+        "targets_count": 0
+      },
+      {
+        "class": "other",
+        "empty": false,
+        "gt": "data/bsb10234118/GT-pairs/bsb10234118_0029_0.gt.txt",
+        "gt_sha256": "e629fa6598d732768f7c726b4b621285f9c3b85303900aa912017db7617d8bdb",
+        "id": "0029_0",
+        "image": "data/bsb10234118/GT-pairs/bsb10234118_0029_0.png",
+        "image_sha256": "89ab2f6ad56321c989547f209a53b0b6bd39521ad2d49eacf12582b5d2ad43a7",
+        "page": "0029",
+        "targets_count": 0
+      },
+      {
+        "class": "greek",
+        "empty": false,
+        "gt": "data/bsb10234118/GT-pairs/bsb10234118_0029_4.gt.txt",
+        "gt_sha256": "0dba35cb533443f6893ff3d232169f13cf96ae981fabcab0b5453287d4175d03",
+        "id": "0029_4",
+        "image": "data/bsb10234118/GT-pairs/bsb10234118_0029_4.png",
+        "image_sha256": "bd627e30b0cdc90f28365a116542509f4ab7f19864d13a82554f4b5eaf18f22a",
+        "page": "0029",
+        "targets_count": 0
+      },
+      {
+        "class": "greek",
+        "empty": false,
+        "gt": "data/bsb10234118/GT-pairs/bsb10234118_0029_8.gt.txt",
+        "gt_sha256": "50c99f0f3e6b6e3f15009f8e2f0c544b5c7d704e91cd7e06f4c67f514486f1ef",
+        "id": "0029_8",
+        "image": "data/bsb10234118/GT-pairs/bsb10234118_0029_8.png",
+        "image_sha256": "244078ab6ce311b39094cb8953d78acd2c254ba172e8eb5b7790f31d73bf9834",
+        "page": "0029",
+        "targets_count": 0
+      },
+      {
+        "class": "other",
+        "empty": true,
+        "gt": "data/bsb10234118/GT-pairs/bsb10234118_0029_12.gt.txt",
+        "gt_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "id": "0029_12",
+        "image": "data/bsb10234118/GT-pairs/bsb10234118_0029_12.png",
+        "image_sha256": "1485b687b9c8d2e97ae1d89b49720f7c049417fea53783af687501b69a70bb6a",
+        "page": "0029",
+        "targets_count": 0
+      },
+      {
+        "class": "greek",
+        "empty": false,
+        "gt": "data/bsb10234118/GT-pairs/bsb10234118_0029_17.gt.txt",
+        "gt_sha256": "4c6f1b75fd99349ed00d8eaaac47cb5f22b04d9beb48868dbcf4ad4b075b2798",
+        "id": "0029_17",
+        "image": "data/bsb10234118/GT-pairs/bsb10234118_0029_17.png",
+        "image_sha256": "77ed6bb48b078426f0752724d9242ae49f4b86ed5d74d949d142aa9543c30f1e",
+        "page": "0029",
+        "targets_count": 1
+      },
+      {
+        "class": "greek",
+        "empty": false,
+        "gt": "data/bsb10234118/GT-pairs/bsb10234118_0029_21.gt.txt",
+        "gt_sha256": "e56c5b7cf170c0ecff7d241c3775a76690b87b7bb9a41f84327cf4daef36d5c3",
+        "id": "0029_21",
+        "image": "data/bsb10234118/GT-pairs/bsb10234118_0029_21.png",
+        "image_sha256": "677068bcfcdf93fe2113e723b3554dacb83b3d6ee3dec93d65d2718e6745dc00",
+        "page": "0029",
+        "targets_count": 0
+      },
+      {
+        "class": "greek",
+        "empty": false,
+        "gt": "data/bsb10234118/GT-pairs/bsb10234118_0029_25.gt.txt",
+        "gt_sha256": "c6b479fd41ef1d83babc4f0a316020671ac60534425ce83c338d3413f1e2bb35",
+        "id": "0029_25",
+        "image": "data/bsb10234118/GT-pairs/bsb10234118_0029_25.png",
+        "image_sha256": "654f5e0532fc45ecd944868da833ad3eb8fb72675e58421e6dced19069ca861d",
+        "page": "0029",
+        "targets_count": 0
+      },
+      {
+        "class": "greek",
+        "empty": false,
+        "gt": "data/bsb10234118/GT-pairs/bsb10234118_0029_30.gt.txt",
+        "gt_sha256": "b308eb03ea48a40d6ac93f8d0f29bce74ba24b4eb3f03ff45ea354aa3aea95ee",
+        "id": "0029_30",
+        "image": "data/bsb10234118/GT-pairs/bsb10234118_0029_30.png",
+        "image_sha256": "8703f5e81d7b2d02b3aa8aa518bfa74855e98b2b4c43b7f5f825ad869d18b5a7",
+        "page": "0029",
+        "targets_count": 0
+      },
+      {
+        "class": "mixed",
+        "empty": false,
+        "gt": "data/bsb10234118/GT-pairs/bsb10234118_0090_0.gt.txt",
+        "gt_sha256": "e18f07bb2ce892c85a5cde6bd6ef952d21a20e482724b24d53006a2db6b70d92",
+        "id": "0090_0",
+        "image": "data/bsb10234118/GT-pairs/bsb10234118_0090_0.png",
+        "image_sha256": "fad7a8cf3d87c12873fa888a2d7be53bd6d7d5e38cd8d1315f4c8b1476e3f8ba",
+        "page": "0090",
+        "targets_count": 0
+      },
+      {
+        "class": "mixed",
+        "empty": false,
+        "gt": "data/bsb10234118/GT-pairs/bsb10234118_0090_5.gt.txt",
+        "gt_sha256": "decd55cafe5ce253600ed73b55cc1a12806e3a7c534a38ad801a0040d59b4abc",
+        "id": "0090_5",
+        "image": "data/bsb10234118/GT-pairs/bsb10234118_0090_5.png",
+        "image_sha256": "879838a97e02bfec1556fa92642e2de82c71f1e41136fbb82635d3699ce2943d",
+        "page": "0090",
+        "targets_count": 0
+      },
+      {
+        "class": "mixed",
+        "empty": false,
+        "gt": "data/bsb10234118/GT-pairs/bsb10234118_0090_10.gt.txt",
+        "gt_sha256": "01d720de4f95f120bd0574915d53c862c4e7a3c6bc77f80b6a06f9b46ac97f62",
+        "id": "0090_10",
+        "image": "data/bsb10234118/GT-pairs/bsb10234118_0090_10.png",
+        "image_sha256": "7c4b2b0ac258036df1393d515941e3074f612f10962e6c291c3d572987606382",
+        "page": "0090",
+        "targets_count": 2
+      },
+      {
+        "class": "latin",
+        "empty": false,
+        "gt": "data/bsb10234118/GT-pairs/bsb10234118_0090_15.gt.txt",
+        "gt_sha256": "4e30686f8a8a77dab27a33392ae41ec643ac955ef8ce4a2e8a70d9f83e40a8e7",
+        "id": "0090_15",
+        "image": "data/bsb10234118/GT-pairs/bsb10234118_0090_15.png",
+        "image_sha256": "f27ea2cfae08510d846ef0dba556887ef07027075a351e92badf481bbfe9988e",
+        "page": "0090",
+        "targets_count": 0
+      },
+      {
+        "class": "mixed",
+        "empty": false,
+        "gt": "data/bsb10234118/GT-pairs/bsb10234118_0090_20.gt.txt",
+        "gt_sha256": "f3ebe8323a2fca5407127f479fade23a9839fc77fdc0e5b946604c1b8d93ab7b",
+        "id": "0090_20",
+        "image": "data/bsb10234118/GT-pairs/bsb10234118_0090_20.png",
+        "image_sha256": "50a293f93114dabceeab0969565b086b78e776eaf0a79bb23195573a4ac48f72",
+        "page": "0090",
+        "targets_count": 0
+      },
+      {
+        "class": "mixed",
+        "empty": false,
+        "gt": "data/bsb10234118/GT-pairs/bsb10234118_0090_25.gt.txt",
+        "gt_sha256": "2193538177652c85c28b7af7a5c9f84dd7a9c1e82b0462f0124a0e3aa251f284",
+        "id": "0090_25",
+        "image": "data/bsb10234118/GT-pairs/bsb10234118_0090_25.png",
+        "image_sha256": "7e7cbb01a0e84594b8cc1cc7e5f70859ecee5fd1aeaa1bd38ad9e907d0d1d30d",
+        "page": "0090",
+        "targets_count": 0
+      },
+      {
+        "class": "latin",
+        "empty": false,
+        "gt": "data/bsb10234118/GT-pairs/bsb10234118_0090_30.gt.txt",
+        "gt_sha256": "efa28199b2afb1211f3cd34d7385be70d9e299092eae7a278d2b0504686600fb",
+        "id": "0090_30",
+        "image": "data/bsb10234118/GT-pairs/bsb10234118_0090_30.png",
+        "image_sha256": "4d3880e0f6773d26f3f33a6cf60565eae82997e4782f63a7010a0b7b32b1306e",
+        "page": "0090",
+        "targets_count": 0
+      },
+      {
+        "class": "latin",
+        "empty": false,
+        "gt": "data/bsb10234118/GT-pairs/bsb10234118_0090_36.gt.txt",
+        "gt_sha256": "420deb38fada9e21aaa1a0501e82262142f1c340d767d9c0901ce4c71366fa87",
+        "id": "0090_36",
+        "image": "data/bsb10234118/GT-pairs/bsb10234118_0090_36.png",
+        "image_sha256": "eef2d3f34ac47ea65c37a6ce75f39f48c0e07f6464df9612a4a94fed823a4a37",
+        "page": "0090",
+        "targets_count": 0
+      },
+      {
+        "class": "latin",
+        "empty": false,
+        "gt": "data/bsb10234118/GT-pairs/bsb10234118_0096_0.gt.txt",
+        "gt_sha256": "7d09210aec7bdaf404f3da5a63ef800bf7e63aa14cce70014a6b32deeaef920e",
+        "id": "0096_0",
+        "image": "data/bsb10234118/GT-pairs/bsb10234118_0096_0.png",
+        "image_sha256": "17170128dd985c80c5bda84eeaa7b95ab2781974c37bae800a05ae53bc8b1057",
+        "page": "0096",
+        "targets_count": 0
+      },
+      {
+        "class": "latin",
+        "empty": false,
+        "gt": "data/bsb10234118/GT-pairs/bsb10234118_0096_5.gt.txt",
+        "gt_sha256": "e49fed812287a388a9e0d184fd4a9106450f40dade6fd48cf0707bbd0a29225d",
+        "id": "0096_5",
+        "image": "data/bsb10234118/GT-pairs/bsb10234118_0096_5.png",
+        "image_sha256": "ff1282b9452c0be8b80a8743c4cfa011d577a62d4edafca1ec015b9d7fa84f84",
+        "page": "0096",
+        "targets_count": 1
+      },
+      {
+        "class": "other",
+        "empty": true,
+        "gt": "data/bsb10234118/GT-pairs/bsb10234118_0096_10.gt.txt",
+        "gt_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "id": "0096_10",
+        "image": "data/bsb10234118/GT-pairs/bsb10234118_0096_10.png",
+        "image_sha256": "0780b72a822e6408ddab4d0b0a0d774546b4cd13b2c5e4bd28ef75ed003afcf9",
+        "page": "0096",
+        "targets_count": 0
+      },
+      {
+        "class": "mixed",
+        "empty": false,
+        "gt": "data/bsb10234118/GT-pairs/bsb10234118_0096_16.gt.txt",
+        "gt_sha256": "8f8c6ea355cd4d3255312c1a86fed9272076e281b7aeb28b868e84349f62448f",
+        "id": "0096_16",
+        "image": "data/bsb10234118/GT-pairs/bsb10234118_0096_16.png",
+        "image_sha256": "9fa545f7009fcea7ea0ecf3e4eae7d132be0835ae6d1b68cbbc82c758c7110ac",
+        "page": "0096",
+        "targets_count": 0
+      },
+      {
+        "class": "mixed",
+        "empty": false,
+        "gt": "data/bsb10234118/GT-pairs/bsb10234118_0096_21.gt.txt",
+        "gt_sha256": "16023890f50eac0f0d008ecbd9bcfa056fc6012b6ffc8d7cd7f8a6d44d838ee0",
+        "id": "0096_21",
+        "image": "data/bsb10234118/GT-pairs/bsb10234118_0096_21.png",
+        "image_sha256": "f8b0b82c7c24e34eaf79429669b1e8b36a53ad20e8f3b518ec21695bc2baa59d",
+        "page": "0096",
+        "targets_count": 1
+      },
+      {
+        "class": "mixed",
+        "empty": false,
+        "gt": "data/bsb10234118/GT-pairs/bsb10234118_0096_27.gt.txt",
+        "gt_sha256": "99add39b177035d285713f683006dabc7be59f8b0432abd71f712d65b2dac541",
+        "id": "0096_27",
+        "image": "data/bsb10234118/GT-pairs/bsb10234118_0096_27.png",
+        "image_sha256": "7229413532efc7c5fcb78c8cb5d4b2be96824b2396e36c51e12eeafc11da4892",
+        "page": "0096",
+        "targets_count": 2
+      },
+      {
+        "class": "latin",
+        "empty": false,
+        "gt": "data/bsb10234118/GT-pairs/bsb10234118_0096_32.gt.txt",
+        "gt_sha256": "d04d6b3020fdf4d3faa4aef949b899759347237d1531887a1b5f6874a5d5dd49",
+        "id": "0096_32",
+        "image": "data/bsb10234118/GT-pairs/bsb10234118_0096_32.png",
+        "image_sha256": "094d707f22e3f27e5eb5502d2d54802927f0fbdf25bd5b9e5ca2a9ef7f24e3e1",
+        "page": "0096",
+        "targets_count": 0
+      },
+      {
+        "class": "other",
+        "empty": true,
+        "gt": "data/bsb10234118/GT-pairs/bsb10234118_0096_38.gt.txt",
+        "gt_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "id": "0096_38",
+        "image": "data/bsb10234118/GT-pairs/bsb10234118_0096_38.png",
+        "image_sha256": "ee5e7dbed12c35fdf46259101457ad0487926e5c7452f6a475b693be74b3d43d",
+        "page": "0096",
+        "targets_count": 0
+      },
+      {
+        "class": "mixed",
+        "empty": false,
+        "gt": "data/bsb10234118/GT-pairs/bsb10234118_0116_0.gt.txt",
+        "gt_sha256": "9b0990f9963b7836c9d4296168aa33da1b3de9a59469607b76d9d9bc3d872aca",
+        "id": "0116_0",
+        "image": "data/bsb10234118/GT-pairs/bsb10234118_0116_0.png",
+        "image_sha256": "672077b3521c4d64d7039557d7f6c08b2cef2bdcced8dfa95f2c76ace1253435",
+        "page": "0116",
+        "targets_count": 0
+      },
+      {
+        "class": "mixed",
+        "empty": false,
+        "gt": "data/bsb10234118/GT-pairs/bsb10234118_0116_5.gt.txt",
+        "gt_sha256": "ee6b9ac535f41e493d91d96e13b936b07742e6705498542277b8b23fe43eb3c5",
+        "id": "0116_5",
+        "image": "data/bsb10234118/GT-pairs/bsb10234118_0116_5.png",
+        "image_sha256": "e5b309e770e00b1fc31e9218c7acf3953fe73db9fd195cb655bdc13dd343234f",
+        "page": "0116",
+        "targets_count": 0
+      },
+      {
+        "class": "mixed",
+        "empty": false,
+        "gt": "data/bsb10234118/GT-pairs/bsb10234118_0116_10.gt.txt",
+        "gt_sha256": "778a2032870307cb03af3a0f5467b6db3f42f141f25f65f26b40c89aa77f15da",
+        "id": "0116_10",
+        "image": "data/bsb10234118/GT-pairs/bsb10234118_0116_10.png",
+        "image_sha256": "b12e70eee43e3a0c3e4f031510f3d28b7294fa7f432eaa41aac08f2261e671f3",
+        "page": "0116",
+        "targets_count": 2
+      },
+      {
+        "class": "mixed",
+        "empty": false,
+        "gt": "data/bsb10234118/GT-pairs/bsb10234118_0116_16.gt.txt",
+        "gt_sha256": "4199d114dfe3f6eb7b997546608d80a4c18deba8e7c532d06e9c97cc9f1023bf",
+        "id": "0116_16",
+        "image": "data/bsb10234118/GT-pairs/bsb10234118_0116_16.png",
+        "image_sha256": "953f1b86b68b291e1971b65e4b5d89ae04fd57d4afe04c3f7b4631e0b72e385e",
+        "page": "0116",
+        "targets_count": 0
+      },
+      {
+        "class": "latin",
+        "empty": false,
+        "gt": "data/bsb10234118/GT-pairs/bsb10234118_0116_21.gt.txt",
+        "gt_sha256": "c97c183597ceae2b3858079e69b6767be7d8a6f69aa8ca180f85c333dd0c2981",
+        "id": "0116_21",
+        "image": "data/bsb10234118/GT-pairs/bsb10234118_0116_21.png",
+        "image_sha256": "9ae6239e4282ca2d4b06c0c5cd7046722b5f9a9b45607f609fbdd50d869a9f86",
+        "page": "0116",
+        "targets_count": 0
+      },
+      {
+        "class": "latin",
+        "empty": false,
+        "gt": "data/bsb10234118/GT-pairs/bsb10234118_0116_27.gt.txt",
+        "gt_sha256": "1b2958038a61c7770bbbb2334e3a8fa92af6576fa91593d257872cb32cbac5db",
+        "id": "0116_27",
+        "image": "data/bsb10234118/GT-pairs/bsb10234118_0116_27.png",
+        "image_sha256": "914e2f60de846a1ef30a798bfe987b7717795fb0398f05af79068d06feb73899",
+        "page": "0116",
+        "targets_count": 0
+      },
+      {
+        "class": "latin",
+        "empty": false,
+        "gt": "data/bsb10234118/GT-pairs/bsb10234118_0116_32.gt.txt",
+        "gt_sha256": "5927fa4b08ecce0f125156d81a35e330896aa862074d077f26a4fc6a7070dbf5",
+        "id": "0116_32",
+        "image": "data/bsb10234118/GT-pairs/bsb10234118_0116_32.png",
+        "image_sha256": "e45271ae6d6ad94d9360b231b099a639b9c98652b825fdbfb0ab2af2fa6ecd3b",
+        "page": "0116",
+        "targets_count": 0
+      },
+      {
+        "class": "latin",
+        "empty": false,
+        "gt": "data/bsb10234118/GT-pairs/bsb10234118_0116_38.gt.txt",
+        "gt_sha256": "420deb38fada9e21aaa1a0501e82262142f1c340d767d9c0901ce4c71366fa87",
+        "id": "0116_38",
+        "image": "data/bsb10234118/GT-pairs/bsb10234118_0116_38.png",
+        "image_sha256": "5077d156e9f1d4dd34496f97d00b61978d06d18d9af82f99198cd6c60e2ec15c",
+        "page": "0116",
+        "targets_count": 0
+      },
+      {
+        "class": "mixed",
+        "empty": false,
+        "gt": "data/bsb10234118/GT-pairs/bsb10234118_0170_0.gt.txt",
+        "gt_sha256": "2f345d332234b8c4ed79440e4eeb2251fc8d2d9f772b44305120dbad44984fa0",
+        "id": "0170_0",
+        "image": "data/bsb10234118/GT-pairs/bsb10234118_0170_0.png",
+        "image_sha256": "34c12512f018e1a6a6f5395205b51e1078db5e407e8f0812c486bd1157b5fe54",
+        "page": "0170",
+        "targets_count": 0
+      },
+      {
+        "class": "other",
+        "empty": false,
+        "gt": "data/bsb10234118/GT-pairs/bsb10234118_0170_5.gt.txt",
+        "gt_sha256": "0fecf9247f3ddc84db8a804fa3065c013baf6b7c2458c2ba2bf56c2e1d42ddd4",
+        "id": "0170_5",
+        "image": "data/bsb10234118/GT-pairs/bsb10234118_0170_5.png",
+        "image_sha256": "8a78bc08aa93d9852e974b0b679c463dbdc8df2a3e2dd01443ee6dcce4b49c44",
+        "page": "0170",
+        "targets_count": 1
+      },
+      {
+        "class": "mixed",
+        "empty": false,
+        "gt": "data/bsb10234118/GT-pairs/bsb10234118_0170_10.gt.txt",
+        "gt_sha256": "7bfa9bc0adb68d30b2cfb5860e964069de18e5a6405e2f2df51879a57b9782b7",
+        "id": "0170_10",
+        "image": "data/bsb10234118/GT-pairs/bsb10234118_0170_10.png",
+        "image_sha256": "4bf723c75377c2b5927424f4645cc10d108fc31685206ed3742eb000f69e7c68",
+        "page": "0170",
+        "targets_count": 0
+      },
+      {
+        "class": "mixed",
+        "empty": false,
+        "gt": "data/bsb10234118/GT-pairs/bsb10234118_0170_15.gt.txt",
+        "gt_sha256": "969f6732c2fdcb4b4800fbc5efdc696ea431760c4b9f904df4287afa633ddc6a",
+        "id": "0170_15",
+        "image": "data/bsb10234118/GT-pairs/bsb10234118_0170_15.png",
+        "image_sha256": "fe8eb9c0d7f086296d49817eba818c3f201048d95635d8fae39b2e9e5dc5c5b0",
+        "page": "0170",
+        "targets_count": 0
+      },
+      {
+        "class": "latin",
+        "empty": false,
+        "gt": "data/bsb10234118/GT-pairs/bsb10234118_0170_21.gt.txt",
+        "gt_sha256": "a57628f2e7a699d0ff809b950b0ee2bfd2f1353a657b7e0beb830238f260d68b",
+        "id": "0170_21",
+        "image": "data/bsb10234118/GT-pairs/bsb10234118_0170_21.png",
+        "image_sha256": "a98ebefe975df8379856c6937c8feb6a822f78417e05437ff72151dab5377544",
+        "page": "0170",
+        "targets_count": 3
+      },
+      {
+        "class": "mixed",
+        "empty": false,
+        "gt": "data/bsb10234118/GT-pairs/bsb10234118_0170_26.gt.txt",
+        "gt_sha256": "edd0520a507621ff2125d80e4c10167d08a8891918fe0415d046b122dcf5ffb9",
+        "id": "0170_26",
+        "image": "data/bsb10234118/GT-pairs/bsb10234118_0170_26.png",
+        "image_sha256": "e7837062c570610567ca8c396b8226013db62d7c2eb75f4d174f18c2ba9292bb",
+        "page": "0170",
+        "targets_count": 0
+      },
+      {
+        "class": "mixed",
+        "empty": false,
+        "gt": "data/bsb10234118/GT-pairs/bsb10234118_0170_31.gt.txt",
+        "gt_sha256": "7e8c8d5af4040db7ee89b2e28e293fea3184bde9197e43848e8fa012bcae4994",
+        "id": "0170_31",
+        "image": "data/bsb10234118/GT-pairs/bsb10234118_0170_31.png",
+        "image_sha256": "96fb4cd6621fdadb3496a5a0b85e8f33ef3bf21ba3c6d532d5c11e4672ac6518",
+        "page": "0170",
+        "targets_count": 0
+      },
+      {
+        "class": "latin",
+        "empty": false,
+        "gt": "data/bsb10234118/GT-pairs/bsb10234118_0170_37.gt.txt",
+        "gt_sha256": "420deb38fada9e21aaa1a0501e82262142f1c340d767d9c0901ce4c71366fa87",
+        "id": "0170_37",
+        "image": "data/bsb10234118/GT-pairs/bsb10234118_0170_37.png",
+        "image_sha256": "0afe941455fd862361447e62bd208636984c4b86a7e5ad65f056c22ba0e0d19a",
+        "page": "0170",
+        "targets_count": 0
+      }
+    ],
+    "selection": "8 equally spaced indices per page of sorted complete GT-pair file list; empty GT excluded before inference",
+    "targets_rule": "16 exact tokens, fixed names and numeric references in known GT; not proof of historical entities"
+  },
+  "method": "Tesseract LSTM OEM1 PSM7, exact unprocessed line crops; grc/lat/grc+lat; all variants predefined; no selection by OCR result",
+  "metrics": {
+    "grc": {
+      "all": {
+        "character_errors": 1018,
+        "characters": 1834,
+        "lines": 45,
+        "targets": 16,
+        "targets_correct": 0,
+        "word_errors": 265,
+        "words": 304
+      },
+      "greek": {
+        "character_errors": 61,
+        "characters": 355,
+        "lines": 14,
+        "targets": 4,
+        "targets_correct": 0,
+        "word_errors": 35,
+        "words": 61
+      },
+      "latin": {
+        "character_errors": 458,
+        "characters": 538,
+        "lines": 12,
+        "targets": 4,
+        "targets_correct": 0,
+        "word_errors": 89,
+        "words": 78
+      },
+      "mixed": {
+        "character_errors": 493,
+        "characters": 936,
+        "lines": 17,
+        "targets": 7,
+        "targets_correct": 0,
+        "word_errors": 138,
+        "words": 163
+      },
+      "other": {
+        "character_errors": 6,
+        "characters": 5,
+        "lines": 2,
+        "targets": 1,
+        "targets_correct": 0,
+        "word_errors": 3,
+        "words": 2
+      },
+      "page:0027": {
+        "character_errors": 36,
+        "characters": 196,
+        "lines": 8,
+        "targets": 3,
+        "targets_correct": 0,
+        "word_errors": 21,
+        "words": 34
+      },
+      "page:0029": {
+        "character_errors": 27,
+        "characters": 161,
+        "lines": 7,
+        "targets": 1,
+        "targets_correct": 0,
+        "word_errors": 15,
+        "words": 28
+      },
+      "page:0090": {
+        "character_errors": 234,
+        "characters": 378,
+        "lines": 8,
+        "targets": 2,
+        "targets_correct": 0,
+        "word_errors": 57,
+        "words": 64
+      },
+      "page:0096": {
+        "character_errors": 224,
+        "characters": 334,
+        "lines": 6,
+        "targets": 4,
+        "targets_correct": 0,
+        "word_errors": 56,
+        "words": 57
+      },
+      "page:0116": {
+        "character_errors": 305,
+        "characters": 414,
+        "lines": 8,
+        "targets": 2,
+        "targets_correct": 0,
+        "word_errors": 63,
+        "words": 61
+      },
+      "page:0170": {
+        "character_errors": 192,
+        "characters": 351,
+        "lines": 8,
+        "targets": 4,
+        "targets_correct": 0,
+        "word_errors": 53,
+        "words": 60
+      }
+    },
+    "grc+lat": {
+      "all": {
+        "character_errors": 230,
+        "characters": 1834,
+        "lines": 45,
+        "targets": 16,
+        "targets_correct": 9,
+        "word_errors": 119,
+        "words": 304
+      },
+      "greek": {
+        "character_errors": 93,
+        "characters": 355,
+        "lines": 14,
+        "targets": 4,
+        "targets_correct": 0,
+        "word_errors": 40,
+        "words": 61
+      },
+      "latin": {
+        "character_errors": 34,
+        "characters": 538,
+        "lines": 12,
+        "targets": 4,
+        "targets_correct": 4,
+        "word_errors": 25,
+        "words": 78
+      },
+      "mixed": {
+        "character_errors": 100,
+        "characters": 936,
+        "lines": 17,
+        "targets": 7,
+        "targets_correct": 5,
+        "word_errors": 53,
+        "words": 163
+      },
+      "other": {
+        "character_errors": 3,
+        "characters": 5,
+        "lines": 2,
+        "targets": 1,
+        "targets_correct": 0,
+        "word_errors": 1,
+        "words": 2
+      },
+      "page:0027": {
+        "character_errors": 52,
+        "characters": 196,
+        "lines": 8,
+        "targets": 3,
+        "targets_correct": 0,
+        "word_errors": 23,
+        "words": 34
+      },
+      "page:0029": {
+        "character_errors": 41,
+        "characters": 161,
+        "lines": 7,
+        "targets": 1,
+        "targets_correct": 0,
+        "word_errors": 17,
+        "words": 28
+      },
+      "page:0090": {
+        "character_errors": 18,
+        "characters": 378,
+        "lines": 8,
+        "targets": 2,
+        "targets_correct": 1,
+        "word_errors": 13,
+        "words": 64
+      },
+      "page:0096": {
+        "character_errors": 24,
+        "characters": 334,
+        "lines": 6,
+        "targets": 4,
+        "targets_correct": 3,
+        "word_errors": 18,
+        "words": 57
+      },
+      "page:0116": {
+        "character_errors": 46,
+        "characters": 414,
+        "lines": 8,
+        "targets": 2,
+        "targets_correct": 2,
+        "word_errors": 21,
+        "words": 61
+      },
+      "page:0170": {
+        "character_errors": 49,
+        "characters": 351,
+        "lines": 8,
+        "targets": 4,
+        "targets_correct": 3,
+        "word_errors": 27,
+        "words": 60
+      }
+    },
+    "lat": {
+      "all": {
+        "character_errors": 700,
+        "characters": 1834,
+        "lines": 45,
+        "targets": 16,
+        "targets_correct": 9,
+        "word_errors": 181,
+        "words": 304
+      },
+      "greek": {
+        "character_errors": 315,
+        "characters": 355,
+        "lines": 14,
+        "targets": 4,
+        "targets_correct": 0,
+        "word_errors": 68,
+        "words": 61
+      },
+      "latin": {
+        "character_errors": 34,
+        "characters": 538,
+        "lines": 12,
+        "targets": 4,
+        "targets_correct": 4,
+        "word_errors": 25,
+        "words": 78
+      },
+      "mixed": {
+        "character_errors": 348,
+        "characters": 936,
+        "lines": 17,
+        "targets": 7,
+        "targets_correct": 5,
+        "word_errors": 87,
+        "words": 163
+      },
+      "other": {
+        "character_errors": 3,
+        "characters": 5,
+        "lines": 2,
+        "targets": 1,
+        "targets_correct": 0,
+        "word_errors": 1,
+        "words": 2
+      },
+      "page:0027": {
+        "character_errors": 175,
+        "characters": 196,
+        "lines": 8,
+        "targets": 3,
+        "targets_correct": 0,
+        "word_errors": 40,
+        "words": 34
+      },
+      "page:0029": {
+        "character_errors": 140,
+        "characters": 161,
+        "lines": 7,
+        "targets": 1,
+        "targets_correct": 0,
+        "word_errors": 28,
+        "words": 28
+      },
+      "page:0090": {
+        "character_errors": 74,
+        "characters": 378,
+        "lines": 8,
+        "targets": 2,
+        "targets_correct": 1,
+        "word_errors": 23,
+        "words": 64
+      },
+      "page:0096": {
+        "character_errors": 59,
+        "characters": 334,
+        "lines": 6,
+        "targets": 4,
+        "targets_correct": 3,
+        "word_errors": 22,
+        "words": 57
+      },
+      "page:0116": {
+        "character_errors": 112,
+        "characters": 414,
+        "lines": 8,
+        "targets": 2,
+        "targets_correct": 2,
+        "word_errors": 29,
+        "words": 61
+      },
+      "page:0170": {
+        "character_errors": 140,
+        "characters": 351,
+        "lines": 8,
+        "targets": 4,
+        "targets_correct": 3,
+        "word_errors": 39,
+        "words": 60
+      }
+    }
+  }
+}
