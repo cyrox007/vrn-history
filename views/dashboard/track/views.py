@@ -1,88 +1,62 @@
-import json
+"""Privacy-first opt-in public article statistics; historical data stays intact."""
 import logging
-import uuid
+from datetime import datetime, timezone
 
 from flask import request, Response
 from flask.views import MethodView
-from user_agents import parse
-import geoip2.database
+from sqlalchemy import select
 
 from components.decorators.db import get_session
-from components.models.article import ArticleView
-
-from setting import config
-
+from components.models.article import Article, ArticleView
+from services.analytics_privacy import (
+    MAX_ANALYTICS_BODY, admit, consented_same_origin, enabled, validated_payload,
+)
 
 logger = logging.getLogger(__name__)
 
-# Глобальный reader (инициализируется один раз)
-reader = geoip2.database.Reader(config.BASE_DIR + '/static/geo/GeoLite2-City.mmdb')
+
+def reply(status):
+    return Response(status=status, headers={"Cache-Control": "no-store"})
 
 
 class TrackView(MethodView):
     @get_session
     def post(self, db_session):
-        data = json.loads(request.get_data())
-        article_id = data.get('article_id')
-        duration = data.get('duration', 0)
-        scroll_depth = data.get('scroll_depth', 0)
-
-        # IP. В тестовых/прокси-контекстах remote_addr может отсутствовать.
-        forwarded_for = request.headers.get('X-Forwarded-For')
-        raw_ip = forwarded_for or request.remote_addr or ''
-        ip = raw_ip.split(',')[0].strip()
-
-        # User-Agent
-        ua_string = request.headers.get('User-Agent', '')
-        referrer = request.referrer
-
-        # Парсим User-Agent
-        user_agent = parse(ua_string)
-        device_type = 'mobile' if user_agent.is_mobile else 'tablet' if user_agent.is_tablet else 'desktop'
-        browser = user_agent.browser.family
-        os = user_agent.os.family
-
-        # GeoIP
+        if not enabled():
+            return reply(204)
+        if not consented_same_origin():
+            return reply(403)
+        if request.mimetype != "application/json" or request.headers.get("Content-Encoding"):
+            return reply(415)
+        if request.content_length is None or request.content_length > MAX_ANALYTICS_BODY:
+            return reply(413)
+        raw = request.stream.read(MAX_ANALYTICS_BODY + 1)
+        if len(raw) > MAX_ANALYTICS_BODY:
+            return reply(413)
+        data = validated_payload(raw)
+        if data is None:
+            return reply(400)
+        if not admit(data["article_id"], data["event_nonce"]):
+            return reply(204)
         try:
-            if not ip:
-                raise ValueError('IP address is unavailable')
-            geo = reader.city(ip)
-            country = geo.country.name or 'Unknown'
-            city = geo.city.name or 'Unknown'
-        except Exception as exc:
-            logger.debug('GeoIP lookup failed for %s: %s', ip or '<unknown>', exc)
-            country = city = "Unknown"
-
-        # Session ID
-        session_id = request.cookies.get('view_session_id')
-        if not session_id:
-            session_id = str(uuid.uuid4())
-
-        # Проверка: существует ли статья?
-        article = db_session.query(ArticleView.__table__.metadata.tables['articles']).filter_by(id=article_id).first()
-        if not article:
-            return Response(status=404)
-
-        try:
-            view = ArticleView(
+            # Lock just the published article while inserting the view. A
+            # concurrent withdrawal cannot admit a draft as a public view.
+            article_id = db_session.scalar(select(Article.id).where(
+                Article.id == data["article_id"], Article.status == "published"
+            ).with_for_update(read=True))
+            if article_id is None:
+                db_session.rollback()
+                return reply(404)
+            db_session.add(ArticleView(
                 article_id=article_id,
-                ip_address=ip,
-                user_agent=ua_string,
-                referrer=referrer,
-                session_id=session_id,
-                duration_seconds=duration,
-                scroll_depth=scroll_depth,
-                country=country,
-                city=city,
-                device_type=device_type,
-                browser=browser,
-                os=os
-            )
-            db_session.add(view)
+                viewed_at=datetime.now(timezone.utc).replace(tzinfo=None, minute=0, second=0, microsecond=0),
+                duration_seconds=data["duration"],
+                scroll_depth=data["scroll_depth"],
+                device_type=data["device_type"],
+            ))
             db_session.commit()
         except Exception:
             db_session.rollback()
-            logger.exception('Failed to persist article view for article_id=%s', article_id)
-
-        # Трекинг не должен ломать пользовательский запрос, даже если запись статистики не удалась.
-        return Response(status=204)
+            # Neither request contents nor exception details may identify a reader.
+            logger.warning("Optional article analytics write failed")
+        return reply(204)

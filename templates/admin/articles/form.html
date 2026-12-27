@@ -24,6 +24,7 @@
 				К списку
 			</a>
 			{% if article %}
+                {% if config.get('ARTICLE_AUDIO_ENABLED') %}<a class="btn btn-secondary" href="{{ url_for('admin.article_audio',article_id=article.id) }}" target="_blank" rel="noopener noreferrer" title="Используется сохранённая редакция; откроется отдельная вкладка"><i class="fa-solid fa-headphones" aria-hidden="true"></i> Аудиоверсия</a>{% endif %}
                 <a class="btn btn-secondary" href="{{ url_for('admin.article_dictionary',article_id=article.id) }}" target="_blank" rel="noopener noreferrer" title="Используется сохранённый текст; откроется отдельная вкладка"><i class="fa-solid fa-book" aria-hidden="true"></i> Словарные ссылки</a>
 				{% if article.category %}
 					{% set public_url = url_for('public.article_detail_with_category', article_slug=article.slug, category_slug=article.category.slug) %}
@@ -81,6 +82,7 @@
 		<section class="article-editor__panel article-settings-panel" id="article-tab-publication" role="tabpanel" data-article-panel="publication" aria-label="Параметры публикации" hidden>
 			<div class="article-sidebar__section article-sidebar__section--publication">
 				<h2 class="article-sidebar__heading">Публикация и поминовение</h2>
+{% if article and config.ARTICLE_COMMENTS_ENABLED %}<p><a class="btn btn-outline" href="{{ url_for('admin.article_comments',article_id=article.id) }}">Модерация комментариев</a></p>{% endif %}
 				<div class="article-sidebar__row">
 					{{ select_input(
 						name='category_id',

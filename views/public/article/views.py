@@ -5,6 +5,7 @@ from components.decorators.db import get_session
 from components.models.article import Article
 from utils.recommendations import get_article_recommendations
 from services.article_footnotes import render_article_footnotes
+from services.article_discussion import comments_enabled,public_comments
 from services.dictionary import decorate_article
 from services.citation_templates import active_pattern
 from services.bibliographic_formatter import article_bibliography, article_reference, format_author_name
@@ -12,6 +13,8 @@ from utils.seo import article_public_url, research_citations_for_schema
 from services.public_sources import get_public_source_ids
 from services.archive_pages import page_links
 from services.public_historical_assertions import get_public_article_assertions
+from services.article_audio import public_audio_info
+from views.article_audio import feature_enabled
 from services.public_content import (
     get_public_article,
     get_public_category_page,
@@ -118,6 +121,7 @@ class ArticleDetail(MethodView):
             nav_categories=category_tree,
             article=article,
             article_body=article_body,
+            article_audio=public_audio_info(db_session,article) if feature_enabled() else None,
             footnotes=footnotes,
             dictionary_tips=dictionary_tips,
             historical_groups=historical_groups,
@@ -129,6 +133,7 @@ class ArticleDetail(MethodView):
             article_author_name=format_author_name(article.author),
             breadcrumbs=breadcrumbs,
             recommendations=recommendations,
+            discussion_enabled=comments_enabled(),discussion_comments=public_comments(db_session,article),
             is_commemoration_day=is_commemoration_day,
             today=today
         )

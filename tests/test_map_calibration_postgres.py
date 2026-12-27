@@ -31,7 +31,7 @@ class MapCalibrationPostgresTests(TestCase):
                 try:
                     command.upgrade(cfg,"a065_a10_a12_merge")
                     command.upgrade(cfg,"head");command.downgrade(cfg,"a065_a10_a12_merge");command.upgrade(cfg,"head")
-                    with target.connect() as conn:self.assertEqual(("a083_map_calibration",),MigrationContext.configure(conn).get_current_heads())
+                    with target.connect() as conn:self.assertEqual(("a17_discussion",),MigrationContext.configure(conn).get_current_heads())
                     with factory() as db:
                         actor=User.create_user(db,"calibration-admin","calibration@example.test","synthetic-password",role="admin")
                         article=Article(title="Учебный источник",slug="a083-fixture",status="published",content="<p>Учебный текст.</p>",author_id=actor.id)
