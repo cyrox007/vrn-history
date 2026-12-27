@@ -126,6 +126,62 @@ main {
   background: var(--accent);
 }
 
+.research-start__paths {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px 22px;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.research-start__paths li {
+  padding: 16px 18px;
+  background: var(--surface);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  min-width: 0;
+}
+
+.research-start__paths a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--accent-strong);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.research-start__paths a:focus-visible {
+  outline: 2px solid var(--accent-strong);
+  outline-offset: 3px;
+  border-radius: 2px;
+}
+
+.research-start__paths p {
+  color: var(--text-color);
+  margin: 4px 0 0;
+  line-height: 1.5;
+}
+
+.research-start__tip {
+  margin: 12px 0 0;
+  color: var(--text-muted);
+  line-height: 1.5;
+}
+
+@media (max-width: 760px) {
+  .research-start__paths {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+
+  .research-start__paths li {
+    padding: 8px 14px 12px;
+  }
+}
+
 .articles-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));

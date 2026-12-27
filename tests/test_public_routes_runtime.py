@@ -118,6 +118,33 @@ class PublicRouteRuntimeTests(unittest.TestCase):
                 if marker:
                     self.assertIn(marker, response.data)
 
+    def test_home_research_start_links_use_existing_public_routes(self):
+        from bs4 import BeautifulSoup
+
+        response = self._get(self._url("public.home"))
+        self.assertEqual(response.status_code, 200)
+        soup = BeautifulSoup(response.data, "html.parser")
+        block = soup.select_one('section[aria-labelledby="research-start-title"]')
+        self.assertIsNotNone(block)
+        self.assertEqual(block.h2.get_text(strip=True), "С чего начать исследование")
+        links = block.select("a[href]")
+        expected = (
+            ("Найти человека", "public.alphabetical"),
+            ("Найти храм и приход", "public.historical_map"),
+            ("Изучить исторический источник", "public.source_catalog"),
+        )
+        self.assertEqual(len(links), len(expected))
+        for link, (label, endpoint) in zip(links, expected):
+            self.assertEqual(link.get_text(strip=True), label)
+            self.assertEqual(link["href"], self._url(endpoint))
+            self.assertEqual(self._get(link["href"]).status_code, 200)
+        self.assertEqual(block.select("form,input"), [])
+        self.assertEqual(block.find_previous_sibling("section").get("class"), ["hero"])
+        self.assertIn("latest-articles", block.find_next_sibling("section")["class"])
+        self.assertIsNotNone(soup.select_one("#calendar-today-title"))
+        self.assertEqual(len(soup.select("h1")), 1)
+        self.assertEqual(soup.select_one('link[rel="canonical"]')["href"], self.base_url + "/")
+
     def test_legacy_and_wrong_category_article_urls_redirect_to_canonical(self):
         legacy = self._get(self._url("public.article_detail", article_slug=self.article.slug))
         self.assertEqual(legacy.status_code, 301)
