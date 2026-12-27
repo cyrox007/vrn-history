@@ -1,34 +1,30 @@
 {% from 'public/^macros/search/index.html' import search_form %}
+{% set main_links = [
+    ('Главная', url_for('public.home')),
+    ('Статьи', url_for('public.home') ~ '#latest-articles-title'),
+    ('Алфавитный указатель', url_for('public.alphabetical')),
+    ('Карта', url_for('public.historical_map')),
+    ('Источники', url_for('public.source_catalog')),
+    ('Словарь', url_for('public.dictionary_catalog')),
+    ('Календарь', url_for('public.calendar'))
+] %}
 <!-- Header -->
 <header class="header">
     <div class="sitename"><a href="{{ url_for('public.home') }}">Церковная генеалогия</a></div>
     <nav class="top-nav" aria-label="Основная навигация">
-		<div class="top-nav--item">
-			<a href="{{ url_for('public.home') }}">Главная</a>
-		</div>
-		<div class="top-nav--item">
-			<a href="{{ url_for('public.home') }}#latest-articles-title">Статьи</a>
-		</div>
-		<div class="top-nav--item">
-			<button type="button" id="top-categories-btn">Категории</button>
-		</div>
-		<div class="top-nav--item">
-			<a href="{{ url_for('public.alphabetical') }}">Алфавитный указатель</a>
-		</div>
-		<div class="top-nav--item">
-			<a href="{{ url_for('public.historical_map') }}">Карта</a>
-		</div>
-		<div class="top-nav--item">
-			<a href="{{ url_for('public.source_catalog') }}">Источники</a>
-		</div>
-        <div class="top-nav--item"><a href="{{ url_for('public.dictionary_catalog') }}">Словарь</a></div>
-        <div class="top-nav--item"><a href="{{ url_for('public.calendar') }}">Календарь</a></div>
-
+        {% for label, href in main_links %}
+        {% if loop.index == 3 %}
+        <div class="top-nav--item">
+            <button type="button" id="top-categories-btn" aria-controls="floating-categories" aria-expanded="false">Категории</button>
+        </div>
+        {% endif %}
+        <div class="top-nav--item"><a href="{{ href }}">{{ label }}</a></div>
+        {% endfor %}
     </nav>
 </header>
 <section class="sub_header">
 	<button class="sub_header__burger" id="burger_btn" type="button"
-		aria-label="Открыть категории" aria-controls="floating-categories" aria-expanded="false">
+		aria-label="Открыть меню" aria-controls="floating-categories" aria-expanded="false">
 		<span></span>
 		<span></span>
 		<span></span>
@@ -64,11 +60,18 @@
 	</div>
 {% endmacro %}
 <div class="categories-backdrop" id="categories-backdrop"></div>
-<nav class="floating-categories" id="floating-categories" aria-label="Категории" aria-hidden="true">
+<nav class="floating-categories" id="floating-categories" aria-label="Меню сайта" aria-hidden="true" inert>
 	<div class="categories-content">
-		<button class="close-btn" id="close-categories" type="button" aria-label="Закрыть категории">×</button>
-		<h3>Категории</h3><p><a href="{{ url_for('public.dictionary_catalog') }}">Энциклопедический словарь</a></p>
-        <p><a href="{{ url_for('public.calendar') }}">Исторический и церковный календарь</a></p>
+		<button class="close-btn" id="close-categories" type="button" aria-label="Закрыть меню">×</button>
+        <div class="drawer-primary">
+            <h3>Разделы</h3>
+            <div class="drawer-main-links">
+                {% for label, href in main_links %}
+                <div class="category-item"><a href="{{ href }}">{{ label }}</a></div>
+                {% endfor %}
+            </div>
+        </div>
+        <h3>Категории</h3>
 		<div class="category-tree">
 			{% for node in nav_categories %}
 				{{ render_category(node) }}
@@ -84,32 +87,73 @@
 		const closeBtn = document.getElementById('close-categories');
 		const topCategoriesBtn = document.getElementById('top-categories-btn');
 		const backdrop = document.getElementById('categories-backdrop');
+        const mobileNav = window.matchMedia('(max-width: 768px)');
+        const updateNavigationLabels = () => {
+            const open = category.classList.contains('open');
+            const label = mobileNav.matches ? 'меню' : 'категории';
+            burgerBtn.setAttribute('aria-label', (open ? 'Закрыть ' : 'Открыть ') + label);
+            closeBtn.setAttribute('aria-label', 'Закрыть ' + label);
+            category.setAttribute('aria-label', mobileNav.matches ? 'Меню сайта' : 'Категории');
+        };
+        updateNavigationLabels();
+        mobileNav.addEventListener('change', () => {
+            updateNavigationLabels();
+            if (category.classList.contains('open')) {
+                const active = document.activeElement;
+                if (!category.contains(active) || !active.getClientRects().length) {
+                    closeBtn.focus({preventScroll: true});
+                }
+            }
+        });
 
-		const setCategoriesOpen = (isOpen) => {
+		let opener = burgerBtn;
+        const setCategoriesOpen = (isOpen, trigger = null) => {
+            if (isOpen && trigger) opener = trigger;
 			burgerBtn.classList.toggle('active', isOpen);
 			category.classList.toggle('open', isOpen);
 			backdrop.classList.toggle('open', isOpen);
 			document.body.classList.toggle('drawer-open', isOpen);
 			burgerBtn.setAttribute('aria-expanded', String(isOpen));
-			burgerBtn.setAttribute('aria-label', isOpen ? 'Закрыть категории' : 'Открыть категории');
+			updateNavigationLabels();
 			category.setAttribute('aria-hidden', String(!isOpen));
+            topCategoriesBtn?.setAttribute('aria-expanded', String(isOpen));
+            category.toggleAttribute('inert', !isOpen);
 
 			if (isOpen) {
-				closeBtn.focus();
-			}
+                category.querySelector('.categories-content').scrollTop = 0;
+                requestAnimationFrame(() => {
+                    if (category.classList.contains('open')) closeBtn.focus({preventScroll: true});
+                });
+			} else {
+                (opener.getClientRects().length ? opener : burgerBtn).focus({preventScroll: true});
+            }
 		};
 
 		burgerBtn.addEventListener('click', () => {
-			setCategoriesOpen(!category.classList.contains('open'));
+			setCategoriesOpen(!category.classList.contains('open'), burgerBtn);
 		});
 		closeBtn.addEventListener('click', () => setCategoriesOpen(false));
-		topCategoriesBtn?.addEventListener('click', () => setCategoriesOpen(true));
+		topCategoriesBtn?.addEventListener('click', () => setCategoriesOpen(true, topCategoriesBtn));
 		backdrop.addEventListener('click', () => setCategoriesOpen(false));
+        category.addEventListener('click', (event) => {
+            if (event.target.closest('a[href]')) setCategoriesOpen(false);
+        });
 		document.addEventListener('keydown', (event) => {
-			if (event.key === 'Escape' && category.classList.contains('open')) {
-				setCategoriesOpen(false);
-				burgerBtn.focus();
-			}
+            if (!category.classList.contains('open')) return;
+            if (event.key === 'Escape') {
+                setCategoriesOpen(false);
+            } else if (event.key === 'Tab') {
+                const focusable = [...category.querySelectorAll('button:not([disabled]), a[href]')]
+                    .filter(element => element.getClientRects().length);
+                const first = focusable[0];
+                const last = focusable[focusable.length - 1];
+                const active = document.activeElement;
+                if (!category.contains(active) || (event.shiftKey && active === first)
+                    || (!event.shiftKey && active === last)) {
+                    event.preventDefault();
+                    (event.shiftKey ? last : first).focus();
+                }
+            }
 		});
 	});
 </script>

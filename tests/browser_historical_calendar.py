@@ -24,8 +24,55 @@ def check_historical_calendar(app,origin,out):
                 page=ctx.new_page()
                 page.goto(origin+"/",wait_until="domcontentloaded")
                 if width==390:
-                    page.get_by_role("button",name="Открыть категории").click()
-                    page.locator("#floating-categories").get_by_role("link",name="Исторический и церковный календарь").click()
+                    expected = [
+                        "Главная", "Статьи", "Алфавитный указатель", "Карта",
+                        "Источники", "Словарь", "Календарь",
+                    ]
+                    drawer = page.locator("#floating-categories")
+                    burger = page.get_by_role("button", name="Открыть меню")
+                    for mobile_width in (320, 360, 390, 768):
+                        page.set_viewport_size({"width": mobile_width, "height": 844})
+                        assert not page.locator(".top-nav").is_visible()
+                        assert drawer.get_attribute("inert") is not None
+                        burger.click()
+                        primary = drawer.locator(".drawer-main-links a")
+                        assert primary.all_text_contents() == expected
+                        assert primary.evaluate_all(
+                            "nodes=>nodes.every(a=>a.getBoundingClientRect().height>=44)"
+                        )
+                        assert drawer.locator(".category-tree").count() == 1
+                        assert drawer.get_attribute("aria-hidden") == "false"
+                        page.wait_for_function("document.activeElement.id === 'close-categories'")
+                        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
+                        assert drawer.locator(".categories-content").evaluate(
+                            "el=>el.scrollWidth<=el.clientWidth+1"
+                        )
+                        page.screenshot(path=str(out/f"mobile-menu-open-{mobile_width}.png"),animations="disabled")
+                        page.keyboard.press("Shift+Tab")
+                        assert drawer.locator("a[href]").last.evaluate("a=>a===document.activeElement")
+                        page.keyboard.press("Tab")
+                        page.wait_for_function("document.activeElement.id === 'close-categories'")
+                        page.keyboard.press("Escape")
+                        assert drawer.get_attribute("inert") is not None
+                        assert burger.get_attribute("aria-expanded") == "false"
+                        assert page.evaluate("document.activeElement.id") == "burger_btn"
+                    # The same drawer changes content at the CSS breakpoint.
+                    burger.click()
+                    drawer.get_by_role("link",name="Карта",exact=True).focus()
+                    page.set_viewport_size({"width": 769, "height": 844})
+                    assert page.locator(".top-nav").is_visible()
+                    assert not drawer.locator(".drawer-primary").is_visible()
+                    page.wait_for_function("document.activeElement.id === 'close-categories'")
+                    page.keyboard.press("Escape")
+                    assert drawer.get_attribute("inert") is not None
+                    page.set_viewport_size({"width": 390, "height": 844})
+                    burger.click()
+                    drawer.get_by_role("link",name="Словарь",exact=True).click()
+                    page.get_by_role("heading",name="Энциклопедический словарь").wait_for()
+                    assert page.url.endswith("/dictionary/")
+                    page.go_back(wait_until="domcontentloaded")
+                    burger.click()
+                    drawer.get_by_role("link",name="Календарь",exact=True).click()
                 else:
                     nav=page.locator(".top-nav")
                     # Wait for the final typeface. Button and link heights can
@@ -33,7 +80,8 @@ def check_historical_calendar(app,origin,out):
                     # check the entire item's centreline and available width,
                     # not mathematical equality of rounded top coordinates.
                     page.evaluate("document.fonts.ready")
-                    for desktop_width in (1200,1440):
+                    drawer = page.locator("#floating-categories")
+                    for desktop_width in (769, 1024, 1200, 1280, 1440):
                         page.set_viewport_size({"width":desktop_width,"height":900})
                         geometry=nav.evaluate("""el => {
                             const items=[...el.querySelectorAll('.top-nav--item')].map(x=>x.getBoundingClientRect());
@@ -42,7 +90,19 @@ def check_historical_calendar(app,origin,out):
                                     inside:el.scrollWidth<=el.clientWidth+1,
                                     documentFits:document.documentElement.scrollWidth<=innerWidth+1};
                         }""")
-                        assert geometry['count']==8 and geometry['spread']<=2 and geometry['inside'] and geometry['documentFits'], geometry
+                        assert nav.is_visible()
+                        assert geometry['count']==8 and geometry['inside'] and geometry['documentFits'], geometry
+                        if desktop_width >= 1200:
+                            assert geometry['spread']<=2, geometry
+                        nav.get_by_role("button",name="Категории",exact=True).click()
+                        page.wait_for_function("document.activeElement.id === 'close-categories'")
+                        assert not drawer.locator(".drawer-primary").is_visible()
+                        assert drawer.locator(".category-tree").is_visible()
+                        assert drawer.get_attribute("aria-label") == "Категории"
+                        assert drawer.get_by_role("link",name="Карта",exact=True).count() == 0
+                        page.screenshot(path=str(out/f"desktop-category-menu-{desktop_width}.png"),animations="disabled")
+                        page.keyboard.press("Escape")
+                        assert page.evaluate("document.activeElement.id") == "top-categories-btn"
                     nav.get_by_role("link",name="Календарь",exact=True).click()
                 page.get_by_role("heading",name="Исторический и церковный календарь").wait_for()
                 page.locator('input[name="date"]').fill("2026-01-13")
