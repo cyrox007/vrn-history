@@ -24,15 +24,14 @@ def prepare_thematic_telegram():
         return {'state':'prepared_only','created':created}
 
 
-@celery_app.task(name='research.thematic.smtp_pilot', soft_time_limit=25, time_limit=30, max_retries=0)
-def thematic_smtp_pilot():
+def _run_thematic_smtp_pilot(*, automatic):
     """Prepare only the explicitly configured account, then attempt one delivery.
 
     A worker interruption after the durable claim leaves sending for manual
     reconciliation. No autoretry, no full-mailbox dispatch, no PII in results.
     """
-    from services.thematic_smtp import SMTPPilot, SMTPOutcome, pilot_enabled, send_pilot_mail
-    if not pilot_enabled():
+    from services.thematic_smtp import SMTPPilot, SMTPOutcome, pilot_enabled, pilot_schedule_enabled, send_pilot_mail
+    if not pilot_enabled() or (automatic and not pilot_schedule_enabled()):
         return {'state':'disabled','created':0}
     try:
         config=SMTPPilot.from_env()
@@ -55,3 +54,15 @@ def thematic_smtp_pilot():
         result={'state':state or 'idle','created':created}
         if outcome is not None:result['smtp_outcome']=outcome.value
         return result
+
+
+@celery_app.task(name='research.thematic.smtp_pilot', soft_time_limit=25, time_limit=30, max_retries=0)
+def thematic_smtp_pilot():
+    return _run_thematic_smtp_pilot(automatic=False)
+
+
+@celery_app.task(name='research.thematic.smtp_pilot_scheduled', soft_time_limit=25, time_limit=30, max_retries=0)
+def thematic_smtp_pilot_scheduled():
+    # A queued Beat invocation is not a manual pilot. Consult the current
+    # worker environment even if the task was queued before disabling schedule.
+    return _run_thematic_smtp_pilot(automatic=True)

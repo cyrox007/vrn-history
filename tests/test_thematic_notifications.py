@@ -7,7 +7,7 @@ import smtplib
 from components.models import (Article,ArticleProfile,HistoricalEntity,User,ResearchWorkspaceItem,
     ThematicEmailPreference as Preference,ThematicEmailDelivery as Delivery)
 from services.thematic_notifications import configure,prepare_batch,dispatch_one
-from tasks.thematic_notifications import prepare_thematic_email, thematic_smtp_pilot
+from tasks.thematic_notifications import prepare_thematic_email, thematic_smtp_pilot, thematic_smtp_pilot_scheduled
 from test_thematic_smtp import pilot_env
 import test_admin_runtime_routes as fixtures
 
@@ -140,3 +140,37 @@ class ThematicNotificationTests(unittest.TestCase):
         with patch.dict('os.environ',pilot_env(self.owner)),patch('database.SessionFactory',return_value=self.db),patch('services.thematic_smtp.smtplib.SMTP_SSL',side_effect=AssertionError('withdrawn')):
             self.assertEqual({'state':'suppressed','created':0},thematic_smtp_pilot.run())
         self.assertEqual('suppressed',self.db.query(Delivery).filter_by(article_id=second).one().status)
+
+    def test_queued_scheduled_pilot_rechecks_automatic_flag_in_worker(self):
+        env=pilot_env(self.owner)
+        self.assertNotEqual(thematic_smtp_pilot.name,thematic_smtp_pilot_scheduled.name)
+        # A previously queued automatic invocation arrives after automatic
+        # scheduling is turned off, while the independent manual pilot remains on.
+        for flags in ({'THEMATIC_EMAIL_PILOT_SCHEDULE_ENABLED':'false'},
+                      {'THEMATIC_EMAIL_PILOT_SCHEDULE_ENABLED':'true','THEMATIC_EMAIL_PILOT_ENABLED':'false'}):
+            with patch.dict('os.environ',{**env,**flags}),patch('database.SessionFactory',side_effect=AssertionError('disabled task touched DB')),patch('services.thematic_smtp.smtplib.SMTP_SSL',side_effect=AssertionError('disabled task sent')):
+                self.assertEqual({'state':'disabled','created':0},thematic_smtp_pilot_scheduled.run())
+        self.subscribe();configure(self.db,self.owner,True);self.db.commit();self.article()
+        client=Mock();client.send_message.return_value={}
+        with patch.dict('os.environ',{**env,'THEMATIC_EMAIL_PILOT_SCHEDULE_ENABLED':'true'}),patch('database.SessionFactory',return_value=self.db),patch('services.thematic_smtp.smtplib.SMTP_SSL',return_value=client) as factory:
+            self.assertEqual({'state':'sent','created':1,'smtp_outcome':'accepted'},thematic_smtp_pilot_scheduled.run())
+            self.assertEqual(1,factory.call_count)
+        with patch.dict('os.environ',{**env,'THEMATIC_EMAIL_PILOT_SCHEDULE_ENABLED':'false'}),patch('database.SessionFactory',return_value=self.db),patch('services.thematic_smtp.smtplib.SMTP_SSL',side_effect=AssertionError('duplicate')):
+            self.assertEqual({'state':'idle','created':0},thematic_smtp_pilot.run())
+
+    def test_wrong_pilot_recipient_with_stale_consent_preserves_preferences_and_queue(self):
+        self.subscribe();configure(self.db,self.owner,True);self.db.commit()
+        article=self.article();self.assertEqual(1,prepare_batch(self.db));self.db.commit()
+        # The account now has a different email. The OLD configured pilot is
+        # outside its exact recipient boundary, not authorized to change consent.
+        self.db.get(User,self.owner).email='changed@example.test';self.db.commit()
+        def state():
+            pref=self.db.get(Preference,self.owner,populate_existing=True)
+            row=self.db.query(Delivery).filter_by(article_id=article).one()
+            return (pref.enabled,pref.enabled_at,pref.email_binding,pref.cursor_at,pref.cursor_id,pref.checked_at,
+                    row.status,row.claimed_at,row.finished_at)
+        prior=state()
+        self.assertTrue(prior[0]);self.assertEqual('pending',prior[6])
+        with patch.dict('os.environ',pilot_env(self.owner)),patch('database.SessionFactory',return_value=self.db),patch('services.thematic_smtp.smtplib.SMTP_SSL',side_effect=AssertionError('mismatched recipient')):
+            self.assertEqual({'state':'recipient_not_allowed','created':0},thematic_smtp_pilot.run())
+        self.assertEqual(prior,state())

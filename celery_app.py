@@ -82,6 +82,6 @@ if pilot_schedule_enabled():
         pass
     else:
         celery_app.conf.beat_schedule["thematic-smtp-controlled-pilot"] = {
-            "task": "research.thematic.smtp_pilot",
+            "task": "research.thematic.smtp_pilot_scheduled",
             "schedule": crontab(minute="*/10"),
         }

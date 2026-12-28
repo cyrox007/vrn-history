@@ -100,6 +100,9 @@ def prepare_batch(db, channel="email", *, owner_id=None, recipient_allowed=None)
     for owner in owners:
         user=_user(db,owner,skip=True)
         if user is None:continue
+        # A controlled pilot never modifies a preference/outbox outside its scope,
+        # including stale consent after the configured recipient changed.
+        if recipient_allowed is not None and not recipient_allowed(user):continue
         pref=_preference(db,owner)
         if not _channel_active(user,pref,channel):
             if pref:
@@ -107,7 +110,6 @@ def prepare_batch(db, channel="email", *, owner_id=None, recipient_allowed=None)
                 if channel=="email":pref.email_binding=None
                 _suppress(db,owner,channel)
             continue
-        if recipient_allowed is not None and not recipient_allowed(user):continue
         subs=_subscriptions(db,owner)
         epoch_value=getattr(pref,epoch)
         cursor=getattr(pref,cursor_field) or epoch_value
