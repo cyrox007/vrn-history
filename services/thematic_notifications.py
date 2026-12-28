@@ -1,7 +1,7 @@
-"""Thematic email outbox, default off; transport is deliberately not configured.
+"""Thematic email outbox, default off; no provider is configured by default.
 
 A provider adapter can be installed only after separate operational acceptance.
-The current dispatch contract is exercised by an in-process fake in tests.
+The controlled SMTP pilot reuses this contract; tests use synthetic transports.
 """
 from datetime import datetime
 import hashlib
@@ -139,7 +139,7 @@ def _admissible(db,user,pref,row):
 
 
 def dispatch_one(db,transport,channel="email", *, owner_id=None, recipient_allowed=None):
-    """Single durable attempt. Only the local fake is wired today.
+    """Single durable attempt, optionally restricted to a confirmed pilot recipient.
 
     Persist the claim before invoking a transport. An ambiguous exception or
     process interruption is NOT retried automatically: uncertain/sending need
@@ -170,7 +170,7 @@ def dispatch_one(db,transport,channel="email", *, owner_id=None, recipient_allow
         row.status='suppressed';row.finished_at=datetime.utcnow();db.commit();return 'suppressed'
     try:
         # A future provider must supply a verified idempotency/reconciliation
-        # contract; current task never configures or invokes a real provider.
+        # contract; the controlled SMTP pilot intentionally performs no retries.
         recipient=user.email if channel=='email' else pref.telegram_binding
         acknowledged=transport(recipient=recipient,subject='Новый тематический материал',article_slug=article.slug,title=article.title,delivery_id=row.id)
         row.status='sent' if acknowledged is True else 'uncertain'
