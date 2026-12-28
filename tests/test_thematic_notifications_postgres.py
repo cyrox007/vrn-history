@@ -64,6 +64,28 @@ class ThematicNotificationPostgresTests(unittest.TestCase):
                     configure(db,uid,False);db.commit();self.assertEqual('suppressed',db.query(Delivery).filter_by(article_id=second).one().status)
                     self.assertIsNone(dispatch_one(db,lambda **_:self.fail('opt-out delivered')))
                     self.assertEqual('sent',db.query(Delivery).filter_by(article_id=first).one().status)
+                # Controlled SMTP pilot uses the same durable owner/row locks.
+                with factory() as db:
+                    configure(db,uid,True);db.commit()
+                third=article()
+                def allowed(user):
+                    return user.id==uid and user.email=='a12-researcher@example.test'
+                with factory() as db:
+                    self.assertEqual(1,prepare_batch(db,owner_id=uid,recipient_allowed=allowed));db.commit()
+                def pilot_send(_):
+                    with factory() as db:return dispatch_one(db,fake,owner_id=uid,recipient_allowed=allowed)
+                with ThreadPoolExecutor(max_workers=2) as pool:pilot_results=list(pool.map(pilot_send,range(2)))
+                self.assertEqual(1,pilot_results.count('sent'));self.assertEqual(2,len(delivered))
+                with factory() as db:
+                    self.assertEqual('sent',db.query(Delivery).filter_by(article_id=third).one().status)
+                fourth=article()
+                with factory() as db:
+                    self.assertEqual(1,prepare_batch(db,owner_id=uid,recipient_allowed=allowed));db.commit()
+                    # The eligibility guard is checked again after the durable claim.
+                    checks=iter((True,False))
+                    self.assertEqual('suppressed',dispatch_one(db,lambda **_:self.fail('recipient changed'),owner_id=uid,
+                        recipient_allowed=lambda user:next(checks)))
+                    self.assertEqual('suppressed',db.query(Delivery).filter_by(article_id=fourth).one().status)
                 with self.assertRaises(RuntimeError):command.downgrade(cfg,'a10_research_workspace')
         finally:
             if target is not None:target.dispose()
