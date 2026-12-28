@@ -2,11 +2,13 @@
 import unittest
 from datetime import datetime,timedelta
 from uuid import uuid4
-from unittest.mock import patch
+from unittest.mock import Mock, patch
+import smtplib
 from components.models import (Article,ArticleProfile,HistoricalEntity,User,ResearchWorkspaceItem,
     ThematicEmailPreference as Preference,ThematicEmailDelivery as Delivery)
 from services.thematic_notifications import configure,prepare_batch,dispatch_one
-from tasks.thematic_notifications import prepare_thematic_email
+from tasks.thematic_notifications import prepare_thematic_email, thematic_smtp_pilot
+from test_thematic_smtp import pilot_env
 import test_admin_runtime_routes as fixtures
 
 
@@ -86,3 +88,55 @@ class ThematicNotificationTests(unittest.TestCase):
         self.assertEqual(200,self.fx.client.post(url,json={'action':'enable_thematic_email','owner_id':self.fx.admin_id}).status_code)
         self.assertTrue(self.db.get(Preference,self.owner).enabled);self.assertIsNone(self.db.get(Preference,self.fx.admin_id))
         self.assertEqual(200,self.fx.client.post(url,json={'action':'disable_thematic_email'}).status_code);self.assertFalse(self.db.get(Preference,self.owner,populate_existing=True).enabled)
+
+    def test_controlled_smtp_task_only_selected_account_and_no_duplicate(self):
+        self.subscribe();self.subscribe(owner=self.fx.admin_id)
+        configure(self.db,self.owner,True);configure(self.db,self.fx.admin_id,True);self.db.commit()
+        article=self.article()
+        self.assertEqual(2,prepare_batch(self.db));self.db.commit()
+        client=Mock();client.send_message.return_value={}
+        env=pilot_env(self.owner)
+        with patch.dict('os.environ',{'THEMATIC_EMAIL_PILOT_ENABLED':'false'}),patch('services.thematic_smtp.smtplib.SMTP_SSL',side_effect=AssertionError('disabled')):
+            self.assertEqual({'state':'disabled','created':0},thematic_smtp_pilot.run())
+        with patch.dict('os.environ',{**env,'THEMATIC_SMTP_PASSWORD':''}),patch('services.thematic_smtp.smtplib.SMTP_SSL',side_effect=AssertionError('invalid')):
+            self.assertEqual({'state':'invalid_configuration','created':0},thematic_smtp_pilot.run())
+        with patch.dict('os.environ',{**env,'THEMATIC_EMAIL_PILOT_RECIPIENT':'other@example.test'}),patch('database.SessionFactory',return_value=self.db),patch('services.thematic_smtp.smtplib.SMTP_SSL',side_effect=AssertionError('wrong recipient')):
+            self.assertEqual({'state':'recipient_not_allowed','created':0},thematic_smtp_pilot.run())
+        with patch.dict('os.environ',env),patch('database.SessionFactory',return_value=self.db),patch('services.thematic_smtp.smtplib.SMTP_SSL',return_value=client) as factory:
+            self.assertEqual({'state':'sent','created':0,'smtp_outcome':'accepted'},thematic_smtp_pilot.run())
+            self.assertEqual({'state':'idle','created':0},thematic_smtp_pilot.run())
+            self.assertEqual(1,factory.call_count)
+        self.assertEqual(['editor@example.test'],client.send_message.call_args.kwargs['to_addrs'])
+        self.assertEqual({(self.owner,article,'sent'),(self.fx.admin_id,article,'pending')},
+                         {(r.owner_id,r.article_id,r.status) for r in self.db.query(Delivery).all()})
+
+    def test_smtp_pilot_prepares_only_confirmed_account_and_does_not_retry_rejections(self):
+        self.subscribe();self.subscribe(owner=self.fx.admin_id)
+        configure(self.db,self.owner,True);configure(self.db,self.fx.admin_id,True);self.db.commit()
+        env=pilot_env(self.owner)
+        for error,expected in ((smtplib.SMTPDataError(451,b'temporary'),'rejected_transient'),
+                               (smtplib.SMTPDataError(550,b'permanent'),'rejected_permanent'),
+                               (TimeoutError('after DATA'),'unknown')):
+            article=self.article()
+            client=Mock();client.send_message.side_effect=error
+            with patch.dict('os.environ',env),patch('database.SessionFactory',return_value=self.db),patch('services.thematic_smtp.smtplib.SMTP_SSL',return_value=client) as factory:
+                self.assertEqual({'state':'uncertain','created':1,'smtp_outcome':expected},thematic_smtp_pilot.run())
+                self.assertEqual({'state':'idle','created':0},thematic_smtp_pilot.run())
+                self.assertEqual(1,factory.call_count)
+            row=self.db.query(Delivery).filter_by(article_id=article).one()
+            self.assertEqual((self.owner,'uncertain'),(row.owner_id,row.status))
+        self.assertEqual(0,self.db.query(Delivery).filter_by(owner_id=self.fx.admin_id).count())
+
+    def test_smtp_pilot_respects_unsubscribe_and_withdrawal(self):
+        self.subscribe();configure(self.db,self.owner,True);self.db.commit()
+        first=self.article();self.assertEqual(1,prepare_batch(self.db));self.db.commit()
+        configure(self.db,self.owner,False);self.db.commit()
+        with patch.dict('os.environ',pilot_env(self.owner)),patch('database.SessionFactory',return_value=self.db),patch('services.thematic_smtp.smtplib.SMTP_SSL',side_effect=AssertionError('opt-out')):
+            self.assertEqual({'state':'idle','created':0},thematic_smtp_pilot.run())
+        self.assertEqual('suppressed',self.db.query(Delivery).filter_by(article_id=first).one().status)
+        configure(self.db,self.owner,True);self.db.commit()
+        second=self.article();self.assertEqual(1,prepare_batch(self.db));self.db.commit()
+        self.db.get(Article,second).status='draft';self.db.commit()
+        with patch.dict('os.environ',pilot_env(self.owner)),patch('database.SessionFactory',return_value=self.db),patch('services.thematic_smtp.smtplib.SMTP_SSL',side_effect=AssertionError('withdrawn')):
+            self.assertEqual({'state':'suppressed','created':0},thematic_smtp_pilot.run())
+        self.assertEqual('suppressed',self.db.query(Delivery).filter_by(article_id=second).one().status)
