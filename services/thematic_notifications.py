@@ -89,10 +89,12 @@ def configure(db,owner,enabled):
     db.flush();return pref
 
 
-def prepare_batch(db, channel="email"):
+def prepare_batch(db, channel="email", *, owner_id=None, recipient_allowed=None):
     """Same bounded scan and durable dedupe, independently per verified channel."""
     enabled,epoch,cursor_field,cursor_id,checked=_channel_fields(channel)
-    owners=db.scalars(select(Preference.owner_id).where(getattr(Preference,enabled).is_(True)).order_by(
+    owners_query=select(Preference.owner_id).where(getattr(Preference,enabled).is_(True))
+    if owner_id is not None:owners_query=owners_query.where(Preference.owner_id==owner_id)
+    owners=db.scalars(owners_query.order_by(
         getattr(Preference,checked).asc().nulls_first(),Preference.owner_id).limit(MAX_USERS)).all()
     created=0
     for owner in owners:
@@ -105,6 +107,7 @@ def prepare_batch(db, channel="email"):
                 if channel=="email":pref.email_binding=None
                 _suppress(db,owner,channel)
             continue
+        if recipient_allowed is not None and not recipient_allowed(user):continue
         subs=_subscriptions(db,owner)
         epoch_value=getattr(pref,epoch)
         cursor=getattr(pref,cursor_field) or epoch_value
@@ -135,7 +138,7 @@ def _admissible(db,user,pref,row):
     return article
 
 
-def dispatch_one(db,transport,channel="email"):
+def dispatch_one(db,transport,channel="email", *, owner_id=None, recipient_allowed=None):
     """Single durable attempt. Only the local fake is wired today.
 
     Persist the claim before invoking a transport. An ambiguous exception or
@@ -144,10 +147,14 @@ def dispatch_one(db,transport,channel="email"):
     email text or exception payload are persisted in the queue.
     """
     _channel_fields(channel)
-    candidate=db.execute(select(Delivery.id,Delivery.owner_id).where(Delivery.channel==channel,Delivery.status=='pending').order_by(Delivery.id).limit(1)).one_or_none()
+    candidate_query=select(Delivery.id,Delivery.owner_id).where(Delivery.channel==channel,Delivery.status=='pending')
+    if owner_id is not None:candidate_query=candidate_query.where(Delivery.owner_id==owner_id)
+    candidate=db.execute(candidate_query.order_by(Delivery.id).limit(1)).one_or_none()
     if candidate is None:return None
     user=_user(db,candidate.owner_id,skip=True)
     if user is None:db.rollback();return None
+    if recipient_allowed is not None and not recipient_allowed(user):
+        db.rollback();return 'recipient_not_allowed'
     pref=_preference(db,candidate.owner_id)
     row=db.get(Delivery,candidate.id,with_for_update=True,populate_existing=True)
     if row is None or row.status!='pending':db.rollback();return None
@@ -159,7 +166,7 @@ def dispatch_one(db,transport,channel="email"):
     row=db.get(Delivery,candidate.id,with_for_update=True,populate_existing=True)
     if row is None or row.status!='sending':db.rollback();return None
     article=_admissible(db,user,pref,row)
-    if article is None:
+    if article is None or (recipient_allowed is not None and not recipient_allowed(user)):
         row.status='suppressed';row.finished_at=datetime.utcnow();db.commit();return 'suppressed'
     try:
         # A future provider must supply a verified idempotency/reconciliation
