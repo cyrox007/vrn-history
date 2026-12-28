@@ -1,6 +1,7 @@
 """TLS-only, single-recipient SMTP pilot. No credentials in the database."""
 from dataclasses import dataclass, field
 from email.message import EmailMessage
+from email.utils import formatdate
 from email_validator import validate_email, EmailNotValidError
 from enum import Enum
 import os
@@ -70,7 +71,8 @@ class SMTPPilot:
                     or not 1 <= port <= 65535 or security not in {"ssl", "starttls"}
                     or not username or not password or origin.scheme != "https"
                     or not origin.hostname or origin.username or origin.password
-                    or origin.path or origin.query or origin.fragment):
+                    or origin.path or origin.query or origin.fragment
+                    or any(c.isspace() or ord(c) < 32 for c in base)):
                 raise ValueError
             # Force validation of the port, if specified.
             _ = origin.port
@@ -88,6 +90,7 @@ class SMTPPilot:
         message["From"] = self.sender
         message["To"] = self.recipient
         message["Subject"] = "Новый тематический материал"
+        message["Date"] = formatdate(usegmt=True)
         # Stable for manual reconciliation; SMTP itself does not deduplicate.
         message["Message-ID"] = f"<thematic-{int(delivery_id)}@{urlsplit(self.public_base_url).hostname}>"
         link = self.public_base_url + "/article/" + quote(article_slug, safe="")
