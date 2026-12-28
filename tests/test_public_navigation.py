@@ -46,4 +46,8 @@ class PublicNavigationTests(unittest.TestCase):
         self.assertEqual(len(drawer.select('a[href="/calendar/"]')), 1)
         self.assertEqual(drawer["aria-hidden"], "true")
         self.assertTrue(drawer.has_attr("inert"))
+        self.assertEqual(drawer["role"], "dialog")
+        self.assertEqual(drawer["aria-modal"], "true")
+        self.assertIsNotNone(drawer.select_one("nav.categories-content"))
+        self.assertEqual(doc.select_one("#categories-backdrop")["aria-hidden"], "true")
         self.assertEqual(doc.select_one("#burger_btn")["aria-controls"], drawer["id"])
