@@ -1,4 +1,4 @@
-"""Disabled-by-default preparation task. No production transport is registered."""
+"""Default-off thematic preparation and tightly scoped SMTP pilot."""
 import os
 from celery_app import celery_app
 
@@ -22,3 +22,36 @@ def prepare_thematic_telegram():
     with SessionFactory() as db:
         created=prepare_batch(db,channel='telegram');db.commit()
         return {'state':'prepared_only','created':created}
+
+
+@celery_app.task(name='research.thematic.smtp_pilot', soft_time_limit=25, time_limit=30, max_retries=0)
+def thematic_smtp_pilot():
+    """Prepare only the explicitly configured account, then attempt one delivery.
+
+    A worker interruption after the durable claim leaves sending for manual
+    reconciliation. No autoretry, no full-mailbox dispatch, no PII in results.
+    """
+    from services.thematic_smtp import SMTPPilot, SMTPOutcome, pilot_enabled, send_pilot_mail
+    if not pilot_enabled():
+        return {'state':'disabled','created':0}
+    try:
+        config=SMTPPilot.from_env()
+    except ValueError:
+        return {'state':'invalid_configuration','created':0}
+    from database import SessionFactory
+    from services.thematic_notifications import prepare_batch, dispatch_one
+    outcome=None
+
+    def transport(*,recipient,subject,article_slug,title,delivery_id):
+        nonlocal outcome
+        outcome=send_pilot_mail(config,recipient=recipient,article_slug=article_slug,
+                                title=title,delivery_id=delivery_id)
+        return outcome is SMTPOutcome.ACCEPTED
+
+    with SessionFactory() as db:
+        created=prepare_batch(db,owner_id=config.owner_id,recipient_allowed=config.recipient_allowed)
+        db.commit()
+        state=dispatch_one(db,transport,owner_id=config.owner_id,recipient_allowed=config.recipient_allowed)
+        result={'state':state or 'idle','created':created}
+        if outcome is not None:result['smtp_outcome']=outcome.value
+        return result
