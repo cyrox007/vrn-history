@@ -15,6 +15,7 @@ from components.models import ArchiveOCR, ArchiveOCRReview, ArchivePage, Article
 from database import SessionFactory
 from services.archive_ocr import process_one
 from browser_admin_fields import assert_admin_fields
+from djvu_fixture import synthetic_djvu
 
 
 def check_archive_pages(app, origin, out):
@@ -331,9 +332,50 @@ def check_archive_pages(app, origin, out):
                 assert page.get_by_role('link',name='В научную очередь').is_visible()
                 assert page.evaluate('document.documentElement.scrollWidth <= innerWidth + 1')
                 page.screenshot(path=str(out / f'a064-ocr-manual-reviewed-{width}.png'),full_page=True)
+                # DjVu: one public leaf never grants the whole book.
+                book = synthetic_djvu()
+                page.goto(urljoin(origin, source_path), wait_until="domcontentloaded")
+                upload_form = page.locator("form").filter(has=page.get_by_role("button", name="Добавить страницу", exact=True))
+                for position in (2, 3):
+                    upload_form.locator('input[name="locator"]').fill(str(11+position))
+                    upload_form.locator('input[name="position"]').fill(str(position))
+                    upload_form.locator('input[name="djvu_page"]').fill(str(position-1))
+                    upload_form.locator('input[name="scan"]').set_input_files({
+                        "name": "synthetic.djvu", "mimeType": "image/vnd.djvu", "buffer": book,
+                    })
+                    with page.expect_navigation():
+                        upload_form.get_by_role("button", name="Добавить страницу").click()
+                assert_admin_fields(page.locator(".admin-page"))
+                with SessionFactory() as db:
+                    leaves = db.scalars(select(ArchivePage).where(ArchivePage.source_id==source_id,
+                        ArchivePage.djvu_sha256.is_not(None)).order_by(ArchivePage.position)).all()
+                    assert len(leaves)==2 and leaves[0].djvu_sha256==leaves[1].djvu_sha256
+                    first_leaf, second_leaf = leaves
+                    first_id, second_id = first_leaf.id, second_leaf.id
+                    first_raster=first_leaf.scan_data
+                first_row = page.locator(".admin-stack").filter(has=page.get_by_text("2. С. 13",exact=True))
+                assert first_row.get_by_role("link",name="Скачать исходный DjVu",exact=False).is_visible()
+                download = first_row.get_by_role("link",name="Скачать исходный DjVu",exact=False).get_attribute("href")
+                assert ctx.request.get(urljoin(origin, download)).body()==book
+                assert anon.request.get(urljoin(origin, download),max_redirects=0).status!=200
+                with page.expect_navigation():
+                    page.get_by_role("button",name="Разрешить самостоятельную публикацию",exact=True).click()
+                with page.expect_navigation():
+                    first_row.get_by_role("button",name="Разрешить публикацию",exact=True).click()
+                with app.test_request_context("/"):
+                    first_image=url_for("public.archive_page_image",source_id=source_id,page_id=first_id)
+                    second_image=url_for("public.archive_page_image",source_id=source_id,page_id=second_id)
+                    first_detail=url_for("public.archive_page_detail",source_id=source_id,page_id=first_id)
+                assert anon.request.get(urljoin(origin,second_image)).status==404
+                assert anon.request.get(urljoin(origin,first_image)+"?original=1").body()==first_raster
+                public_article.goto(urljoin(origin,first_detail),wait_until="domcontentloaded")
+                public_article.wait_for_function("document.querySelector('figure img')?.naturalWidth === 800")
+                assert public_article.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
+                public_article.screenshot(path=str(out / f"a18-djvu-public-{width}.png"))
+                page.screenshot(path=str(out / f"a18-djvu-admin-{width}.png"),full_page=True)
                 results.append({"engine": engine.name, "width": width, "upload": True,
                                 "private_denied": True, "page_link": True, "image": True,
-                                "withdrawn": True, "classification": True, "classification_filter": True, "standalone": True, "replacement_history": True, "standalone_withdrawn": True, "ocr_review_private": True, "ocr_fragment_history": True, "ocr_entity_proposal": True, "ocr_manual_fallback":True, "overflow": False})
+                                "withdrawn": True, "classification": True, "classification_filter": True, "standalone": True, "replacement_history": True, "standalone_withdrawn": True, "ocr_review_private": True, "ocr_fragment_history": True, "ocr_entity_proposal": True, "ocr_manual_fallback":True, "djvu": True, "overflow": False})
             finally:
                 anon.close()
                 ctx.close()

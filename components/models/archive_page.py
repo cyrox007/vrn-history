@@ -8,6 +8,20 @@ from sqlalchemy.orm import deferred, relationship
 from database import Base
 
 
+class ArchiveDjVuDocument(Base):
+    """Точный приватный исходный файл, дедуплицированный по SHA-256."""
+    __tablename__ = "archive_djvu_documents"
+    __table_args__ = (
+        CheckConstraint("length(sha256) = 64 AND byte_size > 0 AND byte_size <= 6291456 AND length(data) = byte_size",
+                        name="ck_archive_djvu_integrity"),
+        CheckConstraint("page_count BETWEEN 1 AND 100", name="ck_archive_djvu_count"),
+    )
+    sha256 = Column(String(64), primary_key=True)
+    byte_size = Column(Integer, nullable=False)
+    page_count = Column(Integer, nullable=False)
+    data = deferred(Column(LargeBinary, nullable=False))
+
+
 class ArchivePage(Base):
     __tablename__ = "archive_pages"
     __table_args__ = (
@@ -24,12 +38,16 @@ class ArchivePage(Base):
                         name="ck_archive_pages_dimensions"),
         CheckConstraint("media_type IN ('image/jpeg','image/png','image/webp')",
                         name="ck_archive_pages_media_type"),
+        CheckConstraint("(djvu_sha256 IS NULL AND djvu_page IS NULL) OR (djvu_sha256 IS NOT NULL AND djvu_page IS NOT NULL AND djvu_page BETWEEN 1 AND 100)",
+                        name="ck_archive_pages_djvu"),
     )
 
     id = Column(Integer, primary_key=True)
     source_id = Column(Integer, ForeignKey("research_sources.id", ondelete="RESTRICT"), nullable=False)
     locator = Column(String(96), nullable=False)
     position = Column(Integer, nullable=False)
+    djvu_sha256 = Column(String(64), ForeignKey("archive_djvu_documents.sha256", ondelete="RESTRICT", name="fk_archive_pages_djvu"), nullable=True)
+    djvu_page = Column(Integer, nullable=True)
     media_type = Column(String(24), nullable=False)
     width = Column(Integer, nullable=False)
     height = Column(Integer, nullable=False)
@@ -56,9 +74,13 @@ class ArchivePageRevision(Base):
                         name="ck_archive_page_revisions_dimensions"),
         CheckConstraint("media_type IN ('image/jpeg','image/png','image/webp')",
                         name="ck_archive_page_revisions_media_type"),
+        CheckConstraint("(djvu_sha256 IS NULL AND djvu_page IS NULL) OR (djvu_sha256 IS NOT NULL AND djvu_page IS NOT NULL AND djvu_page BETWEEN 1 AND 100)",
+                        name="ck_archive_page_revisions_djvu"),
     )
     page_id = Column(Integer, ForeignKey("archive_pages.id", ondelete="RESTRICT"), primary_key=True)
     revision = Column(Integer, primary_key=True)
+    djvu_sha256 = Column(String(64), ForeignKey("archive_djvu_documents.sha256", ondelete="RESTRICT", name="fk_archive_page_revisions_djvu"), nullable=True)
+    djvu_page = Column(Integer, nullable=True)
     media_type = Column(String(24), nullable=False)
     width = Column(Integer, nullable=False)
     height = Column(Integer, nullable=False)

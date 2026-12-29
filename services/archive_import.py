@@ -9,7 +9,7 @@ import stat
 
 from sqlalchemy import or_, select
 from components.models import ArchivePage, ResearchSource, User
-from services.archive_pages import MAX_SCAN_BYTES, _actor, page_identity, scan_info, stage_pages
+from services.archive_pages import MAX_SCAN_BYTES, _actor, page_identity, prepare_scan, stage_pages
 
 MAX_MANIFEST_BYTES = 256 * 1024
 MAX_PAGES = 50
@@ -51,9 +51,9 @@ def prepare_manifest(path):
             raise ValueError("Требуется ID существующего источника.")
         if not isinstance(rows, list) or not 1 <= len(rows) <= MAX_PAGES:
             raise ValueError("Манифест должен содержать от 1 до 50 страниц.")
-        entries, locators, positions, total = [], set(), set(), 0
+        entries, locators, positions, total, raster_total = [], set(), set(), 0, 0
         for row in rows:
-            if not isinstance(row, dict) or set(row) != {"locator", "position", "file", "sha256"}:
+            if not isinstance(row, dict) or set(row) not in ({"locator", "position", "file", "sha256"}, {"locator", "position", "file", "sha256", "djvu_page"}):
                 raise ValueError("Некорректная запись страницы.")
             if not isinstance(row["locator"], str) or "\x00" in row["locator"] or not isinstance(row["sha256"], str) or not re.fullmatch(r"[a-f0-9]{64}", row["sha256"]):
                 raise ValueError("Требуются точный локатор и SHA-256.")
@@ -66,7 +66,11 @@ def prepare_manifest(path):
             total += len(data)
             if sha256(data).hexdigest() != row["sha256"]:
                 raise ValueError("Контрольная сумма файла не совпадает.")
-            entries.append((label, position, scan_info(BytesIO(data))))
+            prepared = prepare_scan(BytesIO(data), row.get('djvu_page'))
+            raster_total += len(prepared['scan_data'])
+            if raster_total > MAX_TOTAL_BYTES:
+                raise ValueError("Суммарный размер растров превышает допустимый предел импорта.")
+            entries.append((label, position, prepared))
         return source_id, sorted(entries, key=lambda row: row[1])
     finally:
         os.close(directory_fd)
@@ -86,7 +90,7 @@ def run(db, *, actor_id, manifest_path, apply=False):
         actor = _actor(db, actor_id)
     if db.get(ResearchSource, source_id) is None:
         raise ValueError("Источник не найден.")
-    rows = db.execute(select(ArchivePage.id, ArchivePage.locator, ArchivePage.position, ArchivePage.sha256)
+    rows = db.execute(select(ArchivePage.id, ArchivePage.locator, ArchivePage.position, ArchivePage.sha256, ArchivePage.djvu_sha256, ArchivePage.djvu_page)
                       .where(ArchivePage.source_id == source_id,
                              or_(ArchivePage.locator.in_([r[0] for r in entries]),
                                  ArchivePage.position.in_([r[1] for r in entries])))).all()
@@ -97,7 +101,7 @@ def run(db, *, actor_id, manifest_path, apply=False):
         existing = by_locator.get(label) or by_position.get(position)
         if existing is None:
             planned.append((label, position, data))
-        elif existing.locator == label and existing.position == position and existing.sha256 == data["sha256"]:
+        elif existing.locator == label and existing.position == position and (existing.sha256, existing.djvu_sha256, existing.djvu_page) == (data["sha256"], data.get("djvu_sha256"), data.get("djvu_page")):
             unchanged += 1
         else:
             conflicts.append(position)

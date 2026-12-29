@@ -16,7 +16,7 @@ from sqlalchemy.orm import Session
 from components.models import (ArchiveOCR, Article, ResearchSource, ResearchWorkspaceItem,
                                User)
 from database import engine
-from services.archive_pages import add_page
+from services.archive_pages import scan_info
 from hashlib import sha256
 from setting import config
 from test_archive_pages import sample_scan
@@ -27,7 +27,7 @@ WORKSPACE = "a10_research_workspace"
 ROLE = "a10_researcher_role"
 EMAIL = "a12_thematic_email"
 MERGE = "a065_a10_a12_merge"
-HEAD = "a17_discussion"
+HEAD = "a18_archive_djvu"
 MAP_HEAD = "a083_map_calibration"
 
 
@@ -48,8 +48,10 @@ class IntegratedMigrationPostgresTests(unittest.TestCase):
             if OCR in starts:
                 source=ResearchSource(title="Синтетический архив",source_type="archive",fingerprint=uuid4().hex)
                 db.add(source);db.flush()
-                page=add_page(db,admin.id,source.id,locator="1",position=1,stream=BytesIO(sample_scan()))
-                db.add(ArchiveOCR(page_id=page.id,revision=1,scan_sha256=page.sha256,status="recognized",
+                scan = scan_info(BytesIO(sample_scan()))
+                pages = sa.Table("archive_pages", sa.MetaData(), autoload_with=target)
+                page_id = db.scalar(pages.insert().values(source_id=source.id, locator="С. 1", position=1, is_public=False, created_at=datetime.utcnow(), **scan).returning(pages.c.id))
+                db.add(ArchiveOCR(page_id=page_id,revision=1,scan_sha256=scan["sha256"],status="recognized",
                                   attempts=1,engine="fixture",ocr_profile="lat",
                                   raw_text="Ἐν ἀρχῇ · Ѳеодоръ",
                                   model_provenance={"profile":"lat","model_sha256":{"lat":"0"*64},
@@ -88,7 +90,8 @@ class IntegratedMigrationPostgresTests(unittest.TestCase):
         self.assertEqual(MERGE,ScriptDirectory.from_config(cfg).get_revision(MAP_HEAD).down_revision)
         self.assertEqual(MAP_HEAD,ScriptDirectory.from_config(cfg).get_revision("a15_article_audio").down_revision)
         self.assertEqual("a15_article_audio",ScriptDirectory.from_config(cfg).get_revision("a16_telegram_channel").down_revision)
-        self.assertEqual("a16_telegram_channel",ScriptDirectory.from_config(cfg).get_revision(HEAD).down_revision)
+        self.assertEqual("a16_telegram_channel",ScriptDirectory.from_config(cfg).get_revision("a17_discussion").down_revision)
+        self.assertEqual("a17_discussion",ScriptDirectory.from_config(cfg).get_revision(HEAD).down_revision)
         for starts,guard in (
                 ((BASE,),None),
                 ((OCR,),"Откат утратит профиль"),
