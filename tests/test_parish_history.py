@@ -26,7 +26,7 @@ from services.parish_history import public_parish_history, MAX_EVENTS, MAX_ROSTE
 import test_admin_runtime_routes as admin_routes
 
 
-def seed(db, actor, article):
+def seed(db, actor, article, *, legacy_archive=False):
     suffix = uuid4().hex[:12]
     church = HistoricalEntity(kind="church", canonical_name="Учебный приход", slug="parish-" + suffix,
                               primary_article=article)
@@ -42,9 +42,15 @@ def seed(db, actor, article):
     source=ResearchSource(title="Учебная клировая ведомость",source_type="archive",fingerprint=uuid4().hex*2)
     citation=ArticleCitation(article=article,source=source,pages="42")
     buffer=BytesIO();Image.new("RGB", (40,30), (100,110,120)).save(buffer,format="PNG");scan=buffer.getvalue()
-    page=ArchivePage(source=source,locator="С. 42",position=1,width=40,height=30,media_type="image/png",
-                    byte_size=len(scan),sha256=sha256(scan).hexdigest(),scan_data=scan,is_public=True)
-    db.add_all([church, citation,page]);db.flush()
+    if legacy_archive:
+        from a025_acceptance_fixtures import seed_legacy_archive_page
+        db.add_all([church, citation]);db.flush()
+        page=seed_legacy_archive_page(db, actor.id, source.id, locator="42", position=1,
+                                      stream=BytesIO(scan), public=True)
+    else:
+        page=ArchivePage(source=source,locator="С. 42",position=1,width=40,height=30,media_type="image/png",
+                        byte_size=len(scan),sha256=sha256(scan).hexdigest(),scan_data=scan,is_public=True)
+        db.add_all([church, citation,page]);db.flush()
     return dict(church=church.id, slug=church.slug,person=person.id, other=other.id, hidden=hidden.id,
                 citation=citation.id,source=source.id,page=page.id,article=article.id, actor=actor.id, username=actor.username)
 

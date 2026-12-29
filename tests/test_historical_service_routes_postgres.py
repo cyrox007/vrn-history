@@ -38,8 +38,9 @@ class HistoricalServiceRoutePostgresTests(unittest.TestCase):
                     with factory() as db:
                         actor=User.create_user(db,"maps-cap-admin","maps-cap@example.test","synthetic-password",role="admin")
                         article=Article(title="Старый документ",slug="a082-cap-fixture",status="published",content="<p>Старый текст.</p>",author_id=actor.id)
-                        db.add(article);db.flush();ids=seed(db,actor,article);db.commit()
-                        c=db.get(ArticleCitation,ids["citation"]);p=db.get(ArchivePage,ids["page"])
+                        db.add(article);db.flush();ids=seed(db,actor,article,legacy_archive=True);db.commit()
+                        c=db.get(ArticleCitation,ids["citation"]);old_pages=sa.Table("archive_pages",sa.MetaData(),autoload_with=db.connection())
+                        p=db.execute(sa.select(old_pages.c.id,old_pages.c.sha256).where(old_pages.c.id==ids["page"])).one()
                         other=ArticleCitation(source=c.source,article=c.article,pages=c.pages,quote="Другая цитата",note="До изменения")
                         db.add(other);db.flush();other_id=other.id
                         from services.research_locator import digest
@@ -106,7 +107,7 @@ class HistoricalServiceRoutePostgresTests(unittest.TestCase):
                     with factory() as db:
                         actor=User.create_user(db,"route-admin","route@example.test","synthetic-password",role="admin")
                         article=Article(title="Историческое свидетельство",slug="a082-fixture",status="published",content="<p>Старый текст.</p>",author_id=actor.id)
-                        db.add(article);db.flush();ids=seed(db,actor,article);db.commit()
+                        db.add(article);db.flush();ids=seed(db,actor,article,legacy_archive=True);db.commit()
                         c=db.get(ArticleCitation,ids["citation"]);token=citation_token(c,c.article,c.source)
                         from services.research_locator import digest
                         values=dict(entity_id=ids["church"],kind="position",label="Старая координата",start_year=1800,end_year=1950,

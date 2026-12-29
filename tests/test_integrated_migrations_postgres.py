@@ -16,7 +16,7 @@ from sqlalchemy.orm import Session
 from components.models import (ArchiveOCR, Article, ResearchSource, ResearchWorkspaceItem,
                                User)
 from database import engine
-from services.archive_pages import scan_info
+from a025_acceptance_fixtures import seed_legacy_archive_page
 from hashlib import sha256
 from setting import config
 from test_archive_pages import sample_scan
@@ -48,10 +48,8 @@ class IntegratedMigrationPostgresTests(unittest.TestCase):
             if OCR in starts:
                 source=ResearchSource(title="Синтетический архив",source_type="archive",fingerprint=uuid4().hex)
                 db.add(source);db.flush()
-                scan = scan_info(BytesIO(sample_scan()))
-                pages = sa.Table("archive_pages", sa.MetaData(), autoload_with=target)
-                page_id = db.scalar(pages.insert().values(source_id=source.id, locator="С. 1", position=1, is_public=False, created_at=datetime.utcnow(), **scan).returning(pages.c.id))
-                db.add(ArchiveOCR(page_id=page_id,revision=1,scan_sha256=scan["sha256"],status="recognized",
+                page = seed_legacy_archive_page(db, admin.id, source.id, locator="1", position=1, stream=BytesIO(sample_scan()))
+                db.add(ArchiveOCR(page_id=page.id,revision=1,scan_sha256=page.sha256,status="recognized",
                                   attempts=1,engine="fixture",ocr_profile="lat",
                                   raw_text="Ἐν ἀρχῇ · Ѳеодоръ",
                                   model_provenance={"profile":"lat","model_sha256":{"lat":"0"*64},

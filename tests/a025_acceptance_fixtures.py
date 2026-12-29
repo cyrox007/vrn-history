@@ -41,6 +41,18 @@ def seed_legacy_admin_ids(db, logins):
     ).returning(users.c.id)) for login in logins]
 
 
+
+def seed_legacy_archive_page(db, actor_id, source_id, *, locator, position, stream, public=False):
+    """Populate an actual pre-DjVu schema without current ORM columns."""
+    from datetime import datetime
+    from services.archive_pages import page_identity, scan_info
+    label, position = page_identity(locator, position)
+    table = sa.Table("archive_pages", sa.MetaData(), autoload_with=db.connection())
+    return db.execute(table.insert().values(source_id=source_id, locator=label, position=position,
+                      is_public=public, created_at=datetime.utcnow(), **scan_info(stream))
+                      .returning(table.c.id, table.c.sha256)).one()
+
+
 MODELS=(Article,ArticleProfile,ArticleCitation,ArticleRevision,ArticleSource,ArticleRelation,ResearchSource,HistoricalEntity,
         HistoricalEvent,HistoricalEventParticipant,EventCitation,HistoricalRelation,HistoricalRelationEvidence,HistoricalAssertionGroup,HistoricalAssertion,
         AssertionEvidence,AssertionLink,AssertionDecision)

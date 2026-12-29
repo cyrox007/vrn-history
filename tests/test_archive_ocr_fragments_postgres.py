@@ -17,7 +17,7 @@ from components.models import ArchiveOCR, ArchiveOCRReview, ArchiveOCRFragment, 
 from database import engine
 from services.archive_ocr import review_ocr
 from services.archive_ocr_fragments import save_fragment
-from services.archive_pages import add_page
+from a025_acceptance_fixtures import seed_legacy_archive_page
 from setting import config
 from test_archive_ocr import sample_scan
 
@@ -39,7 +39,7 @@ class ArchiveOCRFragmentsPostgresTests(unittest.TestCase):
                     with factory() as db:
                         actor=User.create_user(db,'ocr-a062','ocr-a062@example.test','synthetic-password',role='admin')
                         source=ResearchSource(title='Синтетический архив',source_type='archive',fingerprint=uuid4().hex);db.add(source);db.flush()
-                        ids=actor.id,source.id;page=add_page(db,*ids,locator='21',position=1,stream=BytesIO(raw));pid=page.id
+                        ids=actor.id,source.id;page=seed_legacy_archive_page(db,*ids,locator='21',position=1,stream=BytesIO(raw));pid=page.id
                         db.execute(sa.text("""INSERT INTO archive_ocr(page_id,revision,scan_sha256,status,attempts,created_at,reviewed_at,reviewed_by,raw_text,reviewed_text,normalized_text)
                         VALUES (:pid,1,:digest,'reviewed',1,:now,:now,:actor,'raw result',:old,'феодор место')"""),
                             dict(pid=pid,digest=sha256(raw).hexdigest(),now=now,actor=actor.id,old=old));db.commit()

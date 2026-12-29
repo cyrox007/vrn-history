@@ -16,7 +16,7 @@ from sqlalchemy.orm import sessionmaker
 from components.models import ArchiveOCR, ArchiveOCRReview, ArchivePage, ResearchSource, User, UserActivity
 from database import engine
 from services.archive_ocr import request_ocr, process_one, review_ocr
-from services.archive_pages import add_page
+from a025_acceptance_fixtures import seed_legacy_archive_page
 from setting import config
 from test_archive_ocr import sample_scan
 
@@ -43,7 +43,7 @@ class ArchiveOCRPostgresTests(unittest.TestCase):
                         db.add(source)
                         db.flush()
                         ids = actor.id, source.id
-                        page = add_page(db, *ids, locator='21',position=1,stream=BytesIO(data))
+                        page = seed_legacy_archive_page(db, *ids, locator='21',position=1,stream=BytesIO(data))
                         page_id = page.id
                         db.commit()
                     command.upgrade(cfg, 'head')
@@ -105,8 +105,8 @@ class ArchiveOCRPostgresTests(unittest.TestCase):
                         actor=User.create_user(db,'ocr-manual','manual@example.test','synthetic-password',role='admin')
                         source=ResearchSource(title='Синтетический скан',source_type='archive',fingerprint=uuid4().hex)
                         db.add(source);db.flush();ids=actor.id,source.id
-                        page=add_page(db,*ids,locator='21',position=1,stream=BytesIO(data));pid=page.id
-                        another=add_page(db,*ids,locator='22',position=2,stream=BytesIO(data));other=another.id
+                        page=seed_legacy_archive_page(db,*ids,locator='21',position=1,stream=BytesIO(data));pid=page.id
+                        another=seed_legacy_archive_page(db,*ids,locator='22',position=2,stream=BytesIO(data));other=another.id
                         db.execute(sa.text("INSERT INTO archive_ocr(page_id,revision,scan_sha256,status,attempts,error_code,created_at,review_version) "
                             "VALUES (:id,1,:digest,'failed',1,'engine_failed',:now,0)"),
                             dict(id=pid,digest=page.sha256,now=datetime.utcnow()))
@@ -190,7 +190,7 @@ class ArchiveOCRPostgresTests(unittest.TestCase):
                         actor = User.create_user(db,'ocr-profiles','profiles@example.test','synthetic-password',role='admin')
                         source = ResearchSource(title='Синтетический многоязычный архив',source_type='archive',fingerprint=uuid4().hex)
                         db.add(source);db.flush();ids = actor.id, source.id
-                        pages = [add_page(db,*ids,locator=str(i),position=i,stream=BytesIO(sample_scan()))
+                        pages = [seed_legacy_archive_page(db,*ids,locator=str(i),position=i,stream=BytesIO(sample_scan()))
                                  for i in range(1,4)]
                         completed, pending, manual = [page.id for page in pages]
                         db.execute(sa.text("INSERT INTO archive_ocr(page_id,revision,scan_sha256,status,attempts,created_at,"
