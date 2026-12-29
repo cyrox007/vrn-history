@@ -17,7 +17,7 @@ from database import engine
 from services.archive_ocr import request_ocr, process_one, review_ocr
 from services.archive_ocr_fragments import save_fragment
 from services.archive_ocr_proposals import register_ocr_question
-from services.archive_pages import add_page
+from a025_acceptance_fixtures import seed_legacy_archive_page
 from services.research_review import ReviewConflict,resolve_question
 from setting import config
 from test_archive_ocr import sample_scan
@@ -50,7 +50,7 @@ class ArchiveOCRProposalPostgresTests(unittest.TestCase):
                     entity=HistoricalEntity(kind='person',canonical_name='Тестовая персона',slug='fixture')
                     citation=ArticleCitation(source=source,article=article,pages='21')
                     db.add_all([citation,entity]);db.flush()
-                    page=add_page(db,actor.id,source.id,locator='21',position=1,stream=BytesIO(sample_scan()))
+                    page=seed_legacy_archive_page(db,actor.id,source.id,locator='21',position=1,stream=BytesIO(sample_scan()))
                     ids=actor.id,article.id,source.id,page.id,citation.id,entity.id
                     db.commit()
                 command.upgrade(cfg,'head')

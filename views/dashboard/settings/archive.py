@@ -11,7 +11,7 @@ from components.models.archive_classification import DOCUMENT_KINDS, HIERARCHY_F
 from services.archive_ocr import normalize_transcription
 from services.archive_classification import save_classification, set_document_visibility
 from services.admin_audit import stage_activity
-from services.archive_pages import add_page, change_page_visibility, scan_bytes, _actor, capture_source_archive_pages, replace_page_scan, revision_bytes
+from services.archive_pages import add_page, change_page_visibility, scan_bytes, _actor, capture_source_archive_pages, replace_page_scan, revision_bytes, djvu_original
 from services.indexnow import notify_public_changes
 from services.bibliographic_formatter import safe_reference_url, source_reference
 from services.research_sources import get_or_create_source
@@ -141,7 +141,7 @@ class ArchiveSourcePagesAdmin(MethodView):
                 add_page(db_session, current_user.id, source_id,
                          locator=request.form.get("locator"),
                          position=request.form.get("position", type=int),
-                         stream=upload.stream)
+                         stream=upload.stream, djvu_page=_djvu_page())
                 changed = True
             elif action == "classify":
                 changed = save_classification(db_session, current_user.id, source_id, request.form,
@@ -157,7 +157,7 @@ class ArchiveSourcePagesAdmin(MethodView):
                 changed = replace_page_scan(db_session, current_user.id, source_id,
                                             request.form.get("page_id", type=int),
                                             expected_revision=request.form.get("revision", type=int),
-                                            reason=request.form.get("reason"), stream=upload.stream)
+                                            reason=request.form.get("reason"), stream=upload.stream, djvu_page=_djvu_page())
             elif action in {"publish", "withdraw"}:
                 changed = change_page_visibility(db_session, current_user.id, source_id,
                                                  request.form.get("page_id", type=int),
@@ -180,10 +180,28 @@ class ArchiveSourcePagesAdmin(MethodView):
         return redirect(url_for("admin.archive_source_pages", source_id=source_id))
 
 
+def _djvu_page():
+    value = (request.form.get("djvu_page") or "").strip()
+    if not value:
+        return None
+    if not value.isascii() or not value.isdecimal() or len(value) > 3 or not 1 <= int(value) <= 100:
+        raise ValueError("Укажите номер страницы DjVu от 1 до 100.")
+    return int(value)
+
+
+def _original_response(data):
+    response = scan_response(("image/vnd.djvu", data) if data is not None else None)
+    if data is not None:
+        response.headers["Content-Disposition"] = 'attachment; filename="original.djvu"'
+    return response
+
+
 class ArchiveAdminImage(MethodView):
     @admin_required
     @get_session
     def get(self, current_user, db_session, source_id, page_id):
+        if request.args.get('original') == '1':
+            return _original_response(djvu_original(db_session, source_id, page_id))
         return scan_response(scan_bytes(db_session, source_id, page_id, public=False))
 
 
@@ -209,4 +227,6 @@ class ArchiveAdminRevisionImage(MethodView):
     @admin_required
     @get_session
     def get(self, current_user, db_session, source_id, page_id, revision):
+        if request.args.get('original') == '1':
+            return _original_response(djvu_original(db_session, source_id, page_id, revision))
         return scan_response(revision_bytes(db_session, source_id, page_id, revision))

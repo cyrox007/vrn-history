@@ -17,7 +17,7 @@ from .user_activity import UserActivity
 from .article_revision import ArticleRevision
 
 from .historical_assertion import (HistoricalAssertionGroup, HistoricalAssertion, AssertionEvidence, AssertionDecision, AssertionLink)
-from .archive_page import ArchivePage, ArchivePageRevision
+from .archive_page import ArchivePage, ArchivePageRevision, ArchiveDjVuDocument
 from .archive_classification import ArchiveClassification
 
 from .archive_ocr import ArchiveOCR, ArchiveOCRReview, ArchiveOCRFragment

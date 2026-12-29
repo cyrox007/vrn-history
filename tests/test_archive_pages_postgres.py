@@ -159,3 +159,77 @@ class ArchivePagePostgresTests(unittest.TestCase):
         finally:
             with engine.connect().execution_options(isolation_level="AUTOCOMMIT") as conn:
                 conn.execute(sa.text(f'DROP DATABASE "{name}"'))
+
+    def test_pre_djvu_backup_upgrade_and_shared_original(self):
+        from components.models import ArchiveDjVuDocument, User
+        from services.archive_pages import djvu_original
+        from a025_acceptance_fixtures import seed_legacy_archive_page
+        from djvu_fixture import synthetic_djvu
+        self.assertEqual(config.DB_NAME, "vrn_history_integration")
+        self.assertIn(config.DB_HOST, ("localhost", "127.0.0.1", "::1"))
+        name, restored = ("vrn_a18_" + uuid4().hex for _ in range(2))
+        with engine.connect().execution_options(isolation_level="AUTOCOMMIT") as conn:
+            for dbname in (name, restored):
+                conn.execute(sa.text(f'CREATE DATABASE "{dbname}"'))
+        try:
+            cfg = Config("alembic.ini")
+            with patch.object(config, "DB_NAME", name):
+                target = sa.create_engine(config.database_url(), poolclass=sa.pool.NullPool)
+                try:
+                    command.upgrade(cfg, "a17_discussion")
+                    original = sample_scan()
+                    with Session(target) as db:
+                        admin = User.create_user(db,"legacy-a18", "legacy-a18@example.test", "synthetic-password", role="admin")
+                        source = ResearchSource(title="Legacy A18", source_type="archive", fingerprint=uuid4().hex)
+                        db.add(source);db.flush()
+                        aid, sid = admin.id, source.id
+                        page = seed_legacy_archive_page(db, aid, sid, locator="1", position=1,
+                                                        stream=BytesIO(original), public=True)
+                        pid=page.id
+                        db.commit()
+                    env = {**os.environ, "PGPASSWORD": str(config.DB_PASSWORD)}
+                    dump = subprocess.run(_pg_args("pg_dump","--format=c","--no-owner","--no-acl",name),
+                                          env=env,capture_output=True,check=True,timeout=120).stdout
+                    self.assertGreater(len(dump),100)
+                    subprocess.run(_pg_args("pg_restore","--exit-on-error","--no-owner","--no-acl","--dbname",restored),
+                                   env=env,input=dump,capture_output=True,check=True,timeout=120)
+                finally:
+                    target.dispose()
+            with patch.object(config,"DB_NAME",restored):
+                clone=sa.create_engine(config.database_url(),poolclass=sa.pool.NullPool)
+                try:
+                    command.upgrade(cfg,"head")
+                    command.check(cfg)
+                    with Session(clone) as db:
+                        page=db.get(ArchivePage,pid)
+                        self.assertEqual((original,sha256(original).hexdigest(),True,None,None),
+                                         (page.scan_data,page.sha256,page.is_public,page.djvu_sha256,page.djvu_page))
+                    book=synthetic_djvu()
+                    barrier=Barrier(2)
+                    def upload(n):
+                        with Session(clone) as db:
+                            barrier.wait(timeout=10)
+                            page=add_page(db,aid,sid,locator=str(n+1),position=n+1,
+                                          stream=BytesIO(book),djvu_page=n)
+                            result=page.id
+                            db.commit()
+                            return result
+                    with ThreadPoolExecutor(max_workers=2) as pool:
+                        ids=list(pool.map(upload,(1,2)))
+                    with Session(clone) as db:
+                        self.assertEqual(1,db.query(ArchiveDjVuDocument).count())
+                        rows=[db.get(ArchivePage,i) for i in ids]
+                        self.assertEqual([1,2],[r.djvu_page for r in rows])
+                        self.assertNotEqual(rows[0].sha256,rows[1].sha256)
+                        self.assertEqual(book,djvu_original(db,sid,ids[0]))
+                    with self.assertRaises(RuntimeError):
+                        command.downgrade(cfg,"a17_discussion")
+                    with Session(clone) as db:
+                        self.assertEqual(book,djvu_original(db,sid,ids[1]))
+                    print(f"ARCHIVE_DJVU_PG legacy_backup_bytes={len(dump)} legacy_nullable=PASS duplicate_race=PASS downgrade_guard=PASS")
+                finally:
+                    clone.dispose()
+        finally:
+            with engine.connect().execution_options(isolation_level="AUTOCOMMIT") as conn:
+                for dbname in (name,restored):
+                    conn.execute(sa.text(f'DROP DATABASE "{dbname}" WITH (FORCE)'))

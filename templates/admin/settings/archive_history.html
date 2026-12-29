@@ -15,6 +15,7 @@
             <span>Прежнее разрешение страницы: {{ "да" if row.was_public else "нет" }}</span>
             <a href="{{ url_for('admin.archive_ocr', source_id=current.source_id, page_id=current.id, revision=row.revision) }}">OCR / транскрипция прежней версии</a>
             <a href="{{ url_for('admin.archive_revision_image', source_id=current.source_id, page_id=current.id, revision=row.revision) }}">Посмотреть прежний оригинал</a>
+            {% if row.djvu_sha256 %}<a href="{{ url_for('admin.archive_revision_image', source_id=current.source_id, page_id=current.id, revision=row.revision, original=1) }}">Скачать прежний исходный DjVu (страница {{ row.djvu_page }})</a>{% endif %}
         </div><hr>
         {% else %}<p>Прежних версий пока нет.</p>{% endfor %}
         {% if pages > 1 %}<nav aria-label="Версии скана">

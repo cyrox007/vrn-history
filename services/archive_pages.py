@@ -4,9 +4,11 @@ from io import BytesIO
 
 from PIL import Image, UnidentifiedImageError
 from sqlalchemy import select, tuple_
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import joinedload, undefer
 
-from components.models import ArchivePage, ArchivePageRevision, ResearchSource, User
+from components.models import ArchivePage, ArchivePageRevision, ArchiveDjVuDocument, ResearchSource, User
+from services.archive_djvu import is_djvu, render_page
 from services.admin_audit import stage_activity
 from services.bibliographic_formatter import locator_text
 from services.public_sources import public_catalog_source_query
@@ -37,6 +39,54 @@ def scan_info(stream):
                 width=width, height=height, sha256=sha256(data).hexdigest())
 
 
+def prepare_scan(stream, djvu_page=None):
+    data = stream.read(MAX_SCAN_BYTES + 1)
+    if not data or len(data) > MAX_SCAN_BYTES:
+        raise ValueError("Размер скана должен быть от 1 байта до 6 МиБ.")
+    if is_djvu(data):
+        if djvu_page is None:
+            raise ValueError("Укажите номер страницы в файле DjVu.")
+        raster, count = render_page(data, djvu_page, MAX_SCAN_PIXELS, MAX_SCAN_BYTES)
+        return dict(scan_info(BytesIO(raster)), djvu_sha256=sha256(data).hexdigest(),
+                    djvu_page=djvu_page, _djvu=(data, count))
+    if djvu_page is not None:
+        raise ValueError("Номер страницы файла указывается только для DjVu.")
+    return scan_info(BytesIO(data))
+
+
+def _persist_djvu(db, file_data):
+    values = dict(file_data)
+    original = values.pop("_djvu", None)
+    if original is not None:
+        data, count = original
+        digest = values["djvu_sha256"]
+        if db.get(ArchiveDjVuDocument, digest) is None:
+            try:
+                with db.begin_nested():
+                    db.add(ArchiveDjVuDocument(sha256=digest, data=data,
+                                               byte_size=len(data), page_count=count))
+                    db.flush()
+            except IntegrityError:
+                # A concurrent import may have inserted the identical original.
+                if db.get(ArchiveDjVuDocument, digest) is None:
+                    raise
+    return values
+
+
+def djvu_original(db, source_id, page_id, revision=None):
+    """Only call after admin authorization; never accept arbitrary SHA from URL."""
+    query = select(ArchiveDjVuDocument.sha256, ArchiveDjVuDocument.data)
+    if revision is None:
+        query = query.join(ArchivePage, ArchivePage.djvu_sha256 == ArchiveDjVuDocument.sha256)
+    else:
+        query = query.join(ArchivePageRevision, ArchivePageRevision.djvu_sha256 == ArchiveDjVuDocument.sha256).join(
+            ArchivePage, ArchivePage.id == ArchivePageRevision.page_id).where(ArchivePageRevision.revision == revision)
+    row = db.execute(query.where(ArchivePage.source_id == source_id, ArchivePage.id == page_id)).one_or_none()
+    if row is None or sha256(row.data).hexdigest() != row.sha256:
+        return None
+    return row.data
+
+
 def _actor(db, actor_id):
     # FOR SHARE удерживает роль до commit, но совместим с FK KEY SHARE
     # обычного создания статьи (не требуется глобальная блокировка редакторов).
@@ -63,10 +113,10 @@ def page_identity(locator, position):
     return label, position
 
 
-def add_page(db, actor_id, source_id, *, locator, position, stream):
+def add_page(db, actor_id, source_id, *, locator, position, stream, djvu_page=None):
     label, position = page_identity(locator, position)
     # Декодирование не удерживает блокировки аккаунта и источника.
-    file_data = scan_info(stream)
+    file_data = prepare_scan(stream, djvu_page)
     actor = _actor(db, actor_id)
     # Не брать FOR UPDATE на источнике: FK и UNIQUE уже защищают запись
     # и не создают обратный порядок получения блокировки генерации кеша.
@@ -78,7 +128,7 @@ def add_page(db, actor_id, source_id, *, locator, position, stream):
 def stage_pages(db, actor, source_id, entries):
     """Регистрация проверенных данных с явной закрытостью; commit у вызывающего."""
     pages = [ArchivePage(source_id=source_id, locator=label, position=position,
-                         is_public=False, **file_data)
+                         is_public=False, **_persist_djvu(db, file_data))
              for label, position, file_data in entries]
     if pages:
         db.add_all(pages)
@@ -107,20 +157,23 @@ def change_page_visibility(db, actor_id, source_id, page_id, *, public, expected
     return True
 
 
-def replace_page_scan(db, actor_id, source_id, page_id, *, expected_revision, reason, stream):
+def replace_page_scan(db, actor_id, source_id, page_id, *, expected_revision, reason, stream, djvu_page=None):
     if type(expected_revision) is not int or expected_revision < 1:
         raise ValueError("Некорректная версия скана.")
     if not isinstance(reason, str) or not (reason := " ".join(reason.split())) or len(reason) > 255 or "\x00" in reason:
         raise ValueError("Укажите причину замены (до 255 символов).")
-    new_data = scan_info(stream)
+    new_data = prepare_scan(stream, djvu_page)
     actor = _actor(db, actor_id)
     page = db.scalar(select(ArchivePage).options(undefer(ArchivePage.scan_data)).where(ArchivePage.id == page_id,
                      ArchivePage.source_id == source_id).with_for_update()
                      .execution_options(populate_existing=True))
     if page is None or page.revision != expected_revision:
         raise ValueError("Скан изменился или не найден. Обновите страницу.")
-    if page.sha256 == new_data["sha256"]:
+    new_data.setdefault('djvu_sha256', None)
+    new_data.setdefault('djvu_page', None)
+    if (page.sha256, page.djvu_sha256, page.djvu_page) == (new_data['sha256'], new_data['djvu_sha256'], new_data['djvu_page']):
         return False
+    new_data = _persist_djvu(db, new_data)
     old = {key: getattr(page, key) for key in new_data}
     db.add(ArchivePageRevision(page_id=page.id, revision=page.revision,
                                was_public=page.is_public, reason=reason, **old))
