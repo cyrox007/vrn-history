@@ -1,7 +1,7 @@
-"""Thematic email outbox, default off; transport is deliberately not configured.
+"""Thematic email outbox, default off; no provider is configured by default.
 
 A provider adapter can be installed only after separate operational acceptance.
-The current dispatch contract is exercised by an in-process fake in tests.
+The controlled SMTP pilot reuses this contract; tests use synthetic transports.
 """
 from datetime import datetime
 import hashlib
@@ -89,15 +89,20 @@ def configure(db,owner,enabled):
     db.flush();return pref
 
 
-def prepare_batch(db, channel="email"):
+def prepare_batch(db, channel="email", *, owner_id=None, recipient_allowed=None):
     """Same bounded scan and durable dedupe, independently per verified channel."""
     enabled,epoch,cursor_field,cursor_id,checked=_channel_fields(channel)
-    owners=db.scalars(select(Preference.owner_id).where(getattr(Preference,enabled).is_(True)).order_by(
+    owners_query=select(Preference.owner_id).where(getattr(Preference,enabled).is_(True))
+    if owner_id is not None:owners_query=owners_query.where(Preference.owner_id==owner_id)
+    owners=db.scalars(owners_query.order_by(
         getattr(Preference,checked).asc().nulls_first(),Preference.owner_id).limit(MAX_USERS)).all()
     created=0
     for owner in owners:
         user=_user(db,owner,skip=True)
         if user is None:continue
+        # A controlled pilot never modifies a preference/outbox outside its scope,
+        # including stale consent after the configured recipient changed.
+        if recipient_allowed is not None and not recipient_allowed(user):continue
         pref=_preference(db,owner)
         if not _channel_active(user,pref,channel):
             if pref:
@@ -135,8 +140,8 @@ def _admissible(db,user,pref,row):
     return article
 
 
-def dispatch_one(db,transport,channel="email"):
-    """Single durable attempt. Only the local fake is wired today.
+def dispatch_one(db,transport,channel="email", *, owner_id=None, recipient_allowed=None):
+    """Single durable attempt, optionally restricted to a confirmed pilot recipient.
 
     Persist the claim before invoking a transport. An ambiguous exception or
     process interruption is NOT retried automatically: uncertain/sending need
@@ -144,10 +149,14 @@ def dispatch_one(db,transport,channel="email"):
     email text or exception payload are persisted in the queue.
     """
     _channel_fields(channel)
-    candidate=db.execute(select(Delivery.id,Delivery.owner_id).where(Delivery.channel==channel,Delivery.status=='pending').order_by(Delivery.id).limit(1)).one_or_none()
+    candidate_query=select(Delivery.id,Delivery.owner_id).where(Delivery.channel==channel,Delivery.status=='pending')
+    if owner_id is not None:candidate_query=candidate_query.where(Delivery.owner_id==owner_id)
+    candidate=db.execute(candidate_query.order_by(Delivery.id).limit(1)).one_or_none()
     if candidate is None:return None
     user=_user(db,candidate.owner_id,skip=True)
     if user is None:db.rollback();return None
+    if recipient_allowed is not None and not recipient_allowed(user):
+        db.rollback();return 'recipient_not_allowed'
     pref=_preference(db,candidate.owner_id)
     row=db.get(Delivery,candidate.id,with_for_update=True,populate_existing=True)
     if row is None or row.status!='pending':db.rollback();return None
@@ -159,11 +168,11 @@ def dispatch_one(db,transport,channel="email"):
     row=db.get(Delivery,candidate.id,with_for_update=True,populate_existing=True)
     if row is None or row.status!='sending':db.rollback();return None
     article=_admissible(db,user,pref,row)
-    if article is None:
+    if article is None or (recipient_allowed is not None and not recipient_allowed(user)):
         row.status='suppressed';row.finished_at=datetime.utcnow();db.commit();return 'suppressed'
     try:
         # A future provider must supply a verified idempotency/reconciliation
-        # contract; current task never configures or invokes a real provider.
+        # contract; the controlled SMTP pilot intentionally performs no retries.
         recipient=user.email if channel=='email' else pref.telegram_binding
         acknowledged=transport(recipient=recipient,subject='Новый тематический материал',article_slug=article.slug,title=article.title,delivery_id=row.id)
         row.status='sent' if acknowledged is True else 'uncertain'

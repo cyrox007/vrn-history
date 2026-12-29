@@ -70,3 +70,18 @@ celery_app.conf.beat_schedule = {
     },
 }
 
+
+
+# Manual pilot and scheduled pilot are separate explicit approvals. Do not
+# schedule even a controlled recipient if the complete configuration is absent.
+from services.thematic_smtp import SMTPPilot, pilot_schedule_enabled
+if pilot_schedule_enabled():
+    try:
+        SMTPPilot.from_env()
+    except ValueError:
+        pass
+    else:
+        celery_app.conf.beat_schedule["thematic-smtp-controlled-pilot"] = {
+            "task": "research.thematic.smtp_pilot_scheduled",
+            "schedule": crontab(minute="*/10"),
+        }
