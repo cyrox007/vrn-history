@@ -21,7 +21,7 @@
 				</div>
 			{% endif %}
     	</div>
-    	<p>{{ article.content|striptags|truncate(100) }}</p>
+		<p>{{ public_description_text(article.content, rich_html=true)|truncate(100) }}</p>
 		<a href="{{ article_public_path(article) }}" class="btn-read">Читать далее</a>
   	</div>
 </article>

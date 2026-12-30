@@ -4,7 +4,7 @@ from flask.views import MethodView
 from components.decorators.db import get_session
 from services.public_content import get_public_category_tree
 from services.public_sources import get_public_sources, get_public_source
-from utils.seo import article_public_url, public_url_for
+from utils.seo import article_public_url, public_url_for, public_description_text
 from views.public import scientific_export
 
 
@@ -77,7 +77,7 @@ class SourceDetail(MethodView):
         schema = {"@context": "https://schema.org", "@type": "CreativeWork",
                   "@id": public_url_for("public.source_detail", source_id=source_id)+"#source",
                   "url": public_url_for("public.source_detail", source_id=source_id),
-                  "name": source["title"], "description": source["reference"] or source["title"],
+                  "name": source["title"], "description": public_description_text(source["reference"]) or public_description_text(source["title"]),
                   "mainEntityOfPage": {"@type": "WebPage", "@id": canonical_url}}
         if source["archive_code"]:
             schema["identifier"] = source["archive_code"]

@@ -6,7 +6,7 @@ class ContentQualityService:
     """Сервис проверки качества контента."""
 
     @staticmethod
-    def clean_text(html: str | None) -> str:
+    def clean_text(html: str | None, *, visible_only: bool = False) -> str:
         """
         Преобразует HTML в обычный текст.
 
@@ -19,15 +19,20 @@ class ContentQualityService:
             return ""
 
         soup = BeautifulSoup(html, "html.parser")
-        text = soup.get_text(" ")
+        if visible_only:
+            # Metadata/excerpts must not turn hidden or executable markup into
+            # a public search snippet. Historical quality checks use the old default.
+            for node in soup.select('script,style,noscript,template,iframe,object,embed,form,svg,[hidden],[aria-hidden="true"]'):
+                if node.parent is not None:node.decompose()
+            for node in soup.find_all(style=True):
+                if node.parent is not None and re.search(r'display\s*:\s*none|visibility\s*:\s*hidden',node.get('style',''),re.I):
+                    node.decompose()
+        return ContentQualityService.normalize_text(soup.get_text(" "))
 
-        # HTML неразрывные пробелы
-        text = text.replace("\xa0", " ")
-
-        # Схлопываем любые пробелы
-        text = re.sub(r"\s+", " ", text)
-
-        return text.strip()
+    @staticmethod
+    def normalize_text(text: str | None) -> str:
+        """Normalize already-plain text without interpreting literal markup."""
+        return re.sub(r"\s+", " ", (text or "").replace("\xa0", " ")).strip()
 
     @classmethod
     def is_empty(cls, html: str | None) -> bool:

@@ -132,6 +132,21 @@ class HistoricalEntityRouteTests(unittest.TestCase):
         self.assertIn('"@type": "Person"', body)
         self.assertIn(entity_path, body)
 
+    def test_entity_description_uses_same_normalized_plain_text_in_all_metadata(self):
+        from bs4 import BeautifulSoup
+        import json
+        self.entity.canonical_name="Иван   Петров\n<личное имя>"
+        self.fixture.db.commit()
+        path=self.fixture._url("public.person_detail",entity_slug=self.entity.slug)
+        response=self.fixture._get(path)
+        self.assertEqual(200,response.status_code)
+        doc=BeautifulSoup(response.data,"html.parser")
+        expected="Персона: Иван Петров <личное имя>. Историческая карточка и связанные публикации."
+        self.assertEqual(expected,doc.select_one('meta[name=description]')["content"])
+        self.assertEqual(expected,doc.select_one('meta[property="og:description"]')["content"])
+        self.assertEqual(expected,json.loads(doc.select_one('script[type="application/ld+json"]').string)["description"])
+        self.assertEqual(404,self.fixture._get(self.fixture._url("public.person_detail",entity_slug=self.draft_entity.slug)).status_code)
+
     def test_sitemap_includes_published_entity_but_not_draft_entity(self):
         response = self.fixture._get(self.fixture._url("public.sitemap"))
         self.assertEqual(response.status_code, 200)
