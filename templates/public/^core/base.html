@@ -6,12 +6,12 @@
 	<meta name="viewport" content="width=device-width, initial-scale=1.0">
 
 	<!-- Favicon and Icons -->
-	<link rel="icon" href="{{ url_for('static', filename='icons/favicon-v2.ico') }}" sizes="any">
-	<link rel="icon" type="image/png" sizes="64x64" href="{{ url_for('static', filename='icons/favicon-v2-64x64.png') }}">
-	<link rel="icon" type="image/png" sizes="32x32" href="{{ url_for('static', filename='icons/favicon-v2-32x32.png') }}">
-	<link rel="icon" type="image/png" sizes="16x16" href="{{ url_for('static', filename='icons/favicon-v2-16x16.png') }}">
-	<link rel="apple-touch-icon" sizes="180x180" href="{{ url_for('static', filename='icons/apple-touch-icon.png') }}">
-	<link rel="manifest" href="{{ url_for('static', filename='icons/site.webmanifest') }}">
+	<link rel="icon" href="{{ url_for('static', filename='icons/favicon-v2.ico', v=3) }}" sizes="any">
+	<link rel="icon" type="image/png" sizes="64x64" href="{{ url_for('static', filename='icons/favicon-v2-64x64.png', v=3) }}">
+	<link rel="icon" type="image/png" sizes="32x32" href="{{ url_for('static', filename='icons/favicon-v2-32x32.png', v=3) }}">
+	<link rel="icon" type="image/png" sizes="16x16" href="{{ url_for('static', filename='icons/favicon-v2-16x16.png', v=3) }}">
+	<link rel="apple-touch-icon" sizes="180x180" href="{{ url_for('static', filename='icons/apple-touch-icon.png', v=3) }}">
+	<link rel="manifest" href="{{ url_for('static', filename='icons/site.webmanifest', v=3) }}">
 	<meta name="msapplication-TileColor" content="#da532c">
 	<meta name="theme-color" content="#ffffff">
 
@@ -22,7 +22,7 @@
 
     {% block meta %}
 		{% set canonical_url = canonical_request_url() %}
-		{% set default_image_url = public_url_for('static', filename='icons/android-chrome-512x512.png') %}
+		{% set default_image_url = public_url_for('static', filename='icons/android-chrome-512x512.png', v=3) %}
 		<meta property="og:title" content="Статьи о церковной генеалогии">
 		<meta property="og:description" content='Именной указатель храмов и персоналий, упоминаемых в "Воронежских епархиальных ведомостях"'>
 		<meta property="og:type" content="website">
@@ -50,7 +50,7 @@
 			"url": {{ public_base_url()|tojson }},
 			"logo": {
 				"@type": "ImageObject",
-				"url": {{ public_url_for('static', filename='icons/android-chrome-512x512.png')|tojson }}
+				"url": {{ public_url_for('static', filename='icons/android-chrome-512x512.png', v=3)|tojson }}
 			}
 		}
 	}

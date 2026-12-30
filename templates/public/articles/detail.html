@@ -5,7 +5,7 @@
 {% set title = article.title ~ (' — ' ~ article.category.name if article.category else '') %}
 {% set description = (article.title ~ ('. ' ~ article.category.name if article.category else '') ~ '. ' ~ (article.content|striptags))|truncate(160) %}
 {% set canonical_url = article_public_url(article) %}
-{% set image_url = public_url_for('article_preview_media', filename=article.preview_image) if article.preview_image else public_url_for('static', filename='icons/android-chrome-512x512.png') %}
+{% set image_url = public_url_for('article_preview_media', filename=article.preview_image) if article.preview_image else public_url_for('static', filename='icons/android-chrome-512x512.png', v=3) %}
 {% set author_name = article_author_name or 'Церковная генеалогия' %}
 
 {% block meta_description %}{{ description }}{% endblock %}
@@ -48,7 +48,7 @@
     "url": {{ public_base_url()|tojson }},
     "logo": {
       "@type": "ImageObject",
-      "url": {{ public_url_for('static', filename='icons/android-chrome-512x512.png')|tojson }}
+      "url": {{ public_url_for('static', filename='icons/android-chrome-512x512.png', v=3)|tojson }}
     }
   },
   "mainEntityOfPage": {

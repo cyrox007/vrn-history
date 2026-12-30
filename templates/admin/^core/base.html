@@ -8,10 +8,11 @@
 		<meta name="admin-session-user-id" content="{{ (session.get('user_id') or '') if request.endpoint != 'auth.change_password' else '' }}">
 		{% if (request.endpoint or "").startswith('admin.') %}<meta name="admin-live-state-url" content="{{ url_for('admin.live_state') }}">{% endif %}
 		{% if (request.endpoint or "").startswith("admin.") %}<meta name="research-suggestions-url" content="{{ url_for('admin.article_research_suggestions') }}">{% endif %}
-		<link rel="icon" href="{{ url_for('static', filename='icons/favicon-v2.ico') }}" sizes="any">
-		<link rel="icon" type="image/png" sizes="64x64" href="{{ url_for('static', filename='icons/favicon-v2-64x64.png') }}">
-		<link rel="icon" type="image/png" sizes="32x32" href="{{ url_for('static', filename='icons/favicon-v2-32x32.png') }}">
-		<link rel="icon" type="image/png" sizes="16x16" href="{{ url_for('static', filename='icons/favicon-v2-16x16.png') }}">
+		<link rel="icon" href="{{ url_for('static', filename='icons/favicon-v2.ico', v=3) }}" sizes="any">
+		<link rel="icon" type="image/png" sizes="64x64" href="{{ url_for('static', filename='icons/favicon-v2-64x64.png', v=3) }}">
+		<link rel="icon" type="image/png" sizes="32x32" href="{{ url_for('static', filename='icons/favicon-v2-32x32.png', v=3) }}">
+		<link rel="icon" type="image/png" sizes="16x16" href="{{ url_for('static', filename='icons/favicon-v2-16x16.png', v=3) }}">
+		<link rel="apple-touch-icon" sizes="180x180" href="{{ url_for('static', filename='icons/apple-touch-icon.png', v=3) }}">
 		<title>{% block title %}Панель управления{% endblock %}</title>
 		<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
 
