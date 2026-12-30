@@ -63,7 +63,7 @@
     {% if overlays %}
     <section class="historical-map-controls historical-map-overlay-controls" aria-label="Сравнение исторических карт">
       <div class="historical-map-filter-group"><label><input id="historical-overlay-toggle" type="checkbox" disabled> Показать исторический слой</label>
-      <label for="historical-overlay-select">Карта</label><select id="historical-overlay-select" disabled>{% for layer in overlays %}<option value="{{ layer.id }}">{{ layer.label }} · {{ layer.period }}</option>{% endfor %}</select></div>
+      <label for="historical-overlay-select">Карта</label><select id="historical-overlay-select" disabled>{% for layer in overlays %}<option value="{{ layer.id }}">{{ layer.label }} · {{ layer.period }}{% if layer.crop %} · фрагмент{% endif %}</option>{% endfor %}</select></div>
       <div class="historical-map-filter-group"><label for="historical-overlay-opacity">Прозрачность слоя</label><input type="range" id="historical-overlay-opacity" min="0" max="100" step="5" value="60" disabled><output id="historical-overlay-opacity-value" for="historical-overlay-opacity">60%</output></div>
       <p class="historical-map-overlay-note">Современная подложка сохраняется. Слой приближённый: только проверенный север-вверх WebMercator с равномерным масштабом; контрольный остаток не гарантирует исторической точности. Другие карты доступны как сканы.</p>
       <p id="historical-overlay-status" role="status" aria-live="polite">Включите слой для сравнения с современной картой.</p>
@@ -114,7 +114,8 @@
     <p><a href="{{ item.url }}">{{ item.name }}</a> · {{ item.period }} · {{ item.precision }}</p>
     <p>Источник: <a href="{{ item.source_url }}">{{ item.source }}</a></p>
     {% if item.map_url %}<p><a href="{{ item.map_url }}">Открыть точный оригинал карты (версия {{ item.map_revision }})</a>.
-      {% if item.overlay %}Доступен подтверждённый приближённый слой. Заявленная погрешность {{ item.overlay.uncertainty }} м; контрольный остаток {{ item.overlay.residual }} м.{% elif not year_from or not year_to %}Для проверенных наложений выберите обе границы периода. Без проверки показывается только оригинал.{% else %}Действующая геопривязка для наложения не установлена или недоступна; доступен оригинал.{% endif %}</p>
+      {% if item.overlay %}Доступен подтверждённый приближённый слой{% if item.overlay.crop %} (фрагмент){% endif %}. Заявленная погрешность {{ item.overlay.uncertainty }} м; контрольный остаток {{ item.overlay.residual }} м.{% elif not year_from or not year_to %}Для проверенных наложений выберите обе границы периода. Без проверки показывается только оригинал.{% else %}Действующая геопривязка для наложения не установлена или недоступна; доступен оригинал.{% endif %}</p>
+      {% if item.overlay and item.overlay.crop %}{% set c=item.overlay.crop %}<p>Фрагмент оригинала: X [{{ c.left }}, {{ c.right }}), Y [{{ c.top }}, {{ c.bottom }}) px; {{ c.width }} × {{ c.height }} px из {{ c.original_width }} × {{ c.original_height }} px. <a href="{{ item.overlay.image_url }}">Открыть проверенный фрагмент</a>. Геопривязка не распространяется на остальную часть листа.</p>{% endif %}
       {% if item.overlay %}<details><summary>Основание и контрольные положения геопривязки</summary><p>{{ item.overlay.basis }}</p><ol>{% for ref in item.overlay.references %}<li>{{ ref }}</li>{% endfor %}</ol><p>Это калибровка изображения, не подтверждение отдельных географических фактов.</p></details>{% endif %}
     {% endif %}
   </li>{% else %}<li>Для выбранного периода нет подтверждённых свидетельств.</li>{% endfor %}</ul>
