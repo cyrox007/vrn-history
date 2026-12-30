@@ -1,4 +1,6 @@
 /* Explicitly installed offline reader only. No wildcard/catch-all network cache. */
+// Branding v3: refresh the cached reader HTML on the next online worker update.
+// The offline shell cache and saved-article database identity remain unchanged.
 const CACHE='vrn-public-offline-shell-v3';
 const PATHS=['/offline/','/static/js/offline-reading.js','/static/css/offline-reading.css'];
 const origin=self.location.origin;

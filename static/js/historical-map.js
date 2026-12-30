@@ -64,7 +64,7 @@
         if(!entry)return;
         const bounds=window.L.latLngBounds(entry.bounds);
         const layer=window.L.imageOverlay(entry.image_url,bounds,{opacity:opacity(),interactive:false,
-            alt:'Историческая карта: '+entry.label});
+            alt:(entry.crop?'Фрагмент исторической карты: ':'Историческая карта: ')+entry.label});
         activeOverlay=layer;
         layer.on('error',()=>{
             if(activeOverlay!==layer)return;
@@ -72,7 +72,7 @@
             overlayStatus.textContent='Слой недоступен или отозван. Проверьте актуальность страницы; исторический оригинал доступен только при действующем разрешении.';
         });
         layer.on('load',()=>{
-            if(activeOverlay===layer)overlayStatus.textContent=entry.label+' · '+entry.period+' · заявленная погрешность '+entry.uncertainty+' м; контрольный остаток '+entry.residual+' м. Источник указан в свидетельствах ниже.';
+            if(activeOverlay===layer)overlayStatus.textContent=entry.label+' · '+entry.period+(entry.crop?' · фрагмент '+entry.crop.width+' × '+entry.crop.height+' px':'')+' · заявленная погрешность '+entry.uncertainty+' м; контрольный остаток '+entry.residual+' м. Источник указан в свидетельствах ниже.';
         });
         overlayStatus.textContent='Загрузка проверенного изображения…';
         layer.addTo(map);
