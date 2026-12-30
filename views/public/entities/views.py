@@ -260,7 +260,7 @@ class HistoricalMap(MethodView):
                 event_count=point.event_count,years=list(point.years),legacy=True,
                 url=url_for(public_endpoint_for_kind(point.entity.kind),entity_slug=point.entity.slug)))
         rows,overflow=public_observations(db_session,year_from,year_to,entity_id=focus.id if focus else None) if not person else ([],False)
-        from services.map_calibration import public_calibrations
+        from services.map_calibration import public_calibrations,calibration_crop
         calibrations,calibration_overflow=public_calibrations(db_session,[r.id for r,*_ in rows if r.kind=="historical_map"],year_from,year_to)
         overlays=[]
         observations=[]
@@ -284,6 +284,10 @@ class HistoricalMap(MethodView):
                         image_url=url_for("public.historical_map_overlay",calibration_id=calibration.id,version=calibration.version),
                         uncertainty=calibration.uncertainty_m,residual=round(calibration.residual_m,1),basis=calibration.basis,
                         references=[p["reference"] for p in calibration.controls])
+                    rect=calibration_crop(calibration)
+                    if rect:
+                        l,t,r,b=rect
+                        layer["crop"]=dict(left=l,top=t,right=r,bottom=b,width=r-l,height=b-t,original_width=calibration.width,original_height=calibration.height)
                     item["overlay"]=layer
                     overlays.append(layer)
             observations.append(item)

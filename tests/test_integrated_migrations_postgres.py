@@ -27,7 +27,7 @@ WORKSPACE = "a10_research_workspace"
 ROLE = "a10_researcher_role"
 EMAIL = "a12_thematic_email"
 MERGE = "a065_a10_a12_merge"
-HEAD = "a18_archive_djvu"
+HEAD = "a083_r01_map_fragment"
 MAP_HEAD = "a083_map_calibration"
 
 
@@ -89,7 +89,8 @@ class IntegratedMigrationPostgresTests(unittest.TestCase):
         self.assertEqual(MAP_HEAD,ScriptDirectory.from_config(cfg).get_revision("a15_article_audio").down_revision)
         self.assertEqual("a15_article_audio",ScriptDirectory.from_config(cfg).get_revision("a16_telegram_channel").down_revision)
         self.assertEqual("a16_telegram_channel",ScriptDirectory.from_config(cfg).get_revision("a17_discussion").down_revision)
-        self.assertEqual("a17_discussion",ScriptDirectory.from_config(cfg).get_revision(HEAD).down_revision)
+        self.assertEqual("a17_discussion",ScriptDirectory.from_config(cfg).get_revision("a18_archive_djvu").down_revision)
+        self.assertEqual("a18_archive_djvu",ScriptDirectory.from_config(cfg).get_revision(HEAD).down_revision)
         for starts,guard in (
                 ((BASE,),None),
                 ((OCR,),"Откат утратит профиль"),

@@ -4,13 +4,16 @@ Two documented opposite calibration points fix the transform. Two disjoint
 documented quadrant controls independently check it. No arbitrary warp.
 """
 from datetime import datetime
+from collections import namedtuple
 from hashlib import sha256
 from io import BytesIO
+import re
 from math import asinh, atan, atan2, cos, degrees, hypot, isfinite, pi, radians, sin, sinh, sqrt, tan
 from PIL import Image, UnidentifiedImageError
 from sqlalchemy import and_, select
 from components.models import ArchivePage, HistoricalEntity, HistoricalGeographyObservation as Observation, HistoricalMapCalibration as Calibration
 from services.admin_audit import stage_activity
+from services.archive_pages import IMAGE_TYPES,MAX_SCAN_BYTES,MAX_SCAN_PIXELS
 from services.dictionary import _actor, _locked_source
 from services.geography_observations import _public_query, historical_map_page
 from services.historical_access import locked_rows
@@ -20,6 +23,16 @@ from services.research_locator import normalized
 EARTH = 6378137.0
 LIMIT_LAT = 85.05112878
 MAX_OVERLAYS = 12
+MAX_CROP_BYTES = MAX_SCAN_BYTES
+CROP_FIELDS = ("crop_left", "crop_top", "crop_right", "crop_bottom")
+Scan = namedtuple("Scan", "media_type scan_data")
+
+
+class _BoundedPNG(BytesIO):
+    def write(self,data):
+        if self.tell()+len(data)>MAX_CROP_BYTES:
+            raise ValueError("PNG фрагмента превышает 6 МиБ; выберите меньшую область.")
+        return super().write(data)
 ROLES = ("nw", "se", "ne", "sw")
 ROLE_LABELS = {"nw":"Северо-запад (привязка)","se":"Юго-восток (привязка)",
                "ne":"Северо-восток (независимая проверка)","sw":"Юго-запад (независимая проверка)"}
@@ -56,10 +69,49 @@ def _distance(a,b):
     return 2*EARTH*atan2(sqrt(min(1,h)),sqrt(max(0,1-h)))
 
 
-def fit_calibration(width,height,controls,uncertainty):
+def crop_bounds(width,height,raw):
+    """All blank is the legacy full scan; otherwise exact integer half-open bounds."""
+    if raw is None:return None
+    if not isinstance(raw,(tuple,list)) or len(raw)!=4:raise ValueError("Укажите четыре целые границы фрагмента.")
+    if all(v is None or v=="" for v in raw):return None
+    if any(type(v) is not int and (not isinstance(v,str) or not re.fullmatch(r"[0-9]{1,9}",v)) for v in raw):
+        raise ValueError("Укажите четыре целые границы фрагмента.")
+    l,t,r,b=map(int,raw)
+    if not (0<=l<r<=width and 0<=t<b<=height and r-l>=100 and b-t>=100):
+        raise ValueError("Фрагмент должен быть внутри исходного растра и не меньше 100×100 пикселей.")
+    return l,t,r,b
+
+
+def calibration_crop(row):
+    return crop_bounds(row.width,row.height,tuple(getattr(row,k) for k in CROP_FIELDS))
+
+
+def _crop_png(scan,width,height,sha,rect):
+    """Lossless decoded pixel crop only; strip source metadata, cap delivery bytes."""
+    if not rect or len(scan)>MAX_SCAN_BYTES or sha256(scan).hexdigest()!=sha:
+        raise ValueError("Исходный растр не подтверждён.")
+    try:
+        with Image.open(BytesIO(scan),formats=list(IMAGE_TYPES)) as image:
+            if image.size!=(width,height) or width*height>MAX_SCAN_PIXELS or getattr(image,"n_frames",1)!=1 or image.getexif().get(274,1)!=1:
+                raise ValueError("Неверные размеры/ориентация оригинала.")
+            mode="RGBA" if "A" in image.getbands() or "transparency" in image.info else "RGB"
+            part=image.crop(rect)
+            if part.mode!=mode:part=part.convert(mode)
+            part.info.clear()
+        with part, _BoundedPNG() as out:
+            part.save(out,format="PNG",compress_level=3)
+            return out.getvalue()
+    except (OSError,UnidentifiedImageError,Image.DecompressionBombError,SyntaxError) as exc:
+        raise ValueError("Не удалось подготовить фрагмент точного оригинала.") from exc
+
+
+def fit_calibration(width,height,controls,uncertainty,*,crop=None):
     """Pure bounded geometry; WGS84 ground residual is not historical accuracy."""
-    if type(width) is not int or type(height) is not int or width<100 or height<100 or width*height>20000000:
+    if type(width) is not int or type(height) is not int or width<100 or height<100 or width*height>MAX_SCAN_PIXELS:
         raise ValueError("Для привязки нужен растр от 100×100 пикселей до 20 мегапикселей.")
+    rect=crop_bounds(width,height,crop)
+    l,t,r,b=rect or (0,0,width,height)
+    fw,fh=r-l,b-t
     uncertainty=_number(uncertainty,"Заявленная погрешность, м",1,5000)
     if not isinstance(controls,list) or len(controls)!=4:
         raise ValueError("Требуются четыре разных документированных контрольных положения.")
@@ -72,7 +124,8 @@ def fit_calibration(width,height,controls,uncertainty):
         lat=_number(raw.get("lat"),label+" широта",-LIMIT_LAT,LIMIT_LAT)
         lon=_number(raw.get("lon"),label+" долгота",-180,180)
         reference=_text(raw.get("reference"),label+" основание",255)
-        if ((x>width*.25) if role.endswith("w") else (x<width*.75)) or ((y>height*.25) if role.startswith("n") else (y<height*.75)):
+        if rect and not (l<=x<r and t<=y<b):raise ValueError("Контрольное положение вне выбранного фрагмента.")
+        if ((x-l>fw*.25) if role.endswith("w") else (x-l<fw*.75)) or ((y-t>fh*.25) if role.startswith("n") else (y-t<fh*.75)):
             raise ValueError("Контрольные положения должны находиться в крайних четвертях соответствующих углов растра.")
         clean.append(dict(x=x,y=y,lat=lat,lon=lon,reference=reference))
     a,b,c,d=clean
@@ -81,17 +134,17 @@ def fit_calibration(width,height,controls,uncertainty):
     if sx<=0 or sy<=0 or abs(sx-sy)>max(sx,sy)*.02:
         raise ValueError("Карта не соответствует северу вверх и равномерному масштабу WebMercator (расхождение более 2%).")
     scale=(sx+sy)/2
-    x0=ax-scale*a["x"];y0=ay+scale*a["y"]
-    north,west=_wgs(x0,y0);south,east=_wgs(x0+scale*width,y0-scale*height)
+    x0=ax-scale*(a["x"]-l);y0=ay+scale*(a["y"]-t)
+    north,west=_wgs(x0,y0);south,east=_wgs(x0+scale*fw,y0-scale*fh)
     if not south<north or not west<east or east-west>30 or north-south>30:
         raise ValueError("Некорректные или слишком широкие границы региональной карты.")
     dx=_distance((north,west),(north,east));dy=_distance((north,west),(south,west))
     if min(dx,dy)<10 or _distance((north,west),(south,east))>1_000_000 or uncertainty>min(dx,dy)*.1:
         raise ValueError("Предельный охват 1000 км; погрешность не более 10% короткой стороны и 5000 м.")
-    residual=max(_distance(_wgs(x0+scale*p["x"],y0-scale*p["y"]),(p["lat"],p["lon"])) for p in clean)
+    residual=max(_distance(_wgs(x0+scale*(p["x"]-l),y0-scale*(p["y"]-t)),(p["lat"],p["lon"])) for p in clean)
     if residual>uncertainty:raise ValueError(f"Контрольные положения не сходятся: остаток {residual:.1f} м больше заявленной погрешности.")
     return dict(width=width,height=height,controls=clean,south=south,west=west,north=north,east=east,
-                uncertainty_m=uncertainty,residual_m=residual)
+                uncertainty_m=uncertainty,residual_m=residual,**dict(zip(CROP_FIELDS,rect or (None,)*4)))
 
 
 def current_calibration(db,observation):
@@ -140,10 +193,12 @@ def save_calibration(db,actor_id,entity_id,observation_id,form):
             with Image.open(BytesIO(page.scan_data)) as image:
                 if image.size!=(page.width,page.height) or image.getexif().get(274,1)!=1:
                     raise ValueError("Поворот EXIF или неверные размеры: требуется корректно подготовленный оригинал.")
-        except (OSError,UnidentifiedImageError,Image.DecompressionBombError) as exc:
+        except (OSError,UnidentifiedImageError,Image.DecompressionBombError,SyntaxError) as exc:
             raise ValueError("Не удалось проверить точный оригинал.") from exc
         controls=[{key:form.get(f"{role}_{key}") for key in ("x","y","lat","lon","reference")} for role in ROLES]
-        data=fit_calibration(page.width,page.height,controls,form.get("uncertainty_m"))
+        rect=crop_bounds(page.width,page.height,tuple(form.get(k) for k in CROP_FIELDS))
+        data=fit_calibration(page.width,page.height,controls,form.get("uncertainty_m"),crop=rect)
+        if rect:_crop_png(page.scan_data,page.width,page.height,page.sha256,rect)
         data["basis"]=_text(form.get("basis"),"Основание подготовки растра и проверки",1000)
         if form.get("confirm_north_up")!="yes":
             raise ValueError("Подтвердите проверку северной ориентации, единого масштаба и оснований.")
@@ -192,5 +247,12 @@ def public_calibrations(db,observation_ids,start,end):
 def public_calibration_bytes(db,calibration_id,version):
     # One SQL statement: a live exact calibration and scan must both pass
     # current publication/visibility checks at the moment of image delivery.
-    return db.execute(_public_calibration_query().with_only_columns(ArchivePage.media_type,ArchivePage.scan_data,maintain_column_froms=True)
+    row=db.execute(_public_calibration_query().with_only_columns(ArchivePage.media_type,ArchivePage.scan_data,
+        ArchivePage.sha256,Calibration.width,Calibration.height,*(getattr(Calibration,k) for k in CROP_FIELDS),maintain_column_froms=True)
         .where(Calibration.id==calibration_id,Calibration.version==version)).one_or_none()
+    if row is None:return None
+    try:
+        rect=calibration_crop(row)
+        if rect:return Scan("image/png",_crop_png(row.scan_data,row.width,row.height,row.sha256,rect))
+    except ValueError:return None
+    return Scan(row.media_type,row.scan_data)

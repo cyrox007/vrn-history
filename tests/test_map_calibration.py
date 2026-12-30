@@ -10,12 +10,16 @@ from components.models import ArchivePage,Article,ArticleCitation,HistoricalGeog
 from services.archive_pages import replace_page_scan,change_page_visibility
 from services.dictionary import citation_token
 from services.geography_observations import save_observation,withdraw_observation
-from services.map_calibration import fit_calibration,ROLES,save_calibration,public_calibrations
+from services.map_calibration import fit_calibration,ROLES,save_calibration,public_calibrations,_crop_png
+from hashlib import sha256
+from unittest.mock import patch
 from services.research_review import ReviewConflict
 from test_parish_history import seed
 import test_admin_runtime_routes as fixtures
 
 WIDTH,HEIGHT=400,320
+CROP=(80,60,320,260)
+CROP_FORM=dict(zip(("crop_left","crop_top","crop_right","crop_bottom"),map(str,CROP)))
 def synthetic_map():
     image=Image.new("RGB",(WIDTH,HEIGHT),"#f1e4bf");d=ImageDraw.Draw(image)
     for x in range(0,WIDTH,40):d.line((x,0,x,HEIGHT),fill="#8b8064")
@@ -37,9 +41,10 @@ def _coord(x,y):
     return degrees(atan(sinh(my/radius))),degrees(mx/radius)
 
 
-def fixture_controls():
+def fixture_controls(*,fragment=False):
     points=[]
-    for i,(x,y) in enumerate(((40,32),(360,288),(360,32),(40,288))):
+    positions=((100,80),(300,240),(300,80),(100,240)) if fragment else ((40,32),(360,288),(360,32),(40,288))
+    for i,(x,y) in enumerate(positions):
         lat,lon=_coord(x,y)
         points.append(dict(x=x,y=y,lat=lat,lon=lon,reference=f"Контрольный синтетический ориентир {i+1}, учебная сетка"))
     return points
@@ -83,6 +88,31 @@ class MapFitTests(TestCase):
         for uncertainty in (0,6000,float("inf")):
             with self.assertRaises(ValueError):fit_calibration(WIDTH,HEIGHT,fixture_controls(),uncertainty)
         with self.assertRaises(ValueError):fit_calibration(40,40,fixture_controls(),20)
+
+
+    def test_fragment_bounds_holdouts_and_original_coordinates(self):
+        pts=fixture_controls(fragment=True)
+        fit=fit_calibration(WIDTH,HEIGHT,pts,20,crop=CROP)
+        for actual,expected in zip((fit["north"],fit["west"],fit["south"],fit["east"]),(*_coord(80,60),*_coord(320,260))):
+            self.assertAlmostEqual(expected,actual,places=7)
+        self.assertEqual(pts,fit["controls"]);self.assertEqual((80,60,320,260),tuple(fit[k] for k in CROP_FORM))
+        self.assertLess(fit["residual_m"],.001)
+        for rect in ((80,None,320,260),(80.5,60,320,260),(-1,60,320,260),(80,60,401,260),(320,60,80,260),(80,60,120,260),(True,60,320,260)):
+            with self.subTest(rect=rect),self.assertRaises(ValueError):fit_calibration(WIDTH,HEIGHT,pts,20,crop=rect)
+        for index,key,value in ((0,"x",79),(1,"x",320),(2,"y",200),(2,"lat",51.9),(1,"lon",39.9)):
+            altered=fixture_controls(fragment=True);altered[index][key]=value
+            with self.subTest(index=index,key=key),self.assertRaises(ValueError):fit_calibration(WIDTH,HEIGHT,altered,20,crop=CROP)
+        with self.assertRaises(ValueError):fit_calibration(WIDTH,HEIGHT,pts,5000,crop=CROP)
+        with self.assertRaises(ValueError):fit_calibration(5000,5000,pts,20,crop=CROP)
+
+    def test_png_is_bounded_and_fails_closed_for_corrupt_original(self):
+        scan=synthetic_map();digest=sha256(scan).hexdigest()
+        for args in ((scan,WIDTH,HEIGHT,"0"*64,CROP),(scan,WIDTH+1,HEIGHT,digest,CROP)):
+            with self.assertRaises(ValueError):_crop_png(*args)
+        with patch("services.map_calibration.MAX_CROP_BYTES",len(scan)):
+            # Output bound is enforced while writing, independent of input size.
+            from services.map_calibration import _BoundedPNG
+            with self.assertRaises(ValueError):_BoundedPNG().write(b"x"*(len(scan)+1))
 
 
 class MapCalibrationTests(TestCase):
@@ -157,4 +187,34 @@ class MapCalibrationTests(TestCase):
         change_page_visibility(self.db,self.ids["actor"],self.ids["source"],page.id,public=False,expected_revision=page.revision);self.db.commit()
         self.assertEqual(404,self.client.get(layer2["image_url"]).status_code)
         self.assertEqual(404,self.client.get(layer2["map_url"]).status_code)
+        self.assertIsNone(self.soup(year_from=1901,year_to=1901)[1].select_one("#historical-overlay-data"))
+
+    def test_fragment_public_pixel_copy_and_unchanged_original(self):
+        original=self.db.get(ArchivePage,self.ids["page"]);digest=original.sha256
+        invalid=form_for(controls=fixture_controls(fragment=True),crop_left="80")
+        self.assertEqual(409,self.client.post(self.url,data=invalid).status_code)
+        self.assertEqual(0,self.db.query(HistoricalMapCalibration).count())
+        self.fx._login_as(self.fx.editor_id)
+        self.assertNotEqual(200,self.client.post(self.url,data=form_for(controls=fixture_controls(fragment=True),**CROP_FORM)).status_code)
+        self.assertEqual(0,self.db.query(HistoricalMapCalibration).count())
+        self.fx._login_as(self.fx.admin_id)
+        self.calibrate(form_for(controls=fixture_controls(fragment=True),**CROP_FORM))
+        layer=self.public_layer();self.assertEqual(dict(left=80,top=60,right=320,bottom=260,width=240,height=200,original_width=400,original_height=320),layer["crop"])
+        image=self.client.get(layer["image_url"]);self.assertEqual(200,image.status_code)
+        self.assertEqual("image/png",image.mimetype);self.assertEqual("private, no-store",image.headers["Cache-Control"])
+        with Image.open(BytesIO(image.data)) as actual,Image.open(BytesIO(synthetic_map())) as source:
+            self.assertEqual((240,200),actual.size);self.assertEqual(source.crop(CROP).tobytes(),actual.tobytes())
+        fresh=self.db.get(ArchivePage,original.id,populate_existing=True)
+        self.assertEqual(digest,fresh.sha256);self.assertEqual(synthetic_map(),fresh.scan_data)
+        r,s=self.soup(year_from=1901,year_to=1901);self.assertIn("Фрагмент оригинала",s.text)
+        self.assertEqual(layer["image_url"],s.find("a",string="Открыть проверенный фрагмент")["href"])
+        self.assertIn("Открыть точный оригинал карты",s.text)
+        self.calibrate(form_for(cal_version=1,controls=fixture_controls(fragment=True),**CROP_FORM))
+        self.assertEqual(1,self.db.query(HistoricalMapCalibration).count())
+        # Replacement/withdrawal hides the fragment, but not the historical row.
+        self.calibrate(form_for(cal_version=1));self.assertEqual(404,self.client.get(layer["image_url"]).status_code)
+        full=self.public_layer();self.assertNotIn("crop",full);self.assertEqual(synthetic_map(),self.client.get(full["image_url"]).data)
+        self.calibrate(form_for(cal_version=2,controls=fixture_controls(fragment=True),**CROP_FORM));layer=self.public_layer()
+        change_page_visibility(self.db,self.ids["actor"],self.ids["source"],fresh.id,public=False,expected_revision=fresh.revision);self.db.commit()
+        self.assertEqual(404,self.client.get(layer["image_url"]).status_code)
         self.assertIsNone(self.soup(year_from=1901,year_to=1901)[1].select_one("#historical-overlay-data"))
