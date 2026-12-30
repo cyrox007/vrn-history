@@ -334,6 +334,26 @@ class PublicRouteRuntimeTests(unittest.TestCase):
         self.assertEqual("Родился в 1871 году. Служение: Иерей в храме. Священник",card.get_text(strip=True))
         self.assertEqual(404,self._get(f"/{self.category.slug}/{self.draft.slug}").status_code)
 
+    def test_article_snippets_preserve_inline_words_years_and_punctuation(self):
+        from bs4 import BeautifulSoup
+        import json
+        self.article.content = (
+            '<div><p>Воро<strong>неж</strong> — 189<span>9</span> год.</p>'
+            '<p><strong>Петров</strong>, иерей<br>Служение&nbsp;<em>в храме</em>.</p></div>'
+            '<span hidden>PRIVATE_INLINE</span>'
+        )
+        self.db.commit()
+        expected = "Воронеж — 1899 год. Петров, иерей Служение в храме."
+        path = self._url("public.article_detail_with_category", category_slug=self.category.slug, article_slug=self.article.slug)
+        doc = BeautifulSoup(self._get(path).data, "html.parser")
+        description = "Иерей Иван Петров. Духовенство. " + expected
+        self.assertEqual(description, doc.select_one('meta[name=description]')["content"])
+        self.assertEqual(description, doc.select_one('meta[property="og:description"]')["content"])
+        schema = next(x for x in map(lambda node:json.loads(node.string),doc.select('script[type="application/ld+json"]')) if x["@type"]=="Article")
+        self.assertEqual(description, schema["description"])
+        cards = BeautifulSoup(self._get(self._url("public.articles_by_category", category_slug=self.category.slug)).data, "html.parser")
+        self.assertEqual(expected, cards.select_one('.article-card-body p').get_text(strip=True))
+
     def test_empty_article_body_falls_back_to_public_title_without_extra_punctuation(self):
         from bs4 import BeautifulSoup
         import json

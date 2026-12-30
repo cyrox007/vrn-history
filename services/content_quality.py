@@ -2,6 +2,17 @@ import re
 from bs4 import BeautifulSoup
 
 
+# Normal HTML block/line boundaries separate words; inline formatting does not.
+# Use the actual DOM text for inline nodes (letters, digits, punctuation, etc.).
+_TEXT_BOUNDARIES = {
+    "address", "article", "aside", "blockquote", "br", "caption", "dd", "details",
+    "div", "dl", "dt", "fieldset", "figcaption", "figure", "footer", "form",
+    "h1", "h2", "h3", "h4", "h5", "h6", "header", "hgroup", "hr", "li", "main",
+    "menu", "nav", "ol", "p", "pre", "section", "summary", "table", "tbody",
+    "td", "tfoot", "th", "thead", "tr", "ul",
+}
+
+
 class ContentQualityService:
     """Сервис проверки качества контента."""
 
@@ -27,6 +38,13 @@ class ContentQualityService:
             for node in soup.find_all(style=True):
                 if node.parent is not None and re.search(r'display\s*:\s*none|visibility\s*:\s*hidden',node.get('style',''),re.I):
                     node.decompose()
+            # Separating every text node breaks words and punctuation across
+            # inline markup. Insert whitespace only at structural boundaries,
+            # then collapse actual whitespace once.
+            for node in soup.find_all(_TEXT_BOUNDARIES):
+                node.insert_before(" ")
+                node.insert_after(" ")
+            return ContentQualityService.normalize_text(soup.get_text())
         return ContentQualityService.normalize_text(soup.get_text(" "))
 
     @staticmethod

@@ -83,6 +83,24 @@ class ContentQualityTests(unittest.TestCase):
         self.assertTrue(ContentQualityService.is_empty("<p><br></p>"))
         self.assertEqual(ContentQualityService.text_length("<b>123</b>"), 3)
 
+    def test_public_visible_text_preserves_inline_and_separates_blocks(self):
+        cases = (
+            ("Воро<strong>неж</strong>", "Воронеж"),
+            ("189<span>9</span> год", "1899 год"),
+            ("<strong>Петров</strong>, иерей", "Петров, иерей"),
+            ("<p>А<strong>Б</strong>&nbsp; В.</p><div><h2>Г</h2>Д<br>Е</div>", "АБ В. Г Д Е"),
+            ("<ul><li>Первый</li><li>Второй</li></ul><table><tr><td>1899</td><td>год</td></tr></table>", "Первый Второй 1899 год"),
+            ("Воро<span hidden>СЕКРЕТ</span><em>неж</em>,<br> город<script>скрыто</script>", "Воронеж, город"),
+            ("<p>а <strong>б</strong> в</p><!-- invisible --><p>г</p>", "а б в г"),
+            ("19<sup>99</sup> г.", "1999 г."),
+        )
+        for html, expected in cases:
+            with self.subTest(html=html):
+                self.assertEqual(expected, ContentQualityService.clean_text(html, visible_only=True))
+        # Historical quality/length calculations retain their existing contract.
+        self.assertEqual("Воро неж", ContentQualityService.clean_text("Воро<strong>неж</strong>"))
+        self.assertEqual("Петров , иерей", ContentQualityService.clean_text("<strong>Петров</strong>, иерей"))
+
     def test_description_uses_text_truncation_and_title_fallback(self):
         article = SimpleNamespace(content="<p>Короткий текст</p>", title="Заголовок")
         self.assertEqual(ContentQualityService.generate_description(article), "Короткий текст")
