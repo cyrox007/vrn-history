@@ -8,7 +8,7 @@ from unittest.mock import patch
 
 from sqlalchemy import event, select
 from components.models import ArchiveClassification, ArchivePage, ResearchSource, UserActivity
-from services.archive_import import run
+from services.archive_import import _file, prepare_manifest, run
 from services.archive_classification import save_classification
 from services.archive_pages import change_page_visibility, page_links
 import test_archive_pages as previous
@@ -89,6 +89,7 @@ class ArchiveImportTests(unittest.TestCase):
         invalid = [
             [{**self.rows[0], "sha256": "0"*64}],
             [{**self.rows[0], "file": "../page.png"}],
+            [{**self.rows[0], "file": ["page.png"]}],
             [self.rows[0], {**self.rows[1], "locator": "С. 12"}],
             [self.rows[0], {**self.rows[1], "position": 1}],
             [{**self.rows[0], "is_public": True}],
@@ -103,6 +104,38 @@ class ArchiveImportTests(unittest.TestCase):
         self.write([{**self.rows[0], "file": "link.png"}])
         with self.assertRaises(OSError):
             self.import_run(apply=True)
+        self.assertEqual(0, self.db.query(ArchivePage).count())
+
+    def test_repeated_filename_is_read_once_and_each_digest_checked(self):
+        with patch("services.archive_import._file", wraps=_file) as reader:
+            source_id, entries = prepare_manifest(self.path)
+        self.assertEqual(self.source_id, source_id)
+        self.assertEqual(3, len(entries))
+        self.assertEqual(["manifest.json", "page.png"], [call.args[1] for call in reader.call_args_list])
+        self.assertTrue(all(entry[2]["scan_data"] == self.data for entry in entries))
+
+        self.write([self.rows[0], {**self.rows[1], "sha256": "0"*64}])
+        with self.assertRaisesRegex(ValueError, "Контрольная сумма"):
+            self.import_run(apply=True)
+        self.assertEqual(0, self.db.query(ArchivePage).count())
+
+    def test_input_aliases_and_independent_raster_budget_are_bounded(self):
+        self.write(self.rows[:2])
+        with patch("services.archive_import.MAX_TOTAL_BYTES", len(self.data)):
+            with self.assertRaisesRegex(ValueError, "Суммарный размер растров"):
+                self.import_run(apply=True)
+
+        # Even two distinct names with the same digest consume input bytes twice.
+        (self.path.parent / "alias.png").write_bytes(self.data)
+        self.write([self.rows[0], {**self.rows[1], "file": "alias.png"}])
+        with patch("services.archive_import.MAX_TOTAL_BYTES", len(self.data)):
+            with self.assertRaisesRegex(ValueError, "Недопустимый размер файла"):
+                self.import_run(apply=True)
+
+        self.write(self.rows[:1])
+        with patch("services.archive_import.MAX_SCAN_BYTES", len(self.data) - 1):
+            with self.assertRaisesRegex(ValueError, "Недопустимый размер файла"):
+                self.import_run(apply=True)
         self.assertEqual(0, self.db.query(ArchivePage).count())
 
     def test_permission_and_rollback(self):

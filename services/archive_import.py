@@ -52,6 +52,10 @@ def prepare_manifest(path):
         if not isinstance(rows, list) or not 1 <= len(rows) <= MAX_PAGES:
             raise ValueError("Манифест должен содержать от 1 до 50 страниц.")
         entries, locators, positions, total, raster_total = [], set(), set(), 0, 0
+        # A manifest can select multiple pages from one immutable snapshot.
+        # Distinct filenames still consume the input budget, even with identical
+        # content; the per-page raster budget is independent of reused inputs.
+        originals = {}
         for row in rows:
             if not isinstance(row, dict) or set(row) not in ({"locator", "position", "file", "sha256"}, {"locator", "position", "file", "sha256", "djvu_page"}):
                 raise ValueError("Некорректная запись страницы.")
@@ -62,9 +66,15 @@ def prepare_manifest(path):
                 raise ValueError("Повтор локатора или порядка в манифесте.")
             locators.add(label)
             positions.add(position)
-            data = _file(directory_fd, row["file"], min(MAX_SCAN_BYTES, MAX_TOTAL_BYTES - total))
-            total += len(data)
-            if sha256(data).hexdigest() != row["sha256"]:
+            filename = row["file"]
+            if not isinstance(filename, str):
+                raise ValueError("Недопустимое имя файла манифеста.")
+            if filename not in originals:
+                data = _file(directory_fd, filename, min(MAX_SCAN_BYTES, MAX_TOTAL_BYTES - total))
+                total += len(data)
+                originals[filename] = (data, sha256(data).hexdigest())
+            data, digest = originals[filename]
+            if digest != row["sha256"]:
                 raise ValueError("Контрольная сумма файла не совпадает.")
             prepared = prepare_scan(BytesIO(data), row.get('djvu_page'))
             raster_total += len(prepared['scan_data'])

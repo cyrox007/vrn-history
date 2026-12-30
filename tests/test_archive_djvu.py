@@ -12,7 +12,7 @@ from djvu_fixture import synthetic_djvu
 from sqlalchemy import select
 from components.models import ArchiveDjVuDocument, ArchivePage, ArchivePageRevision
 from services.archive_djvu import page_count, render_page
-from services.archive_import import run
+from services.archive_import import _file, prepare_manifest, run
 from services.archive_pages import prepare_scan, replace_page_scan
 from services.archive_ocr import request_ocr, process_one
 from services.archive_ocr_fragments import scan_preview
@@ -121,7 +121,13 @@ class DjVuRoutesTests(unittest.TestCase):
             file.write_text(json.dumps({"source_id":self.source,"pages":[
                 {"locator":str(11+i),"position":i,"file":"book.djvu","sha256":sha256(self.data).hexdigest(),"djvu_page":i}
                 for i in (1,2)]}))
-            self.assertEqual(2,run(self.db,actor_id=self.admin,manifest_path=file)["new"])
+            with patch("services.archive_import._file", wraps=_file) as reader:
+                self.assertEqual(2,run(self.db,actor_id=self.admin,manifest_path=file)["new"])
+            self.assertEqual(["manifest.json", "book.djvu"], [call.args[1] for call in reader.call_args_list])
+            _, entries = prepare_manifest(file)
+            self.assertEqual([1, 2], [entry[2]["djvu_page"] for entry in entries])
+            self.assertIs(entries[0][2]["_djvu"][0], entries[1][2]["_djvu"][0])
+            self.assertNotEqual(entries[0][2]["sha256"], entries[1][2]["sha256"])
             self.assertEqual(0,self.db.query(ArchiveDjVuDocument).count())
             self.db.rollback()
             self.assertEqual(2,run(self.db,actor_id=self.admin,manifest_path=file,apply=True)["created"])
