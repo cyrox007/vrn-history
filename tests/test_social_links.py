@@ -1,11 +1,12 @@
 """Public and admin routes for the two official social links."""
 import unittest
 from contextlib import ExitStack
+from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
 from bs4 import BeautifulSoup
 from flask import url_for
-from sqlalchemy import create_engine, select
+from sqlalchemy import create_engine, event, select
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
@@ -14,6 +15,7 @@ from components.models import SocialLinks, User, UserActivity
 from components.models.social_links import DEFAULT_TELEGRAM, DEFAULT_VK
 from components.models.user import default_user_data
 from database import Base
+from services.social_links import public_social_links
 
 
 class SocialLinksTests(unittest.TestCase):
@@ -125,3 +127,81 @@ class SocialLinksTests(unittest.TestCase):
         row.telegram_url = "https://malicious.test/profile"
         self.db.commit()
         self.assertEqual(self.links(), [DEFAULT_VK])
+
+    def test_error_pages_do_not_resurrect_links_or_query_closed_session(self):
+        self.login("admin")
+        _, csrf = self.form()
+        self.assertEqual(self.save("", "", csrf).status_code, 302)
+        self.assertEqual(self.links(), [])
+        with self.app.test_request_context("/"):
+            self.assertEqual(public_social_links(), {})
+        # Unknown route has no DB context; missing category uses get_session
+        # and subsequently closes it before the error template renders.
+        with patch.object(self.db, "get", wraps=self.db.get) as read:
+            for path in ("/not/a/real/route/404", "/category/nonexistent-category"):
+                response = self.public.get(path)
+                self.assertEqual(response.status_code, 404)
+                doc = BeautifulSoup(response.data, "html.parser")
+                self.assertIn("404", doc.h1.get_text())
+                self.assertEqual(doc.select(".sub_header__social a"), [])
+                self.assertNotIn(DEFAULT_TELEGRAM, response.get_data(as_text=True))
+                self.assertNotIn(DEFAULT_VK, response.get_data(as_text=True))
+            self.assertFalse(any(args and args[0] is SocialLinks for args, _ in read.call_args_list))
+
+    def test_missing_settings_row_does_not_restore_default_urls(self):
+        self.db.delete(self.db.get(SocialLinks, 1))
+        self.db.commit()
+        self.assertEqual(self.links(), [])
+        self.login("admin")
+        self.assertEqual(self.client.get(self.path).status_code, 503)
+
+    def test_404_and_500_with_actual_unavailable_database(self):
+        # A read-only SQLite URI targeting a nonexistent file produces a real
+        # DBAPI connection error. It cannot create a database or touch data.
+        with TemporaryDirectory() as directory:
+            engine = create_engine(f"sqlite:///file:{directory}/nonexistent.db?mode=ro&uri=true")
+            attempts = []
+
+            @event.listens_for(engine, "do_connect")
+            def count_attempt(dialect, conn_rec, cargs, cparams):
+                attempts.append(True)
+
+            broken = sessionmaker(bind=engine)()
+            self.app.config.update(TESTING=False, DEBUG=False)
+            try:
+                with patch("components.decorators.db.db_session", broken):
+                    missing = self.public.get("/not/a/real/route/404")
+                    self.assertEqual(missing.status_code, 404)
+                    self.assertEqual(attempts, [])
+                    failed = self.public.get("/")
+                    self.assertEqual(failed.status_code, 500)
+                    self.assertEqual(len(attempts), 1)
+                    for response in (missing, failed):
+                        doc = BeautifulSoup(response.data, "html.parser")
+                        self.assertEqual(doc.select(".sub_header__social a"), [])
+                        self.assertNotIn(DEFAULT_TELEGRAM, response.get_data(as_text=True))
+                        self.assertNotIn(DEFAULT_VK, response.get_data(as_text=True))
+                        self.assertNotIn(directory, response.get_data(as_text=True))
+                    self.assertIn("500", BeautifulSoup(failed.data, "html.parser").h1.get_text())
+            finally:
+                broken.close()
+                engine.dispose()
+
+
+    def test_failed_settings_query_is_not_hidden_by_default_links(self):
+        self.db.close()
+        SocialLinks.__table__.drop(self.engine)
+        attempts = []
+
+        @event.listens_for(self.engine, "before_cursor_execute")
+        def count_settings_reads(conn, cursor, statement, params, context, executemany):
+            if "FROM social_links" in statement:
+                attempts.append(True)
+
+        self.app.config.update(TESTING=False, DEBUG=False)
+        failed = self.public.get("/")
+        self.assertEqual(failed.status_code, 500)
+        self.assertEqual(len(attempts), 1)
+        self.assertEqual(BeautifulSoup(failed.data, "html.parser").select(".sub_header__social a"), [])
+        self.assertNotIn(DEFAULT_TELEGRAM, failed.get_data(as_text=True))
+        self.assertNotIn(DEFAULT_VK, failed.get_data(as_text=True))

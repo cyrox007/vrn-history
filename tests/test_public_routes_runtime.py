@@ -300,6 +300,88 @@ class PublicRouteRuntimeTests(unittest.TestCase):
         self.assertIn('name="google-site-verification"', body)
         self.assertIn('name="yandex-verification"', body)
 
+    def test_article_snippets_normalize_nested_blocks_without_leaking_hidden_markup(self):
+        from bs4 import BeautifulSoup
+        import json
+        self.article.content = (
+            '<div><p>Родился в 1871 году.</p><div><h2>Служение:</h2>'
+            '<p>Иерей&nbsp;<strong>в храме.</strong><br>Священник</p></div></div>'
+            '<script>PRIVATE_SCRIPT</script><style>PRIVATE_STYLE</style>'
+            '<span hidden>PRIVATE_HIDDEN</span><div aria-hidden="true">PRIVATE_ARIA</div>'
+            '<div style="display: none">PRIVATE_CSS</div>'
+        )
+        self.db.commit()
+        original = (self.article.content, self.article.created_at, self.article.updated_at, self.article.author_id)
+        path = self._url("public.article_detail_with_category", category_slug=self.category.slug, article_slug=self.article.slug)
+        response = self._get(path + "?utm_source=test")
+        self.assertEqual(200, response.status_code)
+        doc = BeautifulSoup(response.data, "html.parser")
+        description = doc.select_one('meta[name=description]')["content"]
+        self.assertEqual("Иерей Иван Петров. Духовенство. Родился в 1871 году. Служение: Иерей в храме. Священник", description)
+        self.assertEqual(1, len(doc.select('meta[name=description]')))
+        self.assertEqual(description, doc.select_one('meta[property="og:description"]')["content"])
+        schema = next(x for x in map(lambda node:json.loads(node.string),doc.select('script[type="application/ld+json"]')) if x["@type"]=="Article")
+        self.assertEqual(description,schema["description"])
+        self.assertEqual(self.base_url+path,doc.select_one('link[rel=canonical]')["href"])
+        self.assertEqual(self.base_url+path,doc.select_one('meta[property="og:url"]')["content"])
+        self.assertEqual(self.base_url+path,schema["mainEntityOfPage"]["@id"])
+        self.assertEqual(original[1].isoformat(),schema["datePublished"])
+        self.assertEqual(original[2].isoformat(),schema["dateModified"])
+        self.assertEqual("Иван Петров",schema["author"]["name"])
+        self.assertEqual(original,(self.article.content,self.article.created_at,self.article.updated_at,self.article.author_id))
+        cards=BeautifulSoup(self._get(self._url("public.articles_by_category",category_slug=self.category.slug)).data,"html.parser")
+        card=cards.select_one('.article-card-body p')
+        self.assertEqual("Родился в 1871 году. Служение: Иерей в храме. Священник",card.get_text(strip=True))
+        self.assertEqual(404,self._get(f"/{self.category.slug}/{self.draft.slug}").status_code)
+
+    def test_article_snippets_preserve_inline_words_years_and_punctuation(self):
+        from bs4 import BeautifulSoup
+        import json
+        self.article.content = (
+            '<div><p>Воро<strong>неж</strong> — 189<span>9</span> год.</p>'
+            '<p><strong>Петров</strong>, иерей<br>Служение&nbsp;<em>в храме</em>.</p></div>'
+            '<span hidden>PRIVATE_INLINE</span>'
+        )
+        self.db.commit()
+        expected = "Воронеж — 1899 год. Петров, иерей Служение в храме."
+        path = self._url("public.article_detail_with_category", category_slug=self.category.slug, article_slug=self.article.slug)
+        doc = BeautifulSoup(self._get(path).data, "html.parser")
+        description = "Иерей Иван Петров. Духовенство. " + expected
+        self.assertEqual(description, doc.select_one('meta[name=description]')["content"])
+        self.assertEqual(description, doc.select_one('meta[property="og:description"]')["content"])
+        schema = next(x for x in map(lambda node:json.loads(node.string),doc.select('script[type="application/ld+json"]')) if x["@type"]=="Article")
+        self.assertEqual(description, schema["description"])
+        cards = BeautifulSoup(self._get(self._url("public.articles_by_category", category_slug=self.category.slug)).data, "html.parser")
+        self.assertEqual(expected, cards.select_one('.article-card-body p').get_text(strip=True))
+
+    def test_empty_article_body_falls_back_to_public_title_without_extra_punctuation(self):
+        from bs4 import BeautifulSoup
+        import json
+        self.article.content="<div> &nbsp;<br> </div><span hidden>NOT_VISIBLE</span>"
+        self.orphan.content="<!-- no text --><p><br></p>"
+        self.db.commit()
+        for path,expected in ((f"/{self.category.slug}/{self.article.slug}","Иерей Иван Петров. Духовенство"),(f"/article/{self.orphan.slug}","Материал без раздела")):
+            with self.subTest(path=path):
+                doc=BeautifulSoup(self._get(path).data,"html.parser")
+                self.assertEqual(expected,doc.select_one('meta[name=description]')["content"])
+                self.assertEqual(expected,doc.select_one('meta[property="og:description"]')["content"])
+                schema=next(x for x in map(lambda node:json.loads(node.string),doc.select('script[type="application/ld+json"]')) if x["@type"]=="Article")
+                self.assertEqual(expected,schema["description"])
+
+    def test_source_description_remains_plain_public_reference(self):
+        from bs4 import BeautifulSoup
+        from uuid import uuid4
+        import json
+        source=ResearchSource(title="История   <села>\nПетрово",source_type="archive",fingerprint=uuid4().hex)
+        self.db.add(ArticleCitation(article=self.article,source=source));self.db.commit()
+        path=self._url("public.source_detail",source_id=source.id)
+        doc=BeautifulSoup(self._get(path).data,"html.parser")
+        description=doc.select_one('meta[name=description]')["content"]
+        self.assertIn("История <села> Петрово",description)
+        self.assertEqual(description,doc.select_one('meta[property="og:description"]')["content"])
+        self.assertEqual(description,json.loads(doc.select_one('script[type="application/ld+json"]').string)["description"])
+        self.assertEqual(self.base_url+path,doc.select_one('link[rel=canonical]')["href"])
+
     def test_structured_search_has_one_noindex_robots_meta(self):
         response = self._get(self._url("public.search"))
         self.assertEqual(response.status_code, 200)

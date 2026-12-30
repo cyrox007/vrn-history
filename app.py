@@ -14,6 +14,7 @@ from utils.seo import (
     category_description_text,
     category_is_indexable,
     public_base_url,
+    public_description_text,
     public_url_for,
     request_is_effectively_secure,
 )
@@ -87,6 +88,7 @@ def create_app() -> Flask:
         public_url_for=public_url_for,
         canonical_request_url=canonical_request_url,
         category_description_text=category_description_text,
+        public_description_text=public_description_text,
         category_is_indexable=category_is_indexable,
         article_public_path=article_public_path,
         article_public_url=article_public_url,
@@ -199,10 +201,10 @@ def create_app() -> Flask:
 
     @app.errorhandler(404)
     def not_found(error):
-        return render_template("public/errors/404.html"), 404
+        return render_template("public/errors/404.html", header_social_links={}), 404
 
     @app.errorhandler(500)
     def internal_error(error):
-        return render_template("public/errors/500.html"), 500
+        return render_template("public/errors/500.html", header_social_links={}), 500
 
     return app

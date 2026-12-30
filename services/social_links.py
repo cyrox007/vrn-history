@@ -2,7 +2,7 @@
 import re
 from flask import g
 
-from components.models.social_links import DEFAULT_TELEGRAM, DEFAULT_VK, SocialLinks
+from components.models.social_links import SocialLinks
 
 
 # Only canonical public profile/channel addresses (no redirects, credentials,
@@ -27,11 +27,11 @@ def validate_social_url(platform, raw):
 def public_social_links():
     """Read from the current public view's session; no additional connection/cache."""
     session = getattr(g, "request_db_session", None)
-    if session is None:  # standalone template preview; public pages use get_session
-        return {"telegram": DEFAULT_TELEGRAM, "vk": DEFAULT_VK}
+    if session is None:
+        return {}  # no authoritative settings: do not resurrect old URLs
     row = session.get(SocialLinks, 1)
     if row is None:
-        return {"telegram": DEFAULT_TELEGRAM, "vk": DEFAULT_VK}
+        return {}
     result = {}
     for platform, value in (("telegram", row.telegram_url), ("vk", row.vk_url)):
         try:

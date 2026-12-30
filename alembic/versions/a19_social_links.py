@@ -3,7 +3,7 @@ from alembic import op
 import sqlalchemy as sa
 
 revision = "a19_social_links"
-down_revision = "a18_archive_djvu"
+down_revision = "a083_r01_map_fragment"
 branch_labels = None
 depends_on = None
 
