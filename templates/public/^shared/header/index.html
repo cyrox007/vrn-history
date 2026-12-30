@@ -32,17 +32,23 @@
 	<div class="sub_header__search">
 		{{ search_form(class="hero__search", placeholder="Найти статью, имя, храм...") }}
 	</div>
+	{# Error handlers explicitly override links to avoid reopening a failed/closed session. #}
+	{% set links = header_social_links if header_social_links is defined else (public_social_links() if public_social_links is defined else {}) %}
 	<div class="sub_header__social">
+		{% if links.telegram %}
 		<span>
-			<a href="https://t.me/genealogiya_i_cerkov_tg" target="_blank" rel="noopener noreferrer">
-				<img src="{{url_for('static', filename='icons/icons8-телеграм-96.svg')}}" alt="telegram" width="35" height="35">
+			<a href="{{ links.telegram }}" target="_blank" rel="noopener noreferrer">
+				<img src="{{url_for('static', filename='icons/icons8-телеграм-96.svg')}}" alt="Telegram" width="35" height="35">
 			</a>
 		</span>
+		{% endif %}
+		{% if links.vk %}
 		<span>
-			<a href="https://vk.com/public217193021" target="_blank" rel="noopener noreferrer">
-				<img src="{{url_for('static', filename='icons/icons8-вконтакте-96.svg')}}" alt="VK" width="35" height="35">
+			<a href="{{ links.vk }}" target="_blank" rel="noopener noreferrer">
+				<img src="{{url_for('static', filename='icons/icons8-вконтакте-96.svg')}}" alt="ВКонтакте" width="35" height="35">
 			</a>
 		</span>
+		{% endif %}
 	</div>
 </section>
 {% macro render_category(node) %}

@@ -59,6 +59,13 @@
 				</a>
 			</li>
 
+            <li class="{{ 'active' if request.endpoint == 'admin.social_links' }}">
+                <a href="{{ url_for('admin.social_links') }}" {% if request.endpoint == 'admin.social_links' %}aria-current="page"{% endif %}>
+                    <i class="fa-solid fa-share-nodes sidebar-icon" aria-hidden="true"></i>
+                    <span>Социальные сети</span>
+                </a>
+            </li>
+
 			<li class="{{ 'active' if request.endpoint == 'admin.citation_settings' }}">
 				<a href="{{ url_for('admin.citation_settings') }}" {% if request.endpoint == 'admin.citation_settings' %}aria-current="page"{% endif %}>
 					<i class="fa-solid fa-quote-left sidebar-icon" aria-hidden="true"></i>

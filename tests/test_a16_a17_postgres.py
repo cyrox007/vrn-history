@@ -38,7 +38,7 @@ class RemainingPostgresTests(unittest.TestCase):
                     conn.execute(text("INSERT INTO thematic_email_preferences(owner_id,enabled,cursor_id) VALUES (:id,false,0)"),dict(id=owner))
                     conn.execute(text("INSERT INTO thematic_email_deliveries(owner_id,article_id,status,created_at) VALUES (:uid,:aid,'sent',CURRENT_TIMESTAMP)"),dict(uid=owner,aid=aid))
                 command.upgrade(cfg,"head")
-                with target.connect() as conn:self.assertEqual(("a083_r01_map_fragment",),MigrationContext.configure(conn).get_current_heads())
+                with target.connect() as conn:self.assertEqual(("a19_social_links",),MigrationContext.configure(conn).get_current_heads())
                 with factory() as db:
                     old=db.query(Delivery).one();self.assertEqual((owner,aid,"sent","email"),(old.owner_id,old.article_id,old.status,old.channel))
                     pref=db.get(Preference,owner);self.assertFalse(pref.telegram_enabled)

@@ -1,6 +1,7 @@
 from flask import Flask, request
 from views.dashboard.settings import views, activity_redis as activity, live_state, historical_map
 from views.dashboard.settings.citation import CitationSettingsView
+from views.dashboard.settings.social_links import SocialLinksSettingsView
 from views.dashboard.settings.archive import ArchiveSourcesAdmin, ArchiveSourcePagesAdmin, ArchiveAdminImage, ArchiveAdminHistory, ArchiveAdminRevisionImage
 from views.dashboard.settings.archive_ocr import ArchiveOCRAdmin, ArchiveOCRPreview
 from views.dashboard.settings.archive_ocr_proposals import ArchiveOCRProposalAdmin
@@ -24,7 +25,7 @@ def install(app: Flask):
 
     @app.after_request
     def prevent_admin_archive_cache(response):
-        if (request.endpoint or "").startswith("admin.archive_") or request.endpoint in {"admin.dictionary_catalog","admin.dictionary_entry","admin.article_dictionary","admin.geography_observation"}:
+        if (request.endpoint or "").startswith("admin.archive_") or request.endpoint in {"admin.dictionary_catalog","admin.dictionary_entry","admin.article_dictionary","admin.geography_observation", "admin.social_links"}:
             response.headers["Cache-Control"] = "private, no-store"
             response.headers["X-Robots-Tag"] = "noindex, nofollow, noarchive"
         return response
@@ -45,6 +46,11 @@ def install(app: Flask):
                      view_func=ArchiveAdminHistory.as_view('admin.archive_history'))
     app.add_url_rule(f'{config.ADMIN_ROUTE_PREFIX}/settings/archive/<int:source_id>/<int:page_id>/history/<int:revision>/image',
                      view_func=ArchiveAdminRevisionImage.as_view('admin.archive_revision_image'))
+    app.add_url_rule(
+        f'{config.ADMIN_ROUTE_PREFIX}/settings/social-links',
+        view_func=SocialLinksSettingsView.as_view('admin.social_links'),
+        methods=['GET', 'POST'],
+    )
     app.add_url_rule(
         f'{config.ADMIN_ROUTE_PREFIX}/settings/citation',
         view_func=CitationSettingsView.as_view('admin.citation_settings'),

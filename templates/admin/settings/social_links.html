@@ -1,0 +1,31 @@
+{% extends "admin/^core/base.html" %}
+{% block title %}Социальные сети | Церковная генеалогия Админ-панель{% endblock %}
+{% block content %}
+<div class="admin-page admin-page--narrow">
+    <header class="admin-page__header">
+        <div class="admin-page__heading">
+            <h1 class="admin-page__title">Социальные сети</h1>
+            <p class="admin-page__description">Ссылки на официальные страницы проекта в шапке сайта. Пустое поле скрывает соответствующий значок.</p>
+        </div>
+    </header>
+    <section class="admin-card">
+        <div class="admin-card__body">
+            {% if error %}<p role="alert" class="admin-callout admin-callout--warning">{{ error }}</p>{% endif %}
+            <form method="post" action="{{ url_for('admin.social_links') }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <div class="text-input">
+                    <label for="telegram">Telegram</label>
+                    <input class="form__input" type="url" id="telegram" name="telegram" maxlength="256" placeholder="https://t.me/название" value="{{ form.telegram }}">
+                </div>
+                <div class="text-input">
+                    <label for="vk">ВКонтакте</label>
+                    <input class="form__input" type="url" id="vk" name="vk" maxlength="256" placeholder="https://vk.com/название" value="{{ form.vk }}">
+                </div>
+                <div class="admin-card__footer">
+                    <button class="btn btn-primary" type="submit">Сохранить</button>
+                </div>
+            </form>
+        </div>
+    </section>
+</div>
+{% endblock %}
