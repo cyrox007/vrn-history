@@ -2,7 +2,7 @@
 {% import 'public/^macros/scientific_export/index.html' as scientific_export %}
 {% set source = data.source %}
 {% set title = source.title %}
-{% set description = (source.reference or source.title)|truncate(160) %}
+{% set description = source_schema.description|truncate(160) %}
 {% block source_content %}
 <p class="article-reference">{{ source.reference or source.title }}</p>
 <dl>

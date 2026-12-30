@@ -3,7 +3,8 @@
 {% import 'public/^macros/quote/index.html' as quote_macro %}
 {% import 'public/^macros/scientific_export/index.html' as scientific_export %}
 {% set title = article.title ~ (' — ' ~ article.category.name if article.category else '') %}
-{% set description = (article.title ~ ('. ' ~ article.category.name if article.category else '') ~ '. ' ~ (article.content|striptags))|truncate(160) %}
+{% set description_parts = [public_description_text(article.title), public_description_text(article.category.name) if article.category else '', public_description_text(article.content, rich_html=true)] %}
+{% set description = (description_parts|select|join('. ') or 'Материал проекта «Церковная генеалогия»')|truncate(160) %}
 {% set canonical_url = article_public_url(article) %}
 {% set image_url = public_url_for('article_preview_media', filename=article.preview_image) if article.preview_image else public_url_for('static', filename='icons/android-chrome-512x512.png', v=3) %}
 {% set author_name = article_author_name or 'Церковная генеалогия' %}

@@ -17,6 +17,16 @@ from services.content_quality import ContentQualityService
 DEFAULT_PUBLIC_BASE_URL = "https://genealogiya-i-cerkov.ru"
 
 
+def public_description_text(value: str | None, *, rich_html: bool = False) -> str:
+    """Plain public snippets: normalize spaces and preserve block separation.
+
+    Rich input must be the public article body, never private ORM notes or drafts.
+    Existing bibliographic/entity captions are already plain text.
+    """
+    return (ContentQualityService.clean_text(value, visible_only=True) if rich_html
+            else ContentQualityService.normalize_text(value))
+
+
 def category_description_text(description: str | None) -> str:
     """Normalize editor markup consistently across all category SEO surfaces."""
     return ContentQualityService.clean_text(description)

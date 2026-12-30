@@ -16,7 +16,7 @@ from services.entity_card import public_card_bibliography, selection_summary, MA
 from services.structured_search import EVENT_TYPE_LABELS
 from components.models import HistoricalEntity, Article, ArticleProfile
 from services.archive_pages import page_links
-from utils.seo import article_public_url, public_url_for, research_citations_for_schema
+from utils.seo import article_public_url, public_url_for, research_citations_for_schema, public_description_text
 
 
 _SCHEMA_TYPES = {
@@ -36,7 +36,7 @@ def _public_entity_schema(bundle, canonical_url, historical_groups=(), parish=No
         "@id": f"{canonical_url}#entity",
         "name": entity.canonical_name,
         "url": canonical_url,
-        "description": (
+        "description": public_description_text(
             f"{'Персона' if entity.kind == 'person' else 'Храм' if entity.kind == 'church' else 'Место'}: "
             f"{entity.canonical_name}. Историческая карточка и связанные публикации."
         ),

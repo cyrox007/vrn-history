@@ -1,7 +1,7 @@
 {% extends "public/^core/base.html" %}
 {% set kind_label = 'Персона' if entity.kind == 'person' else 'Храм' if entity.kind == 'church' else 'Место' %}
 {% set title = entity.canonical_name ~ ' — ' ~ kind_label %}
-{% set description = (kind_label ~ ': ' ~ entity.canonical_name ~ '. Историческая карточка и связанные публикации.') %}
+{% set description = entity_schema.description %}
 {% set image_url = public_url_for('article_preview_media', filename=profile.article.preview_image) if profile.article.preview_image else public_url_for('static', filename='icons/android-chrome-512x512.png', v=3) %}
 {% set event_labels = {
     'birth': 'Рождение',
