@@ -22,6 +22,7 @@ _ACTIONS = {
     "admin.user_block": ("user.block", "user", "user_id", "Блокировка пользователя"),
     "admin.user_unblock": ("user.unblock", "user", "user_id", "Разблокировка пользователя"),
     "auth.change_password": ("user.password", "user", None, "Смена собственного пароля"),
+    "admin.social_links": ("settings.social_links", "settings", None, "Изменение ссылок социальных сетей"),
     "admin.citation_settings": ("settings.citation", "settings", None, "Изменение шаблона цитирования"),
     "admin.reindex": ("search.reindex", "search", None, "Запуск переиндексации поиска"),
     "admin.article_revision_restore": ("article.restore", "article", "article_id", "Восстановление версии статьи"),
@@ -47,7 +48,7 @@ _MUTATING_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
 # Перенаправление после формы не различает commit, отказ и повтор без изменений.
 # Для жизненного цикла аккаунта подтверждение приходит из обработчика после commit.
 _COMMIT_REQUIRED_ENDPOINTS = {
-    "admin.user_edit", "admin.citation_settings", "admin.article_revision_restore",
+    "admin.user_edit", "admin.citation_settings", "admin.social_links", "admin.article_revision_restore",
 }
 # Эти операции записывают собственное событие в общей транзакции.
 _ATOMIC_ENDPOINTS = {

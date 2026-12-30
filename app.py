@@ -21,6 +21,7 @@ from utils.seo import (
 
 def create_app() -> Flask:
     from services.historical_relation_hooks import install_historical_relation_hooks
+    from services.social_links import public_social_links
     from views.public.home import router as public_home
     from views.public.article import router as public_article
     from views.public.entities import router as public_entities
@@ -82,6 +83,7 @@ def create_app() -> Flask:
     app.jinja_env.filters["safe_html"] = safe_rich_html
     app.jinja_env.globals.update(
         public_base_url=public_base_url,
+        public_social_links=public_social_links,
         public_url_for=public_url_for,
         canonical_request_url=canonical_request_url,
         category_description_text=category_description_text,
