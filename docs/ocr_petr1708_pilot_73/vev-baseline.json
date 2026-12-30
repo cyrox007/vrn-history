@@ -1,0 +1,370 @@
+{
+  "status": "diagnostic with unverified provisional visual references, not human ground truth",
+  "manifest_sha256": "872841376454a48b5be0919b4cdc692a5e9416e65d5b217b3ce01245349d99e5",
+  "model_sha256": {
+    "rus": "e16e5e036cce1d9ec2b00063cf8b54472625b9e14d893a169e2b0dedeb4df225",
+    "orus": "cac59e7e4b8e29de87a1ab8c831c8abff5bfc4492f137adc3bd31ec9e8bf2a13"
+  },
+  "per_page": [
+    {
+      "page": 884,
+      "lang": "rus",
+      "psm": 3,
+      "seconds": 1.08,
+      "output_sha256": "3944af14eec3dbe067d5f4ee3a78312824ae0b2fa360034f7e954fc5a268f6c2",
+      "chars": 1780,
+      "words": 239,
+      "char_edits": 323,
+      "word_edits": 131
+    },
+    {
+      "page": 885,
+      "lang": "rus",
+      "psm": 3,
+      "seconds": 1.03,
+      "output_sha256": "1a898b3e7fdba877e1cbfe4593fe455789913bbe90785f5730c385c1ccea3263",
+      "chars": 1751,
+      "words": 238,
+      "char_edits": 351,
+      "word_edits": 135
+    },
+    {
+      "page": 914,
+      "lang": "rus",
+      "psm": 3,
+      "seconds": 1.047,
+      "output_sha256": "97b3b1cb0cdd29856b20f8c826f77f0860e92322a2b4a7cba58113c0e8610b83",
+      "chars": 1508,
+      "words": 214,
+      "char_edits": 434,
+      "word_edits": 150
+    },
+    {
+      "page": 915,
+      "lang": "rus",
+      "psm": 3,
+      "seconds": 1.152,
+      "output_sha256": "49a84d0f41519ff8b5ba463df49df2b8b13062c90f88f79aeed080c3d9718078",
+      "chars": 1628,
+      "words": 222,
+      "char_edits": 233,
+      "word_edits": 128
+    },
+    {
+      "page": 951,
+      "lang": "rus",
+      "psm": 3,
+      "seconds": 1.128,
+      "output_sha256": "7cf86e2a76c5baff36a4508d3babe81a738dc9428ed4c36f6d8d7c8ad37deabb",
+      "chars": 1736,
+      "words": 246,
+      "char_edits": 294,
+      "word_edits": 160
+    },
+    {
+      "page": 884,
+      "lang": "rus",
+      "psm": 6,
+      "seconds": 0.971,
+      "output_sha256": "09ae3b1b50881d40bd180db8c5d0107564c12ffe138618e16032c96e9c73b174",
+      "chars": 1780,
+      "words": 239,
+      "char_edits": 388,
+      "word_edits": 139
+    },
+    {
+      "page": 885,
+      "lang": "rus",
+      "psm": 6,
+      "seconds": 1.12,
+      "output_sha256": "81f02be711bee57ca7acdbf70e156d614f844821270a42af2f19f1fbad3ba103",
+      "chars": 1751,
+      "words": 238,
+      "char_edits": 267,
+      "word_edits": 123
+    },
+    {
+      "page": 914,
+      "lang": "rus",
+      "psm": 6,
+      "seconds": 0.958,
+      "output_sha256": "97812efcb604ffe64b4b0078938302e2ad41720a89c9ff4a5709ac5480cc3c18",
+      "chars": 1508,
+      "words": 214,
+      "char_edits": 341,
+      "word_edits": 140
+    },
+    {
+      "page": 915,
+      "lang": "rus",
+      "psm": 6,
+      "seconds": 1.198,
+      "output_sha256": "795b3fc06d937598b3ee7411d185eca4adb14afeef9d227312e7d4585aa1a2a5",
+      "chars": 1628,
+      "words": 222,
+      "char_edits": 244,
+      "word_edits": 123
+    },
+    {
+      "page": 951,
+      "lang": "rus",
+      "psm": 6,
+      "seconds": 1.232,
+      "output_sha256": "18fdd0597dbac364dd102bb2b4bfbd5fc0168203eb04a6eeaed08599c954844f",
+      "chars": 1736,
+      "words": 246,
+      "char_edits": 284,
+      "word_edits": 154
+    },
+    {
+      "page": 884,
+      "lang": "orus",
+      "psm": 3,
+      "seconds": 2.364,
+      "output_sha256": "6bddca9d218ecb6889b678d542f91fc9cb19094129d99f610993fad0d7ead811",
+      "chars": 1780,
+      "words": 239,
+      "char_edits": 291,
+      "word_edits": 130
+    },
+    {
+      "page": 885,
+      "lang": "orus",
+      "psm": 3,
+      "seconds": 2.198,
+      "output_sha256": "fe555479c7840b1ac47d48d4186169169122c26d3816d53e90688c3a9b9ede4e",
+      "chars": 1751,
+      "words": 238,
+      "char_edits": 325,
+      "word_edits": 137
+    },
+    {
+      "page": 914,
+      "lang": "orus",
+      "psm": 3,
+      "seconds": 2.01,
+      "output_sha256": "f8071ad9cbd662d077b66d30476f2accaef6b1965714e0540d597d039ad6b1a5",
+      "chars": 1508,
+      "words": 214,
+      "char_edits": 445,
+      "word_edits": 159
+    },
+    {
+      "page": 915,
+      "lang": "orus",
+      "psm": 3,
+      "seconds": 2.008,
+      "output_sha256": "e25d94c49902e19fae747f89f85972f9354e8967ab90aa824be73e98693291b7",
+      "chars": 1628,
+      "words": 222,
+      "char_edits": 187,
+      "word_edits": 110
+    },
+    {
+      "page": 951,
+      "lang": "orus",
+      "psm": 3,
+      "seconds": 2.307,
+      "output_sha256": "7f5da91becee5d55b2584c3ba040e19259edb15510fb3a716cfebc7186d055d4",
+      "chars": 1736,
+      "words": 246,
+      "char_edits": 291,
+      "word_edits": 170
+    },
+    {
+      "page": 884,
+      "lang": "orus",
+      "psm": 6,
+      "seconds": 1.991,
+      "output_sha256": "9361a15d0ad4ab61eb9d5c64b372525fdb423d48001c29ba705c4ed56fc5c7b7",
+      "chars": 1780,
+      "words": 239,
+      "char_edits": 356,
+      "word_edits": 135
+    },
+    {
+      "page": 885,
+      "lang": "orus",
+      "psm": 6,
+      "seconds": 2.18,
+      "output_sha256": "5bd41584f483d450fa90b1564d758430b14737e5c2cdad3f789445f8bfea7da0",
+      "chars": 1751,
+      "words": 238,
+      "char_edits": 233,
+      "word_edits": 128
+    },
+    {
+      "page": 914,
+      "lang": "orus",
+      "psm": 6,
+      "seconds": 1.85,
+      "output_sha256": "743015be962eba3aa2912675491a28034fd9a2553619c1147203aa1dd00d3627",
+      "chars": 1508,
+      "words": 214,
+      "char_edits": 322,
+      "word_edits": 149
+    },
+    {
+      "page": 915,
+      "lang": "orus",
+      "psm": 6,
+      "seconds": 2.019,
+      "output_sha256": "873c7889d22c73bd2335d3361ccbe5139b5e98498e066ed72b516575014c4d70",
+      "chars": 1628,
+      "words": 222,
+      "char_edits": 185,
+      "word_edits": 102
+    },
+    {
+      "page": 951,
+      "lang": "orus",
+      "psm": 6,
+      "seconds": 2.036,
+      "output_sha256": "874b261540a4078bde3c84a21992824b179e552cfc058c17b323cce6c427179a",
+      "chars": 1736,
+      "words": 246,
+      "char_edits": 280,
+      "word_edits": 163
+    }
+  ],
+  "aggregate": [
+    {
+      "lang": "rus",
+      "psm": 3,
+      "seconds": 5.437,
+      "chars": 8403,
+      "words": 1159,
+      "CER": 19.4573,
+      "WER": 60.742
+    },
+    {
+      "lang": "rus",
+      "psm": 6,
+      "seconds": 5.479,
+      "chars": 8403,
+      "words": 1159,
+      "CER": 18.1364,
+      "WER": 58.585
+    },
+    {
+      "lang": "orus",
+      "psm": 3,
+      "seconds": 10.887,
+      "chars": 8403,
+      "words": 1159,
+      "CER": 18.3149,
+      "WER": 60.9146
+    },
+    {
+      "lang": "orus",
+      "psm": 6,
+      "seconds": 10.076,
+      "chars": 8403,
+      "words": 1159,
+      "CER": 16.3751,
+      "WER": 58.4124
+    }
+  ],
+  "spread_comparison": [
+    {
+      "scan": 25,
+      "lang": "rus",
+      "raw_sha256": "f2965775e67d43cd86f28f731512792562af1c7b25fb37e77a671dc11dcbc693",
+      "raw": {
+        "chars": 3532,
+        "words": 477,
+        "char_edits": 727,
+        "word_edits": 289
+      },
+      "split": {
+        "chars": 3532,
+        "words": 477,
+        "char_edits": 674,
+        "word_edits": 266
+      }
+    },
+    {
+      "scan": 25,
+      "lang": "orus",
+      "raw_sha256": "7ae1303797a1b3c5b2feb0c47826049038162c756d7199475c571265ea1f9823",
+      "raw": {
+        "chars": 3532,
+        "words": 477,
+        "char_edits": 657,
+        "word_edits": 268
+      },
+      "split": {
+        "chars": 3532,
+        "words": 477,
+        "char_edits": 616,
+        "word_edits": 267
+      }
+    },
+    {
+      "scan": 40,
+      "lang": "rus",
+      "raw_sha256": "ebe1361bde0e04926b14ee0cf9d8849c147ea7397d7e494981aa79685a28deb5",
+      "raw": {
+        "chars": 3137,
+        "words": 436,
+        "char_edits": 532,
+        "word_edits": 267
+      },
+      "split": {
+        "chars": 3137,
+        "words": 436,
+        "char_edits": 667,
+        "word_edits": 278
+      }
+    },
+    {
+      "scan": 40,
+      "lang": "orus",
+      "raw_sha256": "96ce1aeed86a9ed0d02f27802ef15e8bd01725e3ba3608633a80e17d2691d419",
+      "raw": {
+        "chars": 3137,
+        "words": 436,
+        "char_edits": 469,
+        "word_edits": 262
+      },
+      "split": {
+        "chars": 3137,
+        "words": 436,
+        "char_edits": 631,
+        "word_edits": 268
+      }
+    }
+  ],
+  "spread_aggregate": [
+    {
+      "lang": "rus",
+      "raw": {
+        "chars": 6669,
+        "words": 913,
+        "CER": 18.8784,
+        "WER": 60.8981
+      },
+      "split": {
+        "chars": 6669,
+        "words": 913,
+        "CER": 20.108,
+        "WER": 59.5838
+      }
+    },
+    {
+      "lang": "orus",
+      "raw": {
+        "chars": 6669,
+        "words": 913,
+        "CER": 16.8841,
+        "WER": 58.0504
+      },
+      "split": {
+        "chars": 6669,
+        "words": 913,
+        "CER": 18.6985,
+        "WER": 58.598
+      }
+    }
+  ]
+}
