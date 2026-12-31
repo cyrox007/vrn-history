@@ -1,0 +1,319 @@
+{
+  "scope": "External 19C corpus diagnostic only, not VEV/Church Slavonic acceptance; references not confirmed strict diplomatic, physical line breaks and some page furniture omitted",
+  "revision": "6f60636b812a7f5b49cd0d2f1ff66e8c59031278",
+  "license_card": "mit",
+  "selection": "Lexicographic PNG positions 0,25,50,75,99 from 100 PNG pages, each with published paired TXT; frozen before evaluation",
+  "code_profile": "vrn-history master 91426c0a30fc93d227883c6ed37696ed2650484b: PIL grayscale PNG stdin, tesseract default PSM, OMP_THREAD_LIMIT=1, LC_ALL=C, strict NFC+whitespace; secondary joining physical end-of-line hyphenation",
+  "tesseract": [
+    "tesseract 5.5.0",
+    " leptonica-1.84.1"
+  ],
+  "pillow": "13.0.0",
+  "models": {
+    "rus": [
+      "87416418657359cb625c412a48b6e1d6d41c29bd",
+      "e16e5e036cce1d9ec2b00063cf8b54472625b9e14d893a169e2b0dedeb4df225"
+    ],
+    "orus": [
+      "02f34dc42af9f78d022848e83e103b182c9af134",
+      "cac59e7e4b8e29de87a1ab8c831c8abff5bfc4492f137adc3bd31ec9e8bf2a13"
+    ]
+  },
+  "rows": [
+    {
+      "image": "https://huggingface.co/datasets/nevmenandr/russian-old-orthography-ocr/resolve/6f60636b812a7f5b49cd0d2f1ff66e8c59031278/pages-img-plaintext/300_page_image_009.png",
+      "reference": "https://huggingface.co/datasets/nevmenandr/russian-old-orthography-ocr/resolve/6f60636b812a7f5b49cd0d2f1ff66e8c59031278/pages-img-plaintext/300_page_text_009.txt",
+      "image_sha256": "7c17a489f061cf56e34ef340efcd55876836f6b296cc13156954019e6e768f4a",
+      "reference_sha256": "3efcf89b83892ad10e39ff9d0b090603e12ffde4611f3f4d4268e5399411e575",
+      "width": 586,
+      "height": 920,
+      "bytes": 449819,
+      "profiles": {
+        "rus": {
+          "seconds": 0.545,
+          "strict": {
+            "ref_chars": 398,
+            "ref_words": 57,
+            "ocr_chars": 387,
+            "ocr_words": 60,
+            "char_edits": 49,
+            "word_edits": 25
+          },
+          "dehyphenated": {
+            "ref_chars": 398,
+            "ref_words": 57,
+            "ocr_chars": 377,
+            "ocr_words": 55,
+            "char_edits": 39,
+            "word_edits": 15
+          }
+        },
+        "orus": {
+          "seconds": 0.914,
+          "strict": {
+            "ref_chars": 398,
+            "ref_words": 57,
+            "ocr_chars": 387,
+            "ocr_words": 59,
+            "char_edits": 51,
+            "word_edits": 23
+          },
+          "dehyphenated": {
+            "ref_chars": 398,
+            "ref_words": 57,
+            "ocr_chars": 377,
+            "ocr_words": 54,
+            "char_edits": 41,
+            "word_edits": 13
+          }
+        }
+      }
+    },
+    {
+      "image": "https://huggingface.co/datasets/nevmenandr/russian-old-orthography-ocr/resolve/6f60636b812a7f5b49cd0d2f1ff66e8c59031278/pages-img-plaintext/325_page_image_006.png",
+      "reference": "https://huggingface.co/datasets/nevmenandr/russian-old-orthography-ocr/resolve/6f60636b812a7f5b49cd0d2f1ff66e8c59031278/pages-img-plaintext/325_page_text_006.txt",
+      "image_sha256": "85ed8b0e710b4ee7cc80831e91566b98a517bdca9b091ed28091fa3062426a45",
+      "reference_sha256": "fad8f267c42b0439eb8b63a05dc7da5c97445910b5afabafc6d201129918a7a0",
+      "width": 1045,
+      "height": 1769,
+      "bytes": 391813,
+      "profiles": {
+        "rus": {
+          "seconds": 1.108,
+          "strict": {
+            "ref_chars": 1518,
+            "ref_words": 251,
+            "ocr_chars": 1528,
+            "ocr_words": 258,
+            "char_edits": 125,
+            "word_edits": 88
+          },
+          "dehyphenated": {
+            "ref_chars": 1518,
+            "ref_words": 251,
+            "ocr_chars": 1512,
+            "ocr_words": 250,
+            "char_edits": 109,
+            "word_edits": 77
+          }
+        },
+        "orus": {
+          "seconds": 2.012,
+          "strict": {
+            "ref_chars": 1518,
+            "ref_words": 251,
+            "ocr_chars": 1530,
+            "ocr_words": 253,
+            "char_edits": 137,
+            "word_edits": 92
+          },
+          "dehyphenated": {
+            "ref_chars": 1518,
+            "ref_words": 251,
+            "ocr_chars": 1514,
+            "ocr_words": 245,
+            "char_edits": 121,
+            "word_edits": 81
+          }
+        }
+      }
+    },
+    {
+      "image": "https://huggingface.co/datasets/nevmenandr/russian-old-orthography-ocr/resolve/6f60636b812a7f5b49cd0d2f1ff66e8c59031278/pages-img-plaintext/350_page_image_128.png",
+      "reference": "https://huggingface.co/datasets/nevmenandr/russian-old-orthography-ocr/resolve/6f60636b812a7f5b49cd0d2f1ff66e8c59031278/pages-img-plaintext/350_page_text_128.txt",
+      "image_sha256": "ecf2602844d7137a9a7c33ed8672dbfad873483b631b3937641a532ae977ab59",
+      "reference_sha256": "a1675b3dad18e8360399a3e2b50ffc224518292005278ffb0841e33f54cec283",
+      "width": 1151,
+      "height": 1798,
+      "bytes": 471053,
+      "profiles": {
+        "rus": {
+          "seconds": 1.386,
+          "strict": {
+            "ref_chars": 2191,
+            "ref_words": 322,
+            "ocr_chars": 2198,
+            "ocr_words": 332,
+            "char_edits": 173,
+            "word_edits": 125
+          },
+          "dehyphenated": {
+            "ref_chars": 2191,
+            "ref_words": 322,
+            "ocr_chars": 2180,
+            "ocr_words": 323,
+            "char_edits": 156,
+            "word_edits": 111
+          }
+        },
+        "orus": {
+          "seconds": 2.873,
+          "strict": {
+            "ref_chars": 2191,
+            "ref_words": 322,
+            "ocr_chars": 2214,
+            "ocr_words": 329,
+            "char_edits": 149,
+            "word_edits": 113
+          },
+          "dehyphenated": {
+            "ref_chars": 2191,
+            "ref_words": 322,
+            "ocr_chars": 2194,
+            "ocr_words": 319,
+            "char_edits": 131,
+            "word_edits": 99
+          }
+        }
+      }
+    },
+    {
+      "image": "https://huggingface.co/datasets/nevmenandr/russian-old-orthography-ocr/resolve/6f60636b812a7f5b49cd0d2f1ff66e8c59031278/pages-img-plaintext/375_page_image_030.png",
+      "reference": "https://huggingface.co/datasets/nevmenandr/russian-old-orthography-ocr/resolve/6f60636b812a7f5b49cd0d2f1ff66e8c59031278/pages-img-plaintext/375_page_text_030.txt",
+      "image_sha256": "1c332df0517bdf28b056ff0b2a9040d46ef4a0cf3bc3c87fe728e291cf4b16d0",
+      "reference_sha256": "6356bc92a3cbeee144121e9264430e00b9b9b244aea8c82203ded0b083639c1f",
+      "width": 1051,
+      "height": 1637,
+      "bytes": 366317,
+      "profiles": {
+        "rus": {
+          "seconds": 1.342,
+          "strict": {
+            "ref_chars": 2040,
+            "ref_words": 308,
+            "ocr_chars": 2054,
+            "ocr_words": 324,
+            "char_edits": 296,
+            "word_edits": 183
+          },
+          "dehyphenated": {
+            "ref_chars": 2040,
+            "ref_words": 308,
+            "ocr_chars": 2024,
+            "ocr_words": 309,
+            "char_edits": 268,
+            "word_edits": 167
+          }
+        },
+        "orus": {
+          "seconds": 2.944,
+          "strict": {
+            "ref_chars": 2040,
+            "ref_words": 308,
+            "ocr_chars": 2072,
+            "ocr_words": 320,
+            "char_edits": 314,
+            "word_edits": 195
+          },
+          "dehyphenated": {
+            "ref_chars": 2040,
+            "ref_words": 308,
+            "ocr_chars": 2040,
+            "ocr_words": 304,
+            "char_edits": 283,
+            "word_edits": 178
+          }
+        }
+      }
+    },
+    {
+      "image": "https://huggingface.co/datasets/nevmenandr/russian-old-orthography-ocr/resolve/6f60636b812a7f5b49cd0d2f1ff66e8c59031278/pages-img-plaintext/399_page_image_020.png",
+      "reference": "https://huggingface.co/datasets/nevmenandr/russian-old-orthography-ocr/resolve/6f60636b812a7f5b49cd0d2f1ff66e8c59031278/pages-img-plaintext/399_page_text_020.txt",
+      "image_sha256": "e6f33034251646d49c63d537fa149c3eabb92b6016b4704aebaaf9a4a62edbe7",
+      "reference_sha256": "8913c45a5a56f13910b1c68d81841621ca4b531b2e1ab444190f1bbc87d3075b",
+      "width": 1122,
+      "height": 1758,
+      "bytes": 354621,
+      "profiles": {
+        "rus": {
+          "seconds": 1.266,
+          "strict": {
+            "ref_chars": 1843,
+            "ref_words": 300,
+            "ocr_chars": 1855,
+            "ocr_words": 309,
+            "char_edits": 115,
+            "word_edits": 96
+          },
+          "dehyphenated": {
+            "ref_chars": 1843,
+            "ref_words": 300,
+            "ocr_chars": 1841,
+            "ocr_words": 302,
+            "char_edits": 101,
+            "word_edits": 85
+          }
+        },
+        "orus": {
+          "seconds": 2.371,
+          "strict": {
+            "ref_chars": 1843,
+            "ref_words": 300,
+            "ocr_chars": 1856,
+            "ocr_words": 302,
+            "char_edits": 105,
+            "word_edits": 80
+          },
+          "dehyphenated": {
+            "ref_chars": 1843,
+            "ref_words": 300,
+            "ocr_chars": 1842,
+            "ocr_words": 295,
+            "char_edits": 91,
+            "word_edits": 71
+          }
+        }
+      }
+    }
+  ],
+  "summary": {
+    "rus": {
+      "strict": {
+        "ref_chars": 7990,
+        "ref_words": 1238,
+        "ocr_chars": 8022,
+        "ocr_words": 1283,
+        "char_edits": 758,
+        "word_edits": 517,
+        "CER_pct": 9.486858573216521,
+        "WER_pct": 41.76090468497577,
+        "seconds_total": 5.647
+      },
+      "dehyphenated": {
+        "ref_chars": 7990,
+        "ref_words": 1238,
+        "ocr_chars": 7934,
+        "ocr_words": 1239,
+        "char_edits": 673,
+        "word_edits": 455,
+        "CER_pct": 8.423028785982478,
+        "WER_pct": 36.75282714054927,
+        "seconds_total": 5.647
+      }
+    },
+    "orus": {
+      "strict": {
+        "ref_chars": 7990,
+        "ref_words": 1238,
+        "ocr_chars": 8059,
+        "ocr_words": 1263,
+        "char_edits": 756,
+        "word_edits": 503,
+        "CER_pct": 9.461827284105132,
+        "WER_pct": 40.63004846526656,
+        "seconds_total": 11.114
+      },
+      "dehyphenated": {
+        "ref_chars": 7990,
+        "ref_words": 1238,
+        "ocr_chars": 7967,
+        "ocr_words": 1217,
+        "char_edits": 667,
+        "word_edits": 442,
+        "CER_pct": 8.34793491864831,
+        "WER_pct": 35.70274636510501,
+        "seconds_total": 11.114
+      }
+    }
+  }
+}

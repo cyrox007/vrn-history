@@ -1,0 +1,77 @@
+{
+  "record": "PPN884734420",
+  "edition": "Пролог, ок. 1890, Синодальная типография, Санкт-Петербург",
+  "institution": "Staatsbibliothek zu Berlin — Preußischer Kulturbesitz",
+  "manifest_url": "https://content.staatsbibliothek-berlin.de/dc/884734420/manifest",
+  "manifest_sha256": "40e7fa22a1758a9f5afe0a35c27ce5092581d4bdfe437a99d7f58e1cbd488e48",
+  "rights": "Public Domain Mark 1.0 (manifest metadata; separate GT redistribution rights not inferred)",
+  "selection": "Six institutional text-linked pages 5–10 fixed before evaluation, only scan 5 explicitly Status GT; scan 6–10 DONE cannot be counted as GT without independent confirmation. No OCR was run.",
+  "evidence": "https://slavistik-portal.de/en/corphub.html",
+  "normalization": "Reference TXT preserves GT PAGE-XML region/line reading order and NFC only at scoring; preserve raw markup including ¬ as displayed.",
+  "pages": [
+    {
+      "scan": 5,
+      "printed_label": "1 [5]",
+      "canvas": "https://content.staatsbibliothek-berlin.de/dc/884734420-0005/canvas",
+      "image_url": "https://content.staatsbibliothek-berlin.de/dc/884734420-0005/full/full/0/default.jpg",
+      "image_sha256": "98ced97f0c894699eb957025ab45567611489070f4d1571545488b287efbf9e0",
+      "image_bytes": 1898858,
+      "width": 2686,
+      "height": 3996,
+      "manifest_width": 2584,
+      "manifest_height": 3995,
+      "geometry_note": "Full IIIF response decoded dimensions may differ from canvas; same exact scan URL verified; no bbox/crop mapping assumed",
+      "gt_url": "https://slavistik-portal.de/en/datenpool/ksl-db.html?data=884734420&page=5",
+      "gt_html_sha256": "78e6994141a9ce35eb5a59c028fd392d201ca5b389d9443f6a483b4c30b5703c",
+      "gt_text_sha256": "266c4a329694a4ce04da053ba8101d9130b424500cbccac9d55488bd64f47d6b",
+      "gt_type": "PAGE-XML rendered, Status GT",
+      "gt_regions": 1,
+      "gt_lines": 30,
+      "gt_chars": 1985,
+      "gt_words": 269,
+      "gt_page_width": "2400",
+      "gt_page_height": "3571"
+    }
+  ],
+  "manifest_overview": "https://slavistik-portal.de/en/datenpool/ksl-db.html?data=884734420",
+  "overview_sha256": "0e1bf19fc40f644ee83ff9e446d06bf1c233f712885dbf8c1fae8386a4cd4371",
+  "page_statuses": [
+    {
+      "scan": 5,
+      "status": "GT",
+      "page_url": "https://slavistik-portal.de/en/datenpool/ksl-db.html?data=884734420&page=5",
+      "html_sha256": "78e6994141a9ce35eb5a59c028fd392d201ca5b389d9443f6a483b4c30b5703c"
+    },
+    {
+      "scan": 6,
+      "status": "DONE",
+      "page_url": "https://slavistik-portal.de/en/datenpool/ksl-db.html?data=884734420&page=6",
+      "html_sha256": "2592d2c017536ea38a5220810115dddd7850208afaf4e805a469e057d03ddbed"
+    },
+    {
+      "scan": 7,
+      "status": "DONE",
+      "page_url": "https://slavistik-portal.de/en/datenpool/ksl-db.html?data=884734420&page=7",
+      "html_sha256": "bbaec7bda5591a822d7e1f9e2f14a9c649f14ce089ea8928a344fc3996744011"
+    },
+    {
+      "scan": 8,
+      "status": "DONE",
+      "page_url": "https://slavistik-portal.de/en/datenpool/ksl-db.html?data=884734420&page=8",
+      "html_sha256": "ef80d82aad769d54fc995e8d39a97c87c8226b19270a92cd026fc9c8250e22dc"
+    },
+    {
+      "scan": 9,
+      "status": "DONE",
+      "page_url": "https://slavistik-portal.de/en/datenpool/ksl-db.html?data=884734420&page=9",
+      "html_sha256": "81c65c3a87fb6eed17ef7609b5f33746b76407882073c1356c60086bbeda9590"
+    },
+    {
+      "scan": 10,
+      "status": "DONE",
+      "page_url": "https://slavistik-portal.de/en/datenpool/ksl-db.html?data=884734420&page=10",
+      "html_sha256": "b15468ecb25a9cfd359a2df2c57a301d257ba5b1d201e90a5de61b0bd68e2ae8"
+    }
+  ],
+  "model_status": "No verified explicitly licensed church-slavonic-ocr weight for production; no weight downloaded/run or default changed. Model training overlap unconfirmed. GT text redistribution rights unresolved, not committed."
+}

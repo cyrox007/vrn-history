@@ -1,0 +1,83 @@
+{
+  "status": "PROVISIONAL; both transcribers are AI visually reading pixels, not independently human verified; strict scores diagnostic only; uncertainty separately recorded",
+  "source_sha256": "5945e9c655a1d2d542670c85b8f4862b24b1b0bca071cd118846f34746455e34",
+  "selection": [
+    {
+      "printed": 884,
+      "djvu_scan": 25,
+      "box": [
+        0,
+        0,
+        958,
+        1569
+      ],
+      "image": "25-p884.png",
+      "image_sha256": "711221f7abce9a2e05a58888132d033149101cc6f653b34efedce640903c2ebe",
+      "reference": "25-p884.txt",
+      "reference_sha256": "e83f3baa67d7723eb14bbad221dd2ecd827720d5878597f699d030ba4ba36e7b"
+    },
+    {
+      "printed": 885,
+      "djvu_scan": 25,
+      "box": [
+        958,
+        0,
+        1900,
+        1569
+      ],
+      "image": "25-p885.png",
+      "image_sha256": "ca5c23646346a60fe5770a0c8e610b801bb1030d7cc0ba578dccb4c9757a456f",
+      "reference": "25-p885.txt",
+      "reference_sha256": "a90f953f7a2e5eb0e7979096d2594a1e0e7f6881b895d7c7e25c4ad3ae58aa90"
+    },
+    {
+      "printed": 914,
+      "djvu_scan": 40,
+      "box": [
+        0,
+        0,
+        950,
+        1633
+      ],
+      "image": "page-914.png",
+      "image_sha256": "1af28147f0f2c49a396696123854ca6908b21e129fc334d47bf359e3c9d2fc18",
+      "reference": "ref-914.txt",
+      "reference_sha256": "be363854e5b50cc7877a5647111a4c1c8c89bccdfb0cf917a0c5195892748cc2"
+    },
+    {
+      "printed": 915,
+      "djvu_scan": 40,
+      "box": [
+        950,
+        0,
+        1900,
+        1633
+      ],
+      "image": "page-915.png",
+      "image_sha256": "af0865c699c911b0f7ae8c6afd1136ced5ab8f40ca5e84226b2824fa9806ba03",
+      "reference": "ref-915.txt",
+      "reference_sha256": "1706630b4d3da1e9c2d2f6b571ce4f1c49cabc6aec2745551bd5f94509a474b4"
+    },
+    {
+      "printed": 951,
+      "djvu_scan": 70,
+      "box": [
+        950,
+        0,
+        1900,
+        1560
+      ],
+      "image": "page-951.png",
+      "image_sha256": "1cad85707fc97931a27c027e71ee6d03219ec37c76058b7b97741d96b160af3c",
+      "reference": "ref-951.txt",
+      "reference_sha256": "5aa3522e2ce5202f16613f4d7cbb5eb4694d8f8e032b7bcd5c3f6c73f52ba952"
+    }
+  ],
+  "variants": [
+    "rus/psm3",
+    "rus/psm6",
+    "orus/psm3",
+    "orus/psm6"
+  ],
+  "comparison": "NFC, collapse whitespace; preserve orthographic spelling, punctuation and physical hyphenation; split two full spreads vs raw existing PSM3 transcript. Page number included; uncertainty retained and not removed from primary scores."
+}
