@@ -5,7 +5,7 @@ import json
 from uuid import UUID, uuid4
 
 from sqlalchemy import select
-from sqlalchemy.orm import selectinload
+from sqlalchemy.orm import configure_mappers, selectinload
 
 from components.models import Article
 from components.models.source import ArticleCitation
@@ -86,6 +86,8 @@ def main():
     parser.add_argument("--limit", type=int)
     parser.add_argument("--batch-size", type=int, default=50)
     args = parser.parse_args()
+    # The standalone process has no prior ORM query to initialize dynamic backrefs.
+    configure_mappers()
     with SessionFactory() as db:
         summary = run(db, apply=args.apply, rollback=args.rollback, article_id=args.article_id,
                       limit=args.limit, batch_size=args.batch_size,

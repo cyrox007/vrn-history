@@ -1,6 +1,8 @@
 """Upgrade an isolated populated pre-A01.1 PostgreSQL database."""
 import json
 import os
+import subprocess
+import sys
 import unittest
 from datetime import datetime
 from unittest.mock import patch
@@ -22,6 +24,62 @@ from setting import config
 
 @unittest.skipUnless(os.getenv("RUN_SERVICE_INTEGRATION") == "1", "requires isolated PostgreSQL")
 class LegacyFootnotesPostgresTests(unittest.TestCase):
+    def test_standalone_read_only_dry_run_initializes_citation_backref(self):
+        """The operator CLI starts a new process without a preconfigured ORM session."""
+        self.assertEqual(config.DB_NAME, "vrn_history_integration")
+        db_name = f"vrn_footnotes_cli_{uuid4().hex}"
+        with engine.connect().execution_options(isolation_level="AUTOCOMMIT") as conn:
+            conn.execute(sa.text(f'CREATE DATABASE "{db_name}"'))
+        try:
+            with patch.object(config, "DB_NAME", db_name):
+                command.upgrade(Config("alembic.ini"), "head")
+                target = sa.create_engine(config.database_url(), poolclass=sa.pool.NullPool)
+                try:
+                    with Session(target) as db:
+                        reference = "<p>Запись (ВорЕВ, 1901. № 17. Ч. офиц. С. 314)</p>"
+                        db.add_all([
+                            Article(title="Публикация", slug="cli-published", content=reference,
+                                    status="published"),
+                            Article(title="Без ссылок", slug="cli-empty", content="<p>Текст</p>",
+                                    status="published"),
+                            Article(title="Черновик", slug="cli-draft", content=reference,
+                                    status="draft"),
+                        ])
+                        db.commit()
+
+                    # Independently enforce read-only even before the CLI creates its session.
+                    with engine.connect().execution_options(isolation_level="AUTOCOMMIT") as conn:
+                        conn.execute(sa.text(f'ALTER DATABASE "{db_name}" SET default_transaction_read_only = on'))
+
+                    def snapshot():
+                        with target.connect() as conn:
+                            self.assertEqual(conn.scalar(sa.text("SHOW transaction_read_only")), "on")
+                            tables = sorted(sa.inspect(conn).get_table_names(schema="public"))
+                            return {table: conn.execute(sa.text(
+                                f'SELECT to_jsonb(t)::text FROM public.{conn.dialect.identifier_preparer.quote(table)} t '
+                                'ORDER BY to_jsonb(t)::text')).scalars().all() for table in tables}
+
+                    before = snapshot()
+                    env = dict(os.environ, DB_NAME=db_name,
+                               PGOPTIONS="-c default_transaction_read_only=on")
+                    result = subprocess.run(
+                        [sys.executable, "-m", "scripts.backfill_legacy_footnotes", "--dry-run", "--batch-size", "1"],
+                        env=env, capture_output=True, text=True, encoding="utf-8", timeout=60,
+                    )
+                    self.assertEqual(snapshot(), before)
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    rows = [json.loads(line) for line in result.stdout.splitlines()]
+                    self.assertEqual(rows[0], {"mode": "dry-run", "run_id": None})
+                    self.assertEqual(rows[-1]["total"], {
+                        "articles": 2, "links": 1, "review_cases": 0, "manual_articles": 0,
+                    })
+                    self.assertEqual(rows[-1]["sources"], {"created": 1, "reused": 0})
+                finally:
+                    target.dispose()
+        finally:
+            with engine.connect().execution_options(isolation_level="AUTOCOMMIT") as conn:
+                conn.execute(sa.text(f'DROP DATABASE "{db_name}"'))
+
     def test_existing_rows_upgrade_backfill_restore_and_downgrade(self):
         self.assertEqual(config.DB_NAME, "vrn_history_integration")
         db_name = f"vrn_footnotes_{uuid4().hex}"
