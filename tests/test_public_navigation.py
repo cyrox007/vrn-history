@@ -31,10 +31,10 @@ class PublicNavigationTests(unittest.TestCase):
             )
         doc = BeautifulSoup(html, "html.parser")
         drawer = doc.select_one("#floating-categories")
-        primary = [(a.get_text(strip=True), a["href"]) for a in drawer.select(".drawer-main-links a")]
+        primary = [(a.select_one("span").get_text(strip=True), a["href"]) for a in drawer.select(".drawer-main-links a")]
         desktop = [(a.get_text(strip=True), a["href"]) for a in doc.select(".top-nav a")]
-        self.assertEqual(primary, desktop)
-        self.assertEqual([href for _, href in primary], [
+        self.assertEqual(primary, desktop[4:])
+        self.assertEqual([href for _, href in desktop], [
             "/", "/#latest-articles-title", "/alphabetical_list", "/map",
             "/sources/", "/dictionary/", "/calendar/",
         ])
@@ -51,3 +51,24 @@ class PublicNavigationTests(unittest.TestCase):
         self.assertIsNotNone(drawer.select_one("nav.categories-content"))
         self.assertEqual(doc.select_one("#categories-backdrop")["aria-hidden"], "true")
         self.assertEqual(doc.select_one("#burger_btn")["aria-controls"], drawer["id"])
+        self.assertEqual(doc.select_one("#desktop-menu-btn")["aria-controls"], drawer["id"])
+        self.assertEqual(len(doc.select(".top-nav--item")), 8)
+        self.assertEqual(len(doc.select(".top-nav svg[aria-hidden=true]")), 8)
+        self.assertEqual(doc.select_one(".header__logo")["src"], "/static/icons/android-chrome-192x192.png?v=3")
+        bottom = doc.select_one(".mobile-nav")
+        self.assertEqual([(a.get_text(strip=True), a["href"]) for a in bottom.select("a")], [
+            ("Главная", "/"), ("Статьи", "/#latest-articles-title"),
+            ("Указатель", "/alphabetical_list"), ("Карта", "/map"),
+        ])
+        self.assertEqual(bottom.select_one("button").get_text(strip=True), "Ещё")
+        self.assertEqual([a["href"] for a in bottom.select("a")] + [href for _, href in primary],
+                         [href for _, href in desktop])
+        toggle = drawer.select_one("#mobile-categories-toggle")
+        self.assertEqual(toggle["aria-controls"], "drawer-category-tree")
+        self.assertEqual(toggle["aria-expanded"], "false")
+        self.assertEqual(drawer["data-categories-expanded"], "false")
+        self.assertEqual(len(bottom.select("svg[aria-hidden=true]")), 5)
+        form = doc.select_one("form#search-form")
+        self.assertEqual((form["action"], form["method"]), ("/search", "get"))
+        self.assertEqual(form.select_one("#search-input")["name"], "q")
+        self.assertEqual(form.select_one("button[type=submit]").get_text(strip=True), "Найти")

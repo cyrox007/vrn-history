@@ -42,6 +42,7 @@ from browser_research_search import check_research_search
 from browser_entity_cards import check_entity_cards
 from browser_preview_cards import check_preview_cards
 from browser_home_research_start import check_home_research_start
+from browser_approved_home import check_approved_home
 from components.models import Article, ArticleCitation, ResearchSource
 from components.models.historical_entity import HistoricalEntity
 from components.models.historical_event import EventCitation, HistoricalEvent, HistoricalEventParticipant
@@ -400,6 +401,7 @@ def main():
         check_article_export_ui(origin, OUT, ARTICLE_DOWNLOADS)
         check_parish_history(app, origin, OUT)
         check_home_research_start(app, origin, OUT)
+        check_approved_home(app, origin, OUT)
     finally:
         server.shutdown()
         server.server_close()

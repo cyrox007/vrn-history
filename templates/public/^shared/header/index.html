@@ -1,56 +1,64 @@
 {% from 'public/^macros/search/index.html' import search_form %}
+{% from 'public/^macros/nav_icon.html' import nav_icon %}
 {% set main_links = [
-    ('Главная', url_for('public.home')),
-    ('Статьи', url_for('public.home') ~ '#latest-articles-title'),
-    ('Алфавитный указатель', url_for('public.alphabetical')),
-    ('Карта', url_for('public.historical_map')),
-    ('Источники', url_for('public.source_catalog')),
-    ('Словарь', url_for('public.dictionary_catalog')),
-    ('Календарь', url_for('public.calendar'))
+    ('Главная', url_for('public.home'), 'home', request.endpoint == 'public.home'),
+    ('Статьи', url_for('public.home') ~ '#latest-articles-title', 'articles', request.endpoint in ('public.article_detail', 'public.article_detail_with_category')),
+    ('Алфавитный указатель', url_for('public.alphabetical'), 'alphabetical', request.endpoint == 'public.alphabetical'),
+    ('Карта', url_for('public.historical_map'), 'map', request.endpoint == 'public.historical_map'),
+    ('Источники', url_for('public.source_catalog'), 'sources', request.endpoint and (request.endpoint.startswith('public.source_') or request.endpoint.startswith('public.archive_'))),
+    ('Словарь', url_for('public.dictionary_catalog'), 'dictionary', request.endpoint and request.endpoint.startswith('public.dictionary_')),
+    ('Календарь', url_for('public.calendar'), 'calendar', request.endpoint == 'public.calendar')
 ] %}
-<!-- Header -->
+{# Error handlers explicitly override links to avoid reopening a failed/closed session. #}
+{% set links = header_social_links if header_social_links is defined else (public_social_links() if public_social_links is defined else {}) %}
 <header class="header">
-    <div class="sitename"><a href="{{ url_for('public.home') }}">Церковная генеалогия</a></div>
-    <nav class="top-nav" aria-label="Основная навигация">
-        {% for label, href in main_links %}
-        {% if loop.index == 3 %}
-        <div class="top-nav--item">
-            <button type="button" id="top-categories-btn" aria-controls="floating-categories" aria-expanded="false">Категории</button>
+    <div class="header__row">
+        <div class="sitename"><a href="{{ url_for('public.home') }}">
+            <img class="header__logo" src="{{ url_for('static', filename='icons/android-chrome-192x192.png', v=3) }}" width="44" height="44" alt="">
+            <span>Церковная генеалогия</span>
+        </a></div>
+        <nav class="top-nav" aria-label="Основная навигация">
+            {% for label, href, icon, active in main_links %}
+            {% if loop.index == 3 %}
+            <div class="top-nav--item">
+                <button type="button" id="top-categories-btn" aria-controls="floating-categories" aria-expanded="false"{% if request.endpoint == 'public.articles_by_category' %} class="is-current"{% endif %}>{{ nav_icon('categories') }}<span>Категории</span></button>
+            </div>
+            {% endif %}
+            <div class="top-nav--item"><a href="{{ href }}" data-nav-section="{{ icon }}"{% if active %} aria-current="page"{% endif %}>{{ nav_icon(icon) }}<span>{{ label }}</span></a></div>
+            {% endfor %}
+        </nav>
+        <div class="sub_header__social">
+            {% if links.telegram %}
+            <a href="{{ links.telegram }}" target="_blank" rel="noopener noreferrer" aria-label="Telegram">
+                <img src="{{ url_for('static', filename='icons/icons8-телеграм-96.svg') }}" alt="Telegram" width="35" height="35">
+            </a>
+            {% endif %}
+            {% if links.vk %}
+            <a href="{{ links.vk }}" target="_blank" rel="noopener noreferrer" aria-label="ВКонтакте">
+                <img src="{{ url_for('static', filename='icons/icons8-вконтакте-96.svg') }}" alt="ВКонтакте" width="35" height="35">
+            </a>
+            {% endif %}
         </div>
-        {% endif %}
-        <div class="top-nav--item"><a href="{{ href }}">{{ label }}</a></div>
-        {% endfor %}
-    </nav>
+    </div>
 </header>
 <section class="sub_header">
-	<button class="sub_header__burger" id="burger_btn" type="button"
-		aria-label="Открыть меню" aria-controls="floating-categories" aria-expanded="false">
-		<span></span>
-		<span></span>
-		<span></span>
-	</button>
-	<div class="sub_header__search">
-		{{ search_form(class="hero__search", placeholder="Найти статью, имя, храм...") }}
-	</div>
-	{# Error handlers explicitly override links to avoid reopening a failed/closed session. #}
-	{% set links = header_social_links if header_social_links is defined else (public_social_links() if public_social_links is defined else {}) %}
-	<div class="sub_header__social">
-		{% if links.telegram %}
-		<span>
-			<a href="{{ links.telegram }}" target="_blank" rel="noopener noreferrer">
-				<img src="{{url_for('static', filename='icons/icons8-телеграм-96.svg')}}" alt="Telegram" width="35" height="35">
-			</a>
-		</span>
-		{% endif %}
-		{% if links.vk %}
-		<span>
-			<a href="{{ links.vk }}" target="_blank" rel="noopener noreferrer">
-				<img src="{{url_for('static', filename='icons/icons8-вконтакте-96.svg')}}" alt="ВКонтакте" width="35" height="35">
-			</a>
-		</span>
-		{% endif %}
-	</div>
+    <button class="sub_header__burger" id="desktop-menu-btn" type="button"
+        aria-label="Открыть категории" aria-controls="floating-categories" aria-expanded="false">
+        {{ nav_icon('menu') }}<span>Меню</span>
+    </button>
+    <div class="sub_header__search">
+        {{ search_form(class="hero__search", placeholder="Найти статью, имя, храм...") }}
+    </div>
+    <div class="sub_header__spacer" aria-hidden="true"></div>
 </section>
+<nav class="mobile-nav" aria-label="Мобильная навигация">
+    {% for label, href, icon, active in main_links[:4] %}
+    <a href="{{ href }}" data-nav-section="{{ icon }}"{% if active %} aria-current="page"{% endif %}>{{ nav_icon(icon) }}<span>{{ 'Указатель' if icon == 'alphabetical' else label }}</span></a>
+    {% endfor %}
+    <button id="burger_btn" type="button" aria-label="Открыть меню" aria-controls="floating-categories" aria-expanded="false">
+        {{ nav_icon('more') }}<span>Ещё</span>
+    </button>
+</nav>
 {% macro render_category(node) %}
 	<div class="category-item">
 		<a href="{{ url_for('public.articles_by_category', category_slug=node.category.slug) }}">
@@ -66,19 +74,20 @@
 	</div>
 {% endmacro %}
 <div class="categories-backdrop" id="categories-backdrop" aria-hidden="true"></div>
-<div class="floating-categories" id="floating-categories" role="dialog" aria-modal="true" aria-label="Меню сайта" aria-hidden="true" inert>
+<div class="floating-categories" id="floating-categories" data-categories-expanded="false" role="dialog" aria-modal="true" aria-label="Меню сайта" aria-hidden="true" inert>
 	<nav class="categories-content" aria-label="Разделы и категории">
 		<button class="close-btn" id="close-categories" type="button" aria-label="Закрыть меню">×</button>
         <div class="drawer-primary">
-            <h3>Разделы</h3>
+            <h3>Ещё</h3>
             <div class="drawer-main-links">
-                {% for label, href in main_links %}
-                <div class="category-item"><a href="{{ href }}">{{ label }}</a></div>
+                <button class="mobile-categories-toggle" id="mobile-categories-toggle" type="button" aria-controls="drawer-category-tree" aria-expanded="false">{{ nav_icon('categories') }}<span>Категории</span><span class="drawer-chevron" aria-hidden="true">⌄</span></button>
+                {% for label, href, icon, active in main_links[4:] %}
+                <div class="category-item"><a href="{{ href }}">{{ nav_icon(icon) }}<span>{{ label }}</span><span class="drawer-chevron" aria-hidden="true">›</span></a></div>
                 {% endfor %}
             </div>
         </div>
-        <h3>Категории</h3>
-		<div class="category-tree">
+        <h3 class="drawer-category-heading">Категории</h3>
+		<div class="category-tree" id="drawer-category-tree">
 			{% for node in nav_categories %}
 				{{ render_category(node) }}
 			{% endfor %}
@@ -90,6 +99,8 @@
 	document.addEventListener('DOMContentLoaded', () => {
 		const category = document.getElementById('floating-categories');
 		const burgerBtn = document.getElementById('burger_btn');
+        const desktopMenuBtn = document.getElementById('desktop-menu-btn');
+        const mobileCategoriesToggle = document.getElementById('mobile-categories-toggle');
 		const closeBtn = document.getElementById('close-categories');
 		const topCategoriesBtn = document.getElementById('top-categories-btn');
 		const backdrop = document.getElementById('categories-backdrop');
@@ -97,13 +108,34 @@
         const updateNavigationLabels = () => {
             const open = category.classList.contains('open');
             const label = mobileNav.matches ? 'меню' : 'категории';
-            burgerBtn.setAttribute('aria-label', (open ? 'Закрыть ' : 'Открыть ') + label);
+            burgerBtn.setAttribute('aria-label', open ? 'Закрыть меню' : 'Открыть меню');
+            desktopMenuBtn.setAttribute('aria-label', open ? 'Закрыть категории' : 'Открыть категории');
             closeBtn.setAttribute('aria-label', 'Закрыть ' + label);
             category.setAttribute('aria-label', mobileNav.matches ? 'Меню сайта' : 'Категории');
         };
+        const setMobileCategoriesExpanded = (expanded) => {
+            category.dataset.categoriesExpanded = String(expanded);
+            mobileCategoriesToggle.setAttribute('aria-expanded', String(expanded));
+        };
+        mobileCategoriesToggle.addEventListener('click', () => {
+            setMobileCategoriesExpanded(mobileCategoriesToggle.getAttribute('aria-expanded') !== 'true');
+        });
         updateNavigationLabels();
+        if (document.querySelector('[data-nav-section="home"][aria-current="page"]')) {
+            const updateHomeCurrent = () => {
+                const onArticles = location.hash === '#latest-articles-title';
+                document.querySelectorAll('[data-nav-section="home"], [data-nav-section="articles"]').forEach(link => {
+                    const active = link.dataset.navSection === (onArticles ? 'articles' : 'home');
+                    if (active) link.setAttribute('aria-current', onArticles ? 'location' : 'page');
+                    else link.removeAttribute('aria-current');
+                });
+            };
+            updateHomeCurrent();
+            window.addEventListener('hashchange', updateHomeCurrent);
+        }
         mobileNav.addEventListener('change', () => {
             updateNavigationLabels();
+            setMobileCategoriesExpanded(false);
             if (category.classList.contains('open')) {
                 const active = document.activeElement;
                 if (!category.contains(active) || !active.getClientRects().length) {
@@ -138,29 +170,49 @@
             if (!isOpen) {
                 restoreBackground();
                 // Restore focus before hiding its former container.
-                (opener.getClientRects().length ? opener : burgerBtn).focus({preventScroll: true});
+                (opener.getClientRects().length ? opener : (mobileNav.matches ? burgerBtn : desktopMenuBtn)).focus({preventScroll: true});
             }
 			burgerBtn.classList.toggle('active', isOpen);
+            desktopMenuBtn.classList.toggle('active', isOpen);
 			category.classList.toggle('open', isOpen);
 			backdrop.classList.toggle('open', isOpen);
 			document.body.classList.toggle('drawer-open', isOpen);
 			burgerBtn.setAttribute('aria-expanded', String(isOpen));
+            desktopMenuBtn.setAttribute('aria-expanded', String(isOpen));
 			updateNavigationLabels();
 			category.setAttribute('aria-hidden', String(!isOpen));
             topCategoriesBtn?.setAttribute('aria-expanded', String(isOpen));
             category.toggleAttribute('inert', !isOpen);
 
 			if (isOpen) {
+                setMobileCategoriesExpanded(false);
                 category.querySelector('.categories-content').scrollTop = 0;
-                closeBtn.focus({preventScroll: true});
                 isolateBackground();
                 backgroundObserver.observe(document.body, {childList: true});
+                // Force the opening visibility state before focusing. Some
+                // browsers defer the first focus while a modal is transitioning.
+                category.getBoundingClientRect();
+                closeBtn.focus({preventScroll: true});
+                const focusIfNeeded = () => {
+                    if (category.classList.contains('open') && !category.contains(document.activeElement)) {
+                        closeBtn.focus({preventScroll: true});
+                    }
+                };
+                window.requestAnimationFrame(focusIfNeeded);
+                // Mouse/touch activation and the visibility transition can
+                // finish after this event/first frame. Retry only while open
+                // and never override a focus the visitor already moved inside.
+                window.setTimeout(focusIfNeeded, 32);
+                window.setTimeout(focusIfNeeded, 320);
 			}
 		};
 
 		burgerBtn.addEventListener('click', () => {
 			setCategoriesOpen(!category.classList.contains('open'), burgerBtn);
 		});
+        desktopMenuBtn.addEventListener('click', () => {
+            setCategoriesOpen(!category.classList.contains('open'), desktopMenuBtn);
+        });
 		closeBtn.addEventListener('click', () => setCategoriesOpen(false));
 		topCategoriesBtn?.addEventListener('click', () => setCategoriesOpen(true, topCategoriesBtn));
 		backdrop.addEventListener('click', () => setCategoriesOpen(false));

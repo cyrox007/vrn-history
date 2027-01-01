@@ -26,10 +26,7 @@ def check_historical_calendar(app,origin,out):
                 page.goto(origin+"/",wait_until="domcontentloaded")
                 check_drawer_modal(page)
                 if width==390:
-                    expected = [
-                        "Главная", "Статьи", "Алфавитный указатель", "Карта",
-                        "Источники", "Словарь", "Календарь",
-                    ]
+                    expected = ["Источники", "Словарь", "Календарь"]
                     drawer = page.locator("#floating-categories")
                     burger = page.get_by_role("button", name="Открыть меню")
                     for mobile_width in (320, 360, 390, 768):
@@ -38,11 +35,15 @@ def check_historical_calendar(app,origin,out):
                         assert drawer.get_attribute("inert") is not None
                         burger.click()
                         primary = drawer.locator(".drawer-main-links a")
-                        assert primary.all_text_contents() == expected
+                        assert [a.get_by_text(label,exact=True).is_visible() for a,label in zip(primary.all(),expected)] == [True]*len(expected)
+                        assert primary.count() == len(expected)
                         assert primary.evaluate_all(
                             "nodes=>nodes.every(a=>a.getBoundingClientRect().height>=44)"
                         )
                         assert drawer.locator(".category-tree").count() == 1
+                        assert not drawer.locator(".category-tree").is_visible()
+                        toggle=drawer.get_by_role("button",name="Категории",exact=True)
+                        assert toggle.get_attribute("aria-expanded") == "false"
                         assert drawer.get_attribute("aria-hidden") == "false"
                         page.wait_for_function("document.activeElement.id === 'close-categories'")
                         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
@@ -51,16 +52,19 @@ def check_historical_calendar(app,origin,out):
                         )
                         page.screenshot(path=str(out/f"mobile-menu-open-{mobile_width}.png"),animations="disabled")
                         page.keyboard.press("Shift+Tab")
-                        assert drawer.locator("a[href]").last.evaluate("a=>a===document.activeElement")
+                        assert primary.last.evaluate("a=>a===document.activeElement")
                         page.keyboard.press("Tab")
                         page.wait_for_function("document.activeElement.id === 'close-categories'")
+                        toggle.click()
+                        assert toggle.get_attribute("aria-expanded") == "true"
+                        assert drawer.locator(".category-tree").is_visible()
                         page.keyboard.press("Escape")
                         assert drawer.get_attribute("inert") is not None
                         assert burger.get_attribute("aria-expanded") == "false"
                         assert page.evaluate("document.activeElement.id") == "burger_btn"
                     # The same drawer changes content at the CSS breakpoint.
                     burger.click()
-                    drawer.get_by_role("link",name="Карта",exact=True).focus()
+                    drawer.get_by_role("link",name="Источники",exact=True).focus()
                     page.set_viewport_size({"width": 769, "height": 844})
                     assert page.locator(".top-nav").is_visible()
                     assert not drawer.locator(".drawer-primary").is_visible()
