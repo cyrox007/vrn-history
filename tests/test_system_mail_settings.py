@@ -69,6 +69,17 @@ class SystemMailSettingsTests(unittest.TestCase):
             self.assertEqual(self.submit(current,enabled='').status_code,302)
             self.assertEqual((self.row().enabled,self.row().revision),(False,2))
 
+    def test_first_explicit_disabled_save_prevents_legacy_ambiguity(self):
+        self.login('admin')
+        with patch.dict('os.environ',{'SYSTEM_SMTP_ADMIN_ENABLED':'false'}),patch('services.system_mail.socket.getaddrinfo',side_effect=AssertionError('disabled connected')):
+            doc=self.form()
+            self.assertEqual(self.submit(doc,enabled='',host='',sender='').status_code,302)
+            self.assertEqual((self.row().enabled,self.row().revision),(False,1))
+            self.assertEqual(len(self.events()),1)
+            self.assertTrue(self.events()[0].changes['entered_managed_mode'])
+            self.assertEqual(self.submit(self.form(),enabled='',host='',sender='').status_code,302)
+            self.assertEqual(len(self.events()),1)
+
     def test_invalid_csrf_and_acl(self):
         self.login('admin')
         with patch.dict('os.environ',system_env()),patch('services.system_mail.socket.getaddrinfo',side_effect=AssertionError('invalid connected')):

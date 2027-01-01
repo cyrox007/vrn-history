@@ -17,6 +17,8 @@ from services.thematic_smtp import SMTPOutcome, _mailbox, send_authenticated_mai
 
 _TLS_PORTS = {'ssl': 465, 'starttls': 587}
 _LABEL = re.compile(r'[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?', re.ASCII)
+# Do not route SMTP through IPv6 mechanisms that can embed IPv4 destinations.
+_NAT64 = tuple(ipaddress.ip_network(value) for value in ('64:ff9b::/96','64:ff9b:1::/48'))
 
 
 class MailConfigError(ValueError):
@@ -161,7 +163,10 @@ def resolve_public_address(host, port, *, resolver=None):
             address = ipaddress.ip_address(sockaddr[0])
             if (not address.is_global or address.is_multicast or address.is_reserved
                     or address.is_loopback or address.is_link_local or address.is_unspecified
-                    or getattr(address, 'ipv4_mapped', None) is not None):
+                    or getattr(address, 'ipv4_mapped', None) is not None
+                    or getattr(address, 'sixtofour', None) is not None
+                    or getattr(address, 'teredo', None) is not None
+                    or (address.version == 6 and any(address in network for network in _NAT64))):
                 raise ValueError
             addresses.append(str(address))
         if not addresses:

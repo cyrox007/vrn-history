@@ -50,7 +50,8 @@ class SystemMailTransportTests(unittest.TestCase):
             return (socket.AF_INET6 if ':' in address else socket.AF_INET, socket.SOCK_STREAM,
                     socket.IPPROTO_TCP, '', (address, 465))
         for bad in ('127.0.0.1','10.0.0.1','169.254.169.254','192.168.1.1','224.0.0.1','0.0.0.0',
-                    '::1','fe80::1','fc00::1','::ffff:93.184.216.34','ff02::1'):
+                    '::1','fe80::1','fc00::1','::ffff:93.184.216.34','ff02::1',
+                    '64:ff9b::7f00:1','2002:7f00:1::','2001::1'):
             with self.subTest(bad=bad), self.assertRaises(MailConfigError):
                 resolve_public_address(HOST,465,resolver=Mock(return_value=[answer('93.184.216.34'),answer(bad)]))
         with self.assertRaises(MailConfigError):

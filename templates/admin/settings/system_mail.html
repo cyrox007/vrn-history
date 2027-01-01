@@ -11,7 +11,7 @@
     <section class="admin-card">
         <div class="admin-card__body">
             {% if error %}<p role="alert" class="admin-callout admin-callout--warning">{{ error }}</p>{% endif %}
-            {% if revision == 0 %}<p class="admin-callout admin-callout--warning">Первое изменение переводит SMTP на системные настройки. Прежняя конфигурация тематического пилота не будет использоваться автоматически.</p>{% endif %}
+            {% if revision == 0 %}<p class="admin-callout admin-callout--warning">Первое сохранение (даже выключенной почты) переводит SMTP на системные настройки. Прежняя конфигурация тематического пилота не будет использоваться автоматически.</p>{% endif %}
             <form method="post" action="{{ url_for('admin.system_mail') }}" id="system-mail-settings-form">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                 <input type="hidden" name="revision" value="{{ revision }}">

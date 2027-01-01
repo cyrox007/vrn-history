@@ -1,7 +1,7 @@
 """Administrative settings for the shared SMTP transport, never credentials."""
 from datetime import datetime, timedelta, timezone
 
-from flask import abort, flash, redirect, render_template, request, url_for
+from flask import abort, flash, redirect, render_template, request, session, url_for
 from flask.views import MethodView
 from sqlalchemy import select
 
@@ -78,14 +78,19 @@ class SystemMailSettingsView(MethodView):
         except MailConfigError as exc:
             return self._render(current_user, row, str(exc), 400)
         changes = [name for name, value in values.items() if getattr(row, name) != value]
-        if changes:
+        # Even an explicit first save of the default OFF form opts out of
+        # legacy mail; presenting disabled while retaining the legacy pilot
+        # after a save would be surprising. Later identical saves are no-ops.
+        first_save = row.revision == 0
+        if changes or first_save:
             if row.revision >= 2147483647:
                 abort(409)
             for name in changes:
                 setattr(row, name, values[name])
             row.revision += 1
             self._audit(db, (current_user.id, current_user.username), 'settings.system_mail.update',
-                        {'revision': row.revision, 'enabled': row.enabled, 'changed_fields': changes})
+                        {'revision': row.revision, 'enabled': row.enabled, 'changed_fields': changes,
+                         'entered_managed_mode': first_save})
             db.commit()
         flash('Настройки системной почты сохранены.', 'success')
         return redirect(url_for('admin.system_mail'))
@@ -113,7 +118,8 @@ class SystemMailSettingsView(MethodView):
         current = db.get(SystemMailSettings, 1, with_for_update=True, populate_existing=True)
         outcome = SMTPOutcome.UNKNOWN
         try:
-            if (admin is not None and admin.is_admin and admin.has_access and current is not None
+            if (admin is not None and admin.is_admin and admin.has_access
+                    and admin.session_version == session.get('session_version', 0) and current is not None
                     and current.revision == revision and current.enabled):
                 config = active_config(row_values(current))
                 recipient = test_recipient(admin.email)
