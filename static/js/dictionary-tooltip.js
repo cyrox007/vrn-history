@@ -34,7 +34,15 @@
         });
     }
     document.addEventListener('keydown',event=>{if(event.key==='Escape'&&open){hide();event.preventDefault();}});
-    document.addEventListener('pointerdown',event=>{if(open&&!open.contains(event.target))hide();});
+    // Mobile tooltip may scroll if its definition is longer than the available
+    // viewport. Keep the link focused and do not dismiss on interacting with
+    // that tooltip; outside clicks and Escape retain their existing semantics.
+    root.addEventListener('pointerdown',event=>{
+        if(open&&tooltip(open)?.contains(event.target))event.preventDefault();
+    });
+    document.addEventListener('pointerdown',event=>{
+        if(open&&!open.contains(event.target)&&!tooltip(open)?.contains(event.target))hide();
+    });
     window.addEventListener('scroll',()=>{if(open)show(open);},{passive:true});
     window.addEventListener('resize',()=>{if(open)show(open);});
 })();

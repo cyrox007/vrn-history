@@ -108,6 +108,14 @@
         const sectionsCategoriesBtn = document.getElementById('sections-categories-btn');
         const backdrop = document.getElementById('categories-backdrop');
         const mobileNav = window.matchMedia('(max-width: 768px)');
+        const stickySearch = document.querySelector('.sub_header');
+        const measureSearchHeight = () => document.documentElement.style.setProperty(
+            '--sticky-search-height', `${stickySearch.getBoundingClientRect().height}px`
+        );
+        measureSearchHeight();
+        if ('ResizeObserver' in window) new ResizeObserver(measureSearchHeight).observe(stickySearch);
+        window.addEventListener('resize', measureSearchHeight, {passive: true});
+
         const dialogs = [category, sections];
         let activeDialog = null;
         let opener = null;

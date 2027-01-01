@@ -43,6 +43,7 @@ from browser_entity_cards import check_entity_cards
 from browser_preview_cards import check_preview_cards
 from browser_home_research_start import check_home_research_start
 from browser_approved_home import check_approved_home
+from browser_sticky_surfaces import check_sticky_surfaces
 from components.models import Article, ArticleCitation, ResearchSource
 from components.models.historical_entity import HistoricalEntity
 from components.models.historical_event import EventCitation, HistoricalEvent, HistoricalEventParticipant
@@ -374,6 +375,7 @@ def main():
     try:
         profile(app, origin, hot, prefix)
         app.config["CACHE_KEY_PREFIX"] = prefix + ":browser:"
+        check_sticky_surfaces(app, origin, hot, OUT)
         browser_matrix(origin, hot)
         check_scientific_integration(origin, OUT)
         check_quill_browser(app, origin, OUT)

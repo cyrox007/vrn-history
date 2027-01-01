@@ -8,7 +8,7 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 4px 5px 4px 16px;
+  padding: var(--search-form-padding, 4px) 5px var(--search-form-padding, 4px) 16px;
   color: var(--nav-ink, var(--text-color));
   background: #fffdfa;
   border: 1px solid #ccb9a5;
@@ -24,7 +24,7 @@
   flex: 1 1 0;
   min-width: 0;
   width: 100%;
-  min-height: 40px;
+  min-height: var(--search-field-min-height, 40px);
   padding: 5px 4px;
   color: inherit;
   background: transparent;
@@ -38,7 +38,7 @@
 .search__submit {
   flex: 0 0 auto;
   min-width: 86px;
-  min-height: 40px;
+  min-height: var(--search-submit-min-height, 40px);
   padding: 4px 16px;
   display: inline-grid;
   place-items: center;
@@ -169,7 +169,7 @@
 @media (max-width: 520px) {
   .search__form { padding-left: 12px; gap: 4px; }
   .search__icon { width: 18px; height: 18px; flex-basis: 18px; }
-  .search__submit { min-width: 68px; min-height: 44px; padding-inline: 11px; font-size: .9rem; }
+  .search__submit { min-width: 68px; padding-inline: 11px; font-size: .9rem; }
   .search__suggestions { max-height: min(420px, calc(100dvh - 155px)); }
   .search__input {
     min-height: 40px;

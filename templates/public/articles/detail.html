@@ -73,10 +73,17 @@
 .article-footnote-preview { display: none; position: absolute; z-index: 3; inset-block-start: 100%; inset-inline-start: 0; width: min(17rem, 80vw); background: white; color: #252525; border: 1px solid #939393; padding: .5rem; border-radius: .25rem; font-size: .9rem; line-height: 1.4; overflow-wrap: anywhere; }
 .article-footnote:is(:hover, :focus-within, .is-preview-open):not(.is-preview-dismissed) .article-footnote-preview { display: block; }
 .article-footnote-preview a { display: block; }
-:is(.article-footnotes [id^="footnote-"], .article-footnote > a[id^="footnote-ref-"]) { scroll-margin-block-start: 5rem; }
+:is(.article-footnotes [id^="footnote-"], .article-footnote > a[id^="footnote-ref-"]) { scroll-margin-block-start: calc(var(--sticky-search-height, 5rem) + .5rem); }
 .article-footnotes :target { outline: 2px solid currentColor; outline-offset: .25rem; }
-@media (max-width: 700px) {
-    .article-footnote-preview { position: fixed; inset: auto .75rem .75rem; width: auto; }
+@media (max-width: 768px) {
+    .article-footnote-preview {
+        position: fixed;
+        inset: auto .75rem calc(var(--mobile-nav-height) + .75rem);
+        width: auto;
+        max-height: calc(100dvh - var(--sticky-search-height) - var(--mobile-nav-height) - 1.5rem);
+        overflow-y: auto;
+        overscroll-behavior: contain;
+    }
 }
 </style>
 <script>
@@ -176,7 +183,15 @@ document.addEventListener('DOMContentLoaded', () => {
     .article-dictionary-link:focus-visible { outline: 2px solid currentColor; outline-offset: .15em; }
     .article-dictionary-tip { position: fixed; z-index: 25; max-width: min(22rem, calc(100vw - 24px)); max-height: min(45vh, 18rem); overflow: auto; overflow-wrap: anywhere; padding: .8rem 1rem; border: 1px solid var(--border-color,#aaa); border-radius: .4rem; background: #fff; color: #252525; box-shadow: 0 5px 18px #0002; font-size: .95rem; line-height: 1.4; pointer-events: none; }
     .article-dictionary-tip[hidden] { display: none; }
-    @media (max-width: 700px) { .article-dictionary-tip { inset: auto .75rem .75rem !important; max-width: none; } }
+    @media (max-width: 768px) {
+        .article-dictionary-tip {
+            inset: auto .75rem calc(var(--mobile-nav-height) + .75rem) !important;
+            max-width: none;
+            max-height: min(45dvh, 18rem, calc(100dvh - var(--sticky-search-height) - var(--mobile-nav-height) - 1.5rem));
+            pointer-events: auto;
+            overscroll-behavior: contain;
+        }
+    }
     </style>
     <div data-dictionary-tips>
         {% for tip in dictionary_tips %}<div id="{{ tip.id }}" class="article-dictionary-tip" role="tooltip" hidden>{{ tip.text }}</div>{% endfor %}
