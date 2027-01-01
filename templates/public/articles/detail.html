@@ -185,10 +185,12 @@ document.addEventListener('DOMContentLoaded', () => {
     .article-dictionary-tip[hidden] { display: none; }
     @media (max-width: 768px) {
         .article-dictionary-tip {
-            inset: auto .75rem calc(var(--mobile-nav-height) + .75rem) !important;
+            inset: auto .75rem var(--dictionary-tip-bottom, calc(var(--mobile-nav-height) + .75rem)) !important;
             max-width: none;
-            max-height: min(45dvh, 18rem, calc(100dvh - var(--sticky-search-height) - var(--mobile-nav-height) - 1.5rem));
+            max-height: min(45dvh, 18rem, var(--dictionary-tip-available, 100dvh), calc(100dvh - var(--sticky-search-height) - var(--mobile-nav-height) - 1.5rem));
             pointer-events: auto;
+            /* Placement is synchronous even under global reduced-motion rules. */
+            transition-property: none;
             overscroll-behavior: contain;
         }
     }
