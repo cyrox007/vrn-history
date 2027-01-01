@@ -65,7 +65,14 @@ implicit TLS `ssl` (обычно 465) или обязательный STARTTLS `
 существующем dispatch, поэтому блокировки удерживаются на время попытки.
 При остановке процесса после claim остаётся durable `sending`.
 
-Конфигурация только в защищённом runtime окружении (см. `default.env`):
+Настройка транспорта вынесена в общую [системную почту](SYSTEM_MAIL.md).
+Секреты и разрешённые SMTP endpoints остались в защищённом runtime окружении;
+самостоятельная admin-конфигурация никоим образом не включает пилот. После
+первого изменения системных настроек legacy SMTP не используется даже при
+отключении новой конфигурации. Прежняя конфигурация ниже остаётся совместимой
+только для нетронутой записи и выключенного операторского режима.
+
+Конфигурация прежнего пилота в защищённом runtime окружении (см. `default.env`):
 `THEMATIC_EMAIL_PILOT_ENABLED=false`, `THEMATIC_EMAIL_PILOT_SCHEDULE_ENABLED=false`,
 `THEMATIC_EMAIL_PILOT_OWNER_ID`, `THEMATIC_EMAIL_PILOT_RECIPIENT`,
 `THEMATIC_SMTP_HOST`, `THEMATIC_SMTP_PORT`, `THEMATIC_SMTP_SECURITY`,

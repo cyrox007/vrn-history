@@ -54,17 +54,17 @@ class SMTPPilot:
     public_base_url: str
 
     @classmethod
-    def from_env(cls, env=None):
+    def from_env(cls, env=None, *, transport=None):
         env = os.environ if env is None else env
         try:
             owner_id = int(env.get("THEMATIC_EMAIL_PILOT_OWNER_ID", ""))
             recipient = _mailbox(env.get("THEMATIC_EMAIL_PILOT_RECIPIENT", ""))
-            sender = _mailbox(env.get("THEMATIC_SMTP_FROM", ""))
-            host = env.get("THEMATIC_SMTP_HOST", "")
-            port = int(env.get("THEMATIC_SMTP_PORT", "465"))
-            security = env.get("THEMATIC_SMTP_SECURITY", "ssl").lower()
-            username = env.get("THEMATIC_SMTP_USERNAME", "")
-            password = env.get("THEMATIC_SMTP_PASSWORD", "")
+            sender = _mailbox(transport.sender if transport else env.get("THEMATIC_SMTP_FROM", ""))
+            host = transport.host if transport else env.get("THEMATIC_SMTP_HOST", "")
+            port = transport.port if transport else int(env.get("THEMATIC_SMTP_PORT", "465"))
+            security = transport.security if transport else env.get("THEMATIC_SMTP_SECURITY", "ssl").lower()
+            username = transport.username if transport else env.get("THEMATIC_SMTP_USERNAME", "")
+            password = transport.password if transport else env.get("THEMATIC_SMTP_PASSWORD", "")
             base = env.get("PUBLIC_BASE_URL", "https://genealogiya-i-cerkov.ru").rstrip("/")
             origin = urlsplit(base)
             if (owner_id < 1 or not re.fullmatch(r"[A-Za-z0-9.-]{1,253}", host)
@@ -113,16 +113,22 @@ def _response_outcome(code):
 
 def send_pilot_mail(config, *, recipient, title, article_slug, delivery_id,
                     smtp_ssl=None, smtp=None):
-    """One bounded, authenticated TLS attempt. Do not retry internally.
-
-    A positive SMTP DATA response is acceptance by the relay, not proof of
-    mailbox delivery. Any disconnect/timeout without that response is unknown.
-    Explicit SMTP rejection is reported separately for operator diagnosis.
-    Never log exceptions/replies, which can include addresses or credentials.
-    """
     message = config.message(recipient=recipient, title=title,
                              article_slug=article_slug, delivery_id=delivery_id)
-    context = ssl.create_default_context()
+    return send_authenticated_mail(config, recipient=recipient, message=message,
+                                   smtp_ssl=smtp_ssl, smtp=smtp)
+
+
+def send_authenticated_mail(config, *, recipient, message, smtp_ssl=None, smtp=None, tls_context=None):
+    """Existing TLS-only transport shared by the controlled pilot and system test.
+
+    Positive DATA => relay acceptance, not delivery. No automatic retries;
+    failure responses and exceptions may contain credentials, never log them.
+    """
+    if config.security not in {'ssl', 'starttls'}:
+        return SMTPOutcome.REJECTED_PERMANENT
+    recipient = _mailbox(recipient)
+    context = tls_context or ssl.create_default_context()
     smtp_ssl = smtp_ssl or smtplib.SMTP_SSL
     smtp = smtp or smtplib.SMTP
     client = None
@@ -135,7 +141,7 @@ def send_pilot_mail(config, *, recipient, title, article_slug, delivery_id,
             client.starttls(context=context)
             client.ehlo()
         client.login(config.username, config.password)
-        refused = client.send_message(message, from_addr=config.sender, to_addrs=[config.recipient])
+        refused = client.send_message(message, from_addr=config.sender, to_addrs=[recipient])
         # send_message returns the refused recipient mapping; there is exactly one recipient.
         return SMTPOutcome.ACCEPTED if not refused else SMTPOutcome.UNKNOWN
     except smtplib.SMTPRecipientsRefused as exc:

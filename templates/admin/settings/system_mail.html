@@ -1,0 +1,64 @@
+{% extends "admin/^core/base.html" %}
+{% block title %}Системная почта | Церковная генеалогия Админ-панель{% endblock %}
+{% block content %}
+<div class="admin-page admin-page--narrow">
+    <header class="admin-page__header">
+        <div class="admin-page__heading">
+            <h1 class="admin-page__title">Системная почта</h1>
+            <p class="admin-page__description">Общее подключение SMTP для почты проекта. Сохранение не отправляет письма и не включает тематическую рассылку.</p>
+        </div>
+    </header>
+    <section class="admin-card">
+        <div class="admin-card__body">
+            {% if error %}<p role="alert" class="admin-callout admin-callout--warning">{{ error }}</p>{% endif %}
+            {% if revision == 0 %}<p class="admin-callout admin-callout--warning">Первое изменение переводит SMTP на системные настройки. Прежняя конфигурация тематического пилота не будет использоваться автоматически.</p>{% endif %}
+            <form method="post" action="{{ url_for('admin.system_mail') }}" id="system-mail-settings-form">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <input type="hidden" name="revision" value="{{ revision }}">
+                <input type="hidden" name="action" value="save">
+                <div class="text-input">
+                    <label for="smtp-host">SMTP-сервер</label>
+                    <input class="form__input" id="smtp-host" name="host" maxlength="253" autocomplete="off" placeholder="smtp.example.org" value="{{ form.host }}">
+                </div>
+                <div class="text-input">
+                    <label for="smtp-security">Защита соединения</label>
+                    <select class="form__input" id="smtp-security" name="security">
+                        <option value="ssl"{% if form.security == 'ssl' %} selected{% endif %}>SSL/TLS</option>
+                        <option value="starttls"{% if form.security == 'starttls' %} selected{% endif %}>STARTTLS</option>
+                    </select>
+                </div>
+                <div class="text-input">
+                    <label for="smtp-port">Порт SMTP (465 для SSL/TLS, 587 для STARTTLS)</label>
+                    <input class="form__input" type="number" id="smtp-port" name="port" min="1" max="65535" step="1" required value="{{ form.port }}">
+                </div>
+                <div class="text-input">
+                    <label for="smtp-sender">Адрес отправителя</label>
+                    <input class="form__input" type="email" id="smtp-sender" name="sender" maxlength="254" autocomplete="off" value="{{ form.sender }}">
+                </div>
+                <p><label><input type="checkbox" name="enabled" value="1"{% if form.enabled %} checked{% endif %}> Использовать системную почту</label></p>
+                <p class="admin-callout">Логин и пароль задаются в защищённом окружении сервера (<code>SYSTEM_SMTP_USERNAME</code>, <code>SYSTEM_SMTP_PASSWORD</code>). Они не вводятся в браузере, не хранятся в базе и не отображаются.</p>
+                <ul>
+                    <li>Режим оператора: {{ 'разрешён' if runtime.mode else 'не разрешён' }}</li>
+                    <li>Учётные данные: {{ 'заданы' if runtime.credentials else 'не заданы' }}</li>
+                    <li>Разрешённые SMTP-серверы: {{ 'настроены' if runtime.endpoints else 'не настроены' }}</li>
+                </ul>
+                <div class="admin-card__footer"><button class="btn btn-primary" type="submit">Сохранить</button></div>
+            </form>
+        </div>
+    </section>
+    <section class="admin-card">
+        <div class="admin-card__body">
+            <h2>Проверка соединения</h2>
+            <p>Контрольное письмо отправляется только по отдельному подтверждённому действию на заранее согласованный оператором адрес текущего администратора. Используются сохранённые настройки, не черновик формы.</p>
+            {% if not test_available %}<p class="admin-callout">Проверка недоступна: включите почту с разрешённым сервером и настройте контрольного получателя.</p>{% endif %}
+            <form method="post" action="{{ url_for('admin.system_mail') }}" id="system-mail-test-form">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <input type="hidden" name="action" value="test">
+                <input type="hidden" name="revision" value="{{ revision }}">
+                <p><label><input type="checkbox" name="confirm_test" value="1" required{% if not test_available %} disabled{% endif %}> Подтверждаю отправку одного контрольного письма</label></p>
+                <div class="admin-card__footer"><button class="btn" type="submit"{% if not test_available %} disabled{% endif %}>Отправить контрольное письмо</button></div>
+            </form>
+        </div>
+    </section>
+</div>
+{% endblock %}

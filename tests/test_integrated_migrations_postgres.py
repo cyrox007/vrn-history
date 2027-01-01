@@ -27,7 +27,7 @@ WORKSPACE = "a10_research_workspace"
 ROLE = "a10_researcher_role"
 EMAIL = "a12_thematic_email"
 MERGE = "a065_a10_a12_merge"
-HEAD = "a19_social_links"
+HEAD = "a20_system_mail_settings"
 MAP_HEAD = "a083_map_calibration"
 
 
@@ -91,7 +91,8 @@ class IntegratedMigrationPostgresTests(unittest.TestCase):
         self.assertEqual("a16_telegram_channel",ScriptDirectory.from_config(cfg).get_revision("a17_discussion").down_revision)
         self.assertEqual("a17_discussion",ScriptDirectory.from_config(cfg).get_revision("a18_archive_djvu").down_revision)
         self.assertEqual("a18_archive_djvu",ScriptDirectory.from_config(cfg).get_revision("a083_r01_map_fragment").down_revision)
-        self.assertEqual("a083_r01_map_fragment",ScriptDirectory.from_config(cfg).get_revision(HEAD).down_revision)
+        self.assertEqual("a083_r01_map_fragment",ScriptDirectory.from_config(cfg).get_revision("a19_social_links").down_revision)
+        self.assertEqual("a19_social_links",ScriptDirectory.from_config(cfg).get_revision(HEAD).down_revision)
         for starts,guard in (
                 ((BASE,),None),
                 ((OCR,),"Откат утратит профиль"),
@@ -118,7 +119,7 @@ class IntegratedMigrationPostgresTests(unittest.TestCase):
                             with target.connect() as conn:
                                 self.assertEqual(10,next(c["type"].length for c in sa.inspect(conn).get_columns("users") if c["name"]=="role"))
                                 self.assertIn("ocr_profile",{c["name"] for c in sa.inspect(conn).get_columns("archive_ocr")})
-                                self.assertTrue({"research_workspace_items","thematic_email_preferences","thematic_email_deliveries","article_comments","article_narrations"}
+                                self.assertTrue({"research_workspace_items","thematic_email_preferences","thematic_email_deliveries","article_comments","article_narrations","system_mail_settings"}
                                                 <=set(sa.inspect(conn).get_table_names()))
                             combined_columns,combined=self._snapshot(target)
                             if starts==(BASE,):

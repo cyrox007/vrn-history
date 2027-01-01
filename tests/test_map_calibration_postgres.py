@@ -32,7 +32,7 @@ class MapCalibrationPostgresTests(TestCase):
                 try:
                     command.upgrade(cfg,"a065_a10_a12_merge")
                     command.upgrade(cfg,"head");command.downgrade(cfg,"a065_a10_a12_merge");command.upgrade(cfg,"head")
-                    with target.connect() as conn:self.assertEqual(("a19_social_links",),MigrationContext.configure(conn).get_current_heads())
+                    with target.connect() as conn:self.assertEqual(("a20_system_mail_settings",),MigrationContext.configure(conn).get_current_heads())
                     with factory() as db:
                         actor=User.create_user(db,"calibration-admin","calibration@example.test","synthetic-password",role="admin")
                         article=Article(title="Учебный источник",slug="a083-fixture",status="published",content="<p>Учебный текст.</p>",author_id=actor.id)
@@ -68,7 +68,7 @@ class MapCalibrationPostgresTests(TestCase):
                         fragment_before=public_calibration_bytes(db,fragment_id,fragment_version).scan_data
                     command.upgrade(cfg,"head")
                     with target.connect() as conn:
-                        self.assertEqual(("a19_social_links",),MigrationContext.configure(conn).get_current_heads())
+                        self.assertEqual(("a20_system_mail_settings",),MigrationContext.configure(conn).get_current_heads())
                         self.assertEqual(("https://t.me/genealogiya_i_cerkov_tg","https://vk.com/public217193021"),tuple(
                             conn.execute(sa.text("SELECT telegram_url, vk_url FROM social_links WHERE id=1")).one()))
                     with factory() as db:
