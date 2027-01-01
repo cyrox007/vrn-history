@@ -1,15 +1,31 @@
 {% extends "public/^core/base.html" %}
 {% import 'public/^macros/article/index.html' as article_macro %}
+{% from 'public/^macros/nav_icon.html' import nav_icon %}
 
 {% set title = 'Именной указатель храмов и персоналий' %}
-{% set h1_title = 'Именной указатель храмов и персоналий, упоминаемых в "Воронежских епархиальных ведомостях"' %}
 
 {% block content %}
-<main class="container">
-	<section class="hero" aria-label="О проекте">
-		<h1>{{ h1_title }}</h1>
-		<h2>Всего статей на текущий момент: <span id="article-count" data-count="{{ articles_count }}" aria-label="{{ articles_count }}">{{ articles_count }}</span></h2>
-	</section>
+<main class="home-main">
+    <section class="hero" aria-label="О проекте">
+        <div class="hero__content">
+            <div class="hero__ornament" aria-hidden="true">
+                <span></span>
+                <svg width="76" height="30" viewBox="0 0 76 30" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round" focusable="false">
+                    <path d="M1 15c11 0 13-9 22-9 5 0 8 3 8 6s-4 5-6 2c-2-3 2-5 3-2M1 15c11 0 13 9 22 9 6 0 9-5 9-9M75 15c-11 0-13-9-22-9-5 0-8 3-8 6s4 5 6 2c2-3-2-5-3-2M75 15c-11 0-13 9-22 9-6 0-9-5-9-9M38 1l8 14-8 14-8-14zm0 6 3.8 8-3.8 8-3.8-8z"/>
+                </svg>
+                <span></span>
+            </div>
+            <h1>Именной указатель <span>храмов и персоналий</span></h1>
+            <p class="hero__subtitle">По материалам «Воронежских епархиальных ведомостей»</p>
+            <div class="hero__count">
+                <span class="hero__count-rule" aria-hidden="true"></span>
+                <p>{{ nav_icon('sources') }} <span id="article-count" data-count="{{ articles_count }}" aria-label="{{ articles_count }}">{{ articles_count }}</span>
+                    {% if articles_count % 100 in range(11, 15) %}статей{% elif articles_count % 10 == 1 %}статья{% elif articles_count % 10 in range(2, 5) %}статьи{% else %}статей{% endif %} в указателе</p>
+                <span class="hero__count-rule" aria-hidden="true"></span>
+            </div>
+        </div>
+    </section>
+    <div class="container home-content">
 
 	<section class="research-start section" aria-labelledby="research-start-title">
 		<h2 class="section-title" id="research-start-title">С чего начать исследование</h2>
@@ -49,6 +65,7 @@
         {% include 'public/home/commemorations.html' %}
         {% include 'public/home/historical_calendar.html' %}
     </section>
+    </div>
 </main>
 
 <script>
@@ -65,14 +82,14 @@
 
     // Keep the server-rendered number as the no-JS/SEO fallback. JavaScript
     // replaces it only after reading the current dynamic articles_count.
-    if (target === 0) {
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (target === 0 || reducedMotion) {
         el.textContent = formatted;
         return;
     }
 
     const fragment = document.createDocumentFragment();
     const rollers = [];
-    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     let digitIndex = 0;
 
     for (const char of formatted) {
@@ -109,8 +126,8 @@
         rollers.push({
             strip,
             steps,
-            duration: reducedMotion ? 260 : 820 + digitIndex * 85,
-            delay: reducedMotion ? digitIndex * 12 : digitIndex * 48,
+            duration: 820 + digitIndex * 85,
+            delay: digitIndex * 48,
         });
         digitIndex += 1;
     }

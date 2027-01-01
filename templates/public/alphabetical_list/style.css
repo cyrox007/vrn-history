@@ -1,4 +1,9 @@
 .alphabetical-index {
+  --alphabet-key-min-height: 42px;
+  --alphabet-padding-block: 9px;
+  /* Fallback includes the two borders, list padding and a thin scrollbar;
+     actual border-box height is measured when JavaScript is available. */
+  --alphabet-nav-height: calc(var(--alphabet-key-min-height) + 2 * var(--alphabet-padding-block) + 2px + 3px + 8px);
   padding-block: clamp(28px, 5vw, 56px) 20px;
 }
 
@@ -121,10 +126,10 @@
 
 .alphabet-nav-wrap {
   position: sticky;
-  top: 58px;
+  top: var(--sticky-search-height);
   z-index: 100;
   margin: 0 calc((100vw - min(100vw - 32px, var(--content-width))) / -2) 30px;
-  padding: 9px max(16px, calc((100vw - var(--content-width)) / 2));
+  padding: var(--alphabet-padding-block) max(16px, calc((100vw - var(--content-width)) / 2));
   background: rgba(251, 250, 247, 0.95);
   border-block: 1px solid rgba(222, 216, 208, 0.8);
   box-shadow: 0 7px 18px rgba(55, 45, 36, 0.05);
@@ -150,7 +155,7 @@
 
 .alphabet-nav a {
   min-width: 42px;
-  min-height: 42px;
+  min-height: var(--alphabet-key-min-height);
   padding: 5px 7px;
   display: inline-flex;
   align-items: center;
@@ -198,7 +203,7 @@
 }
 
 .alphabetical-group {
-  scroll-margin-top: 132px;
+  scroll-margin-top: calc(var(--sticky-search-height) + var(--alphabet-nav-height) + 10px);
 }
 
 .alphabetical-group__header {
@@ -307,7 +312,6 @@
   }
 
   .alphabet-nav-wrap {
-    top: 56px;
     margin-right: -12px;
     margin-left: -12px;
     padding-inline: 12px;

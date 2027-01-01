@@ -1,56 +1,64 @@
 {% from 'public/^macros/search/index.html' import search_form %}
+{% from 'public/^macros/nav_icon.html' import nav_icon %}
 {% set main_links = [
-    ('Главная', url_for('public.home')),
-    ('Статьи', url_for('public.home') ~ '#latest-articles-title'),
-    ('Алфавитный указатель', url_for('public.alphabetical')),
-    ('Карта', url_for('public.historical_map')),
-    ('Источники', url_for('public.source_catalog')),
-    ('Словарь', url_for('public.dictionary_catalog')),
-    ('Календарь', url_for('public.calendar'))
+    ('Главная', url_for('public.home'), 'home', request.endpoint == 'public.home'),
+    ('Статьи', url_for('public.home') ~ '#latest-articles-title', 'articles', request.endpoint in ('public.article_detail', 'public.article_detail_with_category')),
+    ('Алфавитный указатель', url_for('public.alphabetical'), 'alphabetical', request.endpoint == 'public.alphabetical'),
+    ('Карта', url_for('public.historical_map'), 'map', request.endpoint == 'public.historical_map'),
+    ('Источники', url_for('public.source_catalog'), 'sources', request.endpoint and (request.endpoint.startswith('public.source_') or request.endpoint.startswith('public.archive_'))),
+    ('Словарь', url_for('public.dictionary_catalog'), 'dictionary', request.endpoint and request.endpoint.startswith('public.dictionary_')),
+    ('Календарь', url_for('public.calendar'), 'calendar', request.endpoint == 'public.calendar')
 ] %}
-<!-- Header -->
+{# Error handlers explicitly override links to avoid reopening a failed/closed session. #}
+{% set links = header_social_links if header_social_links is defined else (public_social_links() if public_social_links is defined else {}) %}
 <header class="header">
-    <div class="sitename"><a href="{{ url_for('public.home') }}">Церковная генеалогия</a></div>
-    <nav class="top-nav" aria-label="Основная навигация">
-        {% for label, href in main_links %}
-        {% if loop.index == 3 %}
-        <div class="top-nav--item">
-            <button type="button" id="top-categories-btn" aria-controls="floating-categories" aria-expanded="false">Категории</button>
+    <div class="header__row">
+        <div class="sitename"><a href="{{ url_for('public.home') }}">
+            <img class="header__logo" src="{{ url_for('static', filename='icons/android-chrome-192x192.png', v=3) }}" width="44" height="44" alt="">
+            <span>Церковная генеалогия</span>
+        </a></div>
+        <nav class="top-nav" aria-label="Основная навигация">
+            {% for label, href, icon, active in main_links %}
+            {% if loop.index == 3 %}
+            <div class="top-nav--item">
+                <button type="button" id="top-categories-btn" aria-controls="floating-categories" aria-expanded="false"{% if request.endpoint == 'public.articles_by_category' %} class="is-current"{% endif %}>{{ nav_icon('categories') }}<span>Категории</span></button>
+            </div>
+            {% endif %}
+            <div class="top-nav--item"><a href="{{ href }}" data-nav-section="{{ icon }}"{% if active %} aria-current="page"{% endif %}>{{ nav_icon(icon) }}<span>{{ label }}</span></a></div>
+            {% endfor %}
+        </nav>
+        <div class="sub_header__social">
+            {% if links.telegram %}
+            <a href="{{ links.telegram }}" target="_blank" rel="noopener noreferrer" aria-label="Telegram">
+                <img src="{{ url_for('static', filename='icons/icons8-телеграм-96.svg') }}" alt="Telegram" width="35" height="35">
+            </a>
+            {% endif %}
+            {% if links.vk %}
+            <a href="{{ links.vk }}" target="_blank" rel="noopener noreferrer" aria-label="ВКонтакте">
+                <img src="{{ url_for('static', filename='icons/icons8-вконтакте-96.svg') }}" alt="ВКонтакте" width="35" height="35">
+            </a>
+            {% endif %}
         </div>
-        {% endif %}
-        <div class="top-nav--item"><a href="{{ href }}">{{ label }}</a></div>
-        {% endfor %}
-    </nav>
+    </div>
 </header>
 <section class="sub_header">
-	<button class="sub_header__burger" id="burger_btn" type="button"
-		aria-label="Открыть меню" aria-controls="floating-categories" aria-expanded="false">
-		<span></span>
-		<span></span>
-		<span></span>
-	</button>
-	<div class="sub_header__search">
-		{{ search_form(class="hero__search", placeholder="Найти статью, имя, храм...") }}
-	</div>
-	{# Error handlers explicitly override links to avoid reopening a failed/closed session. #}
-	{% set links = header_social_links if header_social_links is defined else (public_social_links() if public_social_links is defined else {}) %}
-	<div class="sub_header__social">
-		{% if links.telegram %}
-		<span>
-			<a href="{{ links.telegram }}" target="_blank" rel="noopener noreferrer">
-				<img src="{{url_for('static', filename='icons/icons8-телеграм-96.svg')}}" alt="Telegram" width="35" height="35">
-			</a>
-		</span>
-		{% endif %}
-		{% if links.vk %}
-		<span>
-			<a href="{{ links.vk }}" target="_blank" rel="noopener noreferrer">
-				<img src="{{url_for('static', filename='icons/icons8-вконтакте-96.svg')}}" alt="ВКонтакте" width="35" height="35">
-			</a>
-		</span>
-		{% endif %}
-	</div>
+    <button class="sub_header__burger" id="desktop-menu-btn" type="button"
+        aria-label="Открыть категории" aria-controls="floating-categories" aria-expanded="false">
+        {{ nav_icon('menu') }}<span>Меню</span>
+    </button>
+    <div class="sub_header__search">
+        {{ search_form(class="hero__search", placeholder="Найти статью, имя, храм...") }}
+    </div>
+    <div class="sub_header__spacer" aria-hidden="true"></div>
 </section>
+<nav class="mobile-nav" aria-label="Мобильная навигация">
+    {% for label, href, icon, active in main_links[:4] %}
+    <a href="{{ href }}" data-nav-section="{{ icon }}"{% if active %} aria-current="page"{% endif %}>{{ nav_icon(icon) }}<span>{{ 'Указатель' if icon == 'alphabetical' else label }}</span></a>
+    {% endfor %}
+    <button id="burger_btn" type="button" aria-label="Открыть меню" aria-controls="mobile-sections" aria-expanded="false">
+        {{ nav_icon('more') }}<span>Ещё</span>
+    </button>
+</nav>
 {% macro render_category(node) %}
 	<div class="category-item">
 		<a href="{{ url_for('public.articles_by_category', category_slug=node.category.slug) }}">
@@ -66,123 +74,150 @@
 	</div>
 {% endmacro %}
 <div class="categories-backdrop" id="categories-backdrop" aria-hidden="true"></div>
-<div class="floating-categories" id="floating-categories" role="dialog" aria-modal="true" aria-label="Меню сайта" aria-hidden="true" inert>
-	<nav class="categories-content" aria-label="Разделы и категории">
-		<button class="close-btn" id="close-categories" type="button" aria-label="Закрыть меню">×</button>
-        <div class="drawer-primary">
-            <h3>Разделы</h3>
-            <div class="drawer-main-links">
-                {% for label, href in main_links %}
-                <div class="category-item"><a href="{{ href }}">{{ label }}</a></div>
-                {% endfor %}
-            </div>
-        </div>
+<div class="floating-categories" id="floating-categories" role="dialog" aria-modal="true" aria-label="Категории" aria-hidden="true" inert>
+    <nav class="categories-content" aria-label="Каталог рубрик">
+        <button class="close-btn" id="close-categories" type="button" aria-label="Закрыть категории">×</button>
         <h3>Категории</h3>
-		<div class="category-tree">
-			{% for node in nav_categories %}
-				{{ render_category(node) }}
-			{% endfor %}
-		</div>
-	</nav>
+        <div class="category-tree" id="drawer-category-tree">
+            {% for node in nav_categories %}
+                {{ render_category(node) }}
+            {% endfor %}
+        </div>
+    </nav>
+</div>
+<div class="mobile-sections" id="mobile-sections" role="dialog" aria-modal="true" aria-label="Разделы сайта" aria-hidden="true" inert>
+    <nav class="sections-content" aria-label="Дополнительные разделы">
+        <button class="close-btn" id="close-sections" type="button" aria-label="Закрыть меню">×</button>
+        <h3>Ещё</h3>
+        <div class="sections-links">
+            <button id="sections-categories-btn" type="button" aria-controls="floating-categories" aria-haspopup="dialog">{{ nav_icon('categories') }}<span>Категории</span><span class="drawer-chevron" aria-hidden="true">›</span></button>
+            {% for label, href, icon, active in main_links[4:] %}
+            <a href="{{ href }}">{{ nav_icon(icon) }}<span>{{ label }}</span><span class="drawer-chevron" aria-hidden="true">›</span></a>
+            {% endfor %}
+        </div>
+    </nav>
 </div>
 
 <script>
-	document.addEventListener('DOMContentLoaded', () => {
-		const category = document.getElementById('floating-categories');
-		const burgerBtn = document.getElementById('burger_btn');
-		const closeBtn = document.getElementById('close-categories');
-		const topCategoriesBtn = document.getElementById('top-categories-btn');
-		const backdrop = document.getElementById('categories-backdrop');
+    document.addEventListener('DOMContentLoaded', () => {
+        const category = document.getElementById('floating-categories');
+        const sections = document.getElementById('mobile-sections');
+        const burgerBtn = document.getElementById('burger_btn');
+        const desktopMenuBtn = document.getElementById('desktop-menu-btn');
+        const topCategoriesBtn = document.getElementById('top-categories-btn');
+        const sectionsCategoriesBtn = document.getElementById('sections-categories-btn');
+        const backdrop = document.getElementById('categories-backdrop');
         const mobileNav = window.matchMedia('(max-width: 768px)');
-        const updateNavigationLabels = () => {
-            const open = category.classList.contains('open');
-            const label = mobileNav.matches ? 'меню' : 'категории';
-            burgerBtn.setAttribute('aria-label', (open ? 'Закрыть ' : 'Открыть ') + label);
-            closeBtn.setAttribute('aria-label', 'Закрыть ' + label);
-            category.setAttribute('aria-label', mobileNav.matches ? 'Меню сайта' : 'Категории');
-        };
-        updateNavigationLabels();
-        mobileNav.addEventListener('change', () => {
-            updateNavigationLabels();
-            if (category.classList.contains('open')) {
-                const active = document.activeElement;
-                if (!category.contains(active) || !active.getClientRects().length) {
-                    closeBtn.focus({preventScroll: true});
-                }
-            }
-        });
+        const stickySearch = document.querySelector('.sub_header');
+        const measureSearchHeight = () => document.documentElement.style.setProperty(
+            '--sticky-search-height', `${stickySearch.getBoundingClientRect().height}px`
+        );
+        measureSearchHeight();
+        if ('ResizeObserver' in window) new ResizeObserver(measureSearchHeight).observe(stickySearch);
+        window.addEventListener('resize', measureSearchHeight, {passive: true});
 
-        // Both existing drawer triggers open the same modal. The header, page,
-        // footer and any late widgets must be unreachable to assistive technology
-        // as well as to keyboard navigation; preserve pre-existing inert states.
+        const dialogs = [category, sections];
+        let activeDialog = null;
+        let opener = null;
+
+        if (document.querySelector('[data-nav-section="home"][aria-current="page"]')) {
+            const updateHomeCurrent = () => {
+                const onArticles = location.hash === '#latest-articles-title';
+                document.querySelectorAll('[data-nav-section="home"], [data-nav-section="articles"]').forEach(link => {
+                    const active = link.dataset.navSection === (onArticles ? 'articles' : 'home');
+                    if (active) link.setAttribute('aria-current', onArticles ? 'location' : 'page');
+                    else link.removeAttribute('aria-current');
+                });
+            };
+            updateHomeCurrent();
+            window.addEventListener('hashchange', updateHomeCurrent);
+        }
+
+        // Only one independent modal can be active. The inactive surface is
+        // always inert as well as hidden. Preserve existing inert nodes.
         const isolated = new Set();
         const isolateBackground = () => {
             for (const element of document.body.children) {
-                if (element === category || element === backdrop
+                if (dialogs.includes(element) || element === backdrop
                     || ['SCRIPT', 'STYLE', 'LINK', 'TEMPLATE'].includes(element.tagName)
                     || element.hasAttribute('inert')) continue;
                 element.setAttribute('inert', '');
                 isolated.add(element);
             }
         };
-        const backgroundObserver = new MutationObserver(isolateBackground);
+        const observer = new MutationObserver(isolateBackground);
         const restoreBackground = () => {
-            backgroundObserver.disconnect();
+            observer.disconnect();
             for (const element of isolated) element.removeAttribute('inert');
             isolated.clear();
         };
-
-		let opener = burgerBtn;
-        const setCategoriesOpen = (isOpen, trigger = null) => {
-            if (isOpen && trigger) opener = trigger;
-            if (!isOpen) {
+        const updateTriggers = () => {
+            burgerBtn.setAttribute('aria-expanded', String(activeDialog === sections));
+            burgerBtn.setAttribute('aria-label', activeDialog === sections ? 'Закрыть меню' : 'Открыть меню');
+            desktopMenuBtn.setAttribute('aria-expanded', String(activeDialog === category));
+            desktopMenuBtn.setAttribute('aria-label', activeDialog === category ? 'Закрыть категории' : 'Открыть категории');
+            topCategoriesBtn?.setAttribute('aria-expanded', String(activeDialog === category));
+        };
+        const setDialog = (next, trigger = null) => {
+            if (next === activeDialog) return;
+            if (trigger) opener = trigger;
+            if (!next) {
                 restoreBackground();
                 // Restore focus before hiding its former container.
-                (opener.getClientRects().length ? opener : burgerBtn).focus({preventScroll: true});
+                (opener?.getClientRects().length ? opener : desktopMenuBtn).focus({preventScroll: true});
             }
-			burgerBtn.classList.toggle('active', isOpen);
-			category.classList.toggle('open', isOpen);
-			backdrop.classList.toggle('open', isOpen);
-			document.body.classList.toggle('drawer-open', isOpen);
-			burgerBtn.setAttribute('aria-expanded', String(isOpen));
-			updateNavigationLabels();
-			category.setAttribute('aria-hidden', String(!isOpen));
-            topCategoriesBtn?.setAttribute('aria-expanded', String(isOpen));
-            category.toggleAttribute('inert', !isOpen);
-
-			if (isOpen) {
-                category.querySelector('.categories-content').scrollTop = 0;
-                closeBtn.focus({preventScroll: true});
-                isolateBackground();
-                backgroundObserver.observe(document.body, {childList: true});
-			}
-		};
-
-		burgerBtn.addEventListener('click', () => {
-			setCategoriesOpen(!category.classList.contains('open'), burgerBtn);
-		});
-		closeBtn.addEventListener('click', () => setCategoriesOpen(false));
-		topCategoriesBtn?.addEventListener('click', () => setCategoriesOpen(true, topCategoriesBtn));
-		backdrop.addEventListener('click', () => setCategoriesOpen(false));
-        category.addEventListener('click', (event) => {
-            if (event.target.closest('a[href]')) setCategoriesOpen(false);
+            activeDialog = next;
+            for (const dialog of dialogs) {
+                const open = dialog === next;
+                dialog.classList.toggle('open', open);
+                dialog.setAttribute('aria-hidden', String(!open));
+                dialog.toggleAttribute('inert', !open);
+            }
+            backdrop.classList.toggle('open', !!next);
+            document.body.classList.toggle('drawer-open', !!next);
+            updateTriggers();
+            if (!next) { opener = null; return; }
+            next.querySelector('nav').scrollTop = 0;
+            isolateBackground();
+            observer.observe(document.body, {childList: true});
+            const close = next.querySelector('.close-btn');
+            next.getBoundingClientRect();
+            close.focus({preventScroll: true});
+            const focusIfNeeded = () => {
+                if (activeDialog === next && !next.contains(document.activeElement)) close.focus({preventScroll: true});
+            };
+            window.requestAnimationFrame(focusIfNeeded);
+            window.setTimeout(focusIfNeeded, 32);
+            window.setTimeout(focusIfNeeded, 320);
+        };
+        burgerBtn.addEventListener('click', () => setDialog(sections, burgerBtn));
+        desktopMenuBtn.addEventListener('click', () => setDialog(category, desktopMenuBtn));
+        topCategoriesBtn?.addEventListener('click', () => setDialog(category, topCategoriesBtn));
+        // A transition to the separate catalog, not expansion of the sheet.
+        // Retain the original external opener for proper focus return.
+        sectionsCategoriesBtn.addEventListener('click', () => setDialog(category));
+        for (const dialog of dialogs) {
+            dialog.querySelector('.close-btn').addEventListener('click', () => setDialog(null));
+            dialog.addEventListener('click', event => { if (event.target.closest('a[href]')) setDialog(null); });
+        }
+        backdrop.addEventListener('click', () => setDialog(null));
+        mobileNav.addEventListener('change', () => {
+            if (!mobileNav.matches && activeDialog === sections) setDialog(null);
+            else if (activeDialog && !activeDialog.contains(document.activeElement)) activeDialog.querySelector('.close-btn').focus({preventScroll: true});
         });
-		document.addEventListener('keydown', (event) => {
-            if (!category.classList.contains('open')) return;
-            if (event.key === 'Escape') {
-                setCategoriesOpen(false);
-            } else if (event.key === 'Tab') {
-                const focusable = [...category.querySelectorAll('button:not([disabled]), a[href]')]
-                    .filter(element => element.getClientRects().length);
+        document.addEventListener('keydown', event => {
+            if (!activeDialog) return;
+            if (event.key === 'Escape') setDialog(null);
+            else if (event.key === 'Tab') {
+                const focusable = [...activeDialog.querySelectorAll('button:not([disabled]), a[href]')].filter(el => el.getClientRects().length);
                 const first = focusable[0];
                 const last = focusable[focusable.length - 1];
                 const active = document.activeElement;
-                if (!category.contains(active) || (event.shiftKey && active === first)
-                    || (!event.shiftKey && active === last)) {
+                if (!activeDialog.contains(active) || (event.shiftKey && active === first) || (!event.shiftKey && active === last)) {
                     event.preventDefault();
                     (event.shiftKey ? last : first).focus();
                 }
             }
-		});
-	});
+        });
+    });
 </script>

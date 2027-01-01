@@ -9,6 +9,7 @@ from components.models import Article,ArticleCitation,ResearchSource,User,Dictio
 from database import SessionFactory
 from services.dictionary import save_entry,citation_token
 from browser_admin_fields import assert_admin_fields
+from browser_sticky_surfaces import touch_scroll
 
 
 def check_dictionary(app,origin,out):
@@ -100,6 +101,66 @@ def check_dictionary(app,origin,out):
                 assert public.evaluate('document.documentElement.scrollWidth <= innerWidth + 1')
                 public.screenshot(path=str(out/f'a07-dictionary-tooltip-{width}.png'))
                 public.keyboard.press('Escape');tip.wait_for(state='hidden')
+                if engine.name=='chromium':
+                    for mobile_width in (320,390,700,768):
+                        public.set_viewport_size({'width':mobile_width,'height':844})
+                        link.evaluate('el=>el.blur()');link.focus()
+                        tip.wait_for(state='visible')
+                        assert tip.evaluate('''el=>{
+                            const r=el.getBoundingClientRect(),bar=document.querySelector('.mobile-nav').getBoundingClientRect();
+                            const hit=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);
+                            return r.top>=0&&r.bottom<=bar.top&&el.contains(hit);
+                        }'''), 'Dictionary popover is covered by the fixed mobile bar'
+                        box=tip.bounding_box();public.touchscreen.tap(box['x']+box['width']/2,box['y']+box['height']/2)
+                        assert tip.is_visible() and public.url==urljoin(origin,public_url)
+                        public.screenshot(path=str(out/f'r02-dictionary-{mobile_width}.png'))
+                        if mobile_width==390:
+                            # Synthetic long text exercises the actual mobile tooltip's
+                            # clipping/scrolling, while leaving its persisted definition intact.
+                            original_tip=tip.inner_text()
+                            tip.evaluate("el=>el.textContent+=' Длинное синтетическое определение.'.repeat(120)")
+                            assert tip.evaluate('el=>el.scrollHeight>el.clientHeight')
+                            touch_scroll(public,tip)
+                            tip.evaluate('(el,text)=>el.textContent=text',original_tip)
+                        public.keyboard.press('Escape');tip.wait_for(state='hidden')
+                    public.set_viewport_size({'width':width,'height':900})
+                    print('R02 dictionary touch 320/390/700/768: visible, hit-test, dismissal PASS',flush=True)
+                    # R03: place the real term immediately above the mobile
+                    # navigation. Both taps use exactly the same coordinates,
+                    # with no locator auto-scroll/re-targeting between them.
+                    for mobile_width in (320,390,700,768):
+                        public.set_viewport_size({'width':mobile_width,'height':844})
+                        for long in (False,True):
+                            public.goto(urljoin(origin,public_url),wait_until='load')
+                            link.wait_for(state='visible')
+                            destination=urljoin(public.url,link.get_attribute('href'))
+                            link.evaluate("""el=>{
+                                const spacer=document.createElement('div');spacer.style.height='800px';
+                                el.parentElement.before(spacer);
+                                const r=el.getBoundingClientRect(),bar=document.querySelector('.mobile-nav').getBoundingClientRect();
+                                window.scrollTo({top:scrollY+r.top+r.height/2-(bar.top-25),behavior:'instant'});
+                            }""")
+                            if long:
+                                tip.evaluate("el=>el.textContent+=' Длинное синтетическое определение.'.repeat(120)")
+                            rect=link.bounding_box();point={'x':rect['x']+rect['width']/2,'y':rect['y']+rect['height']/2}
+                            assert link.evaluate('(el,p)=>el.contains(document.elementFromPoint(p.x,p.y))',point)
+                            public.touchscreen.tap(point['x'],point['y'])
+                            tip.wait_for(state='visible')
+                            assert public.url==urljoin(origin,public_url)
+                            assert tip.evaluate("""el=>{
+                                const r=el.getBoundingClientRect(),link=document.querySelector('.article-dictionary-link').getBoundingClientRect();
+                                const search=document.querySelector('.sub_header').getBoundingClientRect(),bar=document.querySelector('.mobile-nav').getBoundingClientRect();
+                                return r.top>=search.bottom-1&&r.bottom<=link.top&&r.bottom<=bar.top;
+                            }"""), 'Tooltip must stay above its own near-bottom term'
+                            if long:assert tip.evaluate('el=>el.scrollHeight>el.clientHeight')
+                            assert link.evaluate('(el,p)=>el.contains(document.elementFromPoint(p.x,p.y))',point), 'Second tap is intercepted by tooltip'
+                            public.screenshot(path=str(out/f'r03-dictionary-{mobile_width}-{long}.png'))
+                            public.touchscreen.tap(point['x'],point['y'])
+                            public.wait_for_url(destination)
+                            public.get_by_role('heading',name='Термин '+uid,exact=True).wait_for(state='visible')
+                            print(f'R03 dictionary same-coordinate two taps {mobile_width}px long={long} PASS',flush=True)
+                    public.set_viewport_size({'width':width,'height':900})
+                    public.goto(urljoin(origin,public_url),wait_until='domcontentloaded')
                 if engine.name=='chromium':
                     link.tap();tip.wait_for(state='visible')
                     # Second tap opens the real dictionary entry.

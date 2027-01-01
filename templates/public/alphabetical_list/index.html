@@ -135,6 +135,14 @@
 		const sectionsByLetter = new Map(sections.map((section) => [section.dataset.letterSection, section]));
 		const navigationItems = [...document.querySelectorAll('[data-nav-letter]')];
 		const navigationLinks = [...document.querySelectorAll('[data-letter-link]')];
+        const alphabet = document.querySelector('.alphabet-nav-wrap');
+        const measureAlphabet = () => document.getElementById('alphabetical-index').style.setProperty(
+            '--alphabet-nav-height', `${alphabet.getBoundingClientRect().height}px`
+        );
+        measureAlphabet();
+        if ('ResizeObserver' in window) new ResizeObserver(measureAlphabet).observe(alphabet);
+        window.addEventListener('resize', measureAlphabet, {passive: true});
+
 
 		const normalize = (value) => value
 			.toLocaleLowerCase('ru-RU')

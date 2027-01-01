@@ -1,47 +1,55 @@
+/* Real form with visible submit, retained suggestion keyboard behaviour. */
 .search__form {
   position: relative;
   width: 100%;
-  max-width: 640px;
+  max-width: 740px;
+  min-height: 48px;
   margin: 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: var(--search-form-padding, 4px) 5px var(--search-form-padding, 4px) 16px;
+  color: var(--nav-ink, var(--text-color));
+  background: #fffdfa;
+  border: 1px solid #ccb9a5;
+  border-radius: 999px;
+  transition: border-color var(--transition), box-shadow var(--transition);
 }
-
+.search__form:focus-within {
+  border-color: var(--nav-accent, var(--accent));
+  box-shadow: 0 0 0 3px rgba(132, 43, 56, .12);
+}
+.search__icon { width: 21px; height: 21px; flex: 0 0 21px; pointer-events: none; }
 .search__input {
+  flex: 1 1 0;
+  min-width: 0;
   width: 100%;
-  min-height: 42px;
-  padding: 10px 42px 10px 16px;
-  color: var(--text-color);
-  background: var(--surface);
-  border: 1px solid var(--border-color);
+  min-height: var(--search-field-min-height, 40px);
+  padding: 5px 4px;
+  color: inherit;
+  background: transparent;
+  border: 0;
   border-radius: 999px;
   outline: none;
-  box-shadow: 0 1px 2px rgba(55, 45, 36, 0.04);
-  transition: border-color var(--transition), box-shadow var(--transition), background var(--transition);
+  font: inherit;
 }
-
-.search__form::after {
-  content: "⌕";
-  position: absolute;
-  top: 50%;
-  right: 16px;
-  color: var(--text-muted);
-  font-size: 1.25rem;
-  pointer-events: none;
-  transform: translateY(-53%);
+.search__input::placeholder { color: #746b64; opacity: 1; }
+.search__input:focus-visible { outline: none; }
+.search__submit {
+  flex: 0 0 auto;
+  min-width: 86px;
+  min-height: var(--search-submit-min-height, 40px);
+  padding: 4px 16px;
+  display: inline-grid;
+  place-items: center;
+  font: inherit;
+  color: #fff;
+  background: var(--nav-accent, #842b38);
+  border: 0;
+  border-radius: 999px;
+  cursor: pointer;
 }
-
-.search__input::placeholder {
-  color: #8e8780;
-}
-
-.search__input:hover {
-  border-color: #c4b8ac;
-}
-
-.search__input:focus {
-  background: #fff;
-  border-color: var(--accent);
-  box-shadow: 0 0 0 4px rgba(166, 106, 53, 0.13);
-}
+.search__submit:hover { background: #6d1f2c; }
 
 .search__suggestions {
   position: absolute;
@@ -159,9 +167,13 @@
 }
 
 @media (max-width: 520px) {
+  .search__form { padding-left: 12px; gap: 4px; }
+  .search__icon { width: 18px; height: 18px; flex-basis: 18px; }
+  .search__submit { min-width: 68px; padding-inline: 11px; font-size: .9rem; }
+  .search__suggestions { max-height: min(420px, calc(100dvh - 155px)); }
   .search__input {
     min-height: 40px;
-    padding-left: 13px;
+    padding-inline: 2px;
     font-size: 0.94rem;
   }
 

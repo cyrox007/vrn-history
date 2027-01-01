@@ -1,9 +1,12 @@
+{% from 'public/^macros/nav_icon.html' import nav_icon %}
 {% macro search_form(class="", placeholder="Поиск по сайту...") %}
 <div class="search {{ class }}">
-    <form id="search-form" class="search__form" role="search">
+    <form id="search-form" class="search__form" role="search" action="{{ url_for('public.search') }}" method="get">
+        {{ nav_icon('search', 'search__icon') }}
         <input
             type="search"
             id="search-input"
+            name="q"
             class="search__input"
             placeholder="{{ placeholder }}"
             autocomplete="off"
@@ -11,6 +14,7 @@
             aria-controls="search-suggestions"
             aria-expanded="false"
         >
+        <button class="search__submit" type="submit">Найти</button>
         <div
             id="search-suggestions"
             class="search__suggestions"

@@ -26,7 +26,7 @@ def check_drawer_modal(page):
         }""")
         for width in (320, 390, 1440):
             page.set_viewport_size({"width": width, "height": 900})
-            opener = page.locator("#burger_btn" if width <= 768 else "#top-categories-btn")
+            opener = page.locator("#desktop-menu-btn" if width <= 768 else "#top-categories-btn")
             assert ax_contains(page, "link", "Церковная генеалогия")
             opener.click()
             page.wait_for_function("document.activeElement.id === 'close-categories'")
@@ -35,7 +35,7 @@ def check_drawer_modal(page):
             assert not ax_contains(page, "link", "Церковная генеалогия")
             assert header.evaluate("el => el.inert")
             assert page.evaluate("""() => [...document.body.children].every(el =>
-                ['floating-categories', 'categories-backdrop'].includes(el.id)
+                ['floating-categories', 'mobile-sections', 'categories-backdrop'].includes(el.id)
                 || ['SCRIPT', 'STYLE', 'LINK', 'TEMPLATE'].includes(el.tagName) || el.inert
             )""")
             # Programmatic focus cannot escape into the inert background either.
