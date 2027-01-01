@@ -45,7 +45,8 @@ def check_approved_home(app, origin, out, *, profiles=None, launch_options=None)
                             expect(nav.get_by_role('link',name='Карта',exact=True)).to_have_attribute('href',mapping)
                             assert nav.locator('a,button').evaluate_all('els=>els.every(el=>el.getBoundingClientRect().height>=44)')
                             assert nav.evaluate('el=>Math.abs(el.getBoundingClientRect().bottom-innerHeight)<=1')
-                            expect(page.locator('#desktop-menu-btn')).to_be_hidden()
+                            expect(page.locator('#desktop-menu-btn')).to_be_visible()
+                            assert page.locator('#desktop-menu-btn').bounding_box()['height']>=44
                         else:
                             assert nav.locator('.top-nav--item').count()==8
                             expect(page.locator('#desktop-menu-btn')).to_be_visible()
@@ -56,23 +57,38 @@ def check_approved_home(app, origin, out, *, profiles=None, launch_options=None)
                         if width in (320,390,1440):
                             page.screenshot(path=str(out/f'approved-home-{engine.name}-{width}.png'),animations='disabled')
                         opener=page.locator('#burger_btn' if mobile else '#desktop-menu-btn');opener.click()
-                        drawer=page.locator('#floating-categories');expect(drawer).to_have_attribute('aria-hidden','false')
-                        expect(page.locator('#close-categories')).to_be_focused()
+                        drawer=page.locator('#floating-categories');sheet=page.locator('#mobile-sections')
                         if mobile:
-                            expect(drawer.locator('.category-tree')).to_be_hidden()
-                            assert drawer.evaluate('el=>Math.abs(el.getBoundingClientRect().bottom-innerHeight)<=1 && el.getBoundingClientRect().height<innerHeight*0.6')
-                            assert drawer.locator('.drawer-main-links a').count()==3
+                            expect(sheet).to_have_attribute('aria-hidden','false')
+                            expect(page.locator('#close-sections')).to_be_focused()
+                            expect(drawer).to_have_attribute('aria-hidden','true')
+                            assert sheet.locator('.category-tree').count()==0
+                            assert sheet.evaluate('el=>Math.abs(el.getBoundingClientRect().bottom-innerHeight)<=1 && el.getBoundingClientRect().height<innerHeight*0.6')
+                            assert sheet.locator('.sections-links a').count()==3
                             for name in ('Источники','Словарь','Календарь'):
-                                expect(drawer.get_by_role('link',name=name,exact=True)).to_be_visible()
+                                expect(sheet.get_by_role('link',name=name,exact=True)).to_be_visible()
                             if width==390: page.screenshot(path=str(out/'approved-home-mobile-more.png'),animations='disabled')
-                            toggle=drawer.get_by_role('button',name='Категории',exact=True)
-                            expect(toggle).to_have_attribute('aria-expanded','false');toggle.click()
-                            expect(toggle).to_have_attribute('aria-expanded','true')
+                            sheet.get_by_role('button',name='Категории',exact=True).click()
+                            expect(sheet).to_have_attribute('aria-hidden','true')
+                            expect(drawer).to_have_attribute('aria-hidden','false')
+                            expect(page.locator('#close-categories')).to_be_focused()
                             expect(drawer.locator('.category-tree')).to_be_visible()
+                            assert drawer.locator('.sections-links').count()==0
+                            assert page.get_by_role('dialog').count()==1
                             if width==390: page.screenshot(path=str(out/'approved-home-mobile-categories.png'),animations='disabled')
+                            page.keyboard.press('Escape');expect(opener).to_be_focused()
+                            # Direct catalog trigger, independent of the sheet.
+                            direct=page.locator('#desktop-menu-btn');direct.click()
+                            expect(drawer).to_have_attribute('aria-hidden','false')
+                            expect(sheet).to_have_attribute('aria-hidden','true')
+                            page.keyboard.press('Escape');expect(direct).to_be_focused()
                         else:
+                            expect(drawer).to_have_attribute('aria-hidden','false')
+                            expect(page.locator('#close-categories')).to_be_focused()
                             expect(drawer.locator('.category-tree')).to_be_visible()
-                        page.keyboard.press('Escape');expect(opener).to_be_focused();expect(drawer).to_have_attribute('aria-hidden','true')
+                            page.keyboard.press('Escape');expect(opener).to_be_focused()
+                        expect(drawer).to_have_attribute('aria-hidden','true')
+                        expect(sheet).to_have_attribute('aria-hidden','true')
                         if mobile:
                             nav.get_by_role('link',name='Статьи',exact=True).click()
                             page.wait_for_function("location.hash === '#latest-articles-title'")

@@ -31,7 +31,8 @@ class PublicNavigationTests(unittest.TestCase):
             )
         doc = BeautifulSoup(html, "html.parser")
         drawer = doc.select_one("#floating-categories")
-        primary = [(a.select_one("span").get_text(strip=True), a["href"]) for a in drawer.select(".drawer-main-links a")]
+        sections = doc.select_one("#mobile-sections")
+        primary = [(a.select_one("span").get_text(strip=True), a["href"]) for a in sections.select(".sections-links a")]
         desktop = [(a.get_text(strip=True), a["href"]) for a in doc.select(".top-nav a")]
         self.assertEqual(primary, desktop[4:])
         self.assertEqual([href for _, href in desktop], [
@@ -42,15 +43,15 @@ class PublicNavigationTests(unittest.TestCase):
             [a["href"] for a in drawer.select(".category-tree a")],
             ["/category/parent", "/category/child"],
         )
-        self.assertEqual(len(drawer.select('a[href="/dictionary/"]')), 1)
-        self.assertEqual(len(drawer.select('a[href="/calendar/"]')), 1)
+        self.assertEqual(len(drawer.select('a[href="/dictionary/"]')), 0)
+        self.assertEqual(len(drawer.select('a[href="/calendar/"]')), 0)
         self.assertEqual(drawer["aria-hidden"], "true")
         self.assertTrue(drawer.has_attr("inert"))
         self.assertEqual(drawer["role"], "dialog")
         self.assertEqual(drawer["aria-modal"], "true")
         self.assertIsNotNone(drawer.select_one("nav.categories-content"))
         self.assertEqual(doc.select_one("#categories-backdrop")["aria-hidden"], "true")
-        self.assertEqual(doc.select_one("#burger_btn")["aria-controls"], drawer["id"])
+        self.assertEqual(doc.select_one("#burger_btn")["aria-controls"], sections["id"])
         self.assertEqual(doc.select_one("#desktop-menu-btn")["aria-controls"], drawer["id"])
         self.assertEqual(len(doc.select(".top-nav--item")), 8)
         self.assertEqual(len(doc.select(".top-nav svg[aria-hidden=true]")), 8)
@@ -63,10 +64,14 @@ class PublicNavigationTests(unittest.TestCase):
         self.assertEqual(bottom.select_one("button").get_text(strip=True), "Ещё")
         self.assertEqual([a["href"] for a in bottom.select("a")] + [href for _, href in primary],
                          [href for _, href in desktop])
-        toggle = drawer.select_one("#mobile-categories-toggle")
-        self.assertEqual(toggle["aria-controls"], "drawer-category-tree")
-        self.assertEqual(toggle["aria-expanded"], "false")
-        self.assertEqual(drawer["data-categories-expanded"], "false")
+        toggle = sections.select_one("#sections-categories-btn")
+        self.assertEqual(toggle["aria-controls"], drawer["id"])
+        self.assertEqual(toggle["aria-haspopup"], "dialog")
+        self.assertTrue(sections.has_attr("inert"))
+        self.assertEqual(sections["role"], "dialog")
+        self.assertEqual(sections["aria-hidden"], "true")
+        self.assertIsNone(sections.select_one(".category-tree"))
+        self.assertEqual(len(sections.select(".sections-links a")), 3)
         self.assertEqual(len(bottom.select("svg[aria-hidden=true]")), 5)
         form = doc.select_one("form#search-form")
         self.assertEqual((form["action"], form["method"]), ("/search", "get"))
