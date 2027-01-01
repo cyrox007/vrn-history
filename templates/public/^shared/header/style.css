@@ -263,6 +263,16 @@
 
 .mobile-sections { display: none; }
 
+/* When switching surfaces, hide the outgoing dialog immediately rather
+   than letting its closing animation overlap the newly active dialog.
+   A standalone dismissal keeps the original closing animation. */
+body.drawer-open .floating-categories[aria-hidden="true"],
+body.drawer-open .mobile-sections[aria-hidden="true"] {
+  visibility: hidden;
+  transition: none;
+}
+
+
 .floating-categories .category-item {
   margin: 2px 0;
 }

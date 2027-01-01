@@ -139,7 +139,15 @@ class PublicRouteRuntimeTests(unittest.TestCase):
             self.assertEqual(link["href"], self._url(endpoint))
             self.assertEqual(self._get(link["href"]).status_code, 200)
         self.assertEqual(block.select("form,input"), [])
-        self.assertEqual(block.find_previous_sibling("section").get("class"), ["hero"])
+        # The full-width hero precedes the original centered content wrapper;
+        # the research links remain its first section, immediately before news.
+        content = soup.select_one("main.home-main > .home-content")
+        self.assertIsNotNone(content)
+        self.assertIs(block.parent, content)
+        self.assertIs(content.find("section", recursive=False), block)
+        hero = content.find_previous_sibling("section")
+        self.assertIsNotNone(hero)
+        self.assertEqual(hero.get("class"), ["hero"])
         self.assertIn("latest-articles", block.find_next_sibling("section")["class"])
         self.assertIsNotNone(soup.select_one("#calendar-today-title"))
         self.assertEqual(len(soup.select("h1")), 1)

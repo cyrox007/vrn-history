@@ -55,6 +55,7 @@ def check_historical_calendar(app,origin,out):
                         sheet.get_by_role("button",name="Категории",exact=True).click()
                         page.wait_for_function("document.activeElement.id === 'close-categories'")
                         assert sheet.get_attribute("inert") is not None
+                        assert not sheet.is_visible()
                         assert drawer.get_attribute("aria-hidden") == "false"
                         assert drawer.locator(".category-tree").is_visible()
                         assert page.get_by_role("dialog").count() == 1

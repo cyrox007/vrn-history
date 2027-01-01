@@ -92,13 +92,24 @@ class AdminSecurityRegressionTests(unittest.TestCase):
         self.assertIn("method: 'POST'", article_list)
         self.assertNotIn("window.location.href = e.target.dataset.url", article_list)
 
-    def test_public_logo_is_explicitly_white(self):
+    def test_public_logo_has_explicit_contrasting_color_on_header(self):
         css = Path(
             "templates/public/^shared/header/style.css"
         ).read_text(encoding="utf-8")
         rule_start = css.index(".header .sitename a {")
         rule = css[rule_start:css.index("}", rule_start)]
-        self.assertIn("color: #fff", rule)
+        # Approved light header uses a burgundy brand. Retain the original
+        # explicit color regression and add a real contrast check (WCAG AA).
+        self.assertIn("color: var(--nav-accent)", rule)
+        self.assertIn("background: var(--nav-bg)", css)
+        import re
+        def luminance(name):
+            value = re.search(rf"{name}: #(\w{{6}});", css).group(1)
+            channels = [int(value[i:i + 2], 16) / 255 for i in (0, 2, 4)]
+            linear = [v / 12.92 if v <= .04045 else ((v + .055) / 1.055) ** 2.4 for v in channels]
+            return sum(v * weight for v, weight in zip(linear, (.2126, .7152, .0722)))
+        first, second = sorted((luminance("--nav-accent"), luminance("--nav-bg")))
+        self.assertGreaterEqual((second + .05) / (first + .05), 4.5)
 
     def test_known_secret_placeholders_are_rejected(self):
         settings = Path("setting.py").read_text(encoding="utf-8")
