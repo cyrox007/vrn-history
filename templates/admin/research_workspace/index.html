@@ -47,7 +47,7 @@
 {% endif %}
 {% if email_preference and (email_preference.telegram_binding or email_preference.telegram_challenge) %}<form method="post" action="{{ url_for('researcher.workspace') }}" data-workspace-ajax>{{ token('unlink_thematic_telegram') }}<button class="btn btn-outline">Отменить привязку Telegram</button></form>{% endif %}
 </div></section>
-{% if thematic_recommendations %}<section class="admin-card"><div class="admin-card__header"><h2 class="admin-card__title">По вашим темам</h2></div><div class="admin-card__body"><p>Совпадения среди недавних опубликованных материалов по сохранённым подпискам. Не полный поиск.</p><ul>{% for r in thematic_recommendations %}<li><a href="{{ r.url }}">{{ r.title }}</a></li>{% endfor %}</ul></div></section>{% endif %}
+{% if thematic_recommendations %}<section class="admin-card admin-settings-page" id="workspace-recommendations"><div class="admin-card__header"><h2 class="admin-card__title">По вашим темам</h2></div><div class="admin-card__body"><p>Совпадения среди недавних опубликованных материалов по сохранённым подпискам. Не полный поиск.</p><ul class="admin-settings-list" role="list">{% for r in thematic_recommendations %}<li><a class="admin-link" href="{{ r.url }}">{{ r.title }}</a></li>{% endfor %}</ul></div></section>{% endif %}
 <section class="admin-card"><div class="admin-card__header"><h2 class="admin-card__title">Добавить личную запись</h2></div><div class="admin-card__body admin-stack">
 {% if prefill_error %}<p role="alert">Параметры запроса не перенесены: {{ prefill_error }}</p>{% endif %}
 {% for kind in ['note','query','subscription'] %}<details {% if kind=='query' and prefill %}open{% endif %}><summary>{{ kinds[kind] }}</summary>

@@ -10,6 +10,7 @@ from playwright.sync_api import sync_playwright,expect
 from components.models import Article,User
 from database import SessionFactory
 from test_article_audio import synthetic_wav
+from browser_admin_settings_style import assert_settings_ui
 
 
 def check_article_audio(app,origin,out,*,ignore_https_errors=False,strict_cafile=None):
@@ -41,6 +42,7 @@ def check_article_audio(app,origin,out,*,ignore_https_errors=False,strict_cafile
                     owner_page=sign_in(owner_ctx,owner_name);owner_page.goto(urljoin(origin,edit),wait_until='domcontentloaded')
                     expect(owner_page.get_by_role('link',name='Аудиоверсия')).to_be_visible()
                     owner_page.goto(urljoin(origin,cabinet),wait_until='domcontentloaded')
+                    assert_settings_ui(owner_page,expect_checkboxes=True,expect_header_action=True)
                     owner_page.locator('input[name=audio]').set_input_files({'name':'synthetic.wav','mimeType':'audio/wav','buffer':data})
                     owner_page.locator('input[name=rights_confirmed]').check()
                     owner_page.get_by_role('button',name='Загрузить закрытую запись').click()
@@ -48,6 +50,7 @@ def check_article_audio(app,origin,out,*,ignore_https_errors=False,strict_cafile
                     expect(owner_page.get_by_role('button',name='Подтвердить и опубликовать')).to_have_count(0)
                     reader_page=reader.new_page();reader_page.goto(urljoin(origin,public),wait_until='domcontentloaded');expect(reader_page.locator('.article__audio')).to_have_count(0)
                     admin_page=sign_in(admin_ctx,admin_name);admin_page.goto(urljoin(origin,cabinet),wait_until='domcontentloaded')
+                    assert_settings_ui(admin_page,expect_checkboxes=True,expect_header_action=True)
                     admin_page.locator('input[name=review_confirmed]').check();admin_page.get_by_role('button',name='Подтвердить и опубликовать').click()
                     expect(admin_page.get_by_role('heading',name='Аудиоверсия на сайте')).to_be_visible()
                     reader_page.reload(wait_until='domcontentloaded');player=reader_page.locator('article .article__audio audio');expect(player).to_be_visible()
@@ -80,6 +83,7 @@ def check_article_audio(app,origin,out,*,ignore_https_errors=False,strict_cafile
                     reader_page.reload(wait_until='domcontentloaded');expect(reader_page.locator('.article__audio')).to_have_count(0)
                     admin_page.reload(wait_until='domcontentloaded');expect(admin_page.get_by_role('heading',name='Прежняя аудиоверсия (скрыта)')).to_be_visible()
                     admin_page.get_by_role('button',name='Отозвать запись и очистить файл').click();expect(admin_page.get_by_role('heading',name='Последние решения')).to_be_visible()
+                    assert_settings_ui(admin_page,expect_lists=True,expect_checkboxes=True)
                     assert reader.request.get(media).status==404
                     result.append({'browser':browser_type.name,'width':width,'owner_upload':True,'admin_review':True,'native_playback':True,'headless_muted':browser_type.name=='firefox','no_js':True,'range':True,'stale_hidden':True,'withdrawal':True})
                 finally:reader.close();admin_ctx.close();owner_ctx.close();browser.close()

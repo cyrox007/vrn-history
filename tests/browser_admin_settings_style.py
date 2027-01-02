@@ -1,8 +1,8 @@
 """Computed styles on the existing authenticated admin routes, not screenshots alone."""
 
 
-def assert_settings_ui(page, *, expect_lists=False, expect_checkboxes=False, expect_header_action=False):
-    info=page.locator('.admin-page').evaluate('''root => {
+def assert_settings_ui(page, *, expect_lists=False, expect_checkboxes=False, expect_header_action=False, scope=".admin-page"):
+    info=page.locator(scope).evaluate(r'''root => {
       const visible=e=>e.getClientRects().length && !e.closest('[hidden]');
       const css=e=>getComputedStyle(e), box=e=>e.getBoundingClientRect();
       const lists=[...root.querySelectorAll('ul,ol')].filter(visible);
