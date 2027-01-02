@@ -1,14 +1,14 @@
 {% extends 'admin/^core/base.html' %}
 {% block title %}Историческая география | Админ-панель{% endblock %}
 {% block content %}
-<div class="admin-page" id="geography-panel">
+<div class="admin-page admin-settings-page" id="geography-panel">
 <header class="admin-page__header"><div class="admin-page__heading"><h1 class="admin-page__title">Историческая география</h1>
-<p>{{ entity.canonical_name }}</p><a href="{{ url_for('admin.historical_map') }}">К исторической карте</a></div>
+<p class="admin-page__description">{{ entity.canonical_name }}</p><a class="admin-link" href="{{ url_for('admin.historical_map') }}">К исторической карте</a></div>
 <div class="admin-page__actions"><a class="btn btn-primary" data-geography-ajax href="{{ url_for('admin.geography_observation',entity_id=entity.id) }}">Новое свидетельство</a></div></header>
-{% if error %}<p role="alert">{{ error }}</p>{% endif %}
+{% if error %}<p role="alert" class="admin-callout admin-callout--warning">{{ error }}</p>{% endif %}
 <section class="admin-card"><div class="admin-card__header"><h2 class="admin-card__title">Подтверждённые редактором свидетельства</h2></div>
-<div class="admin-card__body"><ul>{% for row in rows %}<li><a data-geography-ajax href="{{ url_for('admin.geography_observation',entity_id=entity.id,observation_id=row.id) }}">{{ kinds[row.kind] }} · {{ row.label }}</a> — {{ row.start_year if row.start_year else 'Дата неизвестна' }}{% if row.end_year and row.end_year != row.start_year %}–{{ row.end_year }}{% endif %} · {{ 'Публично' if row.id in live else 'Закрыто / требует проверки' }} · версия {{ row.version }}</li>{% else %}<li>Пока нет свидетельств.</li>{% endfor %}</ul>
-{% if next_record %}<a data-geography-ajax href="{{ url_for('admin.geography_observation',entity_id=entity.id,record_after=next_record) }}">Следующие свидетельства</a>{% endif %}</div></section>
+<div class="admin-card__body"><ul class="admin-settings-list" role="list">{% for row in rows %}<li><a class="admin-link" data-geography-ajax href="{{ url_for('admin.geography_observation',entity_id=entity.id,observation_id=row.id) }}">{{ kinds[row.kind] }} · {{ row.label }}</a> — {{ row.start_year if row.start_year else 'Дата неизвестна' }}{% if row.end_year and row.end_year != row.start_year %}–{{ row.end_year }}{% endif %} · {{ 'Публично' if row.id in live else 'Закрыто / требует проверки' }} · версия {{ row.version }}</li>{% else %}<li>Пока нет свидетельств.</li>{% endfor %}</ul>
+{% if next_record %}<a class="admin-link" data-geography-ajax href="{{ url_for('admin.geography_observation',entity_id=entity.id,record_after=next_record) }}">Следующие свидетельства</a>{% endif %}</div></section>
 <section class="admin-card"><div class="admin-card__header"><h2 class="admin-card__title">Научное основание</h2></div>
 <div class="admin-card__body admin-stack"><p>Выберите существующую ссылку опубликованной статьи. Не переносите современные координаты на историческую карту без документального подтверждения.</p>
 {% if citation %}<p><strong>Выбрана:</strong> {{ citation[1].title }} · {{ citation[2].title }}{% if citation[0].pages %} · {{ citation[0].pages }}{% endif %}</p>
@@ -16,16 +16,16 @@
 <form method="get" class="admin-form-grid" data-geography-ajax>
 {% if citation %}<input type="hidden" name="citation_id" value="{{ citation[0].id }}">{% endif %}
 <label class="form__group"><span class="form__label">Название опубликованной статьи</span><input class="form__input" type="search" name="q" value="{{ q }}" maxlength="100"></label>
-<div><button class="btn btn-secondary" type="submit">Найти ссылку</button></div></form>
-<ul>{% for c,a,s in choices %}<li><a data-geography-ajax href="{{ url_for('admin.geography_observation',entity_id=entity.id,observation_id=observation.id if observation else None,citation_id=c.id,q=q) }}">Выбрать: {{ a.title }} · {{ s.title }}{% if c.pages %} · {{ c.pages }}{% endif %}</a></li>{% else %}<li>Ссылки не найдены.</li>{% endfor %}</ul>
-{% if next_after %}<a data-geography-ajax href="{{ url_for('admin.geography_observation',entity_id=entity.id,observation_id=observation.id if observation else None,q=q,after=next_after,citation_id=citation[0].id if citation else None) }}">Следующая порция</a>{% endif %}
+<div class="admin-settings-action"><button class="btn btn-secondary" type="submit">Найти ссылку</button></div></form>
+<ul class="admin-settings-list" role="list">{% for c,a,s in choices %}<li><a class="admin-link" data-geography-ajax href="{{ url_for('admin.geography_observation',entity_id=entity.id,observation_id=observation.id if observation else None,citation_id=c.id,q=q) }}">Выбрать: {{ a.title }} · {{ s.title }}{% if c.pages %} · {{ c.pages }}{% endif %}</a></li>{% else %}<li>Ссылки не найдены.</li>{% endfor %}</ul>
+{% if next_after %}<a class="admin-link" data-geography-ajax href="{{ url_for('admin.geography_observation',entity_id=entity.id,observation_id=observation.id if observation else None,q=q,after=next_after,citation_id=citation[0].id if citation else None) }}">Следующая порция</a>{% endif %}
 </div></section>
 {% if citation %}
 <section class="admin-card"><div class="admin-card__header"><h2 class="admin-card__title">Свидетельство</h2></div>
 <form method="post" class="admin-card__body admin-form-grid" data-geography-ajax>
 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="expected_version" value="{{ observation.version if observation else 0 }}"><input type="hidden" name="citation_id" value="{{ citation[0].id }}"><input type="hidden" name="citation_token" value="{{ citation_token }}">
 {% if map_page %}<input type="hidden" name="map_page_id" value="{{ map_page.id }}"><input type="hidden" name="map_page_revision" value="{{ map_page.revision }}"><input type="hidden" name="map_page_sha256" value="{{ map_page.sha256 }}">
-<p class="admin-form-grid__wide">Для вида «Историческая карта»: <a target="_blank" rel="noopener noreferrer" href="{{ url_for('public.archive_page_detail',source_id=map_page.source_id,page_id=map_page.id,revision=map_page.revision,sha=map_page.sha256) }}">проверить точный оригинал {{ map_page.locator }}, версия {{ map_page.revision }}</a>. Замена оригинала потребует нового подтверждения.</p>
+<p class="admin-form-grid__wide">Для вида «Историческая карта»: <a class="admin-link" target="_blank" rel="noopener noreferrer" href="{{ url_for('public.archive_page_detail',source_id=map_page.source_id,page_id=map_page.id,revision=map_page.revision,sha=map_page.sha256) }}">проверить точный оригинал {{ map_page.locator }}, версия {{ map_page.revision }}</a>. Замена оригинала потребует нового подтверждения.</p>
 {% else %}<p class="admin-form-grid__wide">Для вида «Историческая карта» нужна цитата, совпадающая с точным локатором открытого скана. Текущая ссылка не соответствует такой странице.</p>{% endif %}
 <label class="form__group"><span class="form__label">Вид *</span><select name="kind" class="form__select" required><option value="">Выберите</option>{% for code,label in kinds.items() %}<option value="{{ code }}"{% if (draft.get('kind') if draft else (observation.kind if observation else ''))==code %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
 <label class="form__group"><span class="form__label">Точность *</span><select name="precision" class="form__select" required>{% for code,label in precisions.items() %}<option value="{{ code }}"{% if (draft.get('precision') if draft else (observation.precision if observation else 'unknown'))==code %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
@@ -36,15 +36,15 @@
 <label class="form__group"><span class="form__label">Широта (только для точки)</span><input class="form__input" name="latitude" inputmode="decimal" value="{{ draft.get('latitude','') if draft else (observation.latitude if observation and observation.latitude is not none else '') }}"></label>
 <label class="form__group"><span class="form__label">Долгота (только для точки)</span><input class="form__input" name="longitude" inputmode="decimal" value="{{ draft.get('longitude','') if draft else (observation.longitude if observation and observation.longitude is not none else '') }}"></label>
 <label class="form__group admin-form-grid__wide"><span class="form__label">Линия (только для границы)</span><textarea class="form__input" name="vertices" maxlength="12000" rows="4" placeholder="[[51.0,39.0],[51.1,39.2]]">{{ draft.get('vertices','') if draft else (observation.vertices|tojson if observation and observation.vertices else '') }}</textarea><small>Пары [широта, долгота] только из документально проверенной привязки. Линия не достраивается и не замыкается автоматически.</small></label>
-<div><button name="action" value="confirm" class="btn btn-primary" type="submit">Подтвердить свидетельство</button></div></form></section>{% endif %}
+<div class="admin-settings-action"><button name="action" value="confirm" class="btn btn-primary" type="submit">Подтвердить свидетельство</button></div></form></section>{% endif %}
 {% if observation and observation.kind=='historical_map' %}
 <section class="admin-card" id="map-calibration">
 <div class="admin-card__header"><h2 class="admin-card__title">Проверенная геопривязка карты</h2></div>
-<div class="admin-card__body">
+<div class="admin-card__body admin-stack">
 <p>Только датированный открытый растр севером вверх, равномерный масштаб WebMercator (EPSG:3857). Неподходящий скан остаётся документом, не растягивайте его на карту.</p>
 {% if calibration %}<p role="status">Геопривязка версия {{ calibration.version }} — {{ 'подтверждена' if calibration.active and observation.id in live else 'не действует' }}; контрольный остаток {{ '%.1f'|format(calibration.residual_m) }} м, заявленная погрешность {{ '%.1f'|format(calibration.uncertainty_m) }} м.</p>{% endif %}
 {% if calibration_page and observation.start_year %}
-<p><a target="_blank" rel="noopener noreferrer" href="{{ url_for('public.archive_page_detail',source_id=calibration_page.source_id,page_id=calibration_page.id,revision=observation.map_page_revision,sha=observation.map_page_sha256) }}">Точный оригинал, версия {{ observation.map_page_revision }}</a> · {{ calibration_page.width }} × {{ calibration_page.height }} px · {{ observation.start_year }}–{{ observation.end_year }}</p>
+<p><a class="admin-link" target="_blank" rel="noopener noreferrer" href="{{ url_for('public.archive_page_detail',source_id=calibration_page.source_id,page_id=calibration_page.id,revision=observation.map_page_revision,sha=observation.map_page_sha256) }}">Точный оригинал, версия {{ observation.map_page_revision }}</a> · {{ calibration_page.width }} × {{ calibration_page.height }} px · {{ observation.start_year }}–{{ observation.end_year }}</p>
 <p>Координаты пикселей от левого верхнего угла исходного растра; X направлена вправо, Y вниз. Для каждого угла выберите реальный проверяемый ориентир в крайней четверти выбранного фрагмента или полного растра по обеим осям. NW/SE задают преобразование, NE/SW проверяют его независимо. Укажите десятичные координаты WGS84 и основание каждого положения; данные привязки и описание основания будут публичными.</p>
 <form method="post" class="admin-form-grid" data-geography-ajax>
 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="observation_version" value="{{ observation.version }}"><input type="hidden" name="calibration_version" value="{{ calibration.version if calibration else 0 }}">
@@ -61,8 +61,8 @@
 </fieldset>{% endfor %}
 <label class="form__group"><span class="form__label">Заявленная погрешность, м</span><input class="form__input" name="uncertainty_m" type="number" min="1" max="5000" step="any" required value="{{ calibration_draft.get('uncertainty_m','') if calibration_draft else (calibration.uncertainty_m if calibration else '') }}"></label>
 <label class="form__group admin-form-grid__wide"><span class="form__label">Публичное основание подготовки растра и проверки</span><textarea class="form__input" name="basis" rows="3" maxlength="1000" required>{{ calibration_draft.get('basis','') if calibration_draft else (calibration.basis if calibration else '') }}</textarea></label>
-<label class="form__group admin-form-grid__wide"><span><input type="checkbox" name="confirm_north_up" value="yes" required> Подтверждаю северную ориентацию, единый масштаб и документальность всех контрольных положений. Не считаю остаток полной исторической точностью.</span></label>
-<div><button name="action" value="calibrate" class="btn btn-primary" type="submit">Подтвердить геопривязку</button></div></form>
+<label class="admin-check-control admin-form-grid__wide"><input type="checkbox" name="confirm_north_up" value="yes" required><span>Подтверждаю северную ориентацию, единый масштаб и документальность всех контрольных положений. Не считаю остаток полной исторической точностью.</span></label>
+<div class="admin-settings-action"><button name="action" value="calibrate" class="btn btn-primary" type="submit">Подтвердить геопривязку</button></div></form>
 {% else %}<p>Сначала подтвердите датированную историческую карту с живой цитатой и точным открытым оригиналом.</p>{% endif %}
 {% if calibration and calibration.active %}<form method="post" data-geography-ajax><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="observation_version" value="{{ observation.version }}"><input type="hidden" name="calibration_version" value="{{ calibration.version }}"><button name="action" value="withdraw_calibration" class="btn btn-secondary" type="submit">Отозвать геопривязку</button></form>{% endif %}
 </div></section>{% endif %}

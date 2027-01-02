@@ -3,8 +3,9 @@ from uuid import uuid4
 from urllib.parse import urljoin
 from flask import url_for
 from playwright.sync_api import sync_playwright
-from components.models import Article,ArticleCitation,ResearchSource,ResearchSuggestion,User
+from components.models import Article,ArticleCitation,ArticleProfile,HistoricalEntity,ResearchSource,ResearchSuggestion,ResearchWorkspaceItem,User
 from database import SessionFactory
+from browser_admin_settings_style import assert_settings_ui
 
 
 def check_research_workspace(app,origin,out,role="editor"):
@@ -15,6 +16,9 @@ def check_research_workspace(app,origin,out,role="editor"):
                 user=User.create_user(db,'workspace-'+uid,'workspace-'+uid+'@example.test',password,role=role)
                 other=User.create_user(db,'workspace-admin-'+uid,'workspace-admin-'+uid+'@example.test',password,role='admin')
                 article=Article(title='Материал кабинета '+uid,slug='workspace-'+uid,status='published',content='<p>Тестовый материал.</p>',author_id=other.id)
+                entity=HistoricalEntity(kind='person',slug='workspace-person-'+uid,canonical_name='Материал кабинета '+uid,primary_article=article)
+                article.profile=ArticleProfile(entity=entity,kind='person')
+                db.add(ResearchWorkspaceItem(owner_id=user.id,kind='subscription',title='Тема для приёмки',text='',filters={'q':'Материал кабинета '+uid,'kind':'person'}))
                 source=ResearchSource(title='Синтетический источник '+uid,source_type='archive',fingerprint=uuid4().hex)
                 db.add(ArticleCitation(article=article,source=source,pages='1'));db.commit();username=user.username;othername=other.username;article_slug=article.slug;article_id=article.id;source_id=source.id
             with app.test_request_context('/'):
@@ -25,14 +29,19 @@ def check_research_workspace(app,origin,out,role="editor"):
                 page=ctx.new_page();page.goto(urljoin(origin,article_path));page.get_by_role('link',name='Сохранить в кабинет или предложить дополнение').click()
                 page.locator('input[name="username_or_email"]').fill(username);page.locator('input[name="password"]').fill(password)
                 with page.expect_navigation():page.locator('form').locator('input[type="submit"],button[type="submit"]').first.click()
-                page.get_by_role('heading',name='Кабинет исследователя').wait_for();page.locator('summary').filter(has_text='Избранное').first.click()
+                page.get_by_role('heading',name='Кабинет исследователя').wait_for()
+                recommendations=page.locator('#workspace-recommendations');recommendations.get_by_role('link',name='Материал кабинета '+uid,exact=True).wait_for()
+                assert_settings_ui(page,scope='#workspace-recommendations',expect_lists=True)
+                page.locator('summary').filter(has_text='Избранное').first.click()
                 form=page.locator('form').filter(has=page.locator('input[name="kind"][value="favorite"]'))
                 form.locator('input[name="title"]').fill('Личный маркер '+uid)
                 form.locator('textarea').fill('Секрет '+uid)
                 form.get_by_role('button',name='Сохранить').click()
                 page.get_by_text('Изменения сохранены',exact=True).wait_for()
-                page.get_by_text('Избранное · Личный маркер '+uid,exact=True).click()
-                assert page.get_by_text('Материал кабинета '+uid,exact=True).is_visible()
+                favorite_summary=page.get_by_text('Избранное · Личный маркер '+uid,exact=True)
+                favorite_summary.click()
+                favorite=page.locator('details').filter(has=favorite_summary)
+                assert favorite.get_by_role('link',name='Материал кабинета '+uid,exact=True).is_visible()
                 assert page.evaluate('document.documentElement.scrollWidth <= innerWidth+1')
                 page.screenshot(path=str(out/f'a10-{role}-workspace-{width}.png'),full_page=True)
                 if role=='researcher':
@@ -58,6 +67,6 @@ def check_research_workspace(app,origin,out,role="editor"):
                 ctx2=browser.new_context(viewport={'width':width,'height':920});ctx2.route('**/*',lambda route:route.continue_() if route.request.url.startswith(origin) else route.abort())
                 otherpage=ctx2.new_page();otherpage.goto(urljoin(origin,login_path));otherpage.locator('input[name="username_or_email"]').fill(othername);otherpage.locator('input[name="password"]').fill(password)
                 with otherpage.expect_navigation():otherpage.locator('form').locator('input[type="submit"],button[type="submit"]').first.click()
-                otherpage.goto(urljoin(origin,workspace_path));assert 'Личный маркер '+uid not in otherpage.content();ctx2.close()
+                otherpage.goto(urljoin(origin,workspace_path));assert 'Личный маркер '+uid not in otherpage.content();assert otherpage.locator('#workspace-recommendations').count()==0;ctx2.close()
             finally:ctx.close();browser.close()
     print(f'A10 {role} workspace Chromium390/Firefox1440 PASS')

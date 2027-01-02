@@ -1,10 +1,10 @@
 {% extends "admin/^core/base.html" %}
 {% block title %}Страницы источника | Админ-панель{% endblock %}
 {% block content %}
-<div class="admin-page">
+<div class="admin-page admin-settings-page">
     <header class="admin-page__header"><div class="admin-page__heading">
         <h1 class="admin-page__title">{{ source.title }}</h1><p class="admin-page__description">{{ reference }}</p>
-        <p><a href="{{ url_for('admin.archive_sources') }}">К источникам</a></p>
+        <p class="admin-page__description"><a class="admin-link" href="{{ url_for('admin.archive_sources') }}">К источникам</a></p>
     </div></header>
     <section class="admin-card">
         <div class="admin-card__header"><h2 class="admin-card__title">Классификация документа</h2></div>
@@ -20,7 +20,7 @@
                 <label class="form__group"><span class="form__label">{{ label }}</span><input class="form__input" name="{{ key }}" maxlength="{{ length }}" value="{{ classification[key] or '' if classification else '' }}"></label>
             {% endfor %}
             <p>Служебное описание. Неизвестные уровни оставляйте пустыми; исходный архивный шифр и библиография не изменяются.</p>
-            <div><button class="btn btn-primary" type="submit">Сохранить классификацию</button></div>
+            <div class="admin-settings-action"><button class="btn btn-primary" type="submit">Сохранить классификацию</button></div>
         </form>
     </section>
     {% if classification %}
@@ -32,7 +32,7 @@
             <p>{{ "Самостоятельная публикация разрешена" if classification.is_public else "Самостоятельная публикация не разрешена" }}.
                 Разрешение открывает библиографическую карточку и только отдельно разрешённые сканы даже без открытой цитаты.
                 Отзыв самостоятельного разрешения не скрывает уже открытые научные свидетельства.</p>
-            <div><button class="btn btn-secondary" name="action" value="{{ 'document_withdraw' if classification.is_public else 'document_publish' }}" type="submit">{{ "Отозвать самостоятельную публикацию" if classification.is_public else "Разрешить самостоятельную публикацию" }}</button></div>
+            <div class="admin-settings-action"><button class="btn btn-secondary" name="action" value="{{ 'document_withdraw' if classification.is_public else 'document_publish' }}" type="submit">{{ "Отозвать самостоятельную публикацию" if classification.is_public else "Разрешить самостоятельную публикацию" }}</button></div>
         </form>
     </section>
     {% endif %}
@@ -49,7 +49,7 @@
                 <input class="form__file" type="file" name="scan" style="max-width:100%; min-width:0;" accept="image/jpeg,image/png,image/webp,image/vnd.djvu,.djvu,.djv" required></label>
             <label class="form__group"><span class="form__label">Номер страницы в DjVu (1–100, только для DjVu)</span><input class="form__input" name="djvu_page" type="number" min="1" max="100"></label>
             <p>Загружается закрытая страница. Проверьте скан, метаданные и локатор перед разрешением публикации.</p>
-            <div><button class="btn btn-primary" type="submit">Добавить страницу</button></div>
+            <div class="admin-settings-action"><button class="btn btn-primary" type="submit">Добавить страницу</button></div>
         </form>
     </section>
     <section class="admin-card">
@@ -58,23 +58,23 @@
             <form method="get" class="admin-form-grid">
                 <label class="form__group"><span class="form__label">Поиск по проверенным транскрипциям</span>
                     <input class="form__input" name="ocr_q" maxlength="200" value="{{ ocr_q }}"></label>
-                <div><button class="btn btn-secondary" type="submit">Найти</button></div>
+                <div class="admin-settings-action"><button class="btn btn-secondary" type="submit">Найти</button></div>
             </form>
             {% for row in rows %}
-            <div class="admin-stack">
+            <div class="admin-settings-record admin-stack">
                 <strong>{{ row.position }}. {{ row.locator }}</strong>
                 <span>{{ row.width }} × {{ row.height }} · {{ row.byte_size }} байт · Версия {{ row.revision }}</span>
                 <span>{{ "Публикация разрешена (если источник открыт)" if row.is_public else "Закрыта" }}</span>
-                <a href="{{ url_for('admin.archive_image', source_id=source.id, page_id=row.id) }}">Просмотреть скан</a>
-                {% if row.djvu_sha256 %}<a href="{{ url_for('admin.archive_image', source_id=source.id, page_id=row.id, original=1) }}">Скачать исходный DjVu (страница {{ row.djvu_page }})</a>{% endif %}
+                <a class="admin-link" href="{{ url_for('admin.archive_image', source_id=source.id, page_id=row.id) }}">Просмотреть скан</a>
+                {% if row.djvu_sha256 %}<a class="admin-link" href="{{ url_for('admin.archive_image', source_id=source.id, page_id=row.id, original=1) }}">Скачать исходный DjVu (страница {{ row.djvu_page }})</a>{% endif %}
                 <form method="post">
                     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                     <input type="hidden" name="page_id" value="{{ row.id }}">
                     <input type="hidden" name="revision" value="{{ row.revision }}">
                     <button class="btn btn-secondary" name="action" value="{{ 'withdraw' if row.is_public else 'publish' }}" type="submit">{{ "Отозвать публикацию" if row.is_public else "Разрешить публикацию" }}</button>
                 </form>
-                <a href="{{ url_for('admin.archive_ocr', source_id=source.id, page_id=row.id) }}">OCR / транскрипция</a>
-                <a href="{{ url_for('admin.archive_history', source_id=source.id, page_id=row.id) }}">История скана</a>
+                <a class="admin-link" href="{{ url_for('admin.archive_ocr', source_id=source.id, page_id=row.id) }}">OCR / транскрипция</a>
+                <a class="admin-link" href="{{ url_for('admin.archive_history', source_id=source.id, page_id=row.id) }}">История скана</a>
                 <details><summary>Заменить скан</summary>
                     <form method="post" enctype="multipart/form-data" class="admin-form-grid">
                         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
@@ -85,15 +85,15 @@
                         <label class="form__group"><span class="form__label">Новый оригинал</span><input class="form__file" style="max-width:100%; min-width:0;" type="file" name="scan" accept="image/jpeg,image/png,image/webp,image/vnd.djvu,.djvu,.djv" required></label>
                         <label class="form__group"><span class="form__label">Номер страницы в DjVu (1–100, только для DjVu)</span><input class="form__input" name="djvu_page" type="number" min="1" max="100"></label>
                         <p>Прежние байты сохранятся в закрытой истории. Новая версия будет закрыта до повторного разрешения; локатор и ID страницы останутся прежними.</p>
-                        <div><button class="btn btn-secondary" type="submit">Сохранить новую версию</button></div>
+                        <div class="admin-settings-action"><button class="btn btn-secondary" type="submit">Сохранить новую версию</button></div>
                     </form>
                 </details>
-            </div><hr>
+            </div>
             {% else %}<p>{{ "Проверенные транскрипции не найдены." if ocr_q else "Сканы пока не загружены." }}</p>{% endfor %}
-            {% if pages > 1 %}<nav aria-label="Страницы документа">
-                {% if page > 1 %}<a href="{{ url_for('admin.archive_source_pages', source_id=source.id, page=page-1, ocr_q=ocr_q) }}">Назад</a>{% endif %}
+            {% if pages > 1 %}<nav class="admin-pagination" aria-label="Страницы документа">
+                {% if page > 1 %}<a class="admin-link" href="{{ url_for('admin.archive_source_pages', source_id=source.id, page=page-1, ocr_q=ocr_q) }}">Назад</a>{% endif %}
                 <span>{{ page }} из {{ pages }}</span>
-                {% if page < pages %}<a href="{{ url_for('admin.archive_source_pages', source_id=source.id, page=page+1, ocr_q=ocr_q) }}">Далее</a>{% endif %}</nav>{% endif %}
+                {% if page < pages %}<a class="admin-link" href="{{ url_for('admin.archive_source_pages', source_id=source.id, page=page+1, ocr_q=ocr_q) }}">Далее</a>{% endif %}</nav>{% endif %}
         </div>
     </section>
 </div>

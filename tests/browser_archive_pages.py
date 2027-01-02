@@ -15,6 +15,7 @@ from components.models import ArchiveOCR, ArchiveOCRReview, ArchivePage, Article
 from database import SessionFactory
 from services.archive_ocr import process_one
 from browser_admin_fields import assert_admin_fields
+from browser_admin_settings_style import assert_settings_ui
 from djvu_fixture import synthetic_djvu
 
 
@@ -78,12 +79,15 @@ def check_archive_pages(app, origin, out):
                 page.locator('input[name="password"]').fill(password)
                 page.locator('form').locator('input[type="submit"],button[type="submit"]').first.click()
                 page.goto(urljoin(origin, archive_path), wait_until="domcontentloaded")
+                assert_settings_ui(page,expect_lists=True)
+                page.screenshot(path=str(out/f"archive-results-{width}.png"),full_page=True)
                 assert_admin_fields(page.locator(".admin-page"))
                 page.locator('input[name="q"]').fill(suffix)
                 with page.expect_navigation():
                     page.get_by_role("button", name="Найти", exact=True).click()
                 page.get_by_role("link", name="Лабораторный скан " + suffix, exact=True).click()
                 page.wait_for_url(urljoin(origin, source_path))
+                assert_settings_ui(page)
                 assert page.get_by_role("heading", name="Добавить скан").is_visible()
                 assert_admin_fields(page.locator(".admin-page"))
                 page.locator('select[name="kind"]').select_option("metric")
@@ -124,6 +128,7 @@ def check_archive_pages(app, origin, out):
                 # OCR остаётся закрытым даже после ручной проверки и публикации скана.
                 page.get_by_role("link", name="OCR / транскрипция").click()
                 ocr_url = page.url
+                assert_settings_ui(page)
                 assert anon.request.get(ocr_url, max_redirects=0).status != 200
                 page.locator('select[name="ocr_profile"]').select_option("grc")
                 assert_admin_fields(page.locator('.admin-page'))
@@ -174,6 +179,7 @@ def check_archive_pages(app, origin, out):
                 assert page.locator('[data-ocr-overlay]').is_visible()
                 # A06.3: связать только с реальной статьёй и точной существующей цитатой.
                 page.get_by_role('link',name='В научную очередь').click()
+                assert_settings_ui(page)
                 page.get_by_role('link',name='Выбрать ссылку').click()
                 page.locator('input[name="entity_q"]').fill(suffix)
                 with page.expect_navigation():
@@ -272,6 +278,7 @@ def check_archive_pages(app, origin, out):
                 assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
                 page.get_by_role("link", name="История скана").click()
                 page.wait_for_url(urljoin(origin, history_path))
+                assert_settings_ui(page)
                 assert page.get_by_text("Синтетическое исправление").is_visible()
                 assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
                 assert ctx.request.get(urljoin(origin, old_image_path)).body() == data.getvalue()

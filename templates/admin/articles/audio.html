@@ -1,7 +1,7 @@
 {% extends 'admin/^core/base.html' %}
 {% block title %}Аудиоверсия статьи — Церковная генеалогия{% endblock %}
 {% block content %}
-<div class="admin-page article-audio-admin">
+<div class="admin-page article-audio-admin admin-settings-page">
   <header class="admin-page__header">
     <div class="admin-page__heading"><span class="admin-page__eyebrow">Статьи</span><h1 class="admin-page__title">Аудиоверсия статьи</h1><p class="admin-page__description">{{ article.title }}</p></div>
     <div class="admin-page__actions"><a class="btn btn-outline" href="{{ url_for('admin.articles_edit',article_id=article.id) }}">← К редактору статьи</a></div>
@@ -15,12 +15,12 @@
     <p>Формат {{ 'MP3' if row.media_type == 'audio/mpeg' else 'WAV' }} · {{ (row.duration_ms // 60000) }} мин {{ (row.duration_ms // 1000) % 60 }} сек · {{ (row.byte_size / 1048576)|round(2) }} МиБ</p>
     {% if row.article_digest != current_digest %}<p role="status">Запись относится к прежней редакции.</p>{% endif %}
     <audio controls preload="none" aria-label="Предпросмотр аудиозаписи" style="width:100%;max-width:34rem"><source src="{{ url_for('admin.article_audio_preview',article_id=article.id,narration_id=row.id) }}" type="{{ row.media_type }}"></audio>
-    <p><a href="{{ url_for('admin.article_audio_preview',article_id=article.id,narration_id=row.id) }}">Открыть запись отдельно</a></p>
+    <p><a class="admin-link" href="{{ url_for('admin.article_audio_preview',article_id=article.id,narration_id=row.id) }}">Открыть запись отдельно</a></p>
   {% endmacro %}
   {% macro action_form(row,operation,label,confirm=False) %}
     <form method="post" class="research-panel__body">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="operation" value="{{ operation }}"><input type="hidden" name="narration_id" value="{{ row.id }}"><input type="hidden" name="expected_state" value="{{ row.state }}"><input type="hidden" name="current_digest" value="{{ current_digest }}">
-      {% if confirm %}<label><input type="checkbox" name="review_confirmed" value="yes" required> Я прослушал запись, подтверждаю её соответствие текущему опубликованному тексту и разрешение на размещение.</label>{% endif %}
+      {% if confirm %}<label class="admin-check-control"><input type="checkbox" name="review_confirmed" value="yes" required><span>Я прослушал запись, подтверждаю её соответствие текущему опубликованному тексту и разрешение на размещение.</span></label>{% endif %}
       <button type="submit" class="btn {{ 'btn-primary' if operation == 'approve' else 'btn-outline' }}">{{ label }}</button>
     </form>
   {% endmacro %}
@@ -46,13 +46,13 @@
     <form method="post" enctype="multipart/form-data" class="research-panel__body" id="article-audio-upload">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="operation" value="upload"><input type="hidden" name="current_digest" value="{{ current_digest }}"><input type="hidden" name="expected_pending" value="{{ pending.id if pending else 0 }}">
       <label class="research-field"><span class="form__label">Аудиофайл</span><input class="form__input" type="file" name="audio" accept="audio/mpeg,audio/wav,.mp3,.wav" required></label>
-      <label><input type="checkbox" name="rights_confirmed" value="yes" required> У меня есть право передать и опубликовать эту запись чтения. Она соответствует сохранённой статье.</label>
+      <label class="admin-check-control"><input type="checkbox" name="rights_confirmed" value="yes" required><span>У меня есть право передать и опубликовать эту запись чтения. Она соответствует сохранённой статье.</span></label>
       <button type="submit" class="btn btn-primary">{% if pending %}Заменить закрытую запись{% else %}Загрузить закрытую запись{% endif %}</button>
     </form>
   </section>
   {% endif %}
   {% if history %}
-  <section class="article-sidebar__section"><h2 class="article-sidebar__heading">Последние решения</h2><p>Файлы отозванных и заменённых записей очищены; контрольные суммы и редакционные решения сохранены в истории.</p><ul>{% for row in history %}<li>{{ row.created_at|strftime_ru('%d.%m.%Y %H:%M') }} — {{ {'withdrawn':'Отозвана','replaced':'Заменена','rejected':'Отклонена'}[row.state] }}</li>{% endfor %}</ul></section>
+  <section class="article-sidebar__section"><h2 class="article-sidebar__heading">Последние решения</h2><p>Файлы отозванных и заменённых записей очищены; контрольные суммы и редакционные решения сохранены в истории.</p><ul class="admin-settings-list" role="list">{% for row in history %}<li>{{ row.created_at|strftime_ru('%d.%m.%Y %H:%M') }} — {{ {'withdrawn':'Отозвана','replaced':'Заменена','rejected':'Отклонена'}[row.state] }}</li>{% endfor %}</ul></section>
   {% endif %}
 </div>
 {% endblock %}

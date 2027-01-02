@@ -12,6 +12,7 @@ from components.models.research import ArticleProfile
 from services.dictionary import citation_token
 from services.geography_observations import save_observation
 from database import SessionFactory
+from browser_admin_settings_style import assert_settings_ui
 
 def offline_leaflet_route(origin):
     leaflet=Path(os.environ["A08_LEAFLET_FIXTURE"])
@@ -61,6 +62,7 @@ def check_geography_observations(app,origin,out):
                 with admin.expect_navigation():admin.locator('form').locator('input[type="submit"],button[type="submit"]').first.click()
                 admin.goto(urljoin(origin,map_admin),wait_until="domcontentloaded")
                 admin.locator('a[href="'+observation_path+'"]').click()
+                assert_settings_ui(admin,expect_lists=True,expect_header_action=True)
                 admin.locator('input[name="q"]').fill("Географическая карта "+uid)
                 admin.get_by_role("button",name="Найти ссылку").click()
                 admin.get_by_role("link",name="Выбрать: Географическая карта "+uid,exact=False).click()
