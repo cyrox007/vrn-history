@@ -62,14 +62,17 @@ def _run_thematic_smtp_pilot(*, automatic):
                 return {'state':'invalid_configuration','created':0}
         revision=settings.revision
 
-        def transport(*,recipient,subject,article_slug,title,delivery_id):
-            nonlocal outcome
+        def before_transport():
             # A change/disable after preparation cannot send with stale
             # settings. Hold the singleton lock only for the already bounded
             # attempt, alongside the pilot's existing consent/recipient locks.
             latest=db.get(SystemMailSettings,1,with_for_update=True,populate_existing=True)
-            if latest is None or latest.revision!=revision or admin_mode_enabled()!=managed or (managed and not latest.enabled):
-                return False
+            return bool(latest is not None and latest.revision==revision and admin_mode_enabled()==managed
+                        and (not managed or latest.enabled) and pilot_enabled()
+                        and (not automatic or pilot_schedule_enabled()))
+
+        def transport(*,recipient,subject,article_slug,title,delivery_id):
+            nonlocal outcome
             options={'smtp_ssl':factories[0],'smtp':factories[1]} if factories else {}
             outcome=send_pilot_mail(config,recipient=recipient,article_slug=article_slug,
                                     title=title,delivery_id=delivery_id,**options)
@@ -77,7 +80,8 @@ def _run_thematic_smtp_pilot(*, automatic):
 
         created=prepare_batch(db,owner_id=config.owner_id,recipient_allowed=config.recipient_allowed)
         db.commit()
-        state=dispatch_one(db,transport,owner_id=config.owner_id,recipient_allowed=config.recipient_allowed)
+        state=dispatch_one(db,transport,owner_id=config.owner_id,recipient_allowed=config.recipient_allowed,
+                           before_transport=before_transport)
         result={'state':state or 'idle','created':created}
         if outcome is not None:result['smtp_outcome']=outcome.value
         return result
