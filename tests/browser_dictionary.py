@@ -9,6 +9,7 @@ from components.models import Article,ArticleCitation,ResearchSource,User,Dictio
 from database import SessionFactory
 from services.dictionary import save_entry,citation_token
 from browser_admin_fields import assert_admin_fields
+from browser_admin_settings_style import assert_settings_ui
 from browser_sticky_surfaces import touch_scroll
 
 
@@ -29,7 +30,7 @@ def check_dictionary(app,origin,out):
                 article_id,citation_id,admin_id,slug=article.id,citation.id,admin.id,article.slug
                 admin_login,editor_login=admin.username,editor.username
             with app.test_request_context('/'):
-                login_url=url_for('auth.login');new_url=url_for('admin.dictionary_entry')
+                login_url=url_for('auth.login');new_url=url_for('admin.dictionary_entry');admin_catalog=url_for('admin.dictionary_catalog')
                 article_admin=url_for('admin.article_dictionary',article_id=article_id)
                 editor_url=url_for('admin.articles_edit',article_id=article_id)
                 public_url=url_for('public.article_detail',article_slug=slug)
@@ -55,7 +56,10 @@ def check_dictionary(app,origin,out):
                 public=anon.new_page();public.goto(urljoin(origin,public_url),wait_until='domcontentloaded')
                 assert public.locator('.article-dictionary-link').count()==0
                 before=public.locator('[data-article-copy-body]').inner_text()
-                admin=login(ctx,admin_login);admin.goto(urljoin(origin,new_url),wait_until='domcontentloaded')
+                admin=login(ctx,admin_login);admin.goto(urljoin(origin,admin_catalog)+'?q='+uid,wait_until='domcontentloaded')
+                assert_settings_ui(admin,expect_lists=True,expect_header_action=True)
+                admin.screenshot(path=str(out/f'dictionary-empty-{width}.png'),full_page=True)
+                admin.get_by_role('link',name='Добавить карточку').click()
                 admin.locator('input[name="q"]').fill(uid)
                 admin.get_by_role('button',name='Найти ссылку').click()
                 admin.get_by_role('link',name='Выбрать: Словарное основание '+uid+' · Синтетический источник '+uid+' · 21').click()
@@ -63,6 +67,7 @@ def check_dictionary(app,origin,out):
                 admin.locator('select[name="kind"]').select_option('term')
                 admin.locator('textarea[name="definition"]').fill('Проверенное синтетическое определение '+uid)
                 assert_admin_fields(admin.locator('#dictionary-panel'))
+                assert_settings_ui(admin,expect_lists=True)
                 assert admin.evaluate('document.documentElement.scrollWidth <= innerWidth + 1')
                 admin.screenshot(path=str(out/f'a07-dictionary-admin-{width}.png'),full_page=True)
                 admin.get_by_role('button',name='Подтвердить карточку').click()
@@ -72,6 +77,9 @@ def check_dictionary(app,origin,out):
                     entry=db.query(DictionaryEntry).filter_by(term='Термин '+uid).one();entry_id=entry.id
                     c=db.get(ArticleCitation,citation_id)
                     save_entry(db,admin_id,term=entry.term,kind='term',definition='Другое синтетическое значение '+uid,citation_id=citation_id,expected_citation_token=citation_token(c,c.article,c.source));db.commit()
+                admin.goto(urljoin(origin,admin_catalog)+'?q='+uid,wait_until='domcontentloaded')
+                assert_settings_ui(admin,expect_lists=True,expect_header_action=True)
+                admin.screenshot(path=str(out/f'dictionary-results-{width}.png'),full_page=True)
                 edit=login(editor_ctx,editor_login);edit.goto(urljoin(origin,editor_url),wait_until='domcontentloaded')
                 with editor_ctx.expect_page() as opened:edit.get_by_role('link',name='Словарные ссылки',exact=True).click()
                 edit=opened.value;edit.wait_for_url(urljoin(origin,article_admin))
@@ -83,6 +91,7 @@ def check_dictionary(app,origin,out):
                 selected.get_by_role('button',name='Подтвердить это значение').wait_for(state='visible')
                 assert edit.get_by_text('Другое синтетическое значение '+uid,exact=True).is_visible()
                 assert_admin_fields(edit.locator('#dictionary-panel'))
+                assert_settings_ui(edit,expect_lists=True)
                 assert edit.evaluate('document.documentElement.scrollWidth <= innerWidth + 1')
                 edit.screenshot(path=str(out/f'a07-dictionary-link-{width}.png'),full_page=True)
                 selected.get_by_role('button',name='Подтвердить это значение').click()

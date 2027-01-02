@@ -12,6 +12,8 @@ from database import SessionFactory
 from services.system_mail import pinned_factories, row_values
 from smtp_fake_local import HOST, fake_tls_smtp
 from test_system_mail_transport import system_env
+from browser_admin_settings_style import assert_settings_ui
+from browser_admin_fields import assert_admin_fields
 
 
 def check_system_mail(app, origin, out):
@@ -38,6 +40,9 @@ def check_system_mail(app, origin, out):
                     assert response.ok and response.headers['cache-control']=='private, no-store'
                     expect(page.get_by_role('heading',name='Системная почта',exact=True)).to_be_visible()
                     assert page.locator('a[href="'+route+'"]').count()==1
+                    assert_settings_ui(page,expect_lists=True,expect_checkboxes=True)
+                    assert_admin_fields(page.locator('.admin-page'))
+                    page.screenshot(path=str(out/f'system-mail-disabled-{width}.png'),full_page=True)
                     assert not page.locator('input[type=password]').count()
                     assert 'synthetic-mail-password' not in page.content() and 'synthetic-mail-user' not in page.content()
                     expect(page.get_by_role('button',name='Отправить контрольное письмо')).to_be_disabled()
@@ -48,6 +53,7 @@ def check_system_mail(app, origin, out):
                     with page.expect_navigation():page.get_by_role('button',name='Сохранить',exact=True).click()
                     expect(page.get_by_label('SMTP-сервер',exact=True)).to_have_value(HOST)
                     expect(page.get_by_label('Использовать системную почту')).to_be_checked()
+                    assert_settings_ui(page,expect_lists=True,expect_checkboxes=True)
                     stale.get_by_label('SMTP-сервер',exact=True).fill('stale.example.test')
                     with stale.expect_navigation() as denied:stale.get_by_role('button',name='Сохранить',exact=True).click()
                     assert denied.value.status==409

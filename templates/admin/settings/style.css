@@ -310,3 +310,192 @@
     background: transparent;
     border-radius: 0;
 }
+
+/* Shared settings results/form building blocks. Scope to the forms that use
+   them; do not normalize article HTML, the public site or editor workspace. */
+.admin-settings-page .admin-card__body.admin-stack {
+    margin-top: 0;
+}
+
+.admin-settings-page .admin-card__body:not(.admin-form-grid) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+}
+
+.admin-settings-page .admin-page__heading > .admin-link {
+    display: inline-block;
+    margin-top: 8px;
+}
+
+.admin-settings-page > .admin-callout {
+    margin-bottom: 18px;
+}
+
+/* Existing teal informational-action foreground is readable on the warm
+   recessed result surface (normal-size text, not just large headlines). */
+.admin-settings-page .admin-link:not(.admin-pagination a) {
+    color: #245f5c;
+}
+
+.admin-settings-page .admin-link:not(.admin-pagination a):is(:hover, :focus-visible) {
+    color: #245f5c;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+}
+
+.admin-settings-page .admin-link,
+.admin-settings-page .admin-settings-list,
+.admin-settings-page .admin-settings-record,
+.admin-settings-page .admin-callout {
+    overflow-wrap: anywhere;
+}
+
+.admin-settings-form {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+}
+
+.admin-settings-page .admin-form-grid > p:not(.admin-callout) {
+    grid-column: 1 / -1;
+    color: var(--admin-muted);
+    font-size: .88rem;
+    line-height: 1.55;
+}
+
+.admin-settings-page .admin-form-grid > .admin-settings-action {
+    grid-column: 1 / -1;
+    align-self: end;
+}
+
+.admin-settings-page :is(.admin-settings-form, .admin-form-grid) > .admin-form-actions {
+    margin-top: 0;
+}
+
+.admin-settings-page .admin-pagination {
+    margin-top: 0;
+}
+
+.admin-settings-list {
+    list-style: none;
+    display: grid;
+    min-width: 0;
+    gap: 0;
+    padding: 0;
+    margin: 0;
+    border: 1px solid var(--admin-border);
+    border-radius: var(--admin-radius);
+    background: var(--admin-surface-subtle);
+}
+
+.admin-settings-list > li {
+    display: grid;
+    gap: 4px;
+    min-width: 0;
+    padding: 12px 14px;
+    line-height: 1.5;
+}
+
+.admin-settings-list > li + li {
+    border-top: 1px solid var(--admin-border);
+}
+
+.admin-settings-list--ordered {
+    counter-reset: settings-occurrence;
+}
+
+.admin-settings-list--ordered > li {
+    counter-increment: settings-occurrence;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: baseline;
+    gap: 8px;
+}
+
+.admin-settings-list--ordered > li:not(.admin-settings-list__empty)::before {
+    content: counter(settings-occurrence) ".";
+    color: var(--admin-muted);
+    font-variant-numeric: tabular-nums;
+}
+
+.admin-settings-list--ordered > .admin-settings-list__empty {
+    grid-template-columns: minmax(0, 1fr);
+}
+
+.admin-settings-page .admin-card__body > .btn {
+    justify-self: start;
+}
+
+.admin-settings-meta {
+    color: #4b5561;
+    font-size: .84rem;
+    line-height: 1.45;
+}
+
+.admin-settings-list > .admin-settings-status {
+    display: flex;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 12px;
+}
+
+.admin-settings-record {
+    margin: 0;
+    padding: 16px;
+    border: 1px solid var(--admin-border);
+    border-radius: var(--admin-radius);
+    background: var(--admin-surface-subtle);
+}
+
+.admin-settings-page fieldset.admin-form-grid {
+    min-width: 0;
+    border: 1px solid var(--admin-border);
+    border-radius: var(--admin-radius);
+    padding: 12px;
+}
+
+/* Keep real native controls and keyboard semantics, with the established
+   card shape, palette and a whole-row touch target. */
+.admin-check-control {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    min-height: 44px;
+    padding: 12px 14px;
+    border: 1px solid var(--admin-border);
+    border-radius: var(--admin-radius);
+    background: var(--admin-surface-subtle);
+    color: var(--admin-text);
+    font-weight: 600;
+    line-height: 1.45;
+    cursor: pointer;
+    overflow-wrap: anywhere;
+}
+
+.admin-check-control input[type="checkbox"] {
+    flex: 0 0 auto;
+    width: 20px;
+    height: 20px;
+    margin: 1px 0 0;
+    accent-color: var(--color-secondary);
+    cursor: inherit;
+}
+
+.admin-check-control input[type="checkbox"]:focus-visible {
+    outline: 2px solid var(--color-secondary);
+    outline-offset: 3px;
+}
+
+.admin-check-control:has(input:disabled) {
+    color: var(--admin-muted);
+    cursor: not-allowed;
+}
+
+@media (max-width: 560px) {
+    .admin-settings-page .admin-settings-action .btn {
+        max-width: 100%;
+        white-space: normal;
+        text-align: center;
+    }
+}

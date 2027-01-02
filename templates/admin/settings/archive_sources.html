@@ -1,7 +1,7 @@
 {% extends "admin/^core/base.html" %}
 {% block title %}Электронный архив | Админ-панель{% endblock %}
 {% block content %}
-<div class="admin-page">
+<div class="admin-page admin-settings-page">
     <header class="admin-page__header"><div class="admin-page__heading">
         <h1 class="admin-page__title">Электронный архив</h1>
         <p class="admin-page__description">Сканы принадлежат существующим библиографическим источникам. Подготовленные страницы закрыты до явного разрешения. Карточка источника открывается по научному свидетельству или отдельному разрешению документа.</p>
@@ -19,21 +19,21 @@
                     <label class="form__group"><span class="form__label">{{ label }} (точное совпадение)</span>
                         <input class="form__input" name="{{ key }}" value="{{ hierarchy[key] }}" maxlength="{{ 120 if key == 'repository' else 80 }}"></label>
                 {% endfor %}
-                <div><button class="btn btn-primary" type="submit">Найти</button></div>
+                <div class="admin-settings-action"><button class="btn btn-primary" type="submit">Найти</button></div>
             </form>
-            <ul>
+            <ul class="admin-settings-list" role="list">
                 {% for source, classification in sources %}
-                <li><a href="{{ url_for('admin.archive_source_pages', source_id=source.id) }}">{{ source.title }}</a>
+                <li><a class="admin-link" href="{{ url_for('admin.archive_source_pages', source_id=source.id) }}">{{ source.title }}</a><span class="admin-settings-meta">
+                    Страниц: {{ counts.get(source.id, 0) }}
                     {% if source.publication_year %} · {{ source.publication_year }}{% endif %}
                     {% if source.archive_code %} · {{ source.archive_code }}{% endif %}
-                    {% if classification %} · {{ kinds.get(classification.kind) }}{% for value in [classification.repository, classification.fund, classification.inventory, classification.file_number] %}{% if value %} / {{ value }}{% endif %}{% endfor %}{% endif %}
-                    · Страниц: {{ counts.get(source.id, 0) }}</li>
+                    {% if classification %} · {{ kinds.get(classification.kind) }}{% for value in [classification.repository, classification.fund, classification.inventory, classification.file_number] %}{% if value %} / {{ value }}{% endif %}{% endfor %}{% endif %}</span></li>
                 {% else %}<li>Источники не найдены.</li>{% endfor %}
             </ul>
-            {% if pages > 1 %}<nav aria-label="Страницы источников">
-                {% if page > 1 %}<a href="{{ url_for('admin.archive_sources', q=q, kind=kind, page=page-1, **hierarchy) }}">Назад</a>{% endif %}
+            {% if pages > 1 %}<nav class="admin-pagination" aria-label="Страницы источников">
+                {% if page > 1 %}<a class="admin-link" href="{{ url_for('admin.archive_sources', q=q, kind=kind, page=page-1, **hierarchy) }}">Назад</a>{% endif %}
                 <span> {{ page }} из {{ pages }} </span>
-                {% if page < pages %}<a href="{{ url_for('admin.archive_sources', q=q, kind=kind, page=page+1, **hierarchy) }}">Далее</a>{% endif %}</nav>{% endif %}
+                {% if page < pages %}<a class="admin-link" href="{{ url_for('admin.archive_sources', q=q, kind=kind, page=page+1, **hierarchy) }}">Далее</a>{% endif %}</nav>{% endif %}
         </div>
     </section>
     <section class="admin-card">
@@ -47,7 +47,7 @@
             <label class="form__group"><span class="form__label">Архивный шифр</span><input class="form__input" name="archive_code" maxlength="160"></label>
             <label class="form__group"><span class="form__label">Ссылка на цифровую копию</span><input class="form__input" type="url" name="url" maxlength="500"></label>
             <p>Совпадающий источник будет переиспользован, а не продублирован.</p>
-            <div><button class="btn btn-primary" type="submit">Открыть источник</button></div>
+            <div class="admin-settings-action"><button class="btn btn-primary" type="submit">Открыть источник</button></div>
         </form>
     </section>
 </div>
