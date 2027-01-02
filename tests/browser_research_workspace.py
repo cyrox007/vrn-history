@@ -38,8 +38,10 @@ def check_research_workspace(app,origin,out,role="editor"):
                 form.locator('textarea').fill('Секрет '+uid)
                 form.get_by_role('button',name='Сохранить').click()
                 page.get_by_text('Изменения сохранены',exact=True).wait_for()
-                page.get_by_text('Избранное · Личный маркер '+uid,exact=True).click()
-                assert page.get_by_text('Материал кабинета '+uid,exact=True).is_visible()
+                favorite_summary=page.get_by_text('Избранное · Личный маркер '+uid,exact=True)
+                favorite_summary.click()
+                favorite=page.locator('details').filter(has=favorite_summary)
+                assert favorite.get_by_role('link',name='Материал кабинета '+uid,exact=True).is_visible()
                 assert page.evaluate('document.documentElement.scrollWidth <= innerWidth+1')
                 page.screenshot(path=str(out/f'a10-{role}-workspace-{width}.png'),full_page=True)
                 if role=='researcher':
