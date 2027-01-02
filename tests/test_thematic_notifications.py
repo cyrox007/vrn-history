@@ -9,6 +9,8 @@ from components.models import (Article,ArticleProfile,HistoricalEntity,User,Rese
 from services.thematic_notifications import configure,prepare_batch,dispatch_one
 from tasks.thematic_notifications import prepare_thematic_email, thematic_smtp_pilot, thematic_smtp_pilot_scheduled
 from test_thematic_smtp import pilot_env
+from test_system_mail_transport import system_env
+from components.models import SystemMailSettings
 import test_admin_runtime_routes as fixtures
 
 
@@ -174,3 +176,65 @@ class ThematicNotificationTests(unittest.TestCase):
         with patch.dict('os.environ',pilot_env(self.owner)),patch('database.SessionFactory',return_value=self.db),patch('services.thematic_smtp.smtplib.SMTP_SSL',side_effect=AssertionError('mismatched recipient')):
             self.assertEqual({'state':'recipient_not_allowed','created':0},thematic_smtp_pilot.run())
         self.assertEqual(prior,state())
+
+    def test_system_mail_is_not_pilot_opt_in_and_never_falls_back_after_save(self):
+        self.subscribe();configure(self.db,self.owner,True);self.db.commit();self.article()
+        row=self.db.get(SystemMailSettings,1);row.revision=1;row.enabled=True
+        row.host='smtp.example.test';row.port=465;row.security='ssl';row.sender='system@example.test';self.db.commit()
+        env={**pilot_env(self.owner),**system_env()}
+        with patch.dict('os.environ',{**env,'THEMATIC_EMAIL_PILOT_ENABLED':'false'}),patch('database.SessionFactory',side_effect=AssertionError('disabled pilot touched DB')):
+            self.assertEqual({'state':'disabled','created':0},thematic_smtp_pilot.run())
+        client=Mock();client.send_message.return_value={};factory=Mock(return_value=client)
+        with patch.dict('os.environ',env),patch('database.SessionFactory',return_value=self.db),patch('services.system_mail.transport_factories',return_value=(factory,Mock())),patch('services.thematic_smtp.smtplib.SMTP_SSL',side_effect=AssertionError('legacy fallback')):
+            self.assertEqual({'state':'sent','created':1,'smtp_outcome':'accepted'},thematic_smtp_pilot.run())
+            self.assertEqual(['editor@example.test'],client.send_message.call_args.kwargs['to_addrs'])
+            self.assertEqual('system@example.test',client.send_message.call_args.kwargs['from_addr'])
+            self.assertEqual(('synthetic-mail-user','synthetic-mail-password'),client.login.call_args.args)
+        self.article();row=self.db.get(SystemMailSettings,1);row.enabled=False;row.revision=2;self.db.commit()
+        for gate in ('true','false'):
+            with patch.dict('os.environ',{**env,'SYSTEM_SMTP_ADMIN_ENABLED':gate}),patch('database.SessionFactory',return_value=self.db),patch('services.system_mail.transport_factories',side_effect=AssertionError('disabled connected')),patch('services.thematic_smtp.smtplib.SMTP_SSL',side_effect=AssertionError('legacy fallback')):
+                self.assertEqual({'state':'system_mail_disabled','created':0},thematic_smtp_pilot.run())
+        self.assertEqual(1,self.db.query(Delivery).count())
+
+    def test_stale_smtp_settings_release_only_unstarted_attempt(self):
+        self.subscribe();configure(self.db,self.owner,True);self.db.commit();first=self.article()
+        settings=self.db.get(SystemMailSettings,1);settings.revision=1;settings.enabled=True
+        settings.host='smtp.example.test';settings.sender='old@example.test';self.db.commit()
+        env={**pilot_env(self.owner),**system_env()}
+        client=Mock();client.send_message.return_value={};factory=Mock(return_value=client)
+
+        def run(*,change=None):
+            def dispatch(db,transport,**kwargs):
+                if change:
+                    current=db.get(SystemMailSettings,1);change(current);current.revision+=1;db.commit()
+                return dispatch_one(db,transport,**kwargs)
+            with patch.dict('os.environ',env),patch('database.SessionFactory',return_value=self.db),patch('services.system_mail.transport_factories',return_value=(factory,Mock())),patch('services.thematic_notifications.dispatch_one',side_effect=dispatch),patch('services.thematic_smtp.smtplib.SMTP_SSL',side_effect=AssertionError('legacy fallback')):
+                return thematic_smtp_pilot.run()
+
+        self.assertEqual({'state':'deferred','created':1},run(change=lambda row:setattr(row,'sender','new@example.test')))
+        factory.assert_not_called()
+        delivery=self.db.query(Delivery).filter_by(article_id=first).one()
+        self.assertEqual(('pending',None,None),(delivery.status,delivery.claimed_at,delivery.finished_at))
+        self.assertEqual({'state':'sent','created':0,'smtp_outcome':'accepted'},run())
+        self.assertEqual('new@example.test',client.send_message.call_args.kwargs['from_addr'])
+        self.assertEqual({'state':'idle','created':0},run());self.assertEqual(1,factory.call_count)
+
+        second=self.article()
+        self.assertEqual({'state':'deferred','created':1},run(change=lambda row:setattr(row,'enabled',False)))
+        self.assertEqual({'state':'system_mail_disabled','created':0},run());self.assertEqual(1,factory.call_count)
+        self.assertEqual('pending',self.db.query(Delivery).filter_by(article_id=second).one().status)
+        settings=self.db.get(SystemMailSettings,1);settings.enabled=True;settings.revision+=1;self.db.commit()
+        configure(self.db,self.owner,False);self.db.commit()
+        self.assertEqual({'state':'idle','created':0},run());self.assertEqual(1,factory.call_count)
+        self.assertEqual('suppressed',self.db.query(Delivery).filter_by(article_id=second).one().status)
+
+        configure(self.db,self.owner,True);self.db.commit();third=self.article()
+        self.assertEqual({'state':'deferred','created':1},run(change=lambda row:setattr(row,'sender','current@example.test')))
+        self.db.get(Article,third).status='draft';self.db.commit()
+        self.assertEqual({'state':'suppressed','created':0},run());self.assertEqual(1,factory.call_count)
+        fourth=self.article();client.send_message.side_effect=TimeoutError('synthetic timeout after DATA')
+        self.assertEqual({'state':'uncertain','created':1,'smtp_outcome':'unknown'},run())
+        settings=self.db.get(SystemMailSettings,1);settings.sender='other@example.test';settings.revision+=1;self.db.commit()
+        self.assertEqual({'state':'idle','created':0},run());self.assertEqual(2,factory.call_count)
+        delivery=self.db.query(Delivery).filter_by(article_id=fourth).one()
+        self.assertEqual('uncertain',delivery.status);self.assertIsNotNone(delivery.claimed_at);self.assertIsNotNone(delivery.finished_at)

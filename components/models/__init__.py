@@ -31,3 +31,5 @@ from .article_discussion import ArticleComment
 from .article_audio import ArticleNarration
 
 from .social_links import SocialLinks
+
+from .system_mail import SystemMailSettings

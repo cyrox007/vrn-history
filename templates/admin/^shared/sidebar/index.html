@@ -59,6 +59,13 @@
 				</a>
 			</li>
 
+            <li class="{{ 'active' if request.endpoint == 'admin.system_mail' }}">
+                <a href="{{ url_for('admin.system_mail') }}" {% if request.endpoint == 'admin.system_mail' %}aria-current="page"{% endif %}>
+                    <i class="fa-solid fa-envelope sidebar-icon" aria-hidden="true"></i>
+                    <span>Системная почта</span>
+                </a>
+            </li>
+
             <li class="{{ 'active' if request.endpoint == 'admin.social_links' }}">
                 <a href="{{ url_for('admin.social_links') }}" {% if request.endpoint == 'admin.social_links' %}aria-current="page"{% endif %}>
                     <i class="fa-solid fa-share-nodes sidebar-icon" aria-hidden="true"></i>

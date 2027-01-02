@@ -6,7 +6,7 @@ from concurrent.futures import ThreadPoolExecutor
 from threading import Lock
 from time import sleep
 from uuid import uuid4
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 from alembic import command
 from alembic.config import Config
 from alembic.runtime.migration import MigrationContext
@@ -15,8 +15,13 @@ from sqlalchemy.orm import sessionmaker
 from database import engine
 from setting import config
 from components.models import (User,Article,ArticleProfile,HistoricalEntity,ResearchWorkspaceItem,
-    ThematicEmailPreference as Preference,ThematicEmailDelivery as Delivery)
+    ThematicEmailPreference as Preference,ThematicEmailDelivery as Delivery,SystemMailSettings)
 from services.thematic_notifications import configure,prepare_batch,dispatch_one
+from services.system_mail import pinned_factories
+from tasks.thematic_notifications import thematic_smtp_pilot
+from test_thematic_smtp import pilot_env
+from test_system_mail_transport import system_env
+from smtp_fake_local import HOST,fake_tls_smtp
 
 
 @unittest.skipUnless(os.getenv('RUN_SERVICE_INTEGRATION')=='1','requires isolated PostgreSQL')
@@ -86,6 +91,39 @@ class ThematicNotificationPostgresTests(unittest.TestCase):
                     self.assertEqual('suppressed',dispatch_one(db,lambda **_:self.fail('recipient changed'),owner_id=uid,
                         recipient_allowed=lambda user:next(checks)))
                     self.assertEqual('suppressed',db.query(Delivery).filter_by(article_id=fourth).one().status)
+                # Change settings using a separate actual committed PostgreSQL
+                # session in the gap between preparation and dispatch. The
+                # real task must keep the original outbox row recoverable.
+                fifth=article()
+                with factory() as db:
+                    settings=db.get(SystemMailSettings,1);settings.enabled=True;settings.revision=1
+                    settings.host=HOST;settings.sender='old@example.test';db.commit()
+                env={**pilot_env(uid,'a12-researcher@example.test'),**system_env()}
+                with fake_tls_smtp() as (port,context,received,authentication,names):
+                    local_ssl,_=pinned_factories('127.0.0.1')
+                    def ssl_fixture(host,configured_port,**kwargs):
+                        self.assertEqual((HOST,465),(host,configured_port))
+                        return local_ssl(host,port,timeout=kwargs['timeout'],context=context)
+                    smtp_factory=Mock(side_effect=ssl_fixture)
+                    def change_then_dispatch(db,transport,**kwargs):
+                        with factory() as editor:
+                            row=editor.get(SystemMailSettings,1,with_for_update=True)
+                            row.sender='new@example.test';row.revision+=1;editor.commit()
+                        return dispatch_one(db,transport,**kwargs)
+                    with patch.dict('os.environ',env),patch('database.SessionFactory',factory),patch('services.system_mail.transport_factories',return_value=(smtp_factory,Mock())),patch('services.thematic_smtp.smtplib.SMTP_SSL',side_effect=AssertionError('legacy fallback')):
+                        with patch('services.thematic_notifications.dispatch_one',side_effect=change_then_dispatch):
+                            self.assertEqual({'state':'deferred','created':1},thematic_smtp_pilot.run())
+                        smtp_factory.assert_not_called();self.assertEqual([],received)
+                        with factory() as db:
+                            pending=db.query(Delivery).filter_by(article_id=fifth,channel='email').one();outbox_id=pending.id
+                            self.assertEqual(('pending',None,None),(pending.status,pending.claimed_at,pending.finished_at))
+                        self.assertEqual({'state':'sent','created':0,'smtp_outcome':'accepted'},thematic_smtp_pilot.run())
+                        self.assertEqual({'state':'idle','created':0},thematic_smtp_pilot.run())
+                    smtp_factory.assert_called_once();self.assertEqual(1,len(received));self.assertEqual([HOST],names)
+                    self.assertEqual(b'<new@example.test>',received[0][0]);self.assertEqual((b'<a12-researcher@example.test>',),received[0][1])
+                    with factory() as db:
+                        sent=db.get(Delivery,outbox_id);self.assertEqual('sent',sent.status)
+                        self.assertIsNotNone(sent.claimed_at);self.assertIsNotNone(sent.finished_at)
                 with self.assertRaises(RuntimeError):command.downgrade(cfg,'a10_research_workspace')
         finally:
             if target is not None:target.dispose()

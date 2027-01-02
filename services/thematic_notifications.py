@@ -140,12 +140,15 @@ def _admissible(db,user,pref,row):
     return article
 
 
-def dispatch_one(db,transport,channel="email", *, owner_id=None, recipient_allowed=None):
+def dispatch_one(db,transport,channel="email", *, owner_id=None, recipient_allowed=None, before_transport=None):
     """Single durable attempt, optionally restricted to a confirmed pilot recipient.
 
     Persist the claim before invoking a transport. An ambiguous exception or
     process interruption is NOT retried automatically: uncertain/sending need
-    reconciliation before any future provider implementation. No credentials,
+    reconciliation before any future provider implementation. An explicit False
+    from before_transport may release a claim only because transport has not
+    been called. The next invocation rechecks consent and article eligibility.
+    No credentials,
     email text or exception payload are persisted in the queue.
     """
     _channel_fields(channel)
@@ -170,6 +173,11 @@ def dispatch_one(db,transport,channel="email", *, owner_id=None, recipient_allow
     article=_admissible(db,user,pref,row)
     if article is None or (recipient_allowed is not None and not recipient_allowed(user)):
         row.status='suppressed';row.finished_at=datetime.utcnow();db.commit();return 'suppressed'
+    # The optional guard is separate from the transport. Only this explicit
+    # pre-invocation refusal proves no delivery attempt took place. Never
+    # infer that from a False result, exception, or interrupted transport.
+    if before_transport is not None and before_transport() is False:
+        row.status='pending';row.claimed_at=None;row.finished_at=None;db.commit();return 'deferred'
     try:
         # A future provider must supply a verified idempotency/reconciliation
         # contract; the controlled SMTP pilot intentionally performs no retries.
